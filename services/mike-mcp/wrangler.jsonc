@@ -7,6 +7,12 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
 
+  // The app modules in src/app.ts import the app's i18n barrel, which pulls in React hooks and Vite's import.meta.glob.
+  // Neither exists in a Worker: without these two lines the build fails, or the Worker throws at startup. `Object(...)` turns
+  // the locale globs into an empty lookup, so the Worker's copy is always English.
+  "alias": { "react": "./src/shims/react.ts" },
+  "define": { "import.meta.glob": "Object" },
+
   // Production config. ENVIRONMENT must stay "production": the dev-only fake user is honoured only when it is "dev",
   // which can only be set through the git-ignored .dev.vars file used by `wrangler dev`.
   "vars": {
@@ -40,5 +46,6 @@
     { "tag": "v1", "new_sqlite_classes": ["MikeMcpAgent", "GrantVault"] }
   ],
 
-  "observability": { "enabled": true, "head_sampling_rate": 0.1 }
+  // Query strings carry one-time OAuth codes (/callback, /authorize), so they stay out of the logs.
+  "observability": { "enabled": true, "head_sampling_rate": 0.1, "redact_query_string": true }
 }

@@ -63,6 +63,10 @@ export const OWNED_TABLES: readonly OwnedTable[] = [
   { table: "coach_memory", column: "user_id", action: "delete", why: "Coach chat memory: summary, recent turns and profile" },
   // 20261220220944 · server-side Premium entitlements (written by the service role only)
   { table: "user_entitlements", column: "user_id", action: "delete", why: "the user's Premium entitlement rows (grandfathered, RevenueCat or manual grants)" },
+  // 20261222010000 · opt-in account copy of workouts. The switch goes first: without it the table refuses new rows,
+  // so a device that is still open can't add one behind the delete.
+  { table: "workout_sync", column: "owner_id", action: "delete", why: "the \"Save workouts to your account\" switch" },
+  { table: "workout_items", column: "owner_id", action: "delete", why: "saved workouts, routines and custom exercises (health data)" },
   // 20261220230000 · rolling window for the cloud voice/describe parsers
   { table: "voice_log_quota", column: "owner_id", action: "delete", why: "timestamps of the user's recent cloud parses, kept for rate limiting" },
   { table: "diary_day_totals", column: "owner_id", action: "delete", why: "per-day nutrient totals" },

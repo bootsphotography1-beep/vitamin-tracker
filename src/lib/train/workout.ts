@@ -81,7 +81,7 @@ export interface Training {
   v: 1; settings: CoachSettings; planId: string; day: number; sessions: WorkoutSession[];
   draft?: Draft; earnedOn?: string; rewardPending?: boolean; dismissed: CoachDismissal[];
   resets: Record<string, number>; quick?: string; chat?: string;
-  /** Custom plans the person built. Stored with the rest of Train, never synced. */
+  /** Custom plans the person built. Stored with the rest of Train; leave the device only through workoutSync (opt-in). */
   plans: CustomPlan[];
   /** Exercises the person added from the picker. Ids start with "custom-"; no media. */
   customExercises?: Exercise[];
@@ -370,7 +370,7 @@ export function jump(e: Exercise, settings: CoachSettings) {
 }
 
 /* ── Custom exercises ─────────────────────────────────────────────────── */
-const isCustomExercise = (e: unknown): e is Exercise => {
+export const isCustomExercise = (e: unknown): e is Exercise => {
   const x = e as Partial<Exercise> | null;
   return !!x && typeof x === "object" && typeof x.id === "string" && x.id.startsWith("custom-")
     && typeof x.name === "string" && x.name.trim().length > 0 && typeof x.pattern === "string"

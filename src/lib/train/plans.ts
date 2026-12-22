@@ -10,7 +10,7 @@ const names = { get: (id: string) => byId.get(id)?.name, has: (id: string) => by
 /** One planned set. Amounts are typed strings in the plan's unit, never steppers. */
 export interface PlanSet { id: string; kind?: SetKind; weight: string; reps: string; rest: number }
 export interface PlanExercise { id: string; exerciseId: string; sets: PlanSet[]; note?: string }
-/** A custom plan (frames 02–05). Stored with Train data, never synced. */
+/** A custom plan (frames 02–05). Stored with Train data; leaves the device only through workoutSync (opt-in). */
 export interface CustomPlan {
   id: string;
   name: string;

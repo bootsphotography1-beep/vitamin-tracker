@@ -23,11 +23,17 @@ describe("OAuth discovery", () => {
   });
 
   it("serves protected-resource metadata pointing the client at this authorization server", async () => {
-    const res = await get("/.well-known/oauth-protected-resource");
+    const res = await get("/.well-known/oauth-protected-resource/mcp");
     expect(res.status).toBe(200);
     const meta = (await res.json()) as Record<string, any>;
-    expect(meta.resource).toBe(BASE); // one resource covering both /mcp and /sse
+    expect(meta.resource).toBe(`${BASE}/mcp`); // the URL people give their client
     expect(meta.authorization_servers).toEqual([BASE]);
+  });
+
+  it("serves the same metadata at the root address, for clients that only look there", async () => {
+    const [root, exact] = await Promise.all([get("/.well-known/oauth-protected-resource"), get("/.well-known/oauth-protected-resource/mcp")]);
+    expect(root.status).toBe(200);
+    expect(await root.json()).toEqual(await exact.json());
   });
 
   it("registers a client dynamically", async () => {
@@ -42,12 +48,16 @@ describe("OAuth discovery", () => {
     expect(client.client_name).toBe("Test Agent");
   });
 
-  it("rejects /mcp and /sse without a token, pointing at the resource metadata", async () => {
-    for (const path of ["/mcp", "/sse"]) {
-      const res = await get(path, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-      expect(res.status, path).toBe(401);
-      expect(res.headers.get("www-authenticate"), path).toMatch(/Bearer/i);
-    }
+  it("rejects /mcp without a token, pointing at the resource metadata", async () => {
+    const res = await get("/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toMatch(/Bearer/i);
+  });
+
+  it("points the retired /sse address at /mcp", async () => {
+    const res = await get("/sse");
+    expect(res.status).toBe(410);
+    expect(await res.text()).toContain(`${BASE}/mcp`);
   });
 
   it("the dev-only fake user is off in the test/shipped environment", async () => {

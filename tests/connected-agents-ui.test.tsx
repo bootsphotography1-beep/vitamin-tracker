@@ -312,7 +312,7 @@ describe("Settings: the Connected agents row", () => {
 
   // Figma 299:5875: the row is always listed under Help and extras, with the same copy. Where the
   // feature can't work yet, the tap goes where it can be unlocked instead of hiding the row.
-  it("is listed for a signed-in account without Premium and opens Premium (MCP is a paid feature)", () => {
+  it("opens for a signed-in account without Premium: using your own agent is not behind Pro", () => {
     seedSession(USER, "token-abc", false);
     const openPaywall = vi.fn();
     const host = mount(withProviders(createElement(PremiumPaywallContext.Provider,
@@ -320,8 +320,8 @@ describe("Settings: the Connected agents row", () => {
     const row = host.querySelector(ROW);
     expect(row?.textContent).toContain("Log food from Claude, ChatGPT and more");
     click(row);
-    expect(openPaywall).toHaveBeenCalledWith("account");
-    expect(host.querySelector('[data-testid="connected-agents-screen"]')).toBeNull();
+    expect(openPaywall).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="connected-agents-screen"]')).not.toBeNull();
   });
 
   it("is listed when signed out and goes to sign in", () => {

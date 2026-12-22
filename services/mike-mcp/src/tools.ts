@@ -13,42 +13,32 @@ import {
   NUTRIENT_MAP,
   packServingsSnapshot,
   round,
-  scaleFood,
   type CustomFoodRow,
   type DayRow,
   type EntryRow,
   type Food,
   type MealSlot,
   type NutrientId,
-  type NutritionProfile,
 } from "./app";
 import { catalogueSize, getFoodById, matchByName, per100gOf, searchFoods, type MatchConfidence } from "./catalogue";
-import type { GrantProps, Scope } from "./env";
 import { LOG_FOOD_PHOTO_PROMPT } from "./instructions";
 import { resolveAccountMeal } from "./meals";
-import { biggestGaps, coverageOf, macrosOf, profileFromDocument, sumPortions, targetsFor, type Totals } from "./nutrition";
-import { SupabaseAuthError } from "./supabase/auth";
-import { DbError, type DiaryDb } from "./supabase/rest";
-import { daysBetween, isValidDateKey, isValidTimezone, localParts, mealSlotAt } from "./time";
-import { READ_LIMIT_PER_DAY, WRITE_LIMIT_PER_HOUR, type Budget } from "./limits";
-import { WORKOUT_REQUEST_ID_PATTERN, WORKOUT_TEXT_MAX, type WorkoutQueueResult, type WorkoutSummaryRead } from "./workout";
+import { registerCoachTools } from "./coachTools";
+import { biggestGaps, coverageOf, knownMacrosOf, macrosOf, microsOf, sumPortions, targetsFor, type Totals } from "./nutrition";
+import { DbError } from "./supabase/rest";
+import { localParts, mealSlotAt } from "./time";
+import { fail, isDayRef, loadProfile, needReadBudget, needScope, needWriteBudget, ok, resolveDay, track, writeLimitError, type ToolContext } from "./toolkit";
+import { WORKOUT_REQUEST_ID_PATTERN, WORKOUT_TEXT_MAX } from "./workout";
 
-export interface ToolContext {
-  props: GrantProps;
-  db: DiaryDb;
-  vault: {
-    consumeWrite(): Promise<Budget>;
-    consumeRead(): Promise<Budget>;
-    getWorkoutSummary(): Promise<WorkoutSummaryRead>;
-    queueWorkout(args: { requestId: string; text: string }): Promise<WorkoutQueueResult>;
-  };
-  now(): Date;
-  uuid(): string;
-}
+export type { ToolContext } from "./toolkit";
 
 const MEALS = ["breakfast", "lunch", "dinner", "snacks"] as const;
 const NUTRIENT_IDS = Object.keys(NUTRIENT_MAP) as [NutrientId, ...NutrientId[]];
 const AGENT_QUALIFIER = "agent estimate";
+const QUICK_QUALIFIER = "quick log";
+/** quick_log foods have no weight. The diary needs one, so without `grams` they are stored as one 100 g serving. */
+const QUICK_GRAMS = 100;
+const SOURCES = ["photo", "label", "text", "voice", "other"] as const;
 /** Mirrors SNAP_PREFIX in src/lib/sync/adapter.ts (a test pins it to the app's own isSnapshotFoodId). */
 export const SNAPSHOT_FOOD_PREFIX = "snap-";
 export const MAX_ITEMS = 20;
@@ -58,33 +48,6 @@ const REQUEST_ID = z
   .min(8)
   .max(64)
   .regex(/^[A-Za-z0-9_-]+$/);
-
-/* ------------------------------------------------------------------ results */
-
-function ok(data: Record<string, unknown>): CallToolResult {
-  return { content: [{ type: "text", text: JSON.stringify(data, null, 1) }], structuredContent: data };
-}
-function fail(error: string, message: string, extra: Record<string, unknown> = {}): CallToolResult {
-  return { isError: true, content: [{ type: "text", text: message }], structuredContent: { error, message, ...extra } };
-}
-
-function describeFailure(error: unknown): CallToolResult {
-  if (error instanceof SupabaseAuthError) {
-    return fail("reconnect_required", "Mike's sign-in for this connection has expired or was revoked. Ask the person to reconnect the Mike connector in their AI app.");
-  }
-  if (error instanceof DbError) {
-    if (error.status === 401 || error.status === 403) return fail("reconnect_required", "Mike refused this connection's access. Ask the person to reconnect the Mike connector.");
-    return fail("storage_error", "Mike could not read or save the diary just now. Nothing was changed that the response does not confirm; try again shortly.");
-  }
-  console.error("mike-mcp tool error", error instanceof Error ? error.name : "unknown");
-  return fail("internal_error", "Something went wrong inside Mike. Nothing was logged; try again.");
-}
-
-function needScope(ctx: ToolContext, scope: Scope): CallToolResult | null {
-  return ctx.props.scopes.includes(scope)
-    ? null
-    : fail("insufficient_scope", `This connection was not granted "${scope}". The person must reconnect Mike and allow it.`, { required_scope: scope });
-}
 
 /** A vault answer that is not a normal tool result: revoked access, a storage problem, or a value the tool already checks. */
 function workoutFailure(code: "grant_revoked" | "storage_error" | "invalid_request" | "invalid_summary"): CallToolResult {
@@ -97,58 +60,6 @@ function workoutFailure(code: "grant_revoked" | "storage_error" | "invalid_reque
   return fail("internal_error", "Something went wrong inside Mike. Nothing was changed; try again.");
 }
 
-/** How long to wait, in words an agent can pass on to the person. */
-const waitInWords = (seconds: number) => (seconds < 120 ? `${seconds} second(s)` : `${Math.ceil(seconds / 60)} minute(s)`);
-
-/**
- * The structured rate-limit result. `retry_after` is in seconds; `scope` says which limit was reached. The agent must stop
- * and tell the person, then wait `retry_after` seconds before any further call (see the server instructions, rule 9).
- */
-function rateLimited(scope: "writes" | "reads", budget: Budget, message: string): CallToolResult {
-  return fail("rate_limited", message, { scope, retry_after: budget.retryAfterSec });
-}
-
-async function needWriteBudget(ctx: ToolContext): Promise<CallToolResult | null> {
-  return writeLimitError(await ctx.vault.consumeWrite());
-}
-
-function writeLimitError(budget: Budget): CallToolResult | null {
-  return budget.ok
-    ? null
-    : rateLimited("writes", budget, `Too many changes from this connection (limit ${WRITE_LIMIT_PER_HOUR} per hour). Stop, tell the person, and try again in about ${waitInWords(budget.retryAfterSec)}.`);
-}
-
-/** Every tool that reads the diary or the catalogue spends a read. Resets at 00:00 UTC. */
-async function needReadBudget(ctx: ToolContext): Promise<CallToolResult | null> {
-  const budget = await ctx.vault.consumeRead();
-  return budget.ok
-    ? null
-    : rateLimited("reads", budget, `Too many reads from this connection today (limit ${READ_LIMIT_PER_DAY}). Stop, tell the person, and try again in about ${waitInWords(budget.retryAfterSec)}.`);
-}
-
-/* ------------------------------------------------------------------ shared helpers */
-
-interface DayRef {
-  date: string;
-  timezone: string;
-}
-
-async function resolveDay(ctx: ToolContext, input: { date?: string; timezone?: string }): Promise<DayRef | CallToolResult> {
-  let timezone = input.timezone;
-  if (timezone !== undefined && !isValidTimezone(timezone)) return fail("invalid_timezone", `"${timezone.slice(0, 40)}" is not an IANA time zone such as "America/New_York".`);
-  timezone ??= (await ctx.db.latestTimezone()) ?? "UTC";
-  if (!isValidTimezone(timezone)) timezone = "UTC";
-  const today = localParts(ctx.now(), timezone).date;
-  const date = input.date ?? today;
-  if (!isValidDateKey(date)) return fail("invalid_date", "date must be a real calendar date written YYYY-MM-DD.");
-  const ahead = daysBetween(today, date);
-  if (ahead > 1) return fail("invalid_date", "That date is in the future. Mike only logs food that has been eaten.");
-  if (ahead < -366) return fail("invalid_date", "That date is more than a year ago. Ask the person to add it in the Mike app.");
-  return { date, timezone };
-}
-
-const isDayRef = (v: DayRef | CallToolResult): v is DayRef => "timezone" in v;
-
 /** The meal a log goes to: the requested (or clock) default meal, or the first visible meal when the person hid it. A missing or
  *  unreadable `diary_meals` document means the four defaults: the requested meal is kept. */
 async function resolveMealForAccount(ctx: ToolContext, requested: MealSlot): Promise<string> {
@@ -159,20 +70,21 @@ async function resolveMealForAccount(ctx: ToolContext, requested: MealSlot): Pro
   }
 }
 
-async function loadProfile(ctx: ToolContext): Promise<NutritionProfile | undefined> {
-  try {
-    return profileFromDocument(await ctx.db.getProfileDocument());
-  } catch {
-    return undefined; // table missing or unreadable: general values, said honestly in the response
-  }
+/** What this service keeps with an entry it wrote, inside the app's schemaless `servings_snapshot`. */
+interface AgentMeta {
+  client?: string;
+  grantId?: string;
+  batch?: string;
+  estimate?: boolean;
+  /** How the agent knew: a photo, a package label, what the person said. */
+  source?: string;
+  note?: string;
+  serving?: { count: number; label: string };
+}
+function agentMeta(entry: EntryRow): AgentMeta {
+  return (entry.servings_snapshot as { agent?: AgentMeta } | null)?.agent ?? {};
 }
 
-function agentMeta(entry: EntryRow): { grantId?: string; batch?: string } {
-  const snap = entry.servings_snapshot as { agent?: { grantId?: string; batch?: string } } | null;
-  return snap?.agent ?? {};
-}
-
-const entryKcal = (e: EntryRow) => Math.round(scaleFood({ per100g: e.per_100g_snapshot as Record<string, number> }, Number(e.grams)).energy ?? 0);
 
 function portionsOf(entries: EntryRow[]) {
   return entries.map((e) => ({ per100: e.per_100g_snapshot, grams: Number(e.grams) }));
@@ -203,27 +115,36 @@ const estimateSchema = z
       .optional()
       .describe("Optional vitamin/mineral amounts for the whole portion, keyed by Mike nutrient id (e.g. calcium, iron, vitaminC) in each nutrient's usual unit. Only include values you actually know."),
   })
-  .describe("Your own nutrition estimate for this food. Used ONLY when there is no confident catalogue match.");
+  .describe("Your own nutrition estimate for this food. Used when there is no confident catalogue match, or when use_estimate is true.");
 
 const itemSchema = z.object({
   name: z.string().trim().min(1).max(120).describe('What the food is, e.g. "grilled chicken breast". Used to find the catalogue record when catalogue_id is not given.'),
-  grams: z.number().min(1).max(3000).describe("Estimated weight eaten, in grams."),
+  grams: z.number().min(1).max(3000).optional().describe("Estimated weight eaten, in grams. Required unless servings is given."),
+  servings: z
+    .object({
+      count: z.number().min(0.05).max(100).describe("How many were eaten, e.g. 2 or 0.5."),
+      label: z.string().trim().min(1).max(40).describe('What one is, e.g. "slice", "cup" or "bar".'),
+      grams: z.number().min(0.5).max(3000).describe("Weight of ONE serving, in grams."),
+    })
+    .optional()
+    .describe("The portion as the person would count it, e.g. 2 slices of 40 g. Used for the weight when grams is omitted."),
   catalogue_id: z.string().trim().min(1).max(64).optional().describe('Id from search_foods (e.g. "usda-171477"). Never invent one; omit it if unsure.'),
   estimate: estimateSchema.optional(),
+  use_estimate: z.boolean().optional().describe("Log the numbers in estimate exactly, without a catalogue match. Use it when you read them from a package label or the person gave them."),
 });
 type Item = z.infer<typeof itemSchema>;
+
+const whenFields = {
+  meal: z.enum(MEALS).optional().describe("breakfast, lunch, dinner or snacks. Omit to let Mike choose from the person's local time; ask the person first if it is genuinely unclear. If the person hid that meal in the app, the log goes to their first visible meal instead."),
+  date: z.string().optional().describe("Local date eaten, YYYY-MM-DD. Defaults to today in the person's time zone."),
+  timezone: z.string().max(64).optional().describe('IANA time zone, e.g. "Europe/London". Defaults to the one on the person\'s diary.'),
+  source: z.enum(SOURCES).optional().describe("How you know what was eaten: photo, label, text, voice or other. Send photo when you worked it out from a picture."),
+  note: z.string().trim().max(300).optional().describe('A short note to keep with the log, e.g. "restaurant portion, sauce guessed". get_day returns it.'),
+};
 
 /* ------------------------------------------------------------------ registration */
 
 export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
-  const track = async <T>(fn: () => Promise<T>): Promise<T | CallToolResult> => {
-    try {
-      return await fn();
-    } catch (error) {
-      return describeFailure(error);
-    }
-  };
-
   /* ---------------------------------------------------------- search_foods */
   server.registerTool(
     "search_foods",
@@ -269,12 +190,10 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Log a meal to the person's Mike diary",
       description:
-        "Log a WHOLE meal in one call: every food in items (1 to 20), each with a name and grams. Mike matches names to its USDA catalogue itself, so do not search first. Always pass a request_id; after a network error, retry ONCE with the SAME request_id (a replay returns the original result with already_logged true and logs nothing twice). Returns each item as logged, the meal and day totals, and how many of the 28 nutrients the meal reached 10% of a day. If an item has no confident match the call logs nothing and returns unresolved_items: search_foods for that item, or add its estimate. Undo the whole call with undo_last.",
+        "Log a WHOLE meal in one call: every food in items (1 to 20), each with a name and grams. Mike matches names to its USDA catalogue itself, so do not search first. For a photo, look at it yourself and send each food you see with its portion (grams, or servings) and source \"photo\"; add an estimate with calories, macros and any micros you know for foods Mike may not have. Always pass a request_id; after a network error, retry ONCE with the SAME request_id (a replay returns the original result with already_logged true and logs nothing twice). Returns each item as logged, the meal and day totals, and how many of the 28 nutrients the meal reached 10% of a day. If an item has no confident match the call logs nothing and returns unresolved_items: search_foods for that item, or add its estimate. Undo the whole call with undo_last.",
       inputSchema: {
         request_id: REQUEST_ID.optional().describe("a unique id for this meal; reuse it when you retry the same call. 8–64 characters: letters, digits, _ or -."),
-        meal: z.enum(MEALS).optional().describe("breakfast, lunch, dinner or snacks. Omit to let Mike choose from the person's local time; ask the person first if it is genuinely unclear. If the person hid that meal in the app, the log goes to their first visible meal instead."),
-        date: z.string().optional().describe("Local date eaten, YYYY-MM-DD. Defaults to today in the person's time zone."),
-        timezone: z.string().max(64).optional().describe('IANA time zone, e.g. "Europe/London". Defaults to the one on the person\'s diary.'),
+        ...whenFields,
         items: z.array(itemSchema).min(1).max(MAX_ITEMS).describe("Every food in this meal."),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -282,11 +201,8 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     async (input) => {
       const denied = needScope(ctx, "diary:write");
       if (denied) return denied;
-      const grantId = ctx.props.grantId;
-      if (!grantId) return fail("reconnect_required", "This connection is not fully set up. Ask the person to reconnect the Mike connector.");
-
       return track(async () => {
-        // 1. resolve every item BEFORE writing anything: a bad id or an unmatched food fails the whole call cleanly. No database, no budget.
+        // resolve every item BEFORE writing anything: a bad id or an unmatched food fails the whole call cleanly. No database, no budget.
         const resolved: Resolved[] = [];
         const problems: string[] = [];
         for (const [index, item] of input.items.entries()) {
@@ -297,109 +213,36 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
         if (problems.length) {
           return fail("unresolved_items", `Nothing was logged. ${problems.join(" ")}`, { problems });
         }
-
-        // 2. a retry of a meal already in the diary under this request_id is a replay: answer from the diary, spend no write budget.
-        const requestId = input.request_id;
-        if (requestId) {
-          // the replay lookup is a read: a runaway agent resending one request_id is stopped by the same daily cap
-          const readLimited = await needReadBudget(ctx);
-          if (readLimited) return readLimited;
-          const earlier = await ctx.db.listEntriesByClientIds(replayKeys(grantId, requestId));
-          if (earlier.length) return replayMeal(ctx, grantId, requestId, resolved, earlier);
-        }
-
-        const limited = await needWriteBudget(ctx);
-        if (limited) return limited;
-
-        const day = await resolveDay(ctx, input);
-        if (!isDayRef(day)) return day;
-        const now = ctx.now();
-        const nowIso = now.toISOString();
-        const local = localParts(now, day.timezone);
-        const requestedMeal: MealSlot = input.meal ?? mealSlotAt(local.hour, local.minute);
-        const meal = await resolveMealForAccount(ctx, requestedMeal);
-        const batch = ctx.uuid();
-        const dayRow = await ctx.db.getOrCreateDay(day.date, day.timezone, nowIso, ctx.uuid());
-
-        // 3. custom foods first (entries reference them). With a request_id their keys are deterministic, so a retry reuses them.
-        const owner = ctx.props.userId;
-        const client = ctx.props.clientName.slice(0, 80);
-        const customRows: CustomFoodRow[] = [];
-        const customClientOf = new Map<number, string>();
-        for (const [index, r] of resolved.entries()) {
-          if (r.kind !== "estimate") continue;
-          const clientId = requestId ? replayKey(grantId, requestId, index) : `agent:${grantId}:${ctx.uuid()}`;
-          customRows.push(customFoodRow(r, owner, ctx.uuid(), clientId, nowIso));
-          customClientOf.set(index, clientId);
-        }
-        const storedIds = await storeCustomFoods(ctx, customRows, requestId !== undefined);
-        if (!storedIds) return reusedRequestId();
-
-        // 4. entries: immutable snapshots, idempotency keys, agent provenance inside the packed servings snapshot.
-        const entryRows: EntryRow[] = [];
-        const itemsOut: Record<string, unknown>[] = [];
-        for (const [index, r] of resolved.entries()) {
-          const entryUuid = ctx.uuid();
-          const clientEntryId = requestId ? replayKey(grantId, requestId, index) : `agent:${grantId}:${entryUuid}`;
-          const agent = { client, grantId, batch, ...(r.kind === "estimate" ? { estimate: true } : {}) };
-          let foodRefId: string | null = null;
-          let servingsSnapshot: unknown;
-          if (r.kind === "catalogue") {
-            servingsSnapshot = { ...(packServingsSnapshot(r.food.id, r.food.servings) as object), agent };
-          } else {
-            foodRefId = storedIds.get(customClientOf.get(index) ?? "") ?? null;
-            if (!foodRefId) throw new Error("custom food missing for an estimate item");
-            // custom_foods has only 10 nutrient columns; the entry's snapshot has everything. Pack the app's own snapshot-food id
-            // (`snap-<clientEntryId>`, see sync/adapter.ts) so the app builds the food from the full snapshot instead of resolving
-            // the 10-column row, which would drop carbs, fat and the other micros from its day totals.
-            servingsSnapshot = { ...(packServingsSnapshot(`${SNAPSHOT_FOOD_PREFIX}${clientEntryId}`, [{ label: `${r.grams} g`, grams: r.grams }]) as object), agent };
-          }
-          const per100 = r.kind === "catalogue" ? per100gOf(r.food) : r.per100;
-          const row: EntryRow = {
-            id: entryUuid,
-            owner_id: owner,
-            diary_day_id: dayRow.id,
-            client_entry_id: clientEntryId,
-            food_ref_type: r.kind === "catalogue" ? "catalogue" : "custom",
-            food_ref_id: foodRefId,
-            food_name: r.kind === "catalogue" ? r.food.name : r.name,
-            food_qualifier: r.kind === "catalogue" ? (r.food.qualifier ?? null) : AGENT_QUALIFIER,
-            food_source: r.kind === "catalogue" ? r.food.source : "label",
-            fdc_id: r.kind === "catalogue" ? (r.food.fdcId ?? null) : null,
-            catalogue_version: null,
-            per_100g_snapshot: per100,
-            servings_snapshot: servingsSnapshot,
-            grams: r.grams,
-            meal,
-            added_at: nowIso,
-            updated_at: nowIso,
-            edit_version: 1,
-            deleted_at: null,
-          };
-          entryRows.push(row);
-          itemsOut.push(itemOut(r, row));
-        }
-
-        // 5. write the entries in one request. If a parallel call with the same request_id wrote them first, this is a replay.
-        try {
-          await ctx.db.insertEntries(entryRows);
-        } catch (error) {
-          if (!requestId || !isUniqueConflict(error)) throw error;
-          const raced = await ctx.db.listEntriesByClientIds(replayKeys(grantId, requestId));
-          if (!raced.length) throw error;
-          return replayMeal(ctx, grantId, requestId, resolved, raced);
-        }
-
-        // 6. report.
-        return mealReport(ctx, {
-          dayRow,
-          meal,
-          mealChosenBy: (input.meal ? "agent" : `mike from local time (${String(local.hour).padStart(2, "0")}:${String(local.minute).padStart(2, "0")} ${day.timezone})`) + (meal !== requestedMeal ? ` (the person hid ${requestedMeal}, so it went to their first visible meal)` : ""),
-          items: itemsOut,
-          mealRows: entryRows,
-          alreadyLogged: false,
-        });
+        return logFoods(ctx, input, resolved);
       });
+    },
+  );
+
+  /* ---------------------------------------------------------- quick_log */
+  server.registerTool(
+    "quick_log",
+    {
+      title: "Quick-log calories and macros",
+      description:
+        "Log ONE entry with numbers you already have, exactly as given: calories, and any macros, vitamins and minerals the person told you or you read from a label. Nothing is matched to the catalogue, and anything you leave out stays unknown, not zero. Use log_meal instead whenever you know the foods, because it fills in all 28 nutrients. Always pass a request_id and retry ONCE with the SAME request_id. undo_last removes it.",
+      inputSchema: {
+        request_id: REQUEST_ID.optional().describe("A unique id for this entry; reuse it when you retry the same call. 8–64 characters: letters, digits, _ or -."),
+        name: z.string().trim().min(1).max(120).describe('What to call it in the diary, e.g. "Protein shake" or "Lunch out".'),
+        kcal: z.number().min(0).max(10_000).describe("Calories in total."),
+        protein_g: z.number().min(0).max(1000).optional().describe("Protein in grams, in total."),
+        carbs_g: z.number().min(0).max(2000).optional().describe("Carbohydrate in grams, in total."),
+        fat_g: z.number().min(0).max(1000).optional().describe("Fat in grams, in total."),
+        fiber_g: z.number().min(0).max(500).optional().describe("Fibre in grams, in total."),
+        micros: estimateSchema.shape.micros,
+        grams: z.number().min(1).max(3000).optional().describe("Weight, if you know it. Without it the entry shows as one 100 g serving."),
+        ...whenFields,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async (input) => {
+      const denied = needScope(ctx, "diary:write");
+      if (denied) return denied;
+      return track(() => logFoods(ctx, input, [estimated(input.name, input.grams ?? QUICK_GRAMS, input, { quick: true })]));
     },
   );
 
@@ -409,10 +252,11 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "See what is logged for a day",
       description:
-        "Read one day of the person's diary: entries (with entry_id), totals, targets and the 5 nutrients furthest from target. Call it only when the person asks what they have logged, or to check for a duplicate before logging a meal you are unsure of. Do not call it after each log.",
+        "Read one day of the person's diary: every entry (id, food, meal, grams, calories, macros, and any note), totals, targets and the 5 nutrients furthest from target. Set include_micros for all 28 vitamins and minerals. Call it only when the person asks about that day, or to check for a duplicate before logging a meal you are unsure of. Do not call it after each log. For several days, use get_nutrition_history.",
       inputSchema: {
         date: z.string().optional().describe("Local date, YYYY-MM-DD. Defaults to today."),
         timezone: z.string().max(64).optional().describe("IANA time zone. Defaults to the one on the person's diary."),
+        include_micros: z.boolean().optional().describe("Also return the day's amount, target and percent for all 28 vitamins and minerals."),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -431,10 +275,24 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
         return ok({
           date: day.date,
           timezone: day.timezone,
-          entries: entries.map((e) => ({ id: e.id, name: e.food_name, grams: Number(e.grams), meal: e.meal, kcal: entryKcal(e), by_agent: e.client_entry_id.startsWith("agent:") })),
+          entries: entries.map((e) => {
+            const meta = agentMeta(e);
+            return {
+              id: e.id,
+              name: e.food_name,
+              grams: Number(e.grams),
+              ...(meta.serving ? { servings: `${meta.serving.count} × ${meta.serving.label}` } : {}),
+              meal: e.meal,
+              ...knownMacrosOf(sumPortions(portionsOf([e]))),
+              by_agent: e.client_entry_id.startsWith("agent:"),
+              ...(meta.source ? { source: meta.source } : {}),
+              ...(meta.note ? { note: meta.note } : {}),
+            };
+          }),
           totals: macrosOf(totals),
           targets: { source: targets.source, kcal: targets.kcal.target, protein_g: targets.protein_g, carbs_g: targets.carbs_g, fat_g: targets.fat_g, note: targets.note },
           biggest_gaps: entries.length ? biggestGaps(totals, profile, 5) : [],
+          ...(input.include_micros ? { micronutrients: microsOf(totals, profile) } : {}),
           ...(entries.length === 0 ? { note: "Nothing is logged for this day yet." } : {}),
         });
       });
@@ -502,7 +360,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Undo the last meal this connection logged",
       description:
-        "Remove the whole most recent log_meal this connection made, every food in it, in one step. Use it only when the person asks to undo or correct the last meal. It never removes entries the person added in the app or that other connections added. To remove one food, use delete_entry.",
+        "Remove the whole most recent log_meal or quick_log this connection made, every food in it, in one step. Use it only when the person asks to undo or correct the last meal. It never removes entries the person added in the app or that other connections added. To remove one food, use delete_entry.",
       inputSchema: {},
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
@@ -540,7 +398,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Read the workout summary the person shared",
       description:
-        "Read the ONE workout summary the person explicitly chose to share with this connection. It is not their diary, their full training history or anything an agent queued for review. If they have not shared one, summary is null. Call it only when the person asks about the workout summary they shared.",
+        "Read the ONE workout summary the person explicitly chose to share with this connection. It is not their diary, their full training history (use list_workouts for that) or anything an agent queued for review. If they have not shared one, summary is null. Call it only when the person asks about the workout summary they shared.",
       inputSchema: {},
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -614,6 +472,8 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     },
   );
 
+  registerCoachTools(server, ctx);
+
   /* ---------------------------------------------------------- prompt */
   server.registerPrompt(
     "log_food_photo",
@@ -629,6 +489,133 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
       messages: [{ role: "user", content: { type: "text", text: LOG_FOOD_PHOTO_PROMPT({ meal, note }) } }],
     }),
   );
+}
+
+/* ------------------------------------------------------------------ logging */
+
+interface LogRequest {
+  request_id?: string;
+  meal?: MealSlot;
+  date?: string;
+  timezone?: string;
+  source?: string;
+  note?: string;
+}
+
+/** Writes resolved foods as one batch and reports it. Shared by log_meal and quick_log, so both replay, undo and count the same. */
+async function logFoods(ctx: ToolContext, input: LogRequest, resolved: Resolved[]): Promise<CallToolResult> {
+  const grantId = ctx.props.grantId;
+  if (!grantId) return fail("reconnect_required", "This connection is not fully set up. Ask the person to reconnect the Mike connector.");
+
+  // 1. a retry of a meal already in the diary under this request_id is a replay: answer from the diary, spend no write budget.
+  const requestId = input.request_id;
+  if (requestId) {
+    // the replay lookup is a read: a runaway agent resending one request_id is stopped by the same daily cap
+    const readLimited = await needReadBudget(ctx);
+    if (readLimited) return readLimited;
+    const earlier = await ctx.db.listEntriesByClientIds(replayKeys(grantId, requestId));
+    if (earlier.length) return replayMeal(ctx, grantId, requestId, resolved, earlier);
+  }
+
+  const limited = await needWriteBudget(ctx);
+  if (limited) return limited;
+
+  const day = await resolveDay(ctx, input);
+  if (!isDayRef(day)) return day;
+  const now = ctx.now();
+  const nowIso = now.toISOString();
+  const local = localParts(now, day.timezone);
+  const requestedMeal: MealSlot = input.meal ?? mealSlotAt(local.hour, local.minute);
+  const meal = await resolveMealForAccount(ctx, requestedMeal);
+  const batch = ctx.uuid();
+  const dayRow = await ctx.db.getOrCreateDay(day.date, day.timezone, nowIso, ctx.uuid());
+
+  // 2. custom foods first (entries reference them). With a request_id their keys are deterministic, so a retry reuses them.
+  const owner = ctx.props.userId;
+  const client = ctx.props.clientName.slice(0, 80);
+  const customRows: CustomFoodRow[] = [];
+  const customClientOf = new Map<number, string>();
+  for (const [index, r] of resolved.entries()) {
+    if (r.kind !== "estimate") continue;
+    const clientId = requestId ? replayKey(grantId, requestId, index) : `agent:${grantId}:${ctx.uuid()}`;
+    customRows.push(customFoodRow(r, owner, ctx.uuid(), clientId, nowIso));
+    customClientOf.set(index, clientId);
+  }
+  const storedIds = await storeCustomFoods(ctx, customRows, requestId !== undefined);
+  if (!storedIds) return reusedRequestId();
+
+  // 3. entries: immutable snapshots, idempotency keys, agent provenance inside the packed servings snapshot.
+  const entryRows: EntryRow[] = [];
+  const itemsOut: Record<string, unknown>[] = [];
+  for (const [index, r] of resolved.entries()) {
+    const entryUuid = ctx.uuid();
+    const clientEntryId = requestId ? replayKey(grantId, requestId, index) : `agent:${grantId}:${entryUuid}`;
+    const agent: AgentMeta = {
+      client,
+      grantId,
+      batch,
+      ...(r.kind === "estimate" ? { estimate: true } : {}),
+      ...(input.source ? { source: input.source } : {}),
+      ...(input.note ? { note: input.note } : {}),
+      ...(r.serving ? { serving: { count: r.serving.count, label: r.serving.label } } : {}),
+    };
+    let foodRefId: string | null = null;
+    let servingsSnapshot: unknown;
+    if (r.kind === "catalogue") {
+      servingsSnapshot = { ...(packServingsSnapshot(r.food.id, r.food.servings) as object), agent };
+    } else {
+      foodRefId = storedIds.get(customClientOf.get(index) ?? "") ?? null;
+      if (!foodRefId) throw new Error("custom food missing for an estimate item");
+      // custom_foods has only 10 nutrient columns; the entry's snapshot has everything. Pack the app's own snapshot-food id
+      // (`snap-<clientEntryId>`, see sync/adapter.ts) so the app builds the food from the full snapshot instead of resolving
+      // the 10-column row, which would drop carbs, fat and the other micros from its day totals.
+      servingsSnapshot = { ...(packServingsSnapshot(`${SNAPSHOT_FOOD_PREFIX}${clientEntryId}`, [r.serving ? { label: r.serving.label, grams: r.serving.grams } : { label: r.quick ? "1 serving" : `${r.grams} g`, grams: r.grams }]) as object), agent };
+    }
+    const per100 = r.kind === "catalogue" ? per100gOf(r.food) : r.per100;
+    const row: EntryRow = {
+      id: entryUuid,
+      owner_id: owner,
+      diary_day_id: dayRow.id,
+      client_entry_id: clientEntryId,
+      food_ref_type: r.kind === "catalogue" ? "catalogue" : "custom",
+      food_ref_id: foodRefId,
+      food_name: r.kind === "catalogue" ? r.food.name : r.name,
+      food_qualifier: r.kind === "catalogue" ? (r.food.qualifier ?? null) : r.quick ? QUICK_QUALIFIER : AGENT_QUALIFIER,
+      food_source: r.kind === "catalogue" ? r.food.source : "label",
+      fdc_id: r.kind === "catalogue" ? (r.food.fdcId ?? null) : null,
+      catalogue_version: null,
+      per_100g_snapshot: per100,
+      servings_snapshot: servingsSnapshot,
+      grams: r.grams,
+      meal,
+      added_at: nowIso,
+      updated_at: nowIso,
+      edit_version: 1,
+      deleted_at: null,
+    };
+    entryRows.push(row);
+    itemsOut.push(itemOut(r, row));
+  }
+
+  // 4. write the entries in one request. If a parallel call with the same request_id wrote them first, this is a replay.
+  try {
+    await ctx.db.insertEntries(entryRows);
+  } catch (error) {
+    if (!requestId || !isUniqueConflict(error)) throw error;
+    const raced = await ctx.db.listEntriesByClientIds(replayKeys(grantId, requestId));
+    if (!raced.length) throw error;
+    return replayMeal(ctx, grantId, requestId, resolved, raced);
+  }
+
+  // 5. report.
+  return mealReport(ctx, {
+    dayRow,
+    meal,
+    mealChosenBy: (input.meal ? "agent" : `mike from local time (${String(local.hour).padStart(2, "0")}:${String(local.minute).padStart(2, "0")} ${day.timezone})`) + (meal !== requestedMeal ? ` (the person hid ${requestedMeal}, so it went to their first visible meal)` : ""),
+    items: itemsOut,
+    mealRows: entryRows,
+    alreadyLogged: false,
+  });
 }
 
 /* ------------------------------------------------------------------ log_meal helpers */
@@ -664,14 +651,15 @@ async function mealReport(
 
 /** One item of a log_meal report, read from the entry that holds it, so a replay reports exactly what is stored. */
 function itemOut(r: Resolved, row: EntryRow): Record<string, unknown> {
-  const m = macrosOf(sumPortions([{ per100: row.per_100g_snapshot, grams: Number(row.grams) }]));
+  const m = knownMacrosOf(sumPortions([{ per100: row.per_100g_snapshot, grams: Number(row.grams) }]));
   return {
     entry_id: row.id,
     requested: r.requestedName,
     matched: row.food_name + (row.food_qualifier && r.kind === "catalogue" ? `, ${row.food_qualifier}` : ""),
     source: r.kind === "catalogue" ? "catalogue" : "agent_estimate",
-    ...(r.kind === "catalogue" ? { match: r.how, confidence: r.confidence } : { note: "No confident catalogue match: logged from your estimate (only the nutrients you gave are known)." }),
+    ...(r.kind === "catalogue" ? { match: r.how, confidence: r.confidence } : { note: r.exact ? "Logged with exactly the numbers you gave (only those nutrients are known)." : "No confident catalogue match: logged from your estimate (only the nutrients you gave are known)." }),
     grams: r.grams,
+    ...(r.serving ? { servings: `${r.serving.count} × ${r.serving.label}` } : {}),
     kcal: m.kcal,
     protein_g: m.protein_g,
     carbs_g: m.carbs_g,
@@ -688,7 +676,9 @@ async function replayMeal(ctx: ToolContext, grantId: string, requestId: string, 
   const rowsInOrder = resolved.map((_, index) => byKey.get(replayKey(grantId, requestId, index)));
   const sameFoods = resolved.every((r, index) => {
     const row = rowsInOrder[index];
-    return !!row && Number(row.grams) === r.grams && row.food_name === (r.kind === "catalogue" ? r.food.name : r.name);
+    return !!row && Number(row.grams) === r.grams && row.food_name === (r.kind === "catalogue" ? r.food.name : r.name)
+      // numbers given to be logged exactly are part of what makes it the same request
+      && !(r.kind === "estimate" && r.exact && Number((row.per_100g_snapshot as Record<string, number>).energy) !== r.per100.energy);
   });
   if (earlier.length !== resolved.length || !sameFoods) return reusedRequestId();
   if (earlier.some((row) => row.deleted_at)) {
@@ -750,34 +740,48 @@ async function removeOrphanedFoods(ctx: ToolContext, grantId: string, entries: E
 /* ------------------------------------------------------------------ item resolution */
 
 type Resolved =
-  | { kind: "catalogue"; food: Food; grams: number; requestedName: string; how: "catalogue_id" | "name_match"; confidence: MatchConfidence | "given" }
-  | { kind: "estimate"; name: string; grams: number; requestedName: string; per100: Record<string, number>; perPortion: Partial<Record<NutrientId, number>> };
+  | { kind: "catalogue"; food: Food; grams: number; serving?: Item["servings"]; requestedName: string; how: "catalogue_id" | "name_match"; confidence: MatchConfidence | "given" }
+  | { kind: "estimate"; name: string; grams: number; serving?: Item["servings"]; requestedName: string; per100: Record<string, number>; perPortion: Partial<Record<NutrientId, number>>; exact?: boolean; quick?: boolean };
+
+/** A food from the agent's own numbers for the whole portion. A nutrient it left out stays unknown. */
+function estimated(
+  name: string,
+  grams: number,
+  n: { kcal: number; protein_g?: number; carbs_g?: number; fat_g?: number; fiber_g?: number; micros?: Partial<Record<NutrientId, number>> },
+  how: { exact?: boolean; quick?: boolean; serving?: Item["servings"] } = {},
+): Extract<Resolved, { kind: "estimate" }> {
+  const perPortion: Partial<Record<NutrientId, number>> = {};
+  const given: [NutrientId, number | undefined][] = [["energy", n.kcal], ["protein", n.protein_g], ["carbohydrates", n.carbs_g], ["totalFat", n.fat_g], ["fiber", n.fiber_g]];
+  for (const [id, v] of given) if (v !== undefined) perPortion[id] = v;
+  for (const [id, v] of Object.entries(n.micros ?? {})) if (typeof v === "number" && !(id in perPortion)) perPortion[id as NutrientId] = v;
+  const per100: Record<string, number> = {};
+  for (const [id, v] of Object.entries(perPortion)) per100[id] = round((v * 100) / grams, 3);
+  return { kind: "estimate", name, grams, requestedName: name, per100, perPortion, ...how, exact: how.exact || how.quick };
+}
 
 function resolveItem(item: Item): Resolved | { problem: string } {
-  const grams = Math.round(item.grams * 10) / 10;
+  const weight = item.grams ?? (item.servings ? item.servings.count * item.servings.grams : null);
+  if (weight === null) return { problem: "no portion. Send grams, or servings with count, label and the grams of one." };
+  if (weight < 1 || weight > 3000) return { problem: "that portion is not between 1 g and 3000 g." };
+  const grams = Math.round(weight * 10) / 10;
   const requestedName = item.name;
+  // `serving` is only kept when it explains the weight that is stored
+  const serving = item.servings && Math.abs(item.servings.count * item.servings.grams - grams) <= Math.max(1, grams * 0.02) ? item.servings : undefined;
+  if (item.use_estimate) {
+    return item.estimate
+      ? estimated(item.name, grams, item.estimate, { exact: true, serving })
+      : { problem: "use_estimate needs an estimate (kcal, protein_g, carbs_g, fat_g)." };
+  }
   if (item.catalogue_id) {
     const food = getFoodById(item.catalogue_id);
     if (!food) return { problem: `catalogue_id "${item.catalogue_id.slice(0, 40)}" does not exist. Call search_foods and use an id it returned, or omit catalogue_id.` };
-    return { kind: "catalogue", food, grams, requestedName, how: "catalogue_id", confidence: "given" };
+    return { kind: "catalogue", food, grams, serving, requestedName, how: "catalogue_id", confidence: "given" };
   }
   const match = catalogueSize() > 0 ? matchByName(item.name) : null;
   if (match && match.confidence !== "low") {
-    return { kind: "catalogue", food: match.food, grams, requestedName, how: "name_match", confidence: match.confidence };
+    return { kind: "catalogue", food: match.food, grams, serving, requestedName, how: "name_match", confidence: match.confidence };
   }
-  if (item.estimate) {
-    const perPortion: Partial<Record<NutrientId, number>> = {
-      energy: item.estimate.kcal,
-      protein: item.estimate.protein_g,
-      carbohydrates: item.estimate.carbs_g,
-      totalFat: item.estimate.fat_g,
-      ...(item.estimate.fiber_g !== undefined ? { fiber: item.estimate.fiber_g } : {}),
-    };
-    for (const [id, v] of Object.entries(item.estimate.micros ?? {})) if (typeof v === "number" && !(id in perPortion)) perPortion[id as NutrientId] = v;
-    const per100: Record<string, number> = {};
-    for (const [id, v] of Object.entries(perPortion)) per100[id] = round((v * 100) / grams, 3);
-    return { kind: "estimate", name: item.name, grams, requestedName, per100, perPortion };
-  }
+  if (item.estimate) return estimated(item.name, grams, item.estimate, { serving });
   const near = match ? ` The closest catalogue record was "${match.food.name}" but it is not a confident match.` : "";
   return { problem: `no confident catalogue match.${near} Call search_foods, then pass catalogue_id; or include an estimate (kcal, protein_g, carbs_g, fat_g).` };
 }

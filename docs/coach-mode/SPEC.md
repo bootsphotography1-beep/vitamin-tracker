@@ -351,7 +351,7 @@ The full sourced comparison (10 vendors, read 2026-12-15, every claim with its U
 
 **How it fits Mike's architecture**
 - **Store:** one `localStorage` envelope, `mike:coach:v1` (`CoachStore`). Guests get Train too, with no account wall, matching Mike's guest-first rule. At about 2 KB per session, a year of 4 sessions a week is about 400 KB, well inside WKWebView's localStorage. If history grows past about 2 MB, move sessions to IndexedDB behind the same store API.
-- **Sync-ready shape, no sync:** sessions keep `updatedAt`, `editVersion` and `deletedAt` so a later sync can be added without migrating the store, but nothing reads or sends them now. No `account_documents` kinds and no tables are added.
+- **On the device by default, opt-in account copy:** sessions keep `updatedAt`, `editVersion` and `deletedAt`. Nothing leaves the device until the person turns on "Save workouts to your account" in Train settings (`src/lib/train/workoutSync.ts`, tables in `20261222010000_workout_sync.sql`). No `account_documents` kinds are used.
 - **Units:** `TypedLoad { amount, unit }` is stored as typed and never converted for display (the diary's rule from 2026-12-14). kg is derived for maths only.
 - **Rest timer:** stored as an `endAt` timestamp, not a running JS interval (WKWebView pauses timers in the background), plus a local notification through the existing `nativeNotifications`, subject to the person's notification permission.
 - **Unfinished session recovery:** reuse the diary's durable draft pattern, so a session survives app kill or relaunch, surfaced via the minimized "Workout in progress" bubble (r3).

@@ -12,7 +12,7 @@ export interface MockUser {
 type Row = Record<string, unknown>;
 
 export class SupabaseMock {
-  tables: Record<string, Row[]> = { diary_days: [], diary_entries: [], custom_foods: [], account_documents: [] };
+  tables: Record<string, Row[]> = { diary_days: [], diary_entries: [], custom_foods: [], account_documents: [], workout_sync: [], workout_items: [] };
   users: MockUser[] = [];
   /** access token -> user id */
   accessTokens = new Map<string, string>();
@@ -91,12 +91,16 @@ export class SupabaseMock {
     const token = (req.headers.get("authorization") ?? "").replace(/^Bearer /i, "");
     const uid = this.accessTokens.get(token);
     if (!uid) return json({ code: "PGRST301", message: "JWT expired" }, 401);
-    const ownerCol = table === "diary_days" || table === "diary_entries" || table === "custom_foods" || table === "account_documents" ? "owner_id" : "owner_id";
+    const ownerCol = "owner_id";
 
     const matches = (row: Row) =>
       row[ownerCol] === uid && // RLS: select/update only your own rows
       [...url.searchParams.entries()].every(([k, v]) => {
-        if (["select", "order", "limit"].includes(k)) return true;
+        if (["select", "order", "limit", "offset"].includes(k)) return true;
+        if (k === "and") return v.slice(1, -1).split(",").every((part) => {
+          const [, col, op, value] = /^(\w+)\.(gte|lte)\.(.+)$/.exec(part)!;
+          return row[col] != null && (op === "gte" ? String(row[col]) >= value : String(row[col]) <= value);
+        });
         if (v === "is.null") return row[k] == null;
         if (v.startsWith("in.(")) return v.slice(4, -1).split(",").map((x) => x.replace(/^"|"$/g, "")).includes(String(row[k]));
         if (v.startsWith("eq.")) return String(row[k]) === v.slice(3);
@@ -118,8 +122,9 @@ export class SupabaseMock {
           return 0;
         });
       }
-      const limit = Number(url.searchParams.get("limit") ?? 1000);
-      return json(out.slice(0, limit).map((r) => structuredClone(r)), 200);
+      const limit = Math.min(1000, Number(url.searchParams.get("limit") ?? 1000)); // max_rows
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      return json(out.slice(offset, offset + limit).map((r) => structuredClone(r)), 200);
     }
 
     if (req.method === "POST") {

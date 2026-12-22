@@ -12,12 +12,14 @@ import { TrainOverlays } from "./TrainOverlays";
 import { useWorkoutHeartRate } from "./useHeartRate";
 import { useRestCues } from "./useRestCues";
 import { useHealthWorkouts } from "./useHealthWorkouts";
+import { useWorkoutSync, type WorkoutSyncApi } from "./useWorkoutSync";
 import { navItem, type NavItemId } from "../navItems";
 import "./train.css";
 
 type Page = "mealEntry" | "workoutEntry" | "logger" | "chat" | "quick" | "summary" | "records" | null;
 interface Value {
   health: ReturnType<typeof useHealthWorkouts>;
+  sync: WorkoutSyncApi;
   heartRateMessage: string;
   saveSession: (session: Training["sessions"][number], attachTo?: string) => boolean;
   data: Training; setData: Dispatch<SetStateAction<Training>>; today: string;
@@ -60,6 +62,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     window.addEventListener("mike:training-erased", reset);
     return () => window.removeEventListener("mike:training-erased", reset);
   }, []);
+  const sync = useWorkoutSync(data, setData);
   // Only acknowledge an imported workout after local persistence succeeds.
   function saveSession(session: Training["sessions"][number], attachTo?: string) {
     const target = attachTo ? health.byId.get(attachTo)?.session : undefined;
@@ -97,7 +100,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
   // The Live Activity hears about a change only when something it shows changed.
   const activity = useMemo(() => data.draft ? JSON.stringify(workoutActivity(data.draft)) : "", [data.draft, t]);
   useEffect(() => { void syncWorkoutActivity(activity ? JSON.parse(activity) : null); }, [activity]);
-  return <Context.Provider value={{ data, setData, health, heartRateMessage, saveSession, today, premium, coaching, page, backLabel, show }}>
+  return <Context.Provider value={{ data, setData, health, sync, heartRateMessage, saveSession, today, premium, coaching, page, backLabel, show }}>
     {children}
     {!suspended && <TrainOverlays />}
     {failed && <div role="alert" className="tr-storage">{t("Device storage is full. Your latest changes haven’t been saved.")}</div>}

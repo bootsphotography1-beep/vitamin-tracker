@@ -8,6 +8,8 @@ const base = {
   csrf: "csrf-token",
   state: "state-123",
   providers: { apple: "/auth/apple?s=1", google: "/auth/google?s=1" },
+  approveAction: "/auth/approve",
+  returnTo: "claude.ai",
   emailStartAction: "/auth/email/start",
   emailVerifyAction: "/auth/email/verify",
   step: "choose" as const,
@@ -15,7 +17,7 @@ const base = {
 
 describe("code step carries the email to verify", () => {
   it("posts the email back with the code", () => {
-    const html = renderConsentPage({ clientName: "Claude", scopes: ["diary:write"], csrf: "c", state: "s", providers: { apple: "/a", google: "/g" }, emailStartAction: "/authorize/email/start", emailVerifyAction: "/authorize/email/verify", email: "a&b@example.com", step: "code" });
+    const html = renderConsentPage({ clientName: "Claude", scopes: ["diary:write"], csrf: "c", state: "s", providers: { apple: "/a", google: "/g" }, approveAction: "/authorize", returnTo: "claude.ai", emailStartAction: "/authorize/email/start", emailVerifyAction: "/authorize/email/verify", email: "a&b@example.com", step: "code" });
     expect(html).toContain('<input type="hidden" name="email" value="a&amp;b@example.com">');
   });
 });
@@ -85,19 +87,28 @@ describe("renderConsentPage", () => {
   it("approve step shows the user email, plain-word scopes and Allow/Cancel decisions", () => {
     const html = renderConsentPage({ ...base, step: "approve", userEmail: "fin@example.com" });
     expect(html).toContain("fin@example.com");
-    expect(html).toContain("Log food to your Mike diary");
-    expect(html).toContain("See today&#39;s food and your targets");
+    expect(html).toContain("Log food");
+    expect(html).toContain("See the food you’ve logged and your targets");
+    expect(html).toContain("claude.ai");
     expect(html).toContain('name="decision" value="approve"');
     expect(html).toContain('name="decision" value="deny"');
   });
 
   it("approve step shows workout scopes in plain words only when the client asked for them", () => {
     const html = renderConsentPage({ ...base, step: "approve", scopes: ["workout:read", "workout:write"] });
-    expect(html).toContain("See the workout summary you choose to share");
+    expect(html).toContain("Only what you save to your account or share in Mike");
     expect(html).toContain('form="grant" type="checkbox" name="scope" value="workout:read">');
     expect(html).toContain('form="grant" type="checkbox" name="scope" value="workout:write">');
-    expect(html).toContain("Suggest workouts for you to review in Mike");
-    expect(html).not.toContain("Log food to your Mike diary");
+    expect(html).toContain("Suggest workouts");
+    expect(html).not.toContain("Log food");
+  });
+
+  it("every form on every step names where it posts, so no step depends on the address it is served from", () => {
+    for (const step of ["choose", "code", "approve"] as const) {
+      const forms = renderConsentPage({ ...base, step }).match(/<form\b[^>]*>/g)!;
+      expect(forms.length).toBeGreaterThan(0);
+      for (const form of forms) expect(form, step).toMatch(/ action="\/auth\/[a-z/]+"/);
+    }
   });
 
   it("approve step drops unknown scopes", () => {
@@ -107,7 +118,7 @@ describe("renderConsentPage", () => {
       scopes: ["diary:write", "admin:everything" as "diary:read"],
     });
     expect(html).not.toContain("admin:everything");
-    expect(html).toContain("Log food to your Mike diary");
+    expect(html).toContain("Log food");
   });
 
   it("shows an error message escaped and with role=alert", () => {
@@ -126,9 +137,8 @@ describe("renderConsentPage", () => {
 });
 
 describe("renderDonePage and renderErrorPage", () => {
-  it("done page names the client", () => {
-    const html = renderDonePage({ clientName: "Cursor" });
-    expect(html).toContain("Cursor can now log food to Mike");
+  it("done page says the connection worked", () => {
+    expect(renderDonePage()).toContain("You’re connected");
   });
 
   it("error page escapes the message", () => {

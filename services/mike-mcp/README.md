@@ -1,6 +1,6 @@
 # mike-mcp
 
-Log food with your own AI. `mike-mcp` is a remote [Model Context Protocol](https://modelcontextprotocol.io) server that lets any MCP-capable agent (Claude, ChatGPT, Cursor, Claude Code or your own client) write meals to a person's Mike food diary.
+Log food, read your training and get coached with your own AI. `mike-mcp` is a remote [Model Context Protocol](https://modelcontextprotocol.io) server that lets any MCP-capable agent (Claude, ChatGPT, Cursor, Claude Code or your own client) write meals to a person's Mike food diary.
 
 A person sends their agent a meal photo. The agent works out the foods and grams, then calls Mike's tools. Mike matches each food against its USDA catalogue and writes it to the person's diary, which syncs to the Mike iPhone app. Mike tracks all 28 vitamins and minerals for each entry.
 
@@ -11,13 +11,23 @@ The photo is read by the agent, not by Mike. Mike only receives food names and g
 | Tool | What it does |
 | --- | --- |
 | `search_foods` | Find USDA catalogue entries that match a food name, and return their ids. |
-| `log_meal` | Write one or more matched foods, with grams, to the person's diary in one call. Pass a `request_id`, and reuse it when retrying the same call: a replay returns the original result with `already_logged: true` and logs nothing twice. |
-| `get_day` | Read today's logged food and nutrient totals. |
+| `log_meal` | Write one or more foods, with grams or servings, to the person's diary in one call. Takes the agent's own calorie, macro and micro estimate for foods Mike does not have, plus a `source` (photo, label, text, voice) and a short `note`. Pass a `request_id`, and reuse it when retrying the same call: a replay returns the original result with `already_logged: true` and logs nothing twice. |
+| `quick_log` | Write one entry with calories and any macros or micros exactly as given, with no catalogue match. Missing nutrients stay unknown. |
+| `get_day` | Read one day: each entry with calories, macros and notes, totals, targets and gaps, and all 28 micronutrients on request. |
+| `get_nutrition_history` | Read up to 92 days: calories and macros per day, unlogged days, the average day against targets, average micronutrients and the trend. |
 | `get_targets` | Read the person's daily nutrient targets. |
+| `get_profile` | Read the person's goal, age, height, weight, activity and diet. Needs `profile:read`. |
 | `delete_entry` | Remove one diary entry by id. Deleting it again succeeds with `already_deleted: true`. |
-| `undo_last` | Remove the most recent `log_meal` call the agent made, as one batch (every food in that meal). |
+| `undo_last` | Remove the most recent `log_meal` or `quick_log` call the agent made, as one batch (every food in that meal). |
+| `list_workouts` | Read finished workouts in a date range, with every set. |
+| `get_workout_details` | Read one workout in full, with the records it set. |
+| `get_exercise_history` | Read one exercise workout by workout, with estimated one-rep max. |
+| `get_personal_records` | Read the best sets for every exercise. |
+| `list_routines` | Read the routines (plans) the person built. |
 | `get_workout` | Read the one workout summary the person explicitly shared with this connection. |
 | `log_workout` | Queue one short strength workout for today for the person to review in the Mike app. Pass a `request_id`; a replay with the same `request_id` and text returns `already_queued: true` and never overwrites a pending workout. |
+
+None of the tools checks for a Mike subscription.
 
 For the exact instructions an agent should follow, see [docs/agent-instructions.md](./docs/agent-instructions.md).
 
@@ -31,7 +41,7 @@ Mike sends these rules to every agent when it connects. They are short on purpos
 4. **Keep calls few.** About 5 tool calls per message at most. No polling and no loops.
 5. **Respect limits.** On a `rate_limited` result, stop, tell the person, and wait `retry_after` seconds.
 6. **Photos stay with the agent.** The agent names the foods and estimates grams. Send names and grams only, never the image.
-7. **Workouts are explicit and reviewed.** `get_workout` reads only the one summary the person chose to share. `log_workout` queues one short, typed workout for today (for example "Bench press 3x8 60kg") for the person to review in the Mike app; nothing is saved to their training until they approve it. Always send a `request_id`, retry once with the same one, and never queue another while one is waiting.
+7. **Workouts are explicit and reviewed.** The history tools work only while the person saves workouts to their account. `get_workout` reads only the one summary the person chose to share. `log_workout` queues one short, typed workout for today (for example "Bench press 3x8 60kg") for the person to review in the Mike app; nothing is saved to their training until they approve it. Always send a `request_id`, retry once with the same one, and never queue another while one is waiting.
 
 ## Authentication
 
@@ -40,15 +50,24 @@ Mike sends these rules to every agent when it connects. They are short on purpos
 - **Sign-in through Supabase**: Apple, Google, or an email one-time code. The consent page is served from `src/ui/`.
 - **Scopes**:
   - `diary:write`: log food to the person's Mike diary.
-  - `diary:read`: see today's food and the person's targets.
-  - `workout:read`: see the one workout summary the person explicitly shares with the connection.
+  - `diary:read`: see the logged food and the person's targets.
+  - `profile:read`: see age, height, weight, goal and diet.
+  - `workout:read`: see workouts the person saves to their account, and the one summary they explicitly share with the connection.
   - `workout:write`: suggest one workout at a time for the person to review in Mike.
-- **Workout scopes are opt-in.** A client that omits `scope` gets the diary scopes only (`diary:read`, `diary:write`). Workout scopes are granted only when the client requests them and the person checks each requested permission, and existing grants are never widened when new scopes are added.
-- People can see and revoke connected agents in **Mike → More → Connected agents** (in app builds that set `VITE_AGENT_MCP_URL`), or remove the connector in their AI app.
+- **The profile and workout scopes are opt-in.** A client that omits `scope` gets the diary scopes only (`diary:read`, `diary:write`). The others are granted only when the client requests them and the person checks each requested permission, and existing grants are never widened when new scopes are added.
+- People can see and revoke connected agents in **Mike → Profile → Connect an agent** (in app builds that set `VITE_AGENT_MCP_URL`), or remove the connector in their AI app.
+
+## Workout history (opt-in)
+
+Workouts live on the person's device. If they turn on **Save workouts to your account** (Train settings in the app), the app keeps a copy of finished workouts, routines and custom exercises in `workout_items` (`supabase/migrations/20261222010000_workout_sync.sql`), and the history tools read it as the signed-in person, under row level security.
+
+- Two permissions are needed: the connection's `workout:read` scope and the person's switch. Off answers `workout_history_off`; a database without the tables answers `workout_history_unavailable`.
+- Turning the switch off deletes the account copy in the same transaction, so agents lose access at once.
+- Workouts from Apple Health are never copied. Volume and personal records use the app's own functions (`src/lib/train`).
 
 ## Workout exchange (device-local)
 
-Mike can carry two small workout values per connection, both stored encrypted in that grant's `GrantVault` Durable Object (bound to the vault id, deleted on revoke). There is no workout database or new table.
+Mike can also carry two small workout values per connection, both stored encrypted in that grant's `GrantVault` Durable Object (bound to the vault id, deleted on revoke).
 
 - the ONE workout summary the person explicitly chose to share, so the agent can read it with `get_workout`;
 - the ONE typed workout an agent queued with `log_workout` for the person to review, approve or discard in the app.
@@ -124,7 +143,7 @@ An **active user** is a person who uses their agent on a given day. The estimate
 | KV deletes and list | 1,000 each | 0 unless a person revokes a connection | not binding |
 | Durable Object storage | 5 GB total | a few KB per person (estimate) | not binding |
 
-Per-invocation limits do not add up across users, so they are not in the table: Workers CPU is 10 ms per HTTP request, subrequests 50 per request, Worker size 64 MiB uncompressed, and startup 1 second. Our Worker is 6.3 MiB uncompressed and 1.4 MiB gzipped (`npm run bundle-size`). Each Supabase call is one subrequest.
+Per-invocation limits do not add up across users, so they are not in the table: Workers CPU is 10 ms per HTTP request, subrequests 50 per request, Worker size 64 MiB uncompressed, and startup 1 second. Our Worker is 6.6 MiB uncompressed and 1.5 MiB gzipped (`npm run bundle-size`). Each Supabase call is one subrequest.
 
 **Which limit hits first:** KV writes. Access tokens last one day (see `src/index.ts`), so each active user costs about two writes a day. At about 500 active users, the daily KV write allowance is used up. Durable Object requests come next, at about 1,400 users.
 
@@ -186,14 +205,16 @@ MIT. See [LICENSE](./LICENSE).
 
 | Path | What |
 |---|---|
-| `src/index.ts` | Worker entry: `OAuthProvider` (`/token`, `/register`, `/.well-known/*`), `/mcp` + `/sse` → `MikeMcpAgent` |
-| `src/tools.ts` | The eight tools, the prompt, scope + rate-limit enforcement (transport independent) |
+| `src/index.ts` | Worker entry: `OAuthProvider` (`/token`, `/register`, `/.well-known/*`), `/mcp` → `MikeMcpAgent`. The OAuth resource is `${PUBLIC_BASE_URL}/mcp`. `/sse` is retired and answers 410 |
+| `src/tools.ts` | The logging tools, `get_day`, `get_targets`, the workout exchange and the prompt (transport independent) |
+| `src/coachTools.ts` | The coaching reads: nutrition history, profile and workout history; `src/workoutHistory.ts` turns stored workouts into answers |
+| `src/toolkit.ts` | What every tool shares: context, result shapes, scope and rate-limit checks |
 | `src/app.ts` | The only file importing the iPhone app's own modules (catalogue, search ranking, nutrients, DRI tables, targets, sync wire types) |
 | `src/vault.ts` | `GrantVault` Durable Object: encrypted Supabase refresh token (single-flight rotation), per-connection budgets (60 writes/hour, 300 reads/day), and the encrypted workout summary + pending workout |
 | `src/workout.ts` | Shared workout-exchange limits, types and request-id validation |
 | `src/oauth/authorize.ts` | `/authorize`, `/callback`, email-code sign-in, approval; `src/oauth/grants-api.ts` is `/api/grants` and the `/workout` exchange |
 | `src/supabase/` | Auth (Apple/Google PKCE, email OTP, refresh, `/user`) and PostgREST **as the user** (anon key + user JWT; RLS enforces ownership) |
-| `src/ui/` | Consent pages. `consent.stub.ts` is a placeholder; the UI agent's `consent.ts` replaces it |
+| `src/ui/` | Sign-in, allow, done and error pages (`consent.ts`, `html.ts`). `public/` holds the setup page and the shared `sprig.css`, font and icon |
 | `tests/` | vitest; `support/supabase-mock.ts` enforces the real schema's constraints and RLS |
 
 ### The approval form contract (for the UI)
@@ -202,7 +223,9 @@ All forms POST `application/x-www-form-urlencoded` with the hidden fields `csrf`
 
 - `emailStartAction` (`/authorize/email/start`): `email`
 - `emailVerifyAction` (`/authorize/email/verify`): `email`, `code`
-- **Approve / deny** (step `approve`): POST to **`/authorize`** with `decision=approve` or `decision=deny`
-  (Allow approves the displayed diary permissions. Each requested workout permission also requires its own checked `scope` box.)
-  A client that omits `scope` in its authorization request is offered the diary scopes only; workout scopes are opt-in and are
+- **Approve / deny** (step `approve`): `approveAction` (`/authorize`), with `decision=approve` or `decision=deny`.
+  Always set the form's `action`: after Apple or Google sign-in the page is served at `/callback?code=…`, and a form without one
+  posts back there. The Worker accepts that POST too, for pages that were already open.
+  (Allow approves the displayed diary permissions. Each requested profile or workout permission also requires its own checked `scope` box.)
+  A client that omits `scope` in its authorization request is offered the diary scopes only; the profile and workout scopes are opt-in and are
   never added to an existing grant.

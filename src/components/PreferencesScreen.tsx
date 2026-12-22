@@ -4,7 +4,6 @@ import { Icon } from "./ui/Icon";
 import { useAppState } from "../state/AppStateContext";
 import { useAuth } from "../state/AuthContext";
 import { usePremiumOptional } from "../state/PremiumContext";
-import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
 import { presentCustomerCenter, restoreRevenueCatPurchases } from "../lib/revenueCat";
 import { useSyncStatus } from "../state/SyncContext";
 import { syncProblem } from "./SyncStatus";
@@ -113,7 +112,6 @@ export function PreferencesScreen() {
   // Null outside a PremiumProvider (standalone tests): the RevenueCat bridge
   // fallback below keeps Restore purchases and Manage subscription working without one.
   const premium = usePremiumOptional();
-  const paywall = usePremiumPaywallOptional();
   const plan = usePlan();
   const [restoringPurchases, setRestoringPurchases] = useState(false);
   const [openingSubscriptions, setOpeningSubscriptions] = useState(false);
@@ -288,17 +286,15 @@ export function PreferencesScreen() {
   };
   // Connected agents (Figma 299:5875) is always listed under Help and extras. It works for a signed-in
   // account with a real identity (not an on-device one) where the MCP server is configured for this
-  // build, and connecting your own AI over MCP is Premium (owner, 2026-12-09; founding members count).
+  // build, Premium or not (Fin, 2026-12-22: no Pro block on using your own agent).
   // Where it can't work yet the row says so by where it goes: the agents page explains a build without
-  // the server, an account without a server identity goes to sign in, and a free account sees Premium.
+  // the server, and an account without a server identity goes to sign in.
   const openConnectedAgents = () => {
     haptic("light");
     if (agentMcpBaseUrl() === null) {
       setShowAgents(true);
     } else if (auth.status !== "authenticated" || !isUuid(auth.user?.id)) {
       dispatch({ type: "navigate", view: "account" });
-    } else if (premium?.isPremium !== true && paywall) {
-      paywall.openPaywall("account");
     } else {
       setShowAgents(true);
     }

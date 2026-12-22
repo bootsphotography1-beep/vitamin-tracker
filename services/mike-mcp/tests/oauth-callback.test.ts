@@ -64,7 +64,7 @@ async function startAuth() {
     state: "client-state",
     code_challenge: await sha256Base64Url("v".repeat(60)),
     code_challenge_method: "S256",
-    resource: BASE,
+    resource: `${BASE}/mcp`,
   });
   const page = await worker(`/authorize?${authz}`);
   expect(page.status).toBe(200);
