@@ -1,6 +1,6 @@
 import { Component, createContext, createRef, type ReactNode, type RefObject } from "react";
 import { holdUntilPainted } from "./holdUntilPainted";
-import { MOTION_S_CURVE, MOTION_S_CURVE_RELEASE } from "./motionTokens";
+import { MOTION_S_CURVE } from "./motionTokens";
 
 export const RoutePreviewContext = createContext(false);
 export const routeEase = "cubic-bezier(0.22, 1, 0.36, 1)";
@@ -276,13 +276,12 @@ export class RouteBlend extends Component<RouteBlendProps> {
     this.interruptedFrame = undefined;
     const inDuration = release?.durationMs ?? 280;
     const outDuration = release?.durationMs != null ? Math.max(150, release.durationMs - 16) : 240;
-    /* Page-to-page moves run on Mike's S-curve (MTG-98); a swipe the finger released uses the
-     * softer-start S so the page does not stall under it. Both start on the first painted frame:
-     * the commit that renders the new tab used to eat the start of the move, so it looked like a jump. */
-    const easing = release ? MOTION_S_CURVE_RELEASE : MOTION_S_CURVE;
+    const easing = MOTION_S_CURVE;
     this.incoming = pane.animate([enter, restingFrame], { duration: inDuration, easing });
     this.outgoing = overlay.animate([start, exit], { duration: outDuration, easing, fill: "forwards" });
-    holdUntilPainted([this.incoming, this.outgoing]);
+    // The finger has already painted both pages. Waiting two more frames
+    // here makes a release feel stuck while the dock continues moving.
+    if (!release) holdUntilPainted([this.incoming, this.outgoing]);
     const remove = () => {
       overlay.remove();
       if (this.overlay === overlay) this.overlay = null;

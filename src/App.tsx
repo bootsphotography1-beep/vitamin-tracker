@@ -1068,11 +1068,28 @@ function TabPeek({ view, direction, neighborRef, scroller }: {
       contents.style.transform = `translate3d(0, -${Math.min(offset, availableScroll)}px, 0)`;
     }
   }, [detached, neighborRef, scroller, view]);
+  // The deep clone of a whole tab screen is the heaviest work a swipe does.
+  // Run it in an animation frame after the commit instead of inside React's
+  // commit phase (ref callback / layout effect), so the touchmove that locked
+  // the direction — and the ones right after it — are never blocked by it.
+  const populateFrame = useRef<number | null>(null);
+  const schedulePopulate = useCallback(() => {
+    if (populateFrame.current != null) cancelAnimationFrame(populateFrame.current);
+    populateFrame.current = requestAnimationFrame(() => {
+      populateFrame.current = null;
+      populate();
+    });
+  }, [populate]);
+  useEffect(() => () => {
+    if (populateFrame.current != null) cancelAnimationFrame(populateFrame.current);
+  }, []);
   const bindNeighbor = useCallback((node: HTMLDivElement | null) => {
     neighborRef.current = node;
-    if (node) node.setAttribute("inert", "");
-    populate();
-  }, [neighborRef, populate]);
+    if (node) {
+      node.setAttribute("inert", "");
+      schedulePopulate();
+    }
+  }, [neighborRef, schedulePopulate]);
 
   return (
     <div
@@ -1087,7 +1104,7 @@ function TabPeek({ view, direction, neighborRef, scroller }: {
           <DeferredScreen>
             <div className="tab-panel" data-enter={false}>
               <PrimaryTabView view={view} />
-              <RoutePresentation onPresent={populate} />
+              <RoutePresentation onPresent={schedulePopulate} />
             </div>
           </DeferredScreen>
         </RoutePreviewContext.Provider>,

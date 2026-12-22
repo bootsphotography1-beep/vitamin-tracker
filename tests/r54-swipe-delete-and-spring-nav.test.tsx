@@ -265,7 +265,7 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
 
     expect(animate.mock.calls).toHaveLength(1);
     expect(animate.mock.calls[0][0].map(({ transform }) => transform)).toEqual([swipePosition, rest]);
-    expect(animate.mock.calls[0][1]).toMatchObject({ duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    expect(animate.mock.calls[0][1]).toMatchObject({ duration: 360, easing: "cubic-bezier(0.65, 0, 0.35, 1)" });
     playDockSpringRebound(el, 20, true);
     playDockTapSpring(el, true);
     expect(animate).toHaveBeenCalledTimes(1);

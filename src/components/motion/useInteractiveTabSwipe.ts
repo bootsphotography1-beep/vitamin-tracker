@@ -1,8 +1,15 @@
-import { swipeDurationMs } from "./swipeMotion";
+import {
+  freezePaintedFrame,
+  readTranslateX,
+  resumedDragX,
+  settleBackDurationMs,
+  SWIPE_SETTLE_EASING,
+  swipeDurationMs,
+} from "./swipeMotion";
 import { useCallback, useLayoutEffect, useRef, type MouseEvent, type RefObject, type TouchEvent } from "react";
-import { restingFrame, routeEase, slideFrame, type SwipeRelease } from "./RouteBlend";
-import { MOTION_S_CURVE_RELEASE } from "./motionTokens";
+import { restingFrame, slideFrame, type SwipeRelease } from "./RouteBlend";
 import { beginDockSwipe, clearDockSwipe, isDockSwiping, paintDockSwipe } from "./dockSwipeFollow";
+import "./tabSwipeCanvas.css";
 
 export type SwipeDirection = "previous" | "next";
 
@@ -33,7 +40,7 @@ export function playDockSpringRebound(el: HTMLElement | null, fromDipPx = 15, re
   el.style.removeProperty("transform");
   dockRebounds.get(el)?.cancel();
   if (reduced) return;
-  const animation = el.animate?.([{ transform: start }, { transform: restingFrame.transform }], { duration: 360, easing: routeEase });
+  const animation = el.animate?.([{ transform: start }, { transform: restingFrame.transform }], { duration: 360, easing: SWIPE_SETTLE_EASING });
   if (animation) dockRebounds.set(el, animation);
 }
 
@@ -54,6 +61,16 @@ interface GestureState {
   peekDir: SwipeDirection | null;
   /** The direction the dock is following, if any. */
   dockDir: SwipeDirection | null;
+  /** Whether the dock dip has been painted this gesture (avoids rewriting
+   *  empty styles on the dock wrap every move when no tab is in reach). */
+  dockPainted: boolean;
+  /** Painted translateX of the current page when this gesture began: a second
+   *  finger that grabs the page mid-settle resumes from there instead of
+   *  snapping back to rest (0 for a fresh drag). */
+  resumeX: number;
+  /** Painted translateX and side of the neighbor in flight at the grab, so it
+   *  keeps tracking the finger 1:1 instead of jumping back to its drag function. */
+  resumeNeighbor: { x: number; dir: SwipeDirection } | null;
   release?: SwipeRelease;
 }
 
@@ -72,13 +89,30 @@ export function useInteractiveTabSwipe({
   const gesture = useRef<GestureState | null>(null);
   const suppressClickUntil = useRef(0);
   const settling = useRef<Animation[]>([]);
+  /** The neighbor node the saved finger frame was last painted onto, so the
+   *  every-render effect below only writes when the neighbor actually mounts. */
+  const paintedNeighbor = useRef<HTMLElement | null>(null);
+
+  /** Promote the moving pages to compositor layers for the duration of a drag
+   *  (tabSwipeCanvas.css); guarded so a move never rewrites the attribute. */
+  const setDragActive = useCallback((on: boolean) => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (on) {
+      if (!stage.hasAttribute("data-tab-swipe-active")) stage.setAttribute("data-tab-swipe-active", "true");
+    } else if (stage.hasAttribute("data-tab-swipe-active")) {
+      stage.removeAttribute("data-tab-swipe-active");
+    }
+  }, [stageRef]);
 
   const clearFrames = useCallback(() => {
     paintFrame(stageRef.current);
     paintFrame(currentRef.current);
     paintFrame(neighborRef.current);
     paintFrame(dockWrapRef.current);
-  }, [stageRef, currentRef, neighborRef, dockWrapRef]);
+    paintedNeighbor.current = null;
+    setDragActive(false);
+  }, [stageRef, currentRef, neighborRef, dockWrapRef, setDragActive]);
   const dockCommitTimer = useRef<number | null>(null);
 
   const stopSettling = useCallback(() => {
@@ -101,29 +135,79 @@ export function useInteractiveTabSwipe({
   }, []);
 
   // The neighbor mounts once, after the first move locks to a tab. Paint its
-  // saved finger position immediately, even if the finger is held still.
+  // saved finger position immediately, even if the finger is held still — but
+  // only when the neighbor node actually changed, so renders during the drag
+  // never rewrite identical styles.
   useLayoutEffect(() => {
     const active = gesture.current;
-    if (active?.peekDir && active.release) paintFrame(neighborRef.current, active.release.incoming);
+    const node = neighborRef.current;
+    if (!node) {
+      paintedNeighbor.current = null;
+      return;
+    }
+    if (!active?.peekDir || !active.release || paintedNeighbor.current === node) return;
+    paintedNeighbor.current = node;
+    paintFrame(node, active.release.incoming);
   });
 
   const canGo = (direction: SwipeDirection) => direction === "next" ? canGoNext : canGoPrevious;
 
   const onTouchStart = (event: TouchEvent<HTMLElement>) => {
-    if (gesture.current || settling.current.length > 0) {
-      stopSettling();
-      clearFrames();
-      clearDockSwipe(dockWrapRef.current, "instant");
-      onNeighborPeek(null);
+    if (event.touches.length !== 1) {
+      // A second finger lands mid-gesture: drop it like the move handler does.
+      const active = gesture.current;
+      if (active) {
+        gesture.current = null;
+        clearFrames();
+        if (active.dockDir) clearDockSwipe(dockWrapRef.current, "cancel");
+        onNeighborPeek(null);
+      }
+      return;
     }
-    gesture.current = null;
-    if (document.documentElement.hasAttribute("data-mike-voice-over") || event.touches.length !== 1) return;
+    if (document.documentElement.hasAttribute("data-mike-voice-over")) return;
     if ((event.target as Element).closest(NON_SWIPEABLE)) return;
 
     const touch = event.touches[0];
     if (touch.clientY > window.innerHeight - 88) return;
     const edge = edgeBackEnabled && touch.clientX < 32;
     if (!edge && (!enabled || touch.clientX < 6 || touch.clientX > window.innerWidth - 6)) return;
+
+    // An accepted touch takes over from any in-flight gesture or settle. A
+    // second finger grabbing the page mid-settle resumes from the painted
+    // frame — frozen into inline styles so cancelling the animation cannot
+    // snap it back — and the new gesture tracks the finger from there.
+    let resumeX = 0;
+    let resumeNeighbor: GestureState["resumeNeighbor"] = null;
+    if (!gesture.current && settling.current.length > 0) {
+      const width = stageRef.current?.clientWidth || window.innerWidth || 390;
+      const stage = stageRef.current;
+      if (stage && Math.abs(readTranslateX(stage, width)) > 0.5) {
+        // An edge-back settle moves the whole stage; keep the plain take-over.
+        stopSettling();
+        clearFrames();
+        clearDockSwipe(dockWrapRef.current, "instant");
+        onNeighborPeek(null);
+      } else {
+        resumeX = freezePaintedFrame(currentRef.current, width);
+        const neighbor = neighborRef.current;
+        if (neighbor?.style.transform) {
+          resumeNeighbor = {
+            x: freezePaintedFrame(neighbor, width),
+            dir: neighbor.dataset.side === "left" ? "previous" : "next",
+          };
+        }
+        stopSettling();
+        clearDockSwipe(dockWrapRef.current, "instant");
+        // The peek stays mounted so the neighbor keeps tracking the finger;
+        // the move handler re-locks the direction and repaints it.
+        setDragActive(true);
+      }
+    } else if (gesture.current) {
+      stopSettling();
+      clearFrames();
+      clearDockSwipe(dockWrapRef.current, "instant");
+      onNeighborPeek(null);
+    }
 
     gesture.current = {
       id: touch.identifier,
@@ -136,6 +220,9 @@ export function useInteractiveTabSwipe({
       mode: "pending",
       peekDir: null,
       dockDir: null,
+      dockPainted: false,
+      resumeX,
+      resumeNeighbor,
     };
   };
 
@@ -152,8 +239,12 @@ export function useInteractiveTabSwipe({
     const touch = event.touches[0];
     if (touch.identifier !== active.id) return;
 
-    const dx = touch.clientX - active.startX;
+    // `travel` is the finger's movement since the grab; `dx` is the page's
+    // offset, resumed from the painted frame when a second finger took over
+    // mid-settle (resumeX is 0 for a fresh drag, so the two coincide).
+    const travel = touch.clientX - active.startX;
     const dy = touch.clientY - active.startY;
+    const dx = active.resumeX + travel;
     const now = performance.now();
     active.vx = (touch.clientX - active.lastX) / Math.max(1, now - active.lastTime);
     active.lastX = touch.clientX;
@@ -162,13 +253,23 @@ export function useInteractiveTabSwipe({
     active.dy = dy;
 
     if (active.mode === "pending") {
-      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) active.mode = "scroll";
-      else if (Math.abs(dx) <= 8 || Math.abs(dx) <= Math.abs(dy) * 1.15) return;
-      else if (edgeBackEnabled && active.startX < 32 && dx > 0) active.mode = "edge-back";
+      // A resumed drag tracks the finger from the first pixel; a fresh one
+      // keeps the 8 px intention lock.
+      const lockPx = active.resumeX !== 0 ? 1 : 8;
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(travel)) active.mode = "scroll";
+      else if (Math.abs(travel) <= lockPx || Math.abs(travel) <= Math.abs(dy) * 1.15) return;
+      else if (edgeBackEnabled && active.resumeX === 0 && active.startX < 32 && travel > 0) active.mode = "edge-back";
       else active.mode = enabled ? "tab" : "scroll";
+      // A vertical gesture may interrupt a horizontal settle. Release the
+      // frozen page immediately so scrolling cannot leave a partial peek.
+      if (active.mode === "scroll" && (active.resumeX || active.resumeNeighbor)) {
+        clearFrames();
+        onNeighborPeek(null);
+      }
       if (!reduced && active.mode !== "scroll") onDragStart();
     }
     if (active.mode === "scroll" || reduced) return;
+    if (!active.release) setDragActive(true);
 
     const width = active.width;
     if (active.mode === "edge-back") {
@@ -196,30 +297,45 @@ export function useInteractiveTabSwipe({
       onNeighborPeek(peekDir);
     }
 
-    const x = hasNeighbor ? Math.max(-width, Math.min(width, dx)) : (dx * 0.24) / (1 + Math.abs(dx) / 280);
+    const x = resumedDragX(active.resumeX, travel, width, !hasNeighbor);
     const progress = Math.min(1, Math.abs(x) / (width * 0.42));
     const sign = direction === "next" ? 1 : -1;
+    // A neighbor frozen mid-settle keeps tracking the finger 1:1 from its
+    // painted position; any other neighbor rides the drag function.
+    const neighborX = active.resumeNeighbor && active.resumeNeighbor.dir === direction
+      ? active.resumeNeighbor.x + travel
+      : sign * width + x;
     active.release = {
       outgoing: slideFrame(`${x}px`, 1 - progress * 0.015, 1 - progress * 0.32),
-      incoming: slideFrame(`${sign * width + x}px`, 0.985 + progress * 0.015, 0.55 + progress * 0.45),
+      incoming: slideFrame(`${neighborX}px`, 0.985 + progress * 0.015, 0.55 + progress * 0.45),
       exit: slideFrame(`${x - sign * width * 0.16}px`, 0.985, 0),
     };
     paintFrame(currentRef.current, active.release.outgoing);
     if (hasNeighbor) paintFrame(neighborRef.current, active.release.incoming);
-    paintFrame(dockWrapRef.current, hasNeighbor ? { transform: `translate3d(0, ${progress * 3}px, 0)` } : undefined);
+    // The dock dip is written only while a tab is in reach (or the dock is
+    // following); with no neighbor the wrap is left untouched instead of
+    // being rewritten with empty styles on every move.
+    if (hasNeighbor || active.dockDir) {
+      paintFrame(dockWrapRef.current, { transform: `translate3d(0, ${progress * 3}px, 0)` });
+      active.dockPainted = true;
+    } else if (active.dockPainted) {
+      active.dockPainted = false;
+      paintFrame(dockWrapRef.current);
+    }
 
-    // The dock's selection follows the finger: the pill, the icons and the
-    // two labels move and crossfade in proportion to the page's travel.
+    // Match the capsule's travel to the page, including a resumed drag.
     if (active.dockDir) paintDockSwipe(dockWrapRef.current, Math.abs(x) / width);
   };
 
   const finish = (event: TouchEvent<HTMLElement>, cancelled: boolean) => {
     const active = gesture.current;
     gesture.current = null;
+    setDragActive(false);
     if (!active || active.mode === "scroll") return;
 
     const touch = Array.from(event.changedTouches).find((item) => item.identifier === active.id);
-    const dx = touch ? touch.clientX - active.startX : active.dx;
+    const travel = touch ? touch.clientX - active.startX : active.dx - active.resumeX;
+    const dx = active.resumeX + travel;
     const dy = touch ? touch.clientY - active.startY : active.dy;
     const release = active.release;
     if (performance.now() - active.lastTime > 120) active.vx = 0;
@@ -249,6 +365,7 @@ export function useInteractiveTabSwipe({
         paintFrame(stageRef.current);
         paintFrame(neighborRef.current);
         paintFrame(dockWrapRef.current);
+        paintedNeighbor.current = null;
         window.setTimeout(() => { if (!gesture.current && current?.style.transform) paintFrame(current); }, 120);
       } else {
         clearFrames();
@@ -263,9 +380,12 @@ export function useInteractiveTabSwipe({
     }
 
     const direction = dx < 0 ? "next" : "previous";
+    // Commit thresholds ride the finger's travel, not the resumed page offset:
+    // grabbing a page mid-settle and letting go without dragging must not
+    // commit the swipe that was already settling back.
     if (active.mode !== "edge-back" && !cancelled && enabled && canGo(direction) &&
-      (Math.abs(dx) >= 56 || (active.mode === "tab" && Math.abs(active.vx) >= 0.35 && Math.abs(dx) >= 24)) &&
-      Math.abs(dx) > Math.abs(dy) * 1.1) {
+      (Math.abs(travel) >= 56 || (active.mode === "tab" && Math.abs(active.vx) >= 0.35 && Math.abs(travel) >= 24)) &&
+      Math.abs(travel) > Math.abs(dy) * 1.1) {
       commit(true);
       const nextRelease = active.peekDir === direction && release
         ? { ...release, durationMs: swipeDurationMs(dx, active.width, active.vx) }
@@ -277,20 +397,36 @@ export function useInteractiveTabSwipe({
     settleDock();
     if (active.dockDir) clearDockSwipe(dockWrapRef.current, "cancel");
     const current = active.mode === "edge-back" ? stageRef.current : currentRef.current;
-    if (reduced || !release || !current?.animate) {
+    const neighbor = neighborRef.current;
+    // The direction whose neighbor is on screen: the live peek, or the one a
+    // resuming grab froze mid-settle.
+    const peekDirection = active.peekDir ?? active.resumeNeighbor?.dir ?? null;
+    // Settle from the release frame, or from the frozen painted frame when a
+    // second finger grabbed the page mid-settle and let go without dragging.
+    const outgoingStart = release?.outgoing ?? (active.resumeX !== 0 && current?.style.transform
+      ? { transform: current.style.transform, opacity: Number(current.style.opacity || 1) }
+      : undefined);
+    if (reduced || !outgoingStart || !current?.animate) {
       clearFrames();
       onNeighborPeek(null);
       return;
     }
 
-    // A swipe let go short of the threshold settles back on the release S-curve (MTG-98).
-    const options = { duration: 260, easing: MOTION_S_CURVE_RELEASE };
-    const animation = current.animate([release.outgoing, restingFrame], options);
+    // A swipe let go short of the threshold settles back on Mike's S-curve
+    // (MTG-98), its duration scaled by the distance still to travel and the
+    // release velocity instead of a fixed 260 ms.
+    const options = {
+      duration: settleBackDurationMs(readTranslateX(current, active.width), active.width, active.vx),
+      easing: SWIPE_SETTLE_EASING,
+    };
+    const animation = current.animate([outgoingStart, restingFrame], options);
     settling.current = [animation];
-    const neighbor = neighborRef.current;
-    if (neighbor && active.peekDir) {
-      const sign = active.peekDir === "next" ? 1 : -1;
-      settling.current.push(neighbor.animate([release.incoming, slideFrame(`${sign * active.width}px`, 0.985, 0.55)], options));
+    if (neighbor && peekDirection) {
+      const sign = peekDirection === "next" ? 1 : -1;
+      const neighborStart = release?.incoming ?? (neighbor.style.transform
+        ? { transform: neighbor.style.transform, opacity: Number(neighbor.style.opacity || 1) }
+        : slideFrame(`${sign * active.width}px`, 0.985, 0.55));
+      settling.current.push(neighbor.animate([neighborStart, slideFrame(`${sign * active.width}px`, 0.985, 0.55)], options));
     }
     animation.onfinish = () => {
       settling.current = [];

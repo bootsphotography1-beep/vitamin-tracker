@@ -1,0 +1,19 @@
+/* The three labels are permanent and each cell stays put. The white ink
+ * inverts only the pixels directly beneath each icon or letter as the
+ * selection capsule moves, including its two rounded ends. */
+:root:root[data-skin="bone-mono"] .phone-bottom nav.ms-dock {
+  isolation: isolate;
+}
+:root:root[data-skin="bone-mono"] .phone-bottom nav.ms-dock .ms-dock-pill,
+:root:root[data-skin="bone-mono"] .phone-bottom nav.ms-dock[data-tab-swipe-settle] .ms-dock-pill {
+  transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+:root:root[data-skin="bone-mono"] .phone-bottom nav.ms-dock .nav-item {
+  mix-blend-mode: difference;
+}
+:root:root[data-skin="bone-mono"] .phone-bottom nav.ms-dock .nav-item :is(.nav-label, .nav-icon, .nav-label-slot) {
+  color: white !important;
+  opacity: 1 !important;
+  translate: none;
+  transition: none;
+}

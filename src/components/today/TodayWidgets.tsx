@@ -22,6 +22,7 @@ import { Icon, type IconName } from "../ui/Icon";
 import { MotionSheet } from "../motion/MotionSheet";
 import { useTrainingOptional } from "../train/TrainingContext";
 import { useT, weekdayNames } from "../../i18n";
+import { TodayWorkoutImports } from "./TodayWorkoutImports";
 
 // ---------- the shared card ----------
 
@@ -281,27 +282,36 @@ export function useWeekTraining(today: string) {
   }, [sessions, draft, today, training]);
 }
 
-export function WorkoutWidget({ size, today, onOpen }: { size: WidgetSize; today: string; onOpen: () => void }) {
+export function WorkoutWidget({ size, today, date = today, showImports = true, onOpen }: { size: WidgetSize; today: string; date?: string; showImports?: boolean; onOpen: () => void }) {
   const t = useT();
   const weekdays = weekdayNames("narrow");
   const week = useWeekTraining(today);
+  const training = useTrainingOptional();
+  const healthRows = useMemo(
+    () => training?.health ? [...training.health.byId.values()] : [],
+    [training?.health],
+  );
+  const hasImports = showImports && healthRows.some((row) => row.session.date === date);
   const status = week.inProgress ? t("Workout in progress") : week.doneToday ? t("Trained today") : t("Nothing logged today");
   return (
-    <WidgetCard id="workout" size={size} icon="train" tone="var(--v7-mineral)" label={t("Workout")} onOpen={onOpen} openLabel={t("Opens Train")}>
-      <BigNumber value={String(week.workouts)} unit={t("{count, plural, one {workout this week} other {workouts this week}}", { count: week.workouts })} testId="widget-workouts-week" />
-      <span className="tw-foot">
-        <span className="tw-week-bars" aria-hidden="true">
-          {week.days.map((day, i) => (
-            <span key={day.key} data-done={day.done ? "true" : undefined} data-today={day.isToday ? "true" : undefined}>
-              <i />
-              {size === "medium" ? <small>{weekdays[(i + 1) % 7]}</small> : null}
-            </span>
-          ))}
+    <div className="today-workout" data-has-imports={hasImports ? "true" : "false"}>
+      <WidgetCard id="workout" size={size} icon="train" tone="var(--v7-mineral)" label={t("Workout")} onOpen={onOpen} openLabel={t("Opens Train")}>
+        <BigNumber value={String(week.workouts)} unit={t("{count, plural, one {workout this week} other {workouts this week}}", { count: week.workouts })} testId="widget-workouts-week" />
+        <span className="tw-foot">
+          <span className="tw-week-bars" aria-hidden="true">
+            {week.days.map((day, i) => (
+              <span key={day.key} data-done={day.done ? "true" : undefined} data-today={day.isToday ? "true" : undefined}>
+                <i />
+                {size === "medium" ? <small>{weekdays[(i + 1) % 7]}</small> : null}
+              </span>
+            ))}
+          </span>
+          <span className="tw-caption">
+            {size === "medium" && week.minutes > 0 ? t("{status} · {minutes} min", { status, minutes: compactNumber(week.minutes) }) : status}
+          </span>
         </span>
-        <span className="tw-caption">
-          {size === "medium" && week.minutes > 0 ? t("{status} · {minutes} min", { status, minutes: compactNumber(week.minutes) }) : status}
-        </span>
-      </span>
-    </WidgetCard>
+      </WidgetCard>
+      {showImports ? <TodayWorkoutImports date={date} rows={healthRows} onOpen={onOpen} /> : null}
+    </div>
   );
 }

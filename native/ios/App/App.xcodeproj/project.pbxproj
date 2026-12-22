@@ -36,7 +36,6 @@
 		5C0000070000000000000007 /* MikeRevenueCatPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0000060000000000000006 /* MikeRevenueCatPlugin.swift */; };
 		5C0000090000000000000009 /* MikeDiagnosticsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C0000080000000000000008 /* MikeDiagnosticsPlugin.swift */; };
 		AA00000F000000000000000F /* MikeWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AA0000060000000000000006 /* MikeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy, ); }; };
-		AA0000010000000000000001 /* MikeWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000030000000000000003 /* MikeWidgets.swift */; };
 		AA0000020000000000000002 /* MikeWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000040000000000000004 /* MikeWidgetsBundle.swift */; };
 		AA0000150000000000000015 /* MikeTodayWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000160000000000000016 /* MikeTodayWidget.swift */; };
 		AA0000170000000000000017 /* TodayWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000180000000000000018 /* TodayWidgetSnapshot.swift */; };
@@ -126,7 +125,6 @@
 		F7A1B2C3D4E5F60718293A4C /* MikeOrientationPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeOrientationPlugin.swift; sourceTree = "<group>"; };
 		5C0000060000000000000006 /* MikeRevenueCatPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeRevenueCatPlugin.swift; sourceTree = "<group>"; };
 		5C0000080000000000000008 /* MikeDiagnosticsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeDiagnosticsPlugin.swift; sourceTree = "<group>"; };
-		AA0000030000000000000003 /* MikeWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWidgets.swift; sourceTree = "<group>"; };
 		AA0000040000000000000004 /* MikeWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWidgetsBundle.swift; sourceTree = "<group>"; };
 		AA0000050000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA0000060000000000000006 /* MikeWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MikeWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -231,7 +229,6 @@
 		AA0000120000000000000012 /* MikeWidgets */ = {
 			isa = PBXGroup;
 			children = (
-				AA0000030000000000000003 /* MikeWidgets.swift */,
 				AA0000040000000000000004 /* MikeWidgetsBundle.swift */,
 				AA0000160000000000000016 /* MikeTodayWidget.swift */,
 				AA0000180000000000000018 /* TodayWidgetSnapshot.swift */,
@@ -453,7 +450,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				AA0000010000000000000001 /* MikeWidgets.swift in Sources */,
 				AA0000020000000000000002 /* MikeWidgetsBundle.swift in Sources */,
 				AA0000150000000000000015 /* MikeTodayWidget.swift in Sources */,
 				AA0000170000000000000017 /* TodayWidgetSnapshot.swift in Sources */,
@@ -683,7 +679,7 @@
 				CURRENT_PROJECT_VERSION = 159;
 				DEVELOPMENT_TEAM = DB7Z964WPV;
 				INFOPLIST_FILE = MikeWidgets/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -707,7 +703,7 @@
 				CURRENT_PROJECT_VERSION = 159;
 				DEVELOPMENT_TEAM = DB7Z964WPV;
 				INFOPLIST_FILE = MikeWidgets/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

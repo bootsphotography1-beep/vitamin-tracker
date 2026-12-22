@@ -1,22 +1,7 @@
-/* Mike · the dock follows a page swipe.
- *
- * Target behaviour: the iOS 26 Liquid Glass tab bar (rit3zh reference, Agent
- * Brain `design-resources/motion-references/2026-12-12-rit3zh-liquid-glass-tab-bar-status-menu.md`):
- * the selection lens tracks the finger between tabs and the selected look
- * passes from one tab to the next in proportion to how far it has travelled,
- * instead of switching when the gesture commits.
- *
- * In Mike's dock the active tab is a dark pill holding the icon and the
- * label; the other tabs are icon-only. While a page swipe moves toward the
- * next or previous tab, with progress q (0 at rest, 1 a full page width):
- *   - the pill's edges move q of the way to where the incoming tab's pill
- *     will sit,
- *   - every icon and label moves q of the way to its place in the new layout,
- *   - the outgoing label fades out as the incoming one fades in.
- * The pill and glyph positions use transforms throughout the drag.
- *
- * The geometry is pure (`planDockSwipe`, `dockSwipeFrame`) so it can be
- * tested without a browser. */
+import { MOTION_S_CURVE } from "./motionTokens";
+
+/* Fixed-width tabs keep their labels in place while the capsule travels.
+ * The expanding-label layout also interpolates each glyph's position. */
 
 export type DockSwipeDirection = "previous" | "next";
 
@@ -32,6 +17,7 @@ export interface DockTabMetrics {
 }
 
 export interface DockSwipePlan {
+  fixedCells?: boolean;
   activeIndex: number;
   targetIndex: number;
   /** Per tab: how far its icon and its label move at q = 1, in px. */
@@ -79,6 +65,18 @@ export function planDockSwipe(
   const active = tabs[activeIndex];
   const target = tabs[targetIndex];
   if (!active || !target || active.width <= 0 || target.width <= 0) return null;
+
+  // In the stacked dock all three buttons have the same width, even
+  // when localization changes the width of the labels.
+  if (Math.abs(active.width - target.width) < 0.5) {
+    return {
+      activeIndex, targetIndex, fixedCells: true,
+      iconShift: tabs.map(() => 0),
+      labelShift: tabs.map(() => 0),
+      pillLeftShift: round(target.left - active.left),
+      pillRightShift: round(target.left + target.width - active.left - active.width),
+    };
+  }
 
   // An active tab is its idle width plus room for its label, so the new
   // active tab is the old one with the other label in it, and the old one
@@ -142,8 +140,8 @@ export function dockSwipeFrame(plan: DockSwipePlan, progress: number): DockSwipe
     labelTx: plan.labelShift.map((shift) => round(shift * q)),
     pillDl: round(plan.pillLeftShift * q),
     pillDr: round(plan.pillRightShift * q),
-    outLabel: round(outLabel),
-    inLabel: round(inLabel),
+    outLabel: plan.fixedCells ? 1 : round(outLabel),
+    inLabel: plan.fixedCells ? 1 : round(inLabel),
     outInk: round(1 - smoothstep(0.2, 0.65, q)),
     inInk: round(smoothstep(0.35, 0.8, q)),
   };
@@ -168,7 +166,6 @@ const TAB_VARS = ["--dock-swipe-icon-tx", "--dock-swipe-label-tx", "--dock-swipe
 
 /** How long the dock takes to settle after a swipe lets go. */
 export const DOCK_SWIPE_SETTLE_MS = 280;
-const SETTLE_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 function dockIn(root: HTMLElement | null): HTMLElement | null {
   if (!root) return null;
@@ -235,6 +232,10 @@ export function paintDockSwipe(root: HTMLElement | null, progress: number): void
   const swipe = dock ? active.get(dock) : undefined;
   if (!dock || !swipe) return;
   swipe.progress = clamp01(progress);
+  if (swipe.plan.fixedCells) {
+    dock.style.setProperty("--dock-swipe-pill-dl", `${round(swipe.plan.pillLeftShift * swipe.progress)}px`);
+    return;
+  }
   const frame = dockSwipeFrame(swipe.plan, swipe.progress);
   dock.style.setProperty("--dock-swipe-pill-dl", `${frame.pillDl}px`);
   dock.style.setProperty("--dock-swipe-pill-scale", String((frame.pillDr - frame.pillDl) / 100));
@@ -305,6 +306,7 @@ export function clearDockSwipe(root: HTMLElement | null, mode: "cancel" | "commi
     delete dock.dataset.tabSwipeSettle;
   }, DOCK_SWIPE_SETTLE_MS + 40));
 
+  if (swipe.plan.fixedCells) return;
   const q = swipe.progress;
   const animations: Animation[] = [];
   const moves: { node: HTMLElement; from: number }[] = [];
@@ -327,7 +329,7 @@ export function clearDockSwipe(root: HTMLElement | null, mode: "cancel" | "commi
   for (const { node, from } of moves) {
     animations.push(node.animate(
       [{ translate: `${from.toFixed(2)}px 0` }, { translate: "0px 0" }],
-      { duration: DOCK_SWIPE_SETTLE_MS, easing: SETTLE_EASE },
+      { duration: DOCK_SWIPE_SETTLE_MS, easing: MOTION_S_CURVE },
     ));
   }
   if (animations.length > 0) running.set(dock, animations);
