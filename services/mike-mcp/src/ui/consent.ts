@@ -4,8 +4,9 @@ import { APPLE_MARK, connectionPair, documentShell, escapeHtml, GOOGLE_MARK, mik
 /** Titles match the permission rows on the app's "Connect an agent" page. */
 const SCOPE_COPY: Record<Scope, { title: string; sub: string }> = {
   "diary:write": { title: "Log food", sub: "Add meals to your diary and remove ones it added" },
-  "diary:read": { title: "Read today’s diary", sub: "See today’s food and your targets" },
-  "workout:read": { title: "Read shared workout", sub: "Only the summary you choose to share" },
+  "diary:read": { title: "Read your diary", sub: "See the food you’ve logged and your targets" },
+  "profile:read": { title: "Read your profile", sub: "Age, height, weight, goal and diet, for coaching" },
+  "workout:read": { title: "Read your workouts", sub: "Only what you save to your account or share in Mike" },
   "workout:write": { title: "Suggest workouts", sub: "You review each one before it is saved" },
 };
 
@@ -58,7 +59,7 @@ ${alert}<form class="stack" method="post" action="${escapeHtml(p.emailVerifyActi
         .filter((s): s is Scope => s in SCOPE_COPY)
         .map((s) => {
           const text = `<span class="perm-text"><b>${SCOPE_COPY[s].title}</b><span>${SCOPE_COPY[s].sub}</span></span>`;
-          return s.startsWith("workout:")
+          return !s.startsWith("diary:")
             ? `<li><label class="perm">${text}<input class="switch" role="switch" form="grant" type="checkbox" name="scope" value="${s}"></label></li>`
             : `<li class="perm">${text}<span class="perm-on">Included</span></li>`;
         })

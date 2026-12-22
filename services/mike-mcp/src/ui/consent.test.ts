@@ -88,7 +88,7 @@ describe("renderConsentPage", () => {
     const html = renderConsentPage({ ...base, step: "approve", userEmail: "fin@example.com" });
     expect(html).toContain("fin@example.com");
     expect(html).toContain("Log food");
-    expect(html).toContain("See today’s food and your targets");
+    expect(html).toContain("See the food you’ve logged and your targets");
     expect(html).toContain("claude.ai");
     expect(html).toContain('name="decision" value="approve"');
     expect(html).toContain('name="decision" value="deny"');
@@ -96,7 +96,7 @@ describe("renderConsentPage", () => {
 
   it("approve step shows workout scopes in plain words only when the client asked for them", () => {
     const html = renderConsentPage({ ...base, step: "approve", scopes: ["workout:read", "workout:write"] });
-    expect(html).toContain("Only the summary you choose to share");
+    expect(html).toContain("Only what you save to your account or share in Mike");
     expect(html).toContain('form="grant" type="checkbox" name="scope" value="workout:read">');
     expect(html).toContain('form="grant" type="checkbox" name="scope" value="workout:write">');
     expect(html).toContain("Suggest workouts");

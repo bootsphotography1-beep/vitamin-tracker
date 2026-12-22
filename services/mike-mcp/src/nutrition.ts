@@ -45,6 +45,19 @@ export function macrosOf(totals: Totals) {
   };
 }
 
+/** The same for one food, where a nutrient nobody gave is null rather than 0. */
+export function knownMacrosOf(totals: Totals) {
+  const all = macrosOf(totals);
+  const known = (id: NutrientId, v: number) => (totals[id]?.sum == null ? null : v);
+  return {
+    kcal: known("energy", all.kcal),
+    protein_g: known("protein", all.protein_g),
+    carbs_g: known("carbohydrates", all.carbs_g),
+    fat_g: known("totalFat", all.fat_g),
+    fiber_g: known("fiber", all.fiber_g),
+  };
+}
+
 export interface MealCoverageResult {
   lit_count: number;
   of: number;
@@ -170,4 +183,32 @@ export function biggestGaps(totals: Totals, profile: NutritionProfile | undefine
     });
   });
   return gaps.sort((a, b) => a.percent_of_day - b.percent_of_day).slice(0, count);
+}
+
+export interface MicroAmount {
+  id: NutrientId;
+  nutrient: string;
+  unit: string;
+  /** Null when no logged food states this nutrient: unknown, not zero. */
+  amount: number | null;
+  target: number | null;
+  percent_of_target: number | null;
+}
+
+/** All 28 vitamins and minerals of a total (or a daily average) against the person's daily targets. */
+export function microsOf(totals: Totals, profile: NutritionProfile | undefined): MicroAmount[] {
+  return targetsFor(profile).micronutrients.map(({ id, label, unit, target }) => {
+    const amount = totals[id]?.sum ?? null;
+    return { id, nutrient: label, unit, amount: amount === null ? null : round(amount, 2), target, percent_of_target: amount !== null && target ? Math.round((amount / target) * 100) : null };
+  });
+}
+
+/** The average day: each nutrient's known total divided by the number of days that have food logged. */
+export function averageTotals(days: Totals[]): Totals {
+  const out: Totals = {};
+  for (const id of Object.keys(NUTRIENT_MAP) as NutrientId[]) {
+    const known = days.map((d) => d[id]?.sum).filter((v): v is number => v != null);
+    out[id] = { sum: known.length ? round(known.reduce((a, b) => a + b, 0) / days.length, 2) : null };
+  }
+  return out;
 }

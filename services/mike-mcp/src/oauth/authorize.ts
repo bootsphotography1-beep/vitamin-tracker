@@ -122,8 +122,8 @@ export function baseUrl(env: Env, request: Request): string {
 }
 
 /**
- * The scopes a connection may be granted. Workout scopes are opt-in: a client that omits `scope` gets the diary only,
- * never the workout exchange. Old grants keep the scopes they were issued with; nothing here widens them.
+ * The scopes a connection may be granted. The profile and workout scopes are opt-in: a client that omits `scope` gets the diary only,
+ * never the body profile or workouts. Old grants keep the scopes they were issued with; nothing here widens them.
  */
 export function cleanScopes(requested: string[] | undefined): Scope[] {
   const wanted = (requested ?? []).filter((s): s is Scope => (ALL_SCOPES as readonly string[]).includes(s));

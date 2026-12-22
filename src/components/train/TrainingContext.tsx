@@ -9,12 +9,14 @@ import { coachEnabled } from "../../lib/mikeFeatures";
 import { TrainOverlays } from "./TrainOverlays";
 import { useWorkoutHeartRate } from "./useHeartRate";
 import { useHealthWorkouts } from "./useHealthWorkouts";
+import { useWorkoutSync, type WorkoutSyncApi } from "./useWorkoutSync";
 import { navItem, type NavItemId } from "../navItems";
 import "./train.css";
 
 type Page = "mealEntry" | "workoutEntry" | "logger" | "chat" | "quick" | "summary" | "records" | null;
 interface Value {
   health: ReturnType<typeof useHealthWorkouts>;
+  sync: WorkoutSyncApi;
   heartRateMessage: string;
   saveSession: (session: Training["sessions"][number], attachTo?: string) => boolean;
   data: Training; setData: Dispatch<SetStateAction<Training>>; today: string;
@@ -57,6 +59,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     window.addEventListener("mike:training-erased", reset);
     return () => window.removeEventListener("mike:training-erased", reset);
   }, []);
+  const sync = useWorkoutSync(data, setData);
   // Only acknowledge an imported workout after local persistence succeeds.
   function saveSession(session: Training["sessions"][number], attachTo?: string) {
     const target = attachTo ? health.byId.get(attachTo)?.session : undefined;
@@ -83,7 +86,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
   });
   const endAt = data.draft?.timer?.endAt;
   useEffect(() => { void setRestEnd(endAt ?? 0, data.settings.restTimerSound); }, [endAt, data.settings.restTimerSound]);
-  return <Context.Provider value={{ data, setData, health, heartRateMessage, saveSession, today, premium, coaching, page, backLabel, show }}>
+  return <Context.Provider value={{ data, setData, health, sync, heartRateMessage, saveSession, today, premium, coaching, page, backLabel, show }}>
     {children}
     {!suspended && <TrainOverlays />}
     {failed && <div role="alert" className="tr-storage">{t("Device storage is full. Your latest changes haven’t been saved.")}</div>}
