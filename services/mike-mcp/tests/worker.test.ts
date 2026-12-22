@@ -30,6 +30,12 @@ describe("OAuth discovery", () => {
     expect(meta.authorization_servers).toEqual([BASE]);
   });
 
+  it("serves the same metadata at the root address, for clients that only look there", async () => {
+    const [root, exact] = await Promise.all([get("/.well-known/oauth-protected-resource"), get("/.well-known/oauth-protected-resource/mcp")]);
+    expect(root.status).toBe(200);
+    expect(await root.json()).toEqual(await exact.json());
+  });
+
   it("registers a client dynamically", async () => {
     const res = await get("/register", {
       method: "POST",

@@ -99,6 +99,12 @@ export default {
       const cors: Record<string, string> = origin ? { "access-control-allow-origin": origin, vary: "Origin" } : {};
       return Promise.resolve(new Response("Method Not Allowed", { status: 405, headers: { allow: "POST, DELETE", ...cors } }));
     }
+    // The provider serves this metadata only at the address that ends in the resource's path. The MCP spec also lets clients look at
+    // the root, and some look nowhere else.
+    if (url.pathname === "/.well-known/oauth-protected-resource") {
+      url.pathname += "/mcp";
+      request = new Request(url, request);
+    }
     return providerFor(baseUrl(env, request)).fetch(request, env, ctx);
   },
 };
