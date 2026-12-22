@@ -9195,7 +9195,7 @@
     "Here is another idea.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:579"
+        "state/ReminderContext.tsx:580"
       ]
     },
     "Here {curatedCount, plural, one {is a USDA-verified meal that matches} other {are # USDA-verified meals that match}} your request.": {
@@ -14092,7 +14092,7 @@
     "No other idea fits this meal right now.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:562"
+        "state/ReminderContext.tsx:563"
       ]
     },
     "No other meals logged yet.": {
@@ -19759,7 +19759,7 @@
     "Skipped. You can still log the meal in your diary.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:551"
+        "state/ReminderContext.tsx:552"
       ]
     },
     "Sleep": {
@@ -19935,13 +19935,13 @@
     "Snoozing would land inside your quiet hours, so it was not snoozed.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:508"
+        "state/ReminderContext.tsx:509"
       ]
     },
     "Snoozing would run past your bedtime, so it was not snoozed.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:511"
+        "state/ReminderContext.tsx:512"
       ]
     },
     "Snowboarding": {
@@ -22357,7 +22357,7 @@
     "This idea has no time to snooze.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:500"
+        "state/ReminderContext.tsx:501"
       ]
     },
     "This idea is not available right now": {
@@ -22375,7 +22375,7 @@
     "This idea is too close to the meal time to snooze.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:505"
+        "state/ReminderContext.tsx:506"
       ]
     },
     "This is past your bedtime": {
@@ -23491,7 +23491,7 @@
     "Use a lead time between {min} and {max} minutes.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:484"
+        "state/ReminderContext.tsx:485"
       ]
     },
     "Use a low thirty-degree bench angle so your upper chest does the work instead of just your front delts.": {
@@ -25074,7 +25074,7 @@
     "You have already snoozed this one.": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:497"
+        "state/ReminderContext.tsx:498"
       ]
     },
     "You hit it on {hitDays} of {logged} logged days.": {
@@ -28734,7 +28734,7 @@
     "{logged} of {total} meals logged today · {energy} / {target} kcal": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:662"
+        "state/ReminderContext.tsx:663"
       ]
     },
     "{logged} of {total} meals logged today · {energy} kcal": {
@@ -28875,7 +28875,7 @@
     "{minutes, plural, one {Snoozed for # minute.} other {Snoozed for # minutes.}}": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:528"
+        "state/ReminderContext.tsx:529"
       ]
     },
     "{minutes} min": {
@@ -29539,7 +29539,7 @@
     "{timeRange} · {footer}": {
       "part": "core",
       "refs": [
-        "state/ReminderContext.tsx:673"
+        "state/ReminderContext.tsx:674"
       ]
     },
     "{time} min": {

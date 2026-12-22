@@ -10,7 +10,7 @@ Run `npm run dev` and open the following paths on the local Vite origin.
 
 Precision and Split are the provisional app designs. The other scanner and inspector choices are gallery studies. The scanner uses a simulated camera. Try the flashlight, keypad and close controls. The Train figures use sample data and accept taps or keyboard selection. Each percentage divides the selected muscle's weighted set credits by all muscle credits for the calendar week or month. A primary muscle receives one credit per counted set and a secondary muscle receives half. Imported workouts without exercise data contribute no muscle credits.
 
-The web widget previews illustrate small and medium layouts. The iOS 17+ Today widget offers all three styles under Edit Widget, with Ledger as the default. Macro-only small layouts share a compact presentation. The main app deployment target is unchanged. The older meal check-in widget was removed.
+The web widget previews illustrate small and medium layouts. The iOS 17+ Today widget offers all three styles under Edit Widget, with Orbit as the default (Fin, 2026-12-21). Orbit shows calories on an outer ring around the micro score, with the figure beside it, in its small and medium layouts; choosing Micronutrients under Show leaves calories out. The gallery draws Orbit in dark and light. The main app deployment target is unchanged. The older meal check-in widget was removed.
 
 The [Workout card](workout.png) uses simulated imported sessions. [Dark](swipe-dark.png) and [light](swipe-light.png) captures show a half-width drag between Trends and Train. Set `SHOTS_DIR=qa/mike-visuals` when running the three `mike-*` Playwright specs below to refresh the images.
 

@@ -81,15 +81,9 @@ html[data-skin] body { background: #10100f; margin: 0; height: auto; overflow: a
 .macros strong { text-align: right; font-weight: 600; }
 .macros i { grid-column: 1/-1; background: #403d37; border-radius: 4px; height: 4px; }
 .macros i::after { content:""; display: block; background: var(--color); width: calc(var(--fill) * 100%); height: 100%; border-radius: inherit; }
-:is([data-option=Orbit],[data-option=Ledger]) .medium .macros::before { content:"Macros"; font-weight: 700; }
-[data-option=Orbit] .micro { grid-template-columns: auto 1fr; column-gap: 10px; }
-[data-option=Orbit] .micro strong { grid-column: 1/-1; }
-[data-option=Orbit] .micro b { display: grid; place-items: center; position: relative; width: 72px; height: 72px; font-size: 26px; }
-[data-option=Orbit] .micro b::after { content:""; position: absolute; inset: 0; background: conic-gradient(#e8a87c 68%,#403d37 0); mask: radial-gradient(transparent 54%,black 56%); border-radius: 50%; }
-[data-option=Orbit] .medium .micro span { font-size: 11px; }
-[data-option=Orbit] .medium .micro span::first-line { font-size: 19px; color: white; }
-[data-option=Orbit] .micro i, [data-option=Bands] .micro i { display: none; }
+[data-option=Ledger] .medium .macros::before { content:"Macros"; font-weight: 700; }
 [data-option=Bands] .widget { grid-template-columns: 1fr; align-content: center; gap: 20px; }
+[data-option=Bands] .micro i { display: none; }
 [data-option=Bands] .micro { display: flex; gap: 10px; }
 [data-option=Bands] .micro b { font-size: 24px; }
 [data-option=Bands] .medium .macros { grid-template-columns: repeat(3,1fr); gap: 12px; }
@@ -105,8 +99,30 @@ html[data-skin] body { background: #10100f; margin: 0; height: auto; overflow: a
 .small .micro span { grid-column: 1/-1; }
 .small .micro b { font-size: 28px; }
 .small .micro i { width: 72px; height: 16px; }
-[data-option=Orbit] .small .micro b { grid-area: 1/1/3; width: 44px; height: 44px; font-size: 16px; }
-[data-option=Orbit] .small .micro :is(span,strong) { grid-column: 2; }
 [data-option=Bands] .small .micro { flex-wrap: wrap; }
 [data-option=Bands] .small .micro b { font-size: 18px; }
+/* Orbit, at MikeTodayWidget.swift's sizes and colors. */
+.pair { display: flex; gap: 22px; }
+.review .orbit { --ink: #f5f1e9; --muted: #b8b2a9; --track: #2e2b26; --clay: #e8a87c; --macro-0: #93aee3; --macro-1: #e3b062; --macro-2: #e2876f; box-sizing: border-box; color: var(--ink); }
+.review .orbit[data-light] { --ink: #1c1a17; --muted: #78716c; --track: #e8e2d9; --clay: #c97b4a; --macro-0: #6b8cc7; --macro-1: #b8842e; --macro-2: #c95f42; background: #faf7f2; }
+.review .orbit span { color: var(--muted); }
+.review .orbit .macros i { background: var(--track); }
+.orbit .rings { position: relative; flex: none; display: grid; }
+.orbit .rings b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
+.orbit .kcal { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.orbit .kcal b { font-size: 22px; line-height: 1.2; letter-spacing: -.02em; }
+.review .orbit.medium { grid-template-columns: 154px 1fr; }
+.orbit-score > strong { display: flex; align-items: center; gap: 6px; height: 20px; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.orbit-score > strong i { width: 20px; height: 20px; background: url("../../native/ios/App/MikeWidgets/Assets.xcassets/WidgetMark.imageset/Mark.svg") center/26.4px; }
+.orbit-score > div { display: flex; align-items: center; gap: 10px; }
+.orbit-score p { margin: 0; display: grid; font-size: 11px; white-space: nowrap; }
+.orbit-score p b { font-size: 18px; font-weight: 600; line-height: 1.2; }
+.orbit.medium .orbit-side { display: grid; gap: 8px; align-content: start; }
+.orbit.medium .macros { gap: 10px; }
+.orbit.medium .macros > div { gap: 3px; }
+.orbit-top { display: flex; align-items: center; gap: 6px; }
+.orbit.small .rings b { font-size: 16px; }
+.orbit.small .kcal { display: grid; gap: 0; }
+.orbit.small .kcal b { font-size: 20px; }
+.orbit.small .macros { gap: 4px; line-height: 12px; }
 @media (prefers-reduced-motion: reduce) { .review *, .review *::after { animation: none !important; } }

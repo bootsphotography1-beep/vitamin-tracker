@@ -91,6 +91,28 @@ struct TodayWidgetSnapshot: Codable {
         }
     }
 
+    /// Calories eaten, already formatted. `target` is nil when Today shows no
+    /// calorie target (track-only and protein focus).
+    struct Calories: Codable {
+        let value: String
+        let target: String?
+        let fill: Double
+
+        init(value: String, target: String?, fill: Double) {
+            self.value = value
+            self.target = target
+            self.fill = TodayWidgetSnapshot.clampUnit(fill)
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            value = try c.decode(String.self, forKey: .value)
+            target = try c.decodeIfPresent(String.self, forKey: .target)
+            let rawFill = (try? c.decode(Double.self, forKey: .fill)) ?? 0
+            fill = TodayWidgetSnapshot.clampUnit(rawFill)
+        }
+    }
+
     static let appGroup = "group.com.bootsphotography.Mike"
     static let defaultsKey = "mike.widget.today.v1"
 
@@ -98,6 +120,8 @@ struct TodayWidgetSnapshot: Codable {
     let cutoffHour: Int
     let updatedAt: Double
     let micro: Score
+    /// Optional: snapshots saved by earlier builds have no calories.
+    let calories: Calories?
     let lowest: [Reading]
     let macros: [Macro]
 

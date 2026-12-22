@@ -6,10 +6,10 @@ import { describe, expect, it } from "vitest";
  * Widget gallery contracts for the MikeToday SwiftUI widget redesign.
  *
  * Three visual styles (Ledger, Orbit, Bands) selectable via a Style AppEnum
- * parameter on the existing TodayWidgetIntent, defaulting to Ledger.
+ * parameter on the existing TodayWidgetIntent, defaulting to Orbit.
  * The obsolete MikeMealCheckInWidget is removed. The widget extension
  * deployment target is raised to iOS 17 (AppIntents requirement); the app
- * target stays at 15.0. Snapshot format is unchanged.
+ * target stays at 15.0. The snapshot adds optional calories.
  */
 
 const WIDGETS_DIR = join(__dirname, "..", "native/ios/App/MikeWidgets");
@@ -29,8 +29,9 @@ describe("widget style picker", () => {
     expect(names.sort()).toEqual(["bands", "ledger", "orbit"]);
   });
 
-  it("wires Style as an AppEnum parameter on TodayWidgetIntent, defaulting to ledger", () => {
-    expect(todayWidget).toMatch(/@Parameter\(title: "Style", default: \.ledger\)/);
+  it("wires Style as an AppEnum parameter on TodayWidgetIntent, defaulting to orbit", () => {
+    expect(todayWidget).toMatch(/@Parameter\(title: "Style", default: \.orbit\)/);
+    expect(todayWidget).not.toMatch(/style(: TodayWidgetStyle)?( =|:) \.ledger/);
     expect(todayWidget).toMatch(/var style: TodayWidgetStyle/);
   });
 
@@ -126,6 +127,15 @@ describe("Orbit style structure", () => {
     expect(todayWidget).toMatch(/\.rotationEffect\(\.degrees\(-90\)\)/);
   });
 
+  it("puts calories in every Orbit layout that shows macros, and falls back without them", () => {
+    for (const name of ["orbitBothMedium", "orbitBothSmall", "orbitMacroMedium", "orbitMacroSmall"]) {
+      const body = todayWidget.split(`private var ${name}: some View {`)[1].split("private var ")[0];
+      expect(body, name).toMatch(/calorieFigure\(calories/);
+      expect(body, name).toMatch(/else \{/);
+    }
+    expect(snapshot).toMatch(/let calories: Calories\?/);
+  });
+
   it("uses clay for the ring stroke", () => {
     expect(todayWidget).toMatch(/\.stroke\(theme\.clay/);
   });
@@ -155,8 +165,7 @@ describe("preserved contracts", () => {
     expect(privacyCount).toBeGreaterThanOrEqual(6);
   });
 
-  it("keeps the snapshot format unchanged", () => {
-    // TodayWidgetSnapshot.swift must not have been modified — same keys, same structure
+  it("keeps the snapshot keys earlier builds wrote", () => {
     expect(snapshot).toMatch(/static let appGroup = "group\.com\.bootsphotography\.Mike"/);
     expect(snapshot).toMatch(/static let defaultsKey = "mike\.widget\.today\.v1"/);
     expect(snapshot).toMatch(/let date: String/);

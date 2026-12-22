@@ -28,7 +28,7 @@ import {
   type NotificationPrivacyMode,
 } from "../lib/mealCheckInNotifications";
 import { glp1ProfileFromStored } from "../lib/glp1Profile";
-import { useDevicePrefs } from "./devicePrefs";
+import { useDevicePrefs, useTodayProteinFocus } from "./devicePrefs";
 import { useDiaryMeals } from "./useDiaryMeals";
 import {
   clearMealReminders,
@@ -274,12 +274,13 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
   const cutoffHour = getDayCutoffHour();
   const widgetDate = localDateKey(now, cutoffHour);
 
+  const proteinFocus = useTodayProteinFocus();
   useEffect(() => {
     if (!nativeAvailable) return;
     void syncTodayWidgetSnapshot(buildTodayWidgetSnapshot(
-      appState.diary, getFood, profile, targets, widgetDate, cutoffHour, Date.now(),
+      appState.diary, getFood, profile, targets, widgetDate, cutoffHour, Date.now(), proteinFocus,
     ));
-  }, [appState.diary, cutoffHour, getFood, nativeAvailable, profile, targets, widgetDate]);
+  }, [appState.diary, cutoffHour, getFood, nativeAvailable, profile, proteinFocus, targets, widgetDate]);
 
   const energyLogged = useMemo(() => {
     const realEntries = appState.diary.filter((entry) => !entry.id.startsWith("demo-") && entry.date === localDate);

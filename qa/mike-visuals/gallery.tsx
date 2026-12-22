@@ -76,6 +76,29 @@ function Train() {
 }
 
 const readings = [["Protein", 92, 100, "#93aee3"], ["Carbs", 156, 200, "#e3b062"], ["Fat", 42, 60, "#e2876f"]] as const;
+/** Orbit mirrors MikeTodayWidget.swift: calories on the outer ring, the micro score inside. */
+function Orbit({ size, light }: { size: "small" | "medium"; light?: boolean }) {
+  const medium = size === "medium";
+  const [d, w] = medium ? [92, 7] : [56, 5];
+  const ring = (r: number, share: number, color: string, cap: "round" | "butt") => <>
+    <circle cx={d / 2} cy={d / 2} r={r} stroke="var(--track)"/>
+    <circle cx={d / 2} cy={d / 2} r={r} stroke={color} pathLength={1} strokeDasharray={`${share} 1`} strokeLinecap={cap} transform={`rotate(-90 ${d / 2} ${d / 2})`}/>
+  </>;
+  const rings = <div className="rings"><svg width={d} height={d} fill="none" strokeWidth={w}>
+    {ring((d - w) / 2, .71, "var(--ink)", "round")}{ring((d - w) / 2 - w - 2, .68, "var(--clay)", "butt")}</svg><b>68</b></div>;
+  const calories = <div className="kcal"><b>1,420</b><span>{medium ? "/" : "of"} 2,000 kcal</span></div>;
+  return <div className={"widget orbit " + size} data-light={light || undefined}>
+    {medium ? <div className="orbit-score"><strong><i/>Micro score</strong><div>{rings}<p><b>14/22</b><span>on target</span></p></div></div>
+      : <div className="orbit-top">{rings}{calories}</div>}
+    <div className="orbit-side">{medium ? calories : null}<div className="macros">
+      {medium ? null : <div style={{ "--color": "var(--clay)" } as CSSProperties}><span>Micros</span><strong>14/22 on target</strong></div>}
+      {readings.map(([label, grams, goal], i) =>
+        <div key={label} style={{ "--color": `var(--macro-${i})`, "--fill": grams / goal } as CSSProperties}>
+          <span>{label}</span><strong>{grams} / {goal} g</strong><i/>
+        </div>)}
+    </div></div>
+  </div>;
+}
 function Widget({ size }: { size: "small" | "medium" }) {
   return <div className={"widget " + size}>
     <div className="micro"><strong>Micro score</strong><b>68</b><i/><span>14/22 on target</span></div>
@@ -95,7 +118,9 @@ function Gallery() {
       <article key={name} data-option={name}>
         <h2><span>{"ABC"[index]}</span>{name}</h2>
         {tab === "Scanner" ? <Camera style={name.toLowerCase()}/> : tab === "Train" ? <Train/> :
-          <div className="home"><Widget size="medium"/><Widget size="small"/></div>}
+          name === "Orbit"
+            ? <div className="home"><Orbit size="medium"/><div className="pair"><Orbit size="small"/><Orbit size="small" light/></div><Orbit size="medium" light/></div>
+            : <div className="home"><Widget size="medium"/><Widget size="small"/></div>}
       </article>)}</section>
     <footer>{tab === "Scanner" ? "Simulated camera · Try the flashlight and keypad" : tab === "Train" ? "Tap a muscle on either figure · Sample training week" : "WidgetKit design studies · Medium and small · Sample data"}</footer>
   </main>;

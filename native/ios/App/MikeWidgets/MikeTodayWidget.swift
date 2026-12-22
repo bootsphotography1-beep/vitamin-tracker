@@ -11,7 +11,7 @@ enum TodayWidgetStyle: String, AppEnum {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Style"
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
         .ledger: DisplayRepresentation(title: "Ledger", subtitle: "Score with a segment meter, macros on the right"),
-        .orbit: DisplayRepresentation(title: "Orbit", subtitle: "Score in a progress ring, macros on the right"),
+        .orbit: DisplayRepresentation(title: "Orbit", subtitle: "Calories ring around the score, macros on the right"),
         .bands: DisplayRepresentation(title: "Bands", subtitle: "Score row above three macro columns")
     ]
 }
@@ -40,15 +40,15 @@ struct TodayWidgetIntent: WidgetConfigurationIntent {
     @Parameter(title: "Show", default: .both)
     var show: TodayWidgetContent
 
-    @Parameter(title: "Style", default: .ledger)
+    @Parameter(title: "Style", default: .orbit)
     var style: TodayWidgetStyle
 
     init() {
         self.show = .both
-        self.style = .ledger
+        self.style = .orbit
     }
 
-    init(show: TodayWidgetContent, style: TodayWidgetStyle = .ledger) {
+    init(show: TodayWidgetContent, style: TodayWidgetStyle = .orbit) {
         self.show = show
         self.style = style
     }
@@ -75,7 +75,7 @@ struct TodayWidgetEntry: TimelineEntry {
 @available(iOS 17.0, *)
 struct TodayWidgetProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> TodayWidgetEntry {
-        TodayWidgetEntry(date: .now, content: .both, style: .ledger, snapshot: nil)
+        TodayWidgetEntry(date: .now, content: .both, style: .orbit, snapshot: nil)
     }
 
     func snapshot(for configuration: TodayWidgetIntent, in context: Context) async -> TodayWidgetEntry {
@@ -101,6 +101,7 @@ struct TodayWidgetProvider: AppIntentTimelineProvider {
     private static let galleryExample = TodayWidgetSnapshot(
         date: "", cutoffHour: 0, updatedAt: 0,
         micro: .init(score: 68, covered: 14, total: 22),
+        calories: .init(value: "1,420", target: "2,000", fill: 0.71),
         lowest: [
             .init(id: "vitaminD", label: "Vitamin D", value: "40%", fill: 0.4),
             .init(id: "magnesium", label: "Magnesium", value: "55%", fill: 0.55),
@@ -190,6 +191,7 @@ struct TodayWidgetView: View {
     private var medium: Bool { family == .systemMedium }
     private var theme: WidgetTheme { WidgetTheme.palette(colorScheme) }
     private var micro: TodayWidgetSnapshot.Score? { entry.snapshot?.micro }
+    private var calories: TodayWidgetSnapshot.Calories? { entry.snapshot?.calories }
     private var lowest: [TodayWidgetSnapshot.Reading] { entry.snapshot?.lowest ?? [] }
     private var macros: [TodayWidgetSnapshot.Macro] { entry.snapshot?.macros ?? [] }
 
@@ -228,6 +230,7 @@ struct TodayWidgetView: View {
             case (false, .micro, .ledger): ledgerMicroSmall
             case (false, .micro, .orbit): orbitMicroSmall
             case (false, .micro, .bands): bandsMicroSmall
+            case (false, .macro, .orbit): orbitMacroSmall
             case (false, .macro, _): macroSmall
             case (false, .both, .ledger): ledgerBothSmall
             case (false, .both, .orbit): orbitBothSmall
@@ -329,6 +332,54 @@ struct TodayWidgetView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Micro score")
         .accessibilityValue(score?.score.map { "\($0) out of 100" } ?? "Unavailable")
+    }
+
+    /// Orbit's rings: calories travel the outer track, the micro score the inner
+    /// one. Without a calorie target there is nothing to orbit, so the micro ring
+    /// takes the full size.
+    @ViewBuilder
+    private func orbitRings(size: CGFloat, weight: CGFloat, typeSize: CGFloat) -> some View {
+        if let calories, calories.target != nil {
+            ZStack {
+                calorieRing(fill: calories.fill, size: size, weight: weight)
+                progressRing(score: micro, size: size - 2 * (weight + 2), weight: weight, typeSize: typeSize)
+            }
+            .frame(width: size, height: size)
+        } else {
+            progressRing(score: micro, size: size, weight: weight, typeSize: typeSize)
+        }
+    }
+
+    /// The calorie arc, in ink so it pairs with the calorie figure.
+    private func calorieRing(fill: Double, size: CGFloat, weight: CGFloat) -> some View {
+        ZStack {
+            Circle().strokeBorder(theme.track, lineWidth: weight)
+            Circle()
+                .inset(by: weight / 2)
+                .trim(from: 0, to: fill)
+                .stroke(theme.ink, style: StrokeStyle(lineWidth: weight, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: size, height: size)
+        .privacySensitive()
+        .accessibilityHidden(true)
+    }
+
+    /// Calories as a headline: "1,420" with "/ 2,000 kcal" beside it or "of 2,000 kcal" beneath.
+    private func calorieFigure(_ calories: TodayWidgetSnapshot.Calories, size: CGFloat, unitSize: CGFloat, stacked: Bool = false) -> some View {
+        let unit = calories.target.map { "\(stacked ? "of" : "/") \($0) kcal" } ?? "kcal"
+        let stack = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 4))
+        return stack {
+            figure(calories.value, size: size, weight: .bold, color: theme.ink)
+                .layoutPriority(1)
+            figure(unit, size: unitSize, color: theme.muted)
+        }
+        .privacySensitive()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Calories")
+        .accessibilityValue(calories.target.map { "\(calories.value) of \($0)" } ?? calories.value)
     }
 
     /// A slim horizontal bar filled with the macro's color.
@@ -528,22 +579,24 @@ struct TodayWidgetView: View {
 
     // MARK: - Orbit style
 
-    /// Orbit medium + both: left ring panel, right macro rows.
+    /// Orbit medium + both: calories orbit the micro score, and head the macro rows.
     private var orbitBothMedium: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 header("Micro score")
-                HStack(spacing: 12) {
-                    progressRing(score: micro, size: 72, weight: 8, typeSize: 26)
-                    VStack(alignment: .leading, spacing: 2) {
-                        targetStat(micro, size: 20)
-                    }
+                HStack(spacing: 10) {
+                    orbitRings(size: 92, weight: 7, typeSize: 24)
+                    targetStat(micro, size: 18)
                 }
             }
-            .frame(width: 150, alignment: .leading)
+            .frame(width: 154, alignment: .leading)
 
-            VStack(alignment: .leading, spacing: 4) {
-                header("Macros", showsMark: false)
+            VStack(alignment: .leading, spacing: calories == nil ? 4 : 8) {
+                if let calories {
+                    calorieFigure(calories, size: 22, unitSize: 12)
+                } else {
+                    header("Macros", showsMark: false)
+                }
                 macroRowsStacked()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -583,26 +636,87 @@ struct TodayWidgetView: View {
         .padding(16)
     }
 
-    /// Orbit medium + macro only: macro rows full width (same as Ledger).
+    /// Orbit medium + macro only: calories in their ring, macro rows beside it.
+    @ViewBuilder
     private var orbitMacroMedium: some View {
-        ledgerMacroMedium
+        if let calories {
+            HStack(spacing: 18) {
+                if calories.target != nil {
+                    ZStack {
+                        calorieRing(fill: calories.fill, size: 116, weight: 9)
+                        calorieFigure(calories, size: 24, unitSize: 11, stacked: true)
+                            .frame(width: 84)
+                    }
+                } else {
+                    calorieFigure(calories, size: 30, unitSize: 12, stacked: true)
+                }
+                macroRowsStacked()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(16)
+        } else {
+            ledgerMacroMedium
+        }
     }
 
-    /// Orbit small + both: mini ring + target on top, compact macros below.
+    /// Orbit small + macro only: calories head the macro rows.
+    @ViewBuilder
+    private var orbitMacroSmall: some View {
+        if let calories {
+            VStack(alignment: .leading, spacing: 8) {
+                calorieFigure(calories, size: 22, unitSize: 11)
+                Spacer(minLength: 0)
+                macroRowsStacked()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(16)
+        } else {
+            macroSmall
+        }
+    }
+
+    /// Orbit small + both: rings beside the calories, micros and macros below.
     private var orbitBothSmall: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                progressRing(score: micro, size: 44, weight: 5, typeSize: 16)
-                VStack(alignment: .leading, spacing: 0) {
-                    line("Micro score", size: 12, weight: .semibold, color: theme.ink)
-                    targetInline(micro, size: 10)
+            if let calories {
+                HStack(spacing: 6) {
+                    orbitRings(size: 56, weight: 5, typeSize: 16)
+                    calorieFigure(calories, size: 20, unitSize: 10, stacked: true)
                 }
+                Spacer(minLength: 0)
+                VStack(spacing: 4) {
+                    microRowCompact
+                    macroRowsCompact()
+                }
+            } else {
+                HStack(spacing: 10) {
+                    progressRing(score: micro, size: 44, weight: 5, typeSize: 16)
+                    VStack(alignment: .leading, spacing: 0) {
+                        line("Micro score", size: 12, weight: .semibold, color: theme.ink)
+                        targetInline(micro, size: 10)
+                    }
+                }
+                Spacer(minLength: 0)
+                macroRowsCompact()
             }
-            Spacer(minLength: 0)
-            macroRowsCompact()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(16)
+    }
+
+    /// The micro line above the compact macros: its clay dot names the clay ring.
+    private var microRowCompact: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(theme.clay)
+                .frame(width: 6, height: 6)
+            line("Micros", size: 10, color: theme.muted)
+            Spacer(minLength: 0)
+            figure(micro?.score == nil ? "—" : "\(micro?.covered ?? 0)/\(micro?.total ?? 0) on target", size: 10, weight: .semibold, color: theme.ink)
+                .layoutPriority(1)
+        }
+        .accessibilityElement(children: .combine)
+        .privacySensitive()
     }
 
     /// Orbit small + micro only: mini ring + target + lowest.

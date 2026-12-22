@@ -57,6 +57,7 @@ describe("Today widget snapshot", () => {
       ["Protein", "62 / 50 g", 62, 50], ["Carbs", "156 / 200 g", 156, 200], ["Fat", "42 / 60 g", 42, 60],
     ]);
     expect(snapshot.macros[0].fill).toBe(1);
+    expect(snapshot.calories).toEqual({ value: "450", target: "2,000", fill: 0.225 });
     expect(snapshot.lowest.map(({ label }) => label)).toEqual(micros.lowLabels.slice(0, 4));
     expect(snapshot.lowest).toHaveLength(4);
     expect(snapshot.lowest.map(({ fill }) => fill)).toEqual(snapshot.lowest.map(({ fill }) => fill).sort((a, b) => a - b));
@@ -68,7 +69,7 @@ describe("Today widget snapshot", () => {
     expect(write).toHaveBeenCalledTimes(1);
     expect(write).toHaveBeenCalledWith({ snapshot });
     const json = JSON.stringify(write.mock.calls[0][0]);
-    for (const privateValue of [food.name, entry.foodId, entry.id, entry.meal, "calories", "energy", '"macro":']) {
+    for (const privateValue of [food.name, entry.foodId, entry.id, entry.meal, "energy", '"macro":']) {
       expect(json).not.toContain(privateValue);
     }
   });
@@ -81,10 +82,21 @@ describe("Today widget snapshot", () => {
     }
   });
 
+  it("shows calories the way Today does: no target in track-only or protein focus, none when unknown", () => {
+    const build = (profile = {}, hide = false, resolve: () => Food = getFood) =>
+      buildTodayWidgetSnapshot([entry], resolve, profile, personalTargets, date, 0, updatedAt, hide).calories;
+    expect(build({ goal: "track-only" })).toEqual({ value: "450", target: null, fill: 0 });
+    expect(build({}, true)).toEqual({ value: "450", target: null, fill: 0 });
+    expect(build({}, false, () => ({ ...food, per100g: { ...food.per100g, energy: 2400 } }))).toEqual({ value: "2,400", target: "2,000", fill: 1 });
+    const { energy: _energy, ...withoutEnergy } = food.per100g;
+    expect(build({}, false, () => ({ ...food, per100g: withoutEnergy }) as Food)).toBeNull();
+  });
+
   it("keeps empty days neutral even with personalized targets", () => {
     const snapshot = buildTodayWidgetSnapshot([], getFood, {}, personalTargets, date, 0, updatedAt);
     expect(snapshot.micro.score).toBeNull();
     expect(snapshot.lowest).toEqual([]);
     expect(snapshot.macros).toEqual([]);
+    expect(snapshot.calories).toBeNull();
   });
 });
