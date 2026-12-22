@@ -1,6 +1,10 @@
 /* Workout logger (frames 12/13/14/21/23 + Fin's changes 3-6, 8). Loaded after
    train.css via Workout.tsx; scoped under .tr / .tr-logger so it wins there. */
 
+/* Unit switch row under the logger header. */
+.tr-logger-unitrow { display: flex; justify-content: flex-end; padding: 4px var(--tr-gutter, 16px) 0; }
+.tr-logger-unitrow .tr-unitswitch { width: 140px; flex: none; }
+
 /* Set rows: Set · Weight · Reps · Rest · ✓ (no "Last time" column). */
 .tr.tr-logger .tr-set {
   grid-template-columns: 32px minmax(62px, 1fr) minmax(46px, .72fr) 60px 42px;

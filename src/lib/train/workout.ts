@@ -426,13 +426,16 @@ export function allExercises(t: Pick<Training, "customExercises">): Exercise[] {
 
 /* ── Edit workout ─────────────────────────────────────────────────────── */
 /** Replaces a finished session with an edited copy. Keeps id, dates and start; bumps editVersion.
- *  Sets left with no reps are dropped, then exercises left with no sets. */
-export function replaceSession(sessions: readonly WorkoutSession[], edited: WorkoutSession, now = new Date().toISOString()): WorkoutSession[] {
+ *  Sets left with no reps are dropped, then exercises left with no sets.
+ *  Set ids in `preserveSetIds` survive even with 0 reps: a pre-existing set the
+ *  person did not touch in the editor is never silently lost. */
+export function replaceSession(sessions: readonly WorkoutSession[], edited: WorkoutSession,
+  now = new Date().toISOString(), preserveSetIds?: ReadonlySet<string>): WorkoutSession[] {
   return sessions.map(s => s.id !== edited.id ? s : {
     ...edited, id: s.id, date: s.date, startedAt: s.startedAt, endedAt: s.endedAt, deletedAt: s.deletedAt,
     updatedAt: now, editVersion: (s.editVersion ?? 1) + 1,
     exercises: edited.exercises
-      .map(x => ({ ...x, sets: x.sets.filter(set => set.reps > 0) }))
+      .map(x => ({ ...x, sets: x.sets.filter(set => set.reps > 0 || preserveSetIds?.has(set.id)) }))
       .filter(x => x.sets.length > 0)
   });
 }

@@ -194,4 +194,35 @@ describe("mobile workout sync", () => {
     expect(readTraining().sessions).toEqual([]);
     expect(readTraining().draft?.id).toBe(draft.id);
   });
+
+  it("renaming a Health import saves it as a local copy even with no sets", async () => {
+    setAppleHealthEnabled(true);
+    await mount(true);
+    // Save is disabled with no sets and no changes.
+    expect(document.querySelector<HTMLButtonElement>(".tr-edit-sticky button")?.disabled).toBe(true);
+    // Renaming alone enables Save and persists a local copy.
+    fill("Workout name", "Morning strength");
+    expect(document.querySelector<HTMLButtonElement>(".tr-edit-sticky button")?.disabled).toBe(false);
+    await click("Save changes");
+    const saved = readTraining();
+    expect(saved.sessions).toHaveLength(1);
+    expect(saved.sessions[0].id).toBe(session.id);
+    expect(saved.sessions[0].name).toBe("Morning strength");
+    expect(saved.sessions[0].exercises).toHaveLength(0);
+    expect(back).toHaveBeenCalledOnce();
+    // The copy stays truthful: Health metrics are not written into local storage.
+    expect(localStorage.getItem(COACH_STORAGE_KEY)).not.toContain("averageBpm");
+  });
+
+  it("a note alone on a Health import can be saved, and the shown title is not stamped as a name", async () => {
+    setAppleHealthEnabled(true);
+    await mount(true);
+    fill("Notes (optional)", "Felt easy");
+    expect(document.querySelector<HTMLButtonElement>(".tr-edit-sticky button")?.disabled).toBe(false);
+    await click("Save changes");
+    const saved = readTraining();
+    expect(saved.sessions).toHaveLength(1);
+    expect(saved.sessions[0].note).toBe("Felt easy");
+    expect(saved.sessions[0].name).toBe(session.name);
+  });
 });

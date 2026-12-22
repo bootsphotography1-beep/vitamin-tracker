@@ -64,6 +64,10 @@
 .tr-plan-save:disabled { background: var(--tr-card); color: var(--tr-faint); opacity: 1; }
 .tr-plan-name-input { width: 100%; margin-top: 12px; min-height: 52px; border-radius: 14px; font-size: 16px; font-weight: 550; }
 .tr-plan-name-input::placeholder { color: var(--tr-faint); font-weight: 450; }
+.tr-plan-unitrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; min-height: 44px; }
+.tr-plan-unitrow > span { font-size: 15px; font-weight: 600; color: var(--tr-ink); }
+.tr-plan-unitrow .tr-unitswitch { width: 160px; flex: none; }
+.tr-plan-edit-copy { width: 100%; margin-top: 10px; }
 .tr-plan-first { margin-top: 18px; padding: 28px 20px 20px; text-align: center; display: flex; flex-direction: column; align-items: center; animation: tr-in 260ms var(--tr-ease); }
 .tr-plan-first-tile { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--tr-field); color: var(--tr-ink); margin-bottom: 16px; }
 .tr-plan-first h3 { font-size: 19px; font-weight: 650; }

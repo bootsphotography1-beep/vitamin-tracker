@@ -576,16 +576,21 @@ export function SessionPage() {
         <button type="button" className="tr-hist-back" onClick={() => back()}>
           <Icon name="chevronLeft" size={20} /> {t("Past lifts")}
         </button>
-        <span className="tr-hist-menu-anchor">
-          <button type="button" className="tr-hist-more" aria-label={t("Workout options")} aria-haspopup="menu" aria-expanded={menuOpen}
-            ref={menuButtonRef}
-            onClick={() => { if (!menuOpen) haptic("medium"); setMenuOpen(v => !v); }}>
-            <Icon name="more" size={20} />
+        <span className="tr-hist-headrow-actions">
+          <button type="button" className="tr-hist-edit-btn" onClick={() => { haptic("selection"); push({ name: "edit-session", id: session.id }); }}>
+            <Icon name="edit" size={16} /> {t("Edit")}
           </button>
-          {menuOpen ? <SessionMenu onClose={(reason) => {
-            setMenuOpen(false);
-            if (reason === "escape" || reason === "backdrop") menuButtonRef.current?.focus();
-          }} onCopy={copyAndStart} onSavePlan={saveAsPlan} onEdit={() => push({ name: "edit-session", id: session.id })} onDelete={deleteSession} /> : null}
+          <span className="tr-hist-menu-anchor">
+            <button type="button" className="tr-hist-more" aria-label={t("Workout options")} aria-haspopup="menu" aria-expanded={menuOpen}
+              ref={menuButtonRef}
+              onClick={() => { if (!menuOpen) haptic("medium"); setMenuOpen(v => !v); }}>
+              <Icon name="more" size={20} />
+            </button>
+            {menuOpen ? <SessionMenu onClose={(reason) => {
+              setMenuOpen(false);
+              if (reason === "escape" || reason === "backdrop") menuButtonRef.current?.focus();
+            }} onCopy={copyAndStart} onSavePlan={saveAsPlan} onEdit={() => push({ name: "edit-session", id: session.id })} onDelete={deleteSession} /> : null}
+          </span>
         </span>
       </div>
       <h1>{name}</h1>

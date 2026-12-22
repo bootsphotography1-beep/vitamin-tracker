@@ -7,9 +7,10 @@ import { useReducedMotion } from "../motion/useReducedMotion";
 import { usePresence } from "../motion/usePresence";
 import { useTodayEditing } from "../../lib/todayEditing";
 import { haptic } from "../../lib/haptics";
+import { setVisibleInterval } from "../../lib/visibleInterval";
 import { byId, canComplete, clock, completeSet, finishDraft, heartRateTarget, needsSetDetails, withRowHint, jump, newLift, newRow, plans, restInput, type Draft, type Lift, type Row } from "../../lib/train/workout";
 import { nextTarget, trend } from "../../lib/train/progress";
-import type { Exercise, ExerciseSlot, WorkoutSession } from "../../lib/train/types";
+import type { Exercise, ExerciseSlot, WeightUnit, WorkoutSession } from "../../lib/train/types";
 import { acceptHint, countedSets, hintForNewRow, hintFromSets, lastSets, withHints } from "../../lib/train/suggestions";
 import { restCue, restProgress, secondsLeft, startRest } from "../../lib/train/rest";
 import { playRestCue, preloadRestSounds, restStarted } from "../../lib/train/restSound";
@@ -21,6 +22,8 @@ import { ExerciseDetail } from "./ExerciseDetail";
 import { ExerciseThumb } from "./ExerciseThumb";
 import { Odometer } from "../motion/Odometer";
 import { SwipeRow } from "./SwipeRow";
+import { UnitSwitch } from "./UnitSwitch";
+import { createWeightSwitcher } from "./unitSwitchModel";
 import { useDiscardWorkout } from "./HubDock";
 import "./workout.css";
 import "./polish.css";
@@ -58,8 +61,7 @@ function RestCountdown({ lift, row, timer, ended, onClose, onStart, onSkip, onAp
   closeRef.current = onClose;
   useEffect(() => {
     if (!timer) return;
-    const i = setInterval(() => setLocalNow(Date.now()), 100);
-    return () => clearInterval(i);
+    return setVisibleInterval(() => setLocalNow(Date.now()), 100, { hiddenMs: 1000 });
   }, [timer]);
   useEffect(() => {
     if (!ended) return;
@@ -243,12 +245,21 @@ export function Workout({ draft: d }: { draft: Draft }) {
         timer: !target.autoLogged && draft.timer?.id === row.id ? undefined : draft.timer };
     });
   };
+  const [switchWeight] = useState(createWeightSwitcher);
+  /** Every weight in the logger follows the switch: typed rows, rows accepted
+   *  from a hint in the other unit, and the hints still waiting. */
+  const rowsInUnit = (l: Lift, from: WeightUnit, to: WeightUnit): Lift => ({ ...l, rows: l.rows.map(r => ({
+    ...r, unit: undefined,
+    weight: switchWeight(r.id, { weight: r.weight, unit: r.unit ?? from }, to),
+    ...(r.hint ? { hint: { ...r.hint, unit: to, weight: switchWeight("hint:" + r.id, r.hint, to) } } : {}),
+  })) });
+  const switchUnit = (to: WeightUnit) =>
+    save(draft => ({ ...draft, unit: to, lifts: draft.lifts.map(l => rowsInUnit(l, draft.unit, to)) }));
+
   const openPanel = (p: Panel) => { haptic("medium"); present(p); };
   useEffect(() => {
     const refresh = () => tick(Date.now());
-    const interval = setInterval(refresh, timer ? 200 : 500);
-    document.addEventListener("visibilitychange", refresh);
-    return () => { clearInterval(interval); document.removeEventListener("visibilitychange", refresh); };
+    return setVisibleInterval(refresh, timer ? 200 : 500, { hiddenMs: 1000 });
   }, [timer]);
   // Rest sound cues (change 5): ticks at 3-2-1, bell at 0, on each clock tick.
   const prevMs = useRef(0);
@@ -376,6 +387,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
     const liftIndex = d.lifts.findIndex(a => a.id === l.id);
     if (liftIndex < 0) return;
     const currentLift = d.lifts[liftIndex];
+    const unitThen = d.unit;
     let currentRow: Row | undefined;
     let rowIndex = -1;
     let whole = !row;
@@ -429,15 +441,17 @@ export function Workout({ draft: d }: { draft: Draft }) {
       setData(old => {
         if (!old.draft || old.draft.id !== draftId) return old;
         const lifts = [...old.draft.lifts];
+        // The unit may have been switched since the removal.
+        const back = unitThen === old.draft.unit ? currentLift : rowsInUnit(currentLift, unitThen, old.draft.unit);
         if (whole) {
           if (lifts.some(a => a.id === currentLift.id)) return old;
-          lifts.splice(Math.min(liftIndex, lifts.length), 0, currentLift);
+          lifts.splice(Math.min(liftIndex, lifts.length), 0, back);
         } else if (currentRow) {
           const i = lifts.findIndex(a => a.id === currentLift.id);
           if (i < 0) return old;
           if (lifts[i].rows.some(r => r.id === currentRow.id)) return old;
           const rows = [...lifts[i].rows];
-          rows.splice(Math.min(rowIndex, rows.length), 0, currentRow);
+          rows.splice(Math.min(rowIndex, rows.length), 0, back.rows.find(r => r.id === currentRow.id) ?? currentRow);
           lifts[i] = { ...lifts[i], rows };
         }
         return { ...old, draft: { ...old.draft, lifts } };
@@ -564,6 +578,9 @@ export function Workout({ draft: d }: { draft: Draft }) {
         <button aria-label={t("Minimize")} onClick={minimize}><Icon name="chevronDown" size={24}/></button>
         <div><strong>{d.name} · {tier}</strong><small>{sub}{restText}{heartRateMessage && <span className="tr-hr-status" role="status">{heartRateMessage}</span>}</small></div>
         <button className="tr-primary" onClick={finish}>{t("Finish")}</button>
+      </div>
+      <div className="tr-logger-unitrow">
+        <UnitSwitch value={d.unit} onChange={switchUnit} label={t("Weight unit")} />
       </div>
       <div className="tr-scroll" ref={scroll}>
         {!displayLifts.length && <section className="tr-card tr-ready">

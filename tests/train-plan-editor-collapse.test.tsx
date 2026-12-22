@@ -159,4 +159,27 @@ describe("Plan editor collapsed cards", () => {
       expect(view.host.querySelector(".tr-plan-ex-name")?.textContent).toBe("Plank");
     } finally { view.unmount(); }
   });
+
+  it("switching the plan to lbs converts its weights, and Undo of a removed exercise follows", async () => {
+    const plan = seededPlan();
+    const view = renderEditor(dataWith({ plans: [plan] }), { name: "plan", id: plan.id });
+    const byLabel = (label: string) => document.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+    try {
+      await flush();
+      act(() => { byLabel("Leg press options").click(); });
+      await flush();
+      act(() => { buttonByText(document.body, "Remove").click(); });
+      await flush(400);
+      act(() => { byLabel("Pounds").click(); });
+      await flush();
+      act(() => { document.querySelector<HTMLButtonElement>('[data-testid="undo-toast-action"]')!.click(); });
+      await flush();
+      act(() => { buttonByText(view.host, "Save").click(); });
+      await flush();
+      const saved = view.data().plans[0]!;
+      expect(saved.unit).toBe("lb");
+      expect(saved.exercises[0]!.exerciseId).toBe("leg-press");
+      expect(saved.exercises[0]!.sets.map(s => s.weight)).toEqual(["66", "66", "66"]);
+    } finally { view.unmount(); }
+  });
 });
