@@ -129,6 +129,11 @@ function labelHasLeadingCount(label: string): boolean {
   return /^\s*(\d|[¼½¾⅓⅔⅛])/.test(label);
 }
 
+/** How a stored unit is written: millilitres are stored as "ml" and shown as "mL". */
+export function unitSymbol(unit: string): string {
+  return unit === "ml" ? "mL" : unit;
+}
+
 /** "5.5 oz", "½ cup", "2 cups", "1 container (5.3 oz)", "150 g". The unit is always the logged unit. */
 export function formatLoggedAmount(logged: LoggedAmount): string {
   const { amount, unit } = logged;
