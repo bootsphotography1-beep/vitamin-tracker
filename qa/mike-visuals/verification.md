@@ -21,6 +21,10 @@ The [Workout card](workout.png) uses simulated imported sessions. [Dark](swipe-d
 - Chrome passed nine tests across `mike-tab-swipe.spec.ts`, `mike-visuals.spec.ts`, `mike-workout-block.spec.ts` and `owner-feedback-scanner.spec.ts`. The scanner tests simulate the native bridge. The original known-code and unknown-code checks also failed on the base revision at the same two locators, `/^Add to breakfast/` and `barcode-take-label-photo`. The updated tests seed a remembered label, check the current Log action and test a confirmed miss separately from a network failure.
 - Swift and WidgetKit received source checks only. Xcode compilation, on-device camera behavior, WebKit frame pacing and widget picker refresh still need an Apple device or Mac.
 
+## After combining on `staging`
+
+The seven failures listed below are fixed on `staging`: the full Vitest run there passes 8,545 with 12 skipped and none failing, and 11 Chrome tests pass across the four specs above and `build-163-navigation.spec.ts`. The comparison below records the visual branch before the merge.
+
 ## Exact Vitest failure comparison
 
 The five failing files ran in an isolated checkout of `origin/main` at `6020766731ca0242deb50976e014ffdea6ea5eac` and on this branch with the same dependency lock and Windows line endings. Both runs passed 77 and failed seven. The stylesheet assertion expects a literal LF in a CRLF checkout.
