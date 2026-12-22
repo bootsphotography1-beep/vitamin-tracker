@@ -1,5 +1,5 @@
 import { loggedAmountOf, formatRowAmount } from "../lib/loggedAmount";
-import { createContext, Fragment, lazy, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { createPortal } from "react-dom";
 import { useDiaryMeals } from "../state/useDiaryMeals";
@@ -9,8 +9,6 @@ import { computeTotals, scaleFood } from "../lib/nutrition";
 import { useDisclosureState } from "../lib/disclosureState";
 import { formatLogTime, formatNumber } from "../lib/format";
 import { sourceLineFor } from "../data/catalogAccess";
-import { FoodNameText, MacroColumnHead, MacroColumns } from "./MacroColumns";
-import { foodNameParts } from "../lib/foodTitle";
 import { CopyMealSheet } from "./CopyMealSheet";
 import { SupplementsSection } from "./supplements/SupplementsSection";
 import { isSupplementEntry } from "../lib/supplements/foods";
@@ -67,9 +65,7 @@ import { clearTabScroll, setCompactHeaderTitle } from "./AppShell";
 import { ResumeCard } from "./firstmeal/ResumeCard";
 import { DayCompletion } from "./DayCompletion";
 import { Icon } from "./ui/Icon";
-import { FavouriteStar } from "./ui/FoodRowIcon";
-import { circleRowVariant } from "./today/circles/variant";
-import { FoodTile } from "./v7/FoodTile";
+import { HaloFoodRow, MealTotalsLine } from "./today/HaloFoodRow";
 import { ShadowFoodRows, ShadowFoodsUnassigned } from "./ShadowFoods";
 import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
 import { DiaryMealDrag, DiaryMoveActions, diaryMoveActionIds, displayMealName, useDiaryMealDrag } from "./DiaryMealDrag";
@@ -809,10 +805,14 @@ export function MealGroup({
   }, [menuOpen]);
 
   const incoming = isTarget ? preview?.entry : undefined;
-  const subtotalText = useMemo(() => {
+  const { subtotalText, mealMacros } = useMemo(() => {
     const shown = incoming ? [...entries, incoming] : entries;
-    const energy = shown.length ? computeTotals(shown, getFood).totals.energy.sum : null;
-    return energy == null ? EM_DASH : `${formatNumber(energy, "kcal")} kcal`;
+    const totals = shown.length ? computeTotals(shown, getFood).totals : null;
+    const energy = totals?.energy.sum;
+    return {
+      subtotalText: energy == null ? EM_DASH : `${formatNumber(energy, "kcal")} kcal`,
+      mealMacros: { protein: totals?.protein.sum, carbohydrates: totals?.carbohydrates.sum, totalFat: totals?.totalFat.sum },
+    };
   }, [entries, getFood, incoming]);
 
   // Only the options menu reads yesterday, so nothing is computed while it is
@@ -897,9 +897,7 @@ export function MealGroup({
               <span className="mike-meal-title" id={`diary-meal-${meal}`} tabIndex={-1}>{displayLabel}</span>
               {tag ? <span className="mike-meal-tag" data-testid={`meal-tag-${meal}`}>{t(tag)}</span> : null}
             </span>
-            <span className="mike-meal-sub" data-testid={`meal-sub-${meal}`}>
-              {isEmpty ? t("Not logged yet") : mealMicros > 0 ? t("+{count} micros", { count: mealMicros }) : ""}
-            </span>
+            {isEmpty ? <span className="mike-meal-sub" data-testid={`meal-sub-${meal}`}>{t("Not logged yet")}</span> : null}
             <MealSubtotal
               value={subtotalText}
               meal={meal}
@@ -938,6 +936,7 @@ export function MealGroup({
             <Icon name="plus" size={16} />
           </button>
         ) : null}
+        {!isEmpty ? <MealTotalsLine meal={meal} grams={mealMacros} micros={mealMicros} /> : null}
       </div>
       <div
         id={listId}
@@ -1127,9 +1126,6 @@ function MealSubtotal({ value, meal, duration }: { value: string; meal: MealId; 
   );
 }
 
-/** Scaffold (2026-12-22): the macro-circle rows Fin is choosing between. Dev builds only, behind ?todayRows=v1|v2|v3. */
-const TodayCircleRow = import.meta.env.DEV ? lazy(() => import("./today/circles/TodayCircleRow")) : null;
-
 function FoodList({
   entries,
   tabHidden,
@@ -1150,7 +1146,6 @@ function FoodList({
   const justLoggedId = useContext(JustLoggedContext);
   const landedRows = useContext(LandedRowsContext);
   const restoredRows = useContext(RestoredRowsContext);
-  const circles = circleRowVariant();
   const drag = useDiaryMealDrag();
   const visibleMealIds = useDiaryMeals().visible.map((meal) => meal.id);
   const [openRowId, setOpenRowId] = useState<string | null>(null);
@@ -1158,8 +1153,6 @@ function FoodList({
   // with it instead of vanishing when the empty meal commits.
   const [removingRows, setRemovingRows] = useState<ReadonlySet<string>>(() => new Set());
   const clearing = entries.length === 1 && removingRows.has(entries[0].id);
-  // Undo brings back a meal's only food: the column names open again with its row.
-  const [headEntering] = useState(() => entries.length === 1 && restoredRows.includes(entries[0].id));
   const { profile: rowProfile } = useNutritionProfile();
   const rows = useMemo(() => entries.map((entry) => {
     const rawCustom = state.customFoods.find((food) => food.id === entry.foodId);
@@ -1176,11 +1169,8 @@ function FoodList({
   ) : null;
   return (
     <div className={`mike-meal-rows${clearing ? " is-clearing" : ""}`}>
-      {circles === "v1" || circles === "v3" ? null : <MacroColumnHead closing={clearing} entering={headEntering} />}
       {rows.map(({ entry: e, food, rawCustom, kcal, micros }, i) => {
         const isQuick = Boolean(rawCustom?.quickMacro);
-        const energyLabel = kcal == null ? "—" : `${formatNumber(kcal, "kcal")}`;
-        const energyId = `${rowPrefix}-${e.id}-energy`;
         const actionsId = `${rowPrefix}-${e.id}-move`;
         const timeLabel = formatLogTime(e.addedAt);
         const agent = agentSourceOf(e);
@@ -1234,62 +1224,20 @@ function FoodList({
                 });
               }}
             >
-              {circles && TodayCircleRow ? (
-                <Suspense fallback={null}>
-                  <TodayCircleRow
-                    variant={circles}
-                    entry={e}
-                    label={rowLabel}
-                    amount={isQuick ? t("Custom meal") : portionText(e)}
-                    kcal={kcal}
-                    per100g={food?.per100g}
-                    micros={micros}
-                    agent={agent}
-                    customMeal={isQuick}
-                    tabHidden={tabHidden}
-                    rowRef={rowRef}
-                    onOpen={openRow}
-                  />
-                </Suspense>
-              ) : (
-              <div className="mike-food-row-wrap has-cols">
-              <button
-                type="button"
-                className="mike-food-row"
-                tabIndex={tabHidden ? -1 : undefined}
-                aria-label={rowLabel}
-                aria-describedby={energyId}
-                ref={rowRef}
-                onClick={openRow}
-              >
-                <FoodTile className="mike-food-thumb" id={e.foodId} name={e.name} size={44} radius={13} customMeal={isQuick} />
-                <span className="mike-food-identity">
-                  <span className="mike-food-name-line">
-                    <span className="mike-food-name"><FoodNameText {...foodNameParts({ name: e.name, qualifier: e.qualifier, custom: isQuick })} /></span>
-                    {isQuick ? null : <span className="mike-food-portion">, {portionText(e)}</span>}
-                    {timeLabel ? <span className="mike-food-time">{timeLabel}</span> : null}
-                  </span>
-                  {/* What was logged: the grams the person entered, then the calories for them. */}
-                  <span className="mike-food-amount-line" data-testid={`diary-amount-${e.id}`}>
-                    <span className="mike-food-grams">{isQuick ? t("Custom meal") : portionText(e)}</span>
-                    <span className="mike-sub-dot" aria-hidden="true">·</span>
-                    <span className="ms-sr-only">, </span>
-                    <span className="mike-food-kcal" id={energyId}>{energyLabel}{kcal != null ? " kcal" : ""}</span>
-                  </span>
-                  <MacroColumns energy={energyLabel} per100g={food?.per100g} grams={e.grams} />
-                  {isQuick || agent || micros > 0 ? (
-                    <span className="mike-food-notes">
-                      {isQuick ? <span>{t("Custom meal")}</span> : null}
-                      {agent ? <span className="mike-food-agent-tag" data-testid={`diary-agent-tag-${e.id}`}>{t("via {agent}", { agent })}</span> : null}
-                      {micros > 0 ? <span className="mike-food-micros">{t("+{count} micros", { count: micros })}</span> : null}
-                    </span>
-                  ) : null}
-                  {food ? <span className="ms-sr-only">{sourceLineFor(food)}</span> : null}
-                </span>
-              </button>
-              <FavouriteStar foodId={e.foodId} name={e.name} qualifier={e.qualifier} />
-              </div>
-              )}
+              <HaloFoodRow
+                entry={e}
+                label={rowLabel}
+                amount={isQuick ? t("Custom meal") : portionText(e)}
+                kcal={kcal}
+                per100g={food?.per100g}
+                micros={micros}
+                agent={agent}
+                customMeal={isQuick}
+                source={food ? sourceLineFor(food) : null}
+                tabHidden={tabHidden}
+                rowRef={rowRef}
+                onOpen={openRow}
+              />
             </SwipeableFoodRow>
             <DiaryMoveActions entry={e} id={actionsId} hidden={tabHidden} />
           </div>

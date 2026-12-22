@@ -268,12 +268,13 @@ describe("Phase 1 WS 2 & 3: Compact P/C/F macros and editable timestamps", () =>
     );
 
     const host = mount(createElement(Providers, null, createElement(DiaryScreen)));
-    const timeEl = host.querySelector(".mike-food-time");
-    expect(timeEl?.textContent).toContain("8:14");
     const row = host.querySelector(".mike-food-row");
+    // The logged time is no longer its own element on the row: it lives in the row's accessible name.
+    expect(host.querySelector(".mike-food-time")).toBeNull();
     expect(row?.getAttribute("aria-label")).toContain("logged at");
-    // Whole grams under the meal's Protein, Carbs and Fat names.
-    expect([...host.querySelectorAll(".mike-food-row .food-col-val")].map((c) => c.textContent)).toEqual(["7\u00A0g", "9\u00A0g", "6\u00A0g"]);
+    expect(row?.getAttribute("aria-label")).toContain("8:14");
+    // Whole grams for the logged amount, each under its macro's initial.
+    expect([...host.querySelectorAll(".mike-food-row .halo-grams")].map((c) => c.textContent)).toEqual(["7\u00A0g", "9\u00A0g", "6\u00A0g"]);
 
     // Verify Time logged input in PortionScreen updates addedAt
     function PortionHarness() {

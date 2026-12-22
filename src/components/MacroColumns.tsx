@@ -4,7 +4,7 @@ import { msg, useT } from "../i18n";
 import "../styles/food-columns.css";
 
 /** Food logging, "Columns": calories, protein, carbs and fat are named once above a list of foods, and every food
- *  lines its figures up under those names. Shared by food search and Today's meals, so both read the same way. */
+ *  lines its figures up under those names. Used by food search; Today's meals show the same figures around a ring (today/HaloFoodRow). */
 const COLUMNS = [
   { id: "protein", slug: "protein", label: msg("Protein"), word: msg("protein") },
   { id: "carbohydrates", slug: "carbohydrates", label: msg("Carbs"), word: msg("carbs") },
@@ -17,10 +17,10 @@ export function wholeGrams(value: number | null | undefined): string {
 }
 
 /** The names of the columns. Decorative for VoiceOver: each food's own label carries its amounts. */
-export function MacroColumnHead({ closing = false, entering = false }: { closing?: boolean; entering?: boolean }) {
+export function MacroColumnHead() {
   const t = useT();
   return (
-    <div className="food-cols-head" aria-hidden="true" data-closing={closing ? "true" : undefined} data-entering={entering ? "true" : undefined}>
+    <div className="food-cols-head" aria-hidden="true">
       <div className="food-cols-head-clip">
         <div className="food-cols">
           <span className="food-col">kcal</span>

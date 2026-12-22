@@ -126,10 +126,9 @@
       "part": "core",
       "refs": [
         "components/CustomMealSheet.tsx:605",
-        "components/DiaryScreen.tsx:1284",
-        "components/DiaryScreen.tsx:901"
-      ],
-      "more": 1
+        "components/today/HaloFoodRow.tsx:119",
+        "components/today/HaloFoodRow.tsx:58"
+      ]
     },
     "+{count} micros · per serving": {
       "part": "core",
@@ -788,7 +787,7 @@
     "Add custom meal…": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1050"
+        "components/DiaryScreen.tsx:1049"
       ]
     },
     "Add details": {
@@ -837,7 +836,7 @@
     "Add food to {label}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:932"
+        "components/DiaryScreen.tsx:930"
       ]
     },
     "Add how much is in one unit to count it.": {
@@ -3241,7 +3240,7 @@
         "components/MacroColumns.tsx:10",
         "components/MealDetail.tsx:97"
       ],
-      "more": 21
+      "more": 22
     },
     "Carbs are your body's quickest fuel. Whole grains, fruit and beans bring fiber and vitamins along with them.": {
       "part": "core",
@@ -3999,7 +3998,7 @@
     "Clear {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1067"
+        "components/DiaryScreen.tsx:1066"
       ]
     },
     "Cleared {meal}": {
@@ -4794,7 +4793,7 @@
     "Copy from another day…": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1034"
+        "components/DiaryScreen.tsx:1033"
       ]
     },
     "Copy items to {meal}": {
@@ -5529,10 +5528,10 @@
       "part": "core",
       "refs": [
         "components/CustomMealSheet.tsx:439",
-        "components/DiaryScreen.tsx:1243",
-        "components/DiaryScreen.tsx:1274"
+        "components/DiaryScreen.tsx:1230",
+        "components/SearchScreen.tsx:1006"
       ],
-      "more": 4
+      "more": 2
     },
     "Custom meal deleted": {
       "part": "core",
@@ -6681,7 +6680,7 @@
     "Drop here": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:978"
+        "components/DiaryScreen.tsx:977"
       ]
     },
     "Drop set": {
@@ -6859,7 +6858,7 @@
       "part": "core",
       "refs": [
         "components/ChartsDetailPages.tsx:135",
-        "components/DiaryScreen.tsx:561",
+        "components/DiaryScreen.tsx:557",
         "components/MikeChatPage.tsx:182"
       ],
       "more": 4
@@ -6867,7 +6866,7 @@
     "Edit Today": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:702",
+        "components/DiaryScreen.tsx:698",
         "components/today/TodayEditBar.tsx:43"
       ]
     },
@@ -7673,7 +7672,7 @@
         "components/MacroColumns.tsx:11",
         "components/MealIdeasSection.tsx:258"
       ],
-      "more": 20
+      "more": 21
     },
     "Fat carries vitamins A, D, E and K and keeps meals satisfying. Nuts, olive oil, fish and avocado are good everyday sources.": {
       "part": "core",
@@ -12589,7 +12588,7 @@
     "Meals": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:619",
+        "components/DiaryScreen.tsx:615",
         "components/MealsScreen.tsx:165",
         "components/PreferencesScreen.tsx:460"
       ],
@@ -13411,7 +13410,7 @@
     "More options for {label}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:919"
+        "components/DiaryScreen.tsx:917"
       ]
     },
     "More {macro}": {
@@ -14448,7 +14447,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:566",
-        "components/DiaryScreen.tsx:901"
+        "components/DiaryScreen.tsx:900"
       ]
     },
     "Not logged yet.": {
@@ -16484,7 +16483,7 @@
         "components/MacroColumns.tsx:9",
         "components/MealDetail.tsx:96"
       ],
-      "more": 25
+      "more": 26
     },
     "Protein (total nitrogen × 6.25).": {
       "part": "content",
@@ -17544,7 +17543,7 @@
     "Repeat yesterday’s {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1015"
+        "components/DiaryScreen.tsx:1014"
       ]
     },
     "Repeating {meal} from {date}": {
@@ -21672,7 +21671,7 @@
     "Tap + next to any meal to add food.": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:740"
+        "components/DiaryScreen.tsx:736"
       ]
     },
     "Tap a muscle to compare this week and month.": {
@@ -22756,7 +22755,7 @@
       "refs": [
         "App.tsx:1139",
         "App.tsx:1163",
-        "components/DiaryScreen.tsx:544"
+        "components/DiaryScreen.tsx:540"
       ],
       "more": 7
     },
@@ -23808,7 +23807,7 @@
     "View logged {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:610"
+        "components/DiaryScreen.tsx:606"
       ]
     },
     "View pass": {
@@ -26598,6 +26597,27 @@
       ],
       "more": 3
     },
+    "macro initial\u0004C": {
+      "part": "core",
+      "refs": [
+        "components/today/HaloFoodRow.tsx:16"
+      ],
+      "context": "macro initial"
+    },
+    "macro initial\u0004F": {
+      "part": "core",
+      "refs": [
+        "components/today/HaloFoodRow.tsx:17"
+      ],
+      "context": "macro initial"
+    },
+    "macro initial\u0004P": {
+      "part": "core",
+      "refs": [
+        "components/today/HaloFoodRow.tsx:15"
+      ],
+      "context": "macro initial"
+    },
     "magnesium": {
       "part": "core",
       "refs": [
@@ -27135,8 +27155,7 @@
     "via {agent}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1283",
-        "components/today/circles/TodayCircleRow.tsx:85"
+        "components/today/HaloFoodRow.tsx:118"
       ]
     },
     "vitamin A": {
@@ -27548,7 +27567,7 @@
     "{count, plural, one {# item} other {# items}} · {kcal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1017"
+        "components/DiaryScreen.tsx:1016"
       ]
     },
     "{count, plural, one {# lift} other {# lifts}}": {
@@ -28611,7 +28630,7 @@
     "{label} options": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:994"
+        "components/DiaryScreen.tsx:993"
       ]
     },
     "{label} per serving": {
@@ -29200,13 +29219,13 @@
     "{name}, logged at {time}, via {agent}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1189"
+        "components/DiaryScreen.tsx:1179"
       ]
     },
     "{name}, logged at {time}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1191"
+        "components/DiaryScreen.tsx:1181"
       ]
     },
     "{name}, part {chapter} of 4": {
@@ -29224,7 +29243,7 @@
     "{name}, via {agent}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1193"
+        "components/DiaryScreen.tsx:1183"
       ]
     },
     "{name}, {dose}, logged at {time}. Edit": {
@@ -29248,7 +29267,7 @@
     "{name}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1194"
+        "components/DiaryScreen.tsx:1184"
       ]
     },
     "{name}, {serving}: {kcal} kcal, protein {protein} g, carbs {carbs} g, fat {fat} g.": {
