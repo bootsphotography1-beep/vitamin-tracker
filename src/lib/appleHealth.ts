@@ -19,7 +19,7 @@ import type { Food } from "../data/foodTypes";
 import { scaleFood } from "./nutrition";
 import { isSupplementFoodId } from "./supplements/foods";
 import type { DiaryEntry } from "./storage";
-import { isAppleHealthReadOn } from "./appleHealthReads";
+import { APPLE_HEALTH_READS_EVENT, isAppleHealthReadOn } from "./appleHealthReads";
 import { msg, t } from "../i18n";
 
 export const APPLE_HEALTH_PLUGIN_NAME = "MikeHealth";
@@ -149,10 +149,106 @@ export function supportsRecentWorkouts(): boolean {
   return typeof nativePlugin()?.recentWorkouts === "function";
 }
 
-/** Read only after connection. This is independent of the nutrition activity override. */
-export async function readRecentWorkouts(): Promise<unknown> {
+/* ── Shared passive reads ──────────────────────────────────────────────────
+ *
+ *  A screen that reopens, or the app returning to the foreground, must not ask
+ *  the bridge the same question several components just asked: every read
+ *  wakes HealthKit. A read that passes `{ passive: true }` therefore shares
+ *  one in-flight read between concurrent callers and reuses a result that
+ *  succeeded within APPLE_HEALTH_READ_CACHE_MS instead of asking again.
+ *
+ *  Every other read asks the bridge exactly as before — an explicit action
+ *  (Connect, Sync now, a retry) never being answered from the share — and an
+ *  explicit action or an enable/prefs change clears the shared results, so
+ *  nothing stale is shown after one. The cache is memory only, keyed by the
+ *  plugin object (a test that swaps in a fresh mock starts clean), and never
+ *  written to storage. */
+
+/** How long a passive refresh reuses a succeeded read before asking again. */
+export const APPLE_HEALTH_READ_CACHE_MS = 60_000;
+
+export interface AppleHealthReadOptions {
+  /** A passive refresh (a screen opening, the app returning to the foreground):
+   *  share one in-flight read between concurrent callers and reuse a result
+   *  that succeeded within APPLE_HEALTH_READ_CACHE_MS. Omitted: the read asks
+   *  the bridge, exactly as always. Explicit user actions never pass this. */
+  passive?: boolean;
+}
+
+interface ReadCacheEntry {
+  at: number;
+  promise: Promise<unknown>;
+  settled: boolean;
+}
+
+/** The share for the plugin object in use; swapping the plugin (a test's fresh
+ *  mock) starts a clean share. */
+let cachePlugin: object | null = null;
+let cacheMap: Map<string, ReadCacheEntry> | null = null;
+let prefsListenerInstalled = false;
+
+/** Forget every shared read result (an explicit action or a prefs change). */
+export function clearAppleHealthReadCache(): void {
+  cacheMap?.clear();
+}
+
+function cacheFor(plugin: object): Map<string, ReadCacheEntry> {
+  if (cachePlugin !== plugin || !cacheMap) {
+    cachePlugin = plugin;
+    cacheMap = new Map();
+  }
+  if (!prefsListenerInstalled && typeof window !== "undefined") {
+    prefsListenerInstalled = true;
+    // An enable or a read-prefs change is an explicit act: nothing shared
+    // from before it may be served after it.
+    window.addEventListener(APPLE_HEALTH_ENABLED_EVENT, clearAppleHealthReadCache);
+    window.addEventListener(APPLE_HEALTH_READS_EVENT, clearAppleHealthReadCache);
+  }
+  return cacheMap;
+}
+
+/**
+ * One bridge read, shared as described above. Non-passive reads always ask and
+ * publish their result for later passive reads; passive reads consult the
+ * share first. A failed read is never kept.
+ */
+function sharedRead<T>(
+  plugin: object,
+  key: string,
+  read: () => Promise<T>,
+  options?: AppleHealthReadOptions,
+): Promise<T> {
+  const cache = cacheFor(plugin);
+  const existing = cache.get(key);
+  if (options?.passive === true && existing) {
+    if (!existing.settled) return existing.promise as Promise<T>;
+    if (Date.now() - existing.at < APPLE_HEALTH_READ_CACHE_MS) return existing.promise as Promise<T>;
+    cache.delete(key);
+  }
+  const promise = read().then(
+    (value) => {
+      // Only while this is still the current read: one that started before the
+      // share was cleared must not put its older answer back.
+      if (cache.get(key)?.promise === promise) cache.set(key, { at: Date.now(), promise, settled: true });
+      return value;
+    },
+    (error: unknown) => {
+      if (cache.get(key)?.promise === promise) cache.delete(key);
+      throw error;
+    },
+  );
+  cache.set(key, { at: Date.now(), promise, settled: false });
+  return promise;
+}
+
+/** Read only after connection. This is independent of the nutrition activity override.
+ *  Pass `{ passive: true }` for a refresh (a screen reopening, the app returning)
+ *  that may share a read another component just made. */
+export async function readRecentWorkouts(options?: AppleHealthReadOptions): Promise<unknown> {
   if (!isAppleHealthEnabled() || !isAppleHealthReadOn("workouts")) return null;
-  return nativePlugin()?.recentWorkouts?.({ includeEnergy: isAppleHealthReadOn("activeEnergy") });
+  const plugin = nativePlugin();
+  if (!plugin || typeof plugin.recentWorkouts !== "function") return undefined;
+  return sharedRead(plugin, "workouts", () => plugin.recentWorkouts!({ includeEnergy: isAppleHealthReadOn("activeEnergy") }), options);
 }
 
 /** A local-day key (YYYY-MM-DD), the only date the bridge accepts. */
@@ -230,16 +326,22 @@ export function ensureSleepHeartRateAccess(): Promise<void> {
 
 async function readEnergySample(
   date: string,
+  kind: "active" | "resting",
   reader: (plugin: MikeHealthPlugin, day: string) => Promise<MikeHealthActiveEnergy> | undefined,
+  options?: AppleHealthReadOptions,
 ): Promise<number | null> {
   if (!isAppleHealthEnabled() || !isAppleHealthReadOn("activeEnergy")) return null;
   const plugin = nativePlugin();
   if (!plugin) return null;
   if (!isLocalDayKey(date)) return null;
-  const pending = reader(plugin, date);
-  if (!pending) return null;
-  const result = await pending;
-  const kilocalories = result?.kilocalories;
+  const result = await sharedRead(
+    plugin,
+    `energy:${kind}:${date}`,
+    () => reader(plugin, date) ?? Promise.resolve(null),
+    options,
+  );
+  if (result == null) return null;
+  const kilocalories = result.kilocalories;
   if (typeof kilocalories !== "number" || !Number.isFinite(kilocalories) || kilocalories < 0) return null;
   return kilocalories;
 }
@@ -249,9 +351,10 @@ async function readEnergySample(
  *  Null when the connection was never enabled (the read only happens on
  *  opt-in), when the platform cannot serve it, when the date is not a
  *  local-day key, or when the day simply has no samples. Nothing is
- *  cached: two reads are two questions to the bridge. */
-export async function readAppleHealthActiveEnergy(date: string): Promise<number | null> {
-  return readEnergySample(date, (plugin, day) => plugin.activeEnergy({ date: day }));
+ *  cached: two reads are two questions to the bridge, unless the caller
+ *  passes `{ passive: true }` for a refresh that may share one. */
+export async function readAppleHealthActiveEnergy(date: string, options?: AppleHealthReadOptions): Promise<number | null> {
+  return readEnergySample(date, "active", (plugin, day) => plugin.activeEnergy({ date: day }), options);
 }
 
 /** The resting (basal) energy burned on a local day, in kcal.
@@ -259,9 +362,12 @@ export async function readAppleHealthActiveEnergy(date: string): Promise<number 
  *  Null when opt-in is off, outside native iOS, for an invalid date, when
  *  `plugin.restingEnergy` is absent on an older native build, or when the
  *  day has no samples. */
-export async function readAppleHealthRestingEnergy(date: string): Promise<number | null> {
-  return readEnergySample(date, (plugin, day) =>
-    typeof plugin.restingEnergy === "function" ? plugin.restingEnergy({ date: day }) : undefined,
+export async function readAppleHealthRestingEnergy(date: string, options?: AppleHealthReadOptions): Promise<number | null> {
+  return readEnergySample(
+    date,
+    "resting",
+    (plugin, day) => (typeof plugin.restingEnergy === "function" ? plugin.restingEnergy({ date: day }) : undefined),
+    options,
   );
 }
 
@@ -269,10 +375,10 @@ export async function readAppleHealthRestingEnergy(date: string): Promise<number
  *
  *  `totalKcal` is `active + resting` when both exist, the available value
  *  when only one exists, or `null` when neither exists (never invents 0). */
-export async function readAppleHealthDailyEnergy(date: string): Promise<MikeHealthDailyEnergy> {
+export async function readAppleHealthDailyEnergy(date: string, options?: AppleHealthReadOptions): Promise<MikeHealthDailyEnergy> {
   const [activeResult, restingResult] = await Promise.allSettled([
-    readAppleHealthActiveEnergy(date),
-    readAppleHealthRestingEnergy(date),
+    readAppleHealthActiveEnergy(date, options),
+    readAppleHealthRestingEnergy(date, options),
   ]);
 
   if (
@@ -314,6 +420,8 @@ export function setAppleHealthEnabled(enabled: boolean): boolean {
   } catch {
     return false;
   }
+  // An explicit act: nothing read before it may be served after it.
+  clearAppleHealthReadCache();
   window.dispatchEvent(new Event(APPLE_HEALTH_ENABLED_EVENT));
   return true;
 }
@@ -329,6 +437,7 @@ export type AppleHealthConnectOutcome = "connected" | "unavailable" | "request_f
  *  lacks the HealthKit entitlement) is reported, never swallowed, so the
  *  screen can say the connection did not happen. */
 export async function connectAppleHealth(): Promise<AppleHealthConnectOutcome> {
+  clearAppleHealthReadCache();
   if (!(await isAppleHealthAvailable())) return "unavailable";
   try {
     await requestAppleHealthAccess();
@@ -639,6 +748,8 @@ export function writeStoredAppleHealthWorkoutSummary(summary: AppleHealthWorkout
   } catch {
     return false;
   }
+  // A new summary supersedes anything read before it.
+  clearAppleHealthReadCache();
   window.dispatchEvent(new Event(APPLE_HEALTH_WORKOUT_SUMMARY_EVENT));
   return true;
 }
@@ -677,6 +788,8 @@ export async function syncAppleHealthWorkoutActivity(
   days: number = APPLE_HEALTH_WORKOUT_DAYS,
   options: { optIn?: boolean } = {},
 ): Promise<AppleHealthActivitySyncResult> {
+  // An explicit sync: nothing read before it may be served after it.
+  clearAppleHealthReadCache();
   const optIn = options.optIn !== false;
   if (optIn && !setAppleHealthActivityOverrideEnabled(true)) {
     return { outcome: "read_error", activity: null, summary: null, persisted: false };
@@ -1067,12 +1180,12 @@ export interface AppleHealthWeightSample {
 
 /** Read body mass history from Apple Health over the last `days` (default 30).
  *  Returns [] cleanly outside native iOS or when no data / unsupported. */
-export async function readAppleHealthWeightHistory(days = 30): Promise<AppleHealthWeightSample[]> {
+export async function readAppleHealthWeightHistory(days = 30, options?: AppleHealthReadOptions): Promise<AppleHealthWeightSample[]> {
   if (!isAppleHealthEnabled() || !isAppleHealthReadOn("weight")) return [];
   const plugin = nativePlugin();
   if (!plugin || typeof plugin.bodyWeightHistory !== "function") return [];
   try {
-    const raw = await plugin.bodyWeightHistory({ days });
+    const raw = await sharedRead(plugin, `weight:${days}`, () => plugin.bodyWeightHistory!({ days }), options);
     const list = Array.isArray(raw?.samples) ? raw.samples : [];
     const out: AppleHealthWeightSample[] = [];
     for (const item of list) {
@@ -1102,12 +1215,12 @@ export async function readAppleHealthWeightHistory(days = 30): Promise<AppleHeal
 
 /** The latest height in Apple Health, in centimetres, or null outside native iOS, with the Height read off,
  *  or when there is no plausible sample. Used only to fill in a height the person has not typed. */
-export async function readAppleHealthHeight(): Promise<{ cm: number; recordedAtIso: string | null } | null> {
+export async function readAppleHealthHeight(options?: AppleHealthReadOptions): Promise<{ cm: number; recordedAtIso: string | null } | null> {
   if (!isAppleHealthEnabled() || !isAppleHealthReadOn("height")) return null;
   const plugin = nativePlugin();
   if (!plugin || typeof plugin.latestHeight !== "function") return null;
   try {
-    const raw = await plugin.latestHeight();
+    const raw = await sharedRead(plugin, "height", () => plugin.latestHeight!(), options);
     const cm = raw?.cm;
     if (typeof cm !== "number" || !Number.isFinite(cm) || cm < 50 || cm > 272) return null;
     return { cm, recordedAtIso: typeof raw?.recordedAtIso === "string" ? raw.recordedAtIso : null };
@@ -1118,12 +1231,12 @@ export async function readAppleHealthHeight(): Promise<{ cm: number; recordedAtI
 
 /** Read overnight asleep minutes from Apple Health for `date` (18:00 prior day -> 14:00).
  *  Returns null outside iOS or when no asleep samples exist. */
-export async function readAppleHealthSleep(date: string): Promise<number | null> {
+export async function readAppleHealthSleep(date: string, options?: AppleHealthReadOptions): Promise<number | null> {
   if (!isAppleHealthEnabled() || !isAppleHealthReadOn("sleep")) return null;
   const plugin = nativePlugin();
   if (!plugin || typeof plugin.sleepDuration !== "function") return null;
   try {
-    const raw = await plugin.sleepDuration({ date });
+    const raw = await sharedRead(plugin, `sleep:${date}`, () => plugin.sleepDuration!({ date }), options);
     const mins = raw?.minutes;
     return typeof mins === "number" && Number.isFinite(mins) && mins > 0 ? Math.round(mins) : null;
   } catch {
@@ -1183,12 +1296,13 @@ export function sanitizeAppleHealthSleepStages(raw: unknown): AppleHealthSleepSt
  *  "unavailable" outside native iOS, before opt-in, on a native build
  *  without `sleepStages`, for a date that is not a local-day key, and when
  *  the bridge fails. Never throws. */
-export async function readAppleHealthSleepStages(date: string): Promise<AppleHealthSleepStages> {
+export async function readAppleHealthSleepStages(date: string, options?: AppleHealthReadOptions): Promise<AppleHealthSleepStages> {
   if (!isAppleHealthEnabled() || !isAppleHealthReadOn("sleep") || !isLocalDayKey(date)) return { status: "unavailable", segments: [] };
   const plugin = nativePlugin();
   if (!plugin || typeof plugin.sleepStages !== "function") return { status: "unavailable", segments: [] };
   try {
-    return sanitizeAppleHealthSleepStages(await plugin.sleepStages({ date }));
+    const raw = await sharedRead(plugin, `sleep-stages:${date}`, () => plugin.sleepStages!({ date }), options);
+    return sanitizeAppleHealthSleepStages(raw);
   } catch {
     return { status: "unavailable", segments: [] };
   }
@@ -1260,12 +1374,13 @@ export function sanitizeAppleHealthSleepHeartRate(raw: unknown): AppleHealthSlee
 /** The heart-rate samples for the night that ends on `date`.
  *
  *  Never throws. See the status words above. */
-export async function readAppleHealthSleepHeartRate(date: string): Promise<AppleHealthSleepHeartRate> {
+export async function readAppleHealthSleepHeartRate(date: string, options?: AppleHealthReadOptions): Promise<AppleHealthSleepHeartRate> {
   if (!isAppleHealthEnabled() || !isAppleHealthReadOn("sleep") || !isLocalDayKey(date)) return { status: "unavailable", samples: [] };
   const plugin = nativePlugin();
   if (!plugin || typeof plugin.sleepHeartRate !== "function") return { status: "unavailable", samples: [] };
   try {
-    return sanitizeAppleHealthSleepHeartRate(await plugin.sleepHeartRate({ date }));
+    const raw = await sharedRead(plugin, `sleep-hr:${date}`, () => plugin.sleepHeartRate!({ date }), options);
+    return sanitizeAppleHealthSleepHeartRate(raw);
   } catch {
     return { status: "unavailable", samples: [] };
   }
@@ -1372,28 +1487,34 @@ export function sanitizeAppleHealthGlucoseDaily(raw: unknown): AppleHealthGlucos
 
 /** Raw readings between two instants (the native side caps a read at 15 days).
  *  Never throws. */
-export async function readAppleHealthGlucoseReadings(startMs: number, endMs: number): Promise<AppleHealthGlucoseReadings> {
+export async function readAppleHealthGlucoseReadings(startMs: number, endMs: number, options?: AppleHealthReadOptions): Promise<AppleHealthGlucoseReadings> {
   if (!isAppleHealthEnabled() || !Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
     return { status: "unavailable", samples: [] };
   }
   const plugin = nativePlugin();
   if (!plugin || typeof plugin.bloodGlucoseSamples !== "function") return { status: "unavailable", samples: [] };
   try {
-    return sanitizeAppleHealthGlucoseReadings(
-      await plugin.bloodGlucoseSamples({ startIso: new Date(startMs).toISOString(), endIso: new Date(endMs).toISOString() }),
+    const raw = await sharedRead(
+      plugin,
+      `glucose:${startMs}:${endMs}`,
+      () => plugin.bloodGlucoseSamples!({ startIso: new Date(startMs).toISOString(), endIso: new Date(endMs).toISOString() }),
+      options,
     );
+    return sanitizeAppleHealthGlucoseReadings(raw);
   } catch {
     return { status: "unavailable", samples: [] };
   }
 }
 
 /** Daily average, lowest and highest for the last `days` days. Never throws. */
-export async function readAppleHealthGlucoseDaily(days = 90): Promise<AppleHealthGlucoseDaily> {
+export async function readAppleHealthGlucoseDaily(days = 90, options?: AppleHealthReadOptions): Promise<AppleHealthGlucoseDaily> {
   if (!isAppleHealthEnabled()) return { status: "unavailable", days: [] };
   const plugin = nativePlugin();
   if (!plugin || typeof plugin.bloodGlucoseDaily !== "function") return { status: "unavailable", days: [] };
+  const window = Math.min(365, Math.max(1, Math.round(days)));
   try {
-    return sanitizeAppleHealthGlucoseDaily(await plugin.bloodGlucoseDaily({ days: Math.min(365, Math.max(1, Math.round(days))) }));
+    const raw = await sharedRead(plugin, `glucose-daily:${window}`, () => plugin.bloodGlucoseDaily!({ days: window }), options);
+    return sanitizeAppleHealthGlucoseDaily(raw);
   } catch {
     return { status: "unavailable", days: [] };
   }

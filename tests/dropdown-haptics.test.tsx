@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppStateProvider, useAppState, type PortionTarget } from "../src/state/AppStateContext";
 import { PortionScreen } from "../src/components/PortionScreen";
 import { MikeSelect } from "../src/components/ui/MikeSelect";
-import { installGlobalTapHaptics } from "../src/lib/haptics";
+import { installGlobalTapHaptics, createHapticTicker } from "../src/lib/haptics";
 import type { DiaryEntry } from "../src/lib/storage";
 import { todayKey } from "../src/lib/dates";
 
@@ -210,6 +210,40 @@ describe("round10 · dropdown selection haptics", () => {
 
       expect(onChange).toHaveBeenCalledWith("oz");
       expect(document.querySelector('[data-testid="single-select-listbox"]')).toBeNull();
+      expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
+    } finally {
+      mounted.unmount();
+    }
+  });
+
+  it("keeps one tick when a choice's own handler fires a rate-limited ticker tick in the same tap", () => {
+    // A gesture handler that ticks through createHapticTicker claims the tap,
+    // so the global choice tick stays silent: one haptic per tap.
+    const ticker = createHapticTicker();
+    const onChange = vi.fn(() => ticker.tick());
+    const mounted = mount(
+      createElement(MikeSelect, {
+        value: "g",
+        testId: "ticker-select",
+        ariaLabel: "Serving Size",
+        options: [
+          { value: "g", label: "g (grams)" },
+          { value: "oz", label: "oz (ounces)" },
+        ],
+        onChange,
+      }),
+    );
+    try {
+      const trigger = mounted.host.querySelector<HTMLButtonElement>('[data-testid="ticker-select"]')!;
+      tap(trigger);
+      settle();
+      plugin.selectionChanged.mockClear();
+      const oz = document.querySelector<HTMLButtonElement>(
+        '[data-testid="ticker-select-listbox"] [role="option"][data-value="oz"]',
+      )!;
+      tap(oz);
+      settle();
+      expect(onChange).toHaveBeenCalledWith("oz");
       expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
     } finally {
       mounted.unmount();

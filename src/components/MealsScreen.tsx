@@ -264,14 +264,14 @@ interface MealRowProps {
 function MealRow({ id, name, index, count, isDefault, hideDisabled, describedBy, onMove, onDrop, onRename, onArchive }: MealRowProps) {
   const t = useT();
   const rowRef = useRef<HTMLLIElement>(null);
-  const drag = useRef<{ startY: number; pointerId: number; height: number } | null>(null);
+  const drag = useRef<{ startY: number; pointerId: number; height: number; slot: number; moved: boolean } | null>(null);
   const [offset, setOffset] = useState<number | null>(null);
 
   const start = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== undefined && event.button !== 0) return;
     if ((event.target as HTMLElement).closest("button")) return; // Move up / down are plain presses, not a drag
     const height = rowRef.current?.offsetHeight || 46;
-    drag.current = { startY: event.clientY, pointerId: event.pointerId, height };
+    drag.current = { startY: event.clientY, pointerId: event.pointerId, height, slot: 0, moved: false };
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -284,7 +284,24 @@ function MealRow({ id, name, index, count, isDefault, hideDisabled, describedBy,
     if (!d || d.pointerId !== event.pointerId) return;
     const min = -index * d.height;
     const max = (count - 1 - index) * d.height;
-    setOffset(Math.max(min, Math.min(max, event.clientY - d.startY)));
+    const next = Math.max(min, Math.min(max, event.clientY - d.startY));
+    if (!d.moved) {
+      // Pick-up: the first real move of the drag, not the press itself (a tap
+      // on the grip that goes nowhere stays silent).
+      if (next === 0) return;
+      d.moved = true;
+      d.slot = Math.round(next / d.height);
+      haptic("medium");
+      setOffset(next);
+      return;
+    }
+    // One tick per slot crossed, not per frame of the drag.
+    const slot = Math.round(next / d.height);
+    if (slot !== d.slot) {
+      d.slot = slot;
+      haptic("selection");
+    }
+    setOffset(next);
   };
   const end = (event: ReactPointerEvent<HTMLDivElement>, commit: boolean) => {
     const d = drag.current;

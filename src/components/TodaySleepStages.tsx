@@ -133,7 +133,9 @@ export function TodaySleepStages({ date, connected, compact = false }: { date: s
       return;
     }
     let active = true;
-    void readAppleHealthSleepStages(date).then((result) => {
+    // A finished night's stages do not change: this read may share one another
+    // surface just made (or made a moment ago) instead of asking HealthKit again.
+    void readAppleHealthSleepStages(date, { passive: true }).then((result) => {
       if (active) setLoad({ date, result });
     });
     return () => {

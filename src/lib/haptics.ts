@@ -9,7 +9,10 @@
  * from `installGlobalTapHaptics`, unless a component already fired a haptic in
  * that same tap. Picking a dropdown option, segmented choice, radio, switch or
  * checkbox gets a selection tick instead (`CHOICE_HAPTIC_SELECTOR`), and a native
- * <select> change does too. Scrolling and "low" nutrients never buzz.
+ * <select> change does too. Gestures that are not taps (a swipe crossing its
+ * commit threshold, a drag reorder, a chart scrub) fire their own haptic where
+ * the gesture is handled; `createHapticTicker` rate-limits the continuous ones.
+ * Scrolling and "low" nutrients never buzz.
  */
 export type HapticKind = 'light' | 'medium' | 'selection' | 'success' | 'warning';
 
@@ -161,6 +164,47 @@ export const CHOICE_HAPTIC_SELECTOR =
   '[role="option"], [role="menuitemradio"], [role="radio"], [role="switch"], input[type="checkbox"], input[type="radio"]';
 /** Put this attribute on a tap target, or on any ancestor, to keep its taps silent. */
 export const TAP_HAPTIC_OPT_OUT_SELECTOR = '[data-haptic="off"]';
+
+/* ---- rate-limited ticks for continuous gestures ---- */
+
+/** The default smallest gap between two ticks of one gesture, in ms. A finger
+ *  drags faster than this, so without the gap a scrub or a wheel would buzz
+ *  every frame; 40 ms keeps the ticks feeling like steps, not noise. */
+export const HAPTIC_TICK_MIN_GAP_MS = 40;
+
+export interface HapticTicker {
+  /** Fire one tick now when at least the gap has passed since the last one.
+   *  Returns true when a haptic went out. Honours reduced motion (and then
+   *  fires nothing, without consuming the gap). */
+  tick(kind?: HapticKind): boolean;
+  /** Forget the last tick: a new gesture starts with a clean gap. */
+  reset(): void;
+}
+
+/**
+ * A rate-limited tick for a gesture that reports many small moves (a chart
+ * scrub, a dragged sheet crossing its threshold). One ticker per gesture:
+ * create it when the gesture starts (or lazily on first move) and `reset()` it
+ * when the gesture ends, so the next gesture's first move always ticks.
+ * Reduced motion and a missing plugin keep working: `tick` simply fires
+ * nothing, exactly like `haptic()`.
+ */
+export function createHapticTicker(minGapMs: number = HAPTIC_TICK_MIN_GAP_MS): HapticTicker {
+  let lastAt = -Infinity;
+  return {
+    tick(kind: HapticKind = "selection"): boolean {
+      if (prefersReducedMotion()) return false;
+      const now = Date.now();
+      if (now - lastAt < minGapMs) return false;
+      lastAt = now;
+      haptic(kind);
+      return true;
+    },
+    reset(): void {
+      lastAt = -Infinity;
+    },
+  };
+}
 
 /** A keyboard click has no pointer-down, so a haptic this recent counts as the same tap. */
 const KEYBOARD_TAP_WINDOW_MS = 80;

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { Icon } from "../ui/Icon";
 import { haptic } from "../../lib/haptics";
+import { setVisibleInterval } from "../../lib/visibleInterval";
 import { clock, type Draft } from "../../lib/train/workout";
 import { countedSets } from "../../lib/train/suggestions";
 import { secondsLeft } from "../../lib/train/rest";
@@ -61,9 +62,11 @@ export function HubDock({ draft }: { draft: Draft }) {
   const slot = useRef<HTMLDivElement>(null);
   const [now, tick] = useState(Date.now);
 
+  // The elapsed/rest clock rests while the page is hidden (a workout with a
+  // wearable keeps this JS alive behind the lock screen) and reads once on
+  // return, so the dock shows the right time straight away.
   useEffect(() => {
-    const id = window.setInterval(() => tick(Date.now()), draft.timer ? 250 : 1000);
-    return () => window.clearInterval(id);
+    return setVisibleInterval(() => tick(Date.now()), draft.timer ? 250 : 1000);
   }, [draft.timer]);
 
   useLayoutEffect(() => {

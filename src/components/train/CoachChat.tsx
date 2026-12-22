@@ -94,6 +94,10 @@ export function CoachChat() {
     }
     const controller = new AbortController();
     abort.current = controller;
+    /** Outcome feedback lands only while the person can see it. */
+    const buzz = (kind: "light" | "warning") => {
+      if (mounted.current && (typeof document === "undefined" || !document.hidden)) haptic(kind);
+    };
     // How the stream terminated. A delta followed by EOF is NOT success:
     // only an explicit done/retract/error event marks a complete reply.
     let terminal: "done" | "retract" | "error" | "eof" | "aborted" | "empty" | null = null;
@@ -112,6 +116,7 @@ export function CoachChat() {
         dropFailedTurns();
         setError(t("Coach needs you signed in with cloud AI on. You can turn it on in Profile › Privacy."));
         setValue(v => v || message);
+        buzz("warning");
         return;
       }
       for await (const event of stream) {
@@ -164,11 +169,17 @@ export function CoachChat() {
         setValue(v => v || message);
       }
       // A non-empty "done", a non-empty "retract" and "aborted" need no extra handling.
+      // The reply landing (or failing) is the outcome of the send gesture: one
+      // light tick for a real answer, a warning for a failed one, nothing for
+      // an abort the person asked for.
+      if (terminal === "done" || terminal === "retract") buzz("light");
+      else if (terminal === "eof" || terminal === "empty" || terminal === "error") buzz("warning");
     } catch (err) {
       if (controller.signal.aborted || !mounted.current) return;
       dropFailedTurns();
       setError(err instanceof GatewayError ? err.message : t("Coach couldn’t answer. Try again."));
       setValue(v => v || message);
+      buzz("warning");
     } finally {
       if (!mounted.current) return;
       patch(reply.id, turn => ({ ...turn, streaming: false }));

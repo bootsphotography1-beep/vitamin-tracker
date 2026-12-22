@@ -1231,6 +1231,7 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     realtime = null;
     if (documentsTimer) clearInterval(documentsTimer);
     documentsTimer = null;
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onDocumentsVisibility);
     if (enqueueTimer) clearTimeout(enqueueTimer);
     enqueueTimer = null;
     globalThis.removeEventListener?.("storage", onStorage as EventListener);
@@ -1251,10 +1252,29 @@ export function createSyncController(options: SyncControllerOptions): SyncContro
     }
   }
 
+  /** The document watch runs once as the page hides and once as it returns, so
+   *  an edit made while hidden is still claimed and pushed; the interval
+   *  itself only fingerprints while visible. */
+  function onDocumentsVisibility(): void {
+    documentsChanged();
+  }
+
   function startTriggers(): void {
     if (options.autoSync === false || stopAuto || stalled) return;
     const watchMs = options.documentsWatchMs ?? 2500;
-    if (documents && watchMs > 0 && !documentsTimer) documentsTimer = setInterval(documentsChanged, watchMs);
+    if (documents && watchMs > 0 && !documentsTimer) {
+      // This module is also driven by tests with fake clocks and no document:
+      // without one the watch keeps its plain interval.
+      const doc = typeof document !== "undefined" ? document : null;
+      if (doc) {
+        documentsTimer = setInterval(() => {
+          if (!doc.hidden) documentsChanged();
+        }, watchMs);
+        doc.addEventListener("visibilitychange", onDocumentsVisibility);
+      } else {
+        documentsTimer = setInterval(documentsChanged, watchMs);
+      }
+    }
     const relaxedMs = options.relaxedPollMs ?? 30_000;
     stopAuto = startAutoSync(
       { syncNow: (reason) => run(reason ?? "manual") },

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { t, useT } from "../../i18n";
+import { setVisibleInterval } from "../../lib/visibleInterval";
 import "../../styles/lattice-loader.css";
 
 /**
@@ -112,6 +113,7 @@ export function LatticeLoader({
   const lit = String(Math.round((pat.lit ?? 0.62) * 100));
 
   const timerRef = useRef<HTMLSpanElement>(null);
+  const rootRef = useRef<HTMLSpanElement>(null);
   const dsRef = useRef(0);
   const markRef = useRef<"done" | "error">("done");
   const mark = status === "working" ? markRef.current : status;
@@ -124,6 +126,8 @@ export function LatticeLoader({
   };
 
   // The stopwatch writes straight to the DOM every 100 ms: no re-render per tick.
+  // It rests while the page is hidden and reads once on return (the elapsed
+  // time is computed from the clock, so it lands on the right value).
   useLayoutEffect(() => {
     if (elapsed != null) {
       paint(Math.round(elapsed * 10));
@@ -132,9 +136,30 @@ export function LatticeLoader({
     if (status !== "working") return undefined;
     const startedAt = performance.now();
     paint(0);
-    const id = window.setInterval(() => paint(Math.floor((performance.now() - startedAt) / 100)), 100);
-    return () => window.clearInterval(id);
+    return setVisibleInterval(() => paint(Math.floor((performance.now() - startedAt) / 100)), 100);
   }, [status, elapsed]);
+
+  // The wave is an infinite CSS animation; while the page is hidden it keeps
+  // the compositor busy for a screen nobody can see. Pause every animation
+  // under the root while hidden and let them run again on return.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || typeof root.getAnimations !== "function") return undefined;
+    // Only what this paused runs again: play() would restart a finished one.
+    let rested: Animation[] = [];
+    const sync = () => {
+      if (document.hidden) {
+        rested = root.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running");
+        rested.forEach((animation) => animation.pause());
+      } else {
+        rested.forEach((animation) => animation.play());
+        rested = [];
+      }
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, []);
 
   useEffect(() => {
     if (status === "working") setAnnounce(t("{label}, in progress", { label: resolvedLabel }));
@@ -146,6 +171,7 @@ export function LatticeLoader({
 
   return (
     <span
+      ref={rootRef}
       role={quiet ? undefined : "status"}
       className={`ll-root ${className}`.trim()}
       data-status={status}

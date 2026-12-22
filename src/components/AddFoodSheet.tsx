@@ -26,6 +26,8 @@ const RESUME_EASING = MOTION_S_CURVE;
 /** A new log dissolves the sheet over Today's log-to-ring card instead of cutting it (sheet-motion.css). */
 const LOG_EXIT_MS = 280;
 const RESUME_MAX_MS = 520;
+/** How far the grab-bar pull must travel before releasing dismisses the sheet. */
+const PULL_DISMISS_PX = 110;
 
 /** Current vertical offset and opacity of a sheet that is mid-animation (read from computed style). */
 function currentSheetPose(el: HTMLElement): { y: number; opacity: number } {
@@ -168,6 +170,8 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     vy: number;
     dy: number;
     active: boolean;
+    /** Whether the drag has crossed the distance that commits a dismiss. */
+    armed: boolean;
   } | null>(null);
 
   // Left-edge swipe-back gesture state (details -> results, first screen -> Today)
@@ -183,6 +187,8 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     vx: number;
     dx: number;
     active: boolean;
+    /** Whether the drag has crossed the distance that commits the swipe back. */
+    armed: boolean;
   } | null>(null);
   const suppressClickUntil = useRef(0);
   /** The push/pop animation on the body pane (engines without View Transitions). */
@@ -476,6 +482,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
         vx: 0,
         dx: 0,
         active: false,
+        armed: false,
       };
     }
 
@@ -494,6 +501,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
       vy: 0,
       dy: 0,
       active: false,
+      armed: false,
     };
   };
 
@@ -532,6 +540,12 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
         eb.lastX = t.clientX;
         eb.lastTime = now;
         eb.dx = Math.max(0, Math.min(eb.width, eb.baseDx + dx));
+        // One tick each way over the distance that commits the swipe back.
+        const armed = eb.dx >= eb.width * 0.25;
+        if (armed !== eb.armed) {
+          eb.armed = armed;
+          haptic("selection");
+        }
         if (!reduced) swipeControl()?.move(eb.dx);
         return;
       }
@@ -560,6 +574,12 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     p.lastY = t.clientY;
     p.lastTime = now;
     p.dy = Math.max(0, dy);
+    // One tick each way over the distance that commits the dismiss.
+    const armed = p.dy >= PULL_DISMISS_PX;
+    if (armed !== p.armed) {
+      p.armed = armed;
+      haptic("selection");
+    }
     if (!reduced && sheetRef.current) {
       sheetRef.current.style.transform = `translate3d(0, ${p.dy.toFixed(1)}px, 0)`;
     }
@@ -576,7 +596,9 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
       const shouldBack = !cancelled && (eb.dx >= eb.width * 0.25 || (effectiveVx > 0.35 && eb.dx >= 32));
       if (shouldBack) {
         suppressClickUntil.current = Date.now() + 400;
-        haptic("selection");
+        // A drag that crossed the commit distance already ticked on the way
+        // over; only a flick that commits without crossing ticks here.
+        if (!eb.armed) haptic("selection");
         // The page is leaving: put the keyboard away with it.
         const active = document.activeElement;
         if (active instanceof HTMLElement && active !== sheetRef.current && sheetRef.current?.contains(active)) active.blur();
@@ -606,8 +628,11 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     const el = sheetRef.current;
     if (!p || !p.active || !el) return;
 
-    const shouldClose = !cancelled && (p.dy >= 110 || (p.vy > 0.55 && p.dy >= 48));
+    const shouldClose = !cancelled && (p.dy >= PULL_DISMISS_PX || (p.vy > 0.55 && p.dy >= 48));
     if (shouldClose) {
+      // A pull that crossed the dismiss distance already ticked on the way
+      // over; only a flick that commits without crossing ticks here.
+      if (!p.armed) haptic("selection");
       // The drop starts where the finger let go, not back at the top.
       el.style.setProperty("--sheet-drop-from", `${p.dy.toFixed(1)}px`);
       el.style.removeProperty("transform");

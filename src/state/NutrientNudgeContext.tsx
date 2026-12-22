@@ -33,6 +33,7 @@ import {
   type MikeNotificationAccessResult,
 } from "../lib/nativeNotifications";
 import { selectDiaryTargets } from "../components/diaryNutrientPreviewModel";
+import { setVisibleInterval } from "../lib/visibleInterval";
 import { useNutritionProfile } from "../components/reference/useNutritionProfile";
 import { useAppState } from "./AppStateContext";
 import { useLocale } from "../i18n";
@@ -157,17 +158,21 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // The clock and the zone are injected into the planner, never read inside it.
+  // The tick rests while the page is hidden and runs once on return; the clock
+  // state only moves when the minute did, so a tick that lands in the same
+  // minute as the last update (a return to visible right after a tick) never
+  // re-renders the planner's consumers.
   useEffect(() => {
     const tick = () => {
       const t = Date.now();
-      setNow(t);
+      setNow((prev) => (Math.floor(t / 60_000) === Math.floor(prev / 60_000) ? prev : t));
       setTimeZone(deviceTimeZone() ?? "");
       setStore((prev) => {
         const history = reconcileNudgeHistory(prev.history, t);
         return history === prev.history ? prev : { ...prev, history };
       });
     };
-    const timer = window.setInterval(tick, TICK_MS);
+    const stop = setVisibleInterval(tick, TICK_MS);
     const onVisibility = () => {
       if (document.visibilityState !== "visible") return;
       tick();
@@ -176,7 +181,7 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener(DAY_CUTOFF_EVENT, tick);
     return () => {
-      window.clearInterval(timer);
+      stop();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener(DAY_CUTOFF_EVENT, tick);
     };

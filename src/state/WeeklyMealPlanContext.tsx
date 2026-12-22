@@ -17,6 +17,7 @@ import {
   type WeekdayIndex,
 } from "../lib/weeklyMealPlan";
 import { mikeMealPlanEnabled } from "../lib/mikeFeatures";
+import { setVisibleInterval } from "../lib/visibleInterval";
 import { useAppState } from "./AppStateContext";
 
 interface AddOptions {
@@ -90,18 +91,16 @@ export function WeeklyMealPlanProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!mikeMealPlanEnabled()) return;
+    // The auto-generation check rests while the page is hidden and runs once
+    // on return (setVisibleInterval fires it as the page becomes visible).
     const run = () => {
       if (document.hidden || !mikeMealPlanEnabled()) return;
       const now = new Date();
       if (shouldAutoGenerateWeek(latest.current, now)) generate(getWeekStartKey(1, now), undefined, true);
     };
     run();
-    const timer = window.setInterval(run, 60_000);
-    document.addEventListener("visibilitychange", run);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", run);
-    };
+    const stop = setVisibleInterval(run, 60_000);
+    return stop;
   }, [generate, state.schedule]);
 
   const addRecipeToDay = useCallback(({ weekStartKey, dateKey, evaluated, ...options }: AddOptions) => {

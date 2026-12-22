@@ -1,4 +1,5 @@
 import { useT } from "../i18n";
+import { createHapticTicker } from "../lib/haptics";
 import { fitCurves, fitPathData } from "./charts/fitCurve";
 import {
   useCallback,
@@ -165,6 +166,13 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
   const pointerActive = useRef(false);
   const swipeRef = useRef<{ x: number; y: number } | null>(null);
   const wasLandscape = useRef(false);
+  /** The scrub's haptic: one rate-limited tick each time the hairline reaches
+   *  a new point (a new stage segment or heart-rate sample), reset when the
+   *  gesture ends. */
+  const scrubTick = useRef<{ ticker: ReturnType<typeof createHapticTicker>; key: string }>({
+    ticker: createHapticTicker(),
+    key: "",
+  });
 
   // On web there is no plugin: a portrait viewport gets the rotated box.
   const nativeOrientation = hasNativeOrientation();
@@ -265,6 +273,19 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
     return scale.msAt(fraction * width);
   };
 
+  /** Move the hairline and tick when it reaches a new point of the night. */
+  const scrubTo = (ms: number) => {
+    setScrubMs(ms);
+    const at = readingAt(analysis, ms);
+    const segment = analysis.segments.findIndex((s) => ms >= s.startMs && ms < s.endMs);
+    const key = `${segment}:${at.sampleMs ?? ""}`;
+    const tick = scrubTick.current;
+    if (key !== tick.key) {
+      tick.key = key;
+      tick.ticker.tick();
+    }
+  };
+
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     pointerActive.current = true;
     try {
@@ -272,15 +293,19 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
     } catch {
       /* capture is best effort */
     }
-    setScrubMs(msFromPointer(event.clientX, event.clientY));
+    scrubTick.current.key = "";
+    scrubTick.current.ticker.reset();
+    scrubTo(msFromPointer(event.clientX, event.clientY));
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (pointerActive.current || event.pointerType === "mouse") {
-      setScrubMs(msFromPointer(event.clientX, event.clientY));
+      scrubTo(msFromPointer(event.clientX, event.clientY));
     }
   };
   const onPointerUp = () => {
     pointerActive.current = false;
+    scrubTick.current.key = "";
+    scrubTick.current.ticker.reset();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const base = scrubMs ?? startMs;
@@ -307,7 +332,7 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
         return;
     }
     event.preventDefault();
-    setScrubMs(next);
+    scrubTo(next);
   };
 
   const onBoxPointerDown = (event: PointerEvent<HTMLDivElement>) => {

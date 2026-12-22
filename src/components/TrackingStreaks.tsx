@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useAppState, type LogReward } from "../state/AppStateContext";
 import { todayKey } from "../lib/dates";
 import { changedCounters, getStreakWeekStrip, getTrackingStreaks, nextStreakBoundary } from "../lib/trackingStreaks";
+import { setVisibleInterval } from "../lib/visibleInterval";
 import {
   STREAKS_VISIBLE_KEY,
   STREAK_POPUPS_KEY,
@@ -187,19 +188,19 @@ export function TrackingStreaks({
   }, []);
 
   // A timezone change (or a DST change) moves the local day under the
-  // counters. The zone signature is checked on a slow tick; when it changes
-  // the clock is read again and the boundary timer is re-armed for the new
-  // local day.
+  // counters. The zone signature is checked on a slow tick that rests while
+  // the page is hidden and runs once on return; when it changes the clock is
+  // read again and the boundary timer is re-armed for the new local day.
   useEffect(() => {
     let signature = zoneSignature();
-    const timer = window.setInterval(() => {
+    const stop = setVisibleInterval(() => {
       const next = zoneSignature();
       if (next === signature) return;
       signature = next;
       setNow(new Date());
       scheduleBoundaryRef.current();
     }, 60_000);
-    return () => window.clearInterval(timer);
+    return stop;
   }, []);
 
   /* ---- the changed-counter pulse ------------------------------------ */

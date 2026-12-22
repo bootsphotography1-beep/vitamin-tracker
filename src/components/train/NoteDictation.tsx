@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
+import { haptic } from "../../lib/haptics";
 import { startSpeechCapture, type SpeechCaptureSession } from "../../lib/nativeSpeech";
 import { Icon } from "../ui/Icon";
 
@@ -109,6 +110,7 @@ export function NoteDictation({
           sessionRef.current = null;
           setListening(false);
           onListening(false);
+          haptic("warning");
           onError(message);
         },
       });
@@ -119,6 +121,7 @@ export function NoteDictation({
       wantListeningRef.current = false;
       setListening(false);
       onListening(false);
+      haptic("warning");
       onError(
         error instanceof Error
           ? error.message
@@ -130,8 +133,12 @@ export function NoteDictation({
   const toggle = useCallback(() => {
     if (disabled) return;
     if (wantListeningRef.current) {
+      // Recording stops: a tick, distinct from the tap buzz the button would get.
+      haptic("selection");
       void stop(baseTextRef.current);
     } else {
+      // Recording starts: a medium impact marks the mic opening.
+      haptic("medium");
       void start();
     }
   }, [disabled, start, stop]);
