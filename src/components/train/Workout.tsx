@@ -1,5 +1,5 @@
 import { useT } from "../../i18n";
-import { startTransition, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { startTransition, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Icon } from "../ui/Icon";
 import { InlineReveal } from "../motion/InlineReveal";
 import { useUndoToast } from "../motion/UndoToast";
@@ -25,14 +25,15 @@ import { ExerciseThumb } from "./ExerciseThumb";
 import { Odometer } from "../motion/Odometer";
 import { SwipeRow } from "./SwipeRow";
 import { liftInUnit } from "./unitSwitchModel";
-import { KeypadBar } from "./KeypadBar";
+import { SetKeypad } from "./SetKeypad";
+import { ExerciseMenu } from "./ExerciseMenu";
 import { useDiscardWorkout } from "./HubDock";
 import "./workout.css";
 import "./polish.css";
 import "./heartRate.css";
 
 type Panel = { type: "rest" | "set"; lift: Lift; row: Row } |
-  { type: "notes" | "detail" | "actions" | "swap" | "pain" | "target"; lift: Lift } | { type: "add" | "order" | "workoutNotes" };
+  { type: "notes" | "detail" | "swap" | "pain" | "target"; lift: Lift } | { type: "add" | "order" };
 
 /** Slot for an exercise added mid-workout: three planned sets at 90s rest. */
 function addedSlot(exerciseId: string): ExerciseSlot {
@@ -68,6 +69,9 @@ function RestBar({ open, ended, left, onOpen, onAdjust }:
     {step(REST_STEP)}
   </div>;
 }
+
+/** How wide a weight is, in digits: a point takes less than half of one. */
+const cellChars = (value = "") => Math.max(1, value.replace(".", "").length + (value.includes(".") ? .45 : 0));
 
 /** Notes save as they are typed, so closing the sheet or leaving the app never loses them. */
 function NotesForm({ title, about, note, onSave, onDone }:
@@ -308,6 +312,9 @@ export function Workout({ draft: d }: { draft: Draft }) {
     });
   };
 
+  // The exercise menu hangs from the "..." it was opened with; the anchor outlives the close, so it can fold back.
+  const [menu, setMenu] = useState<{ liftId: string; anchor: HTMLElement }>();
+  const [menuOpen, setMenuOpen] = useState(false);
   const openPanel = (p: Panel) => { haptic("medium"); present(p); };
   useEffect(() => {
     const refresh = () => tick(Date.now());
@@ -544,6 +551,8 @@ export function Workout({ draft: d }: { draft: Draft }) {
       : t("Aim for {reps} reps", { reps: target.reps.min });
   }
   const close = () => present(undefined);
+  const menuLift = menu ? d.lifts.find(l => l.id === menu.liftId) : undefined;
+  const menuExercise = menuLift && byId.get(menuLift.slot.exerciseId);
   const selected = panel && "lift" in panel ? d.lifts.find(l => l.id === panel.lift.id) : undefined;
 
   const restRowId = timer?.id || restEndedFor;
@@ -644,16 +653,8 @@ export function Workout({ draft: d }: { draft: Draft }) {
             {t("Reorder")}
           </button>}
         </InlineReveal>
-        <button className="tr-accent tr-order-open" type="button" aria-haspopup="dialog"
-          aria-label={t("Workout notes")} onClick={() => { setSwiped(""); openPanel({ type: "workoutNotes" }); }}>
-          <Icon name="edit" size={20}/>{t("Notes")}
-        </button>
       </div>
       <div className="tr-scroll" ref={scroll}>
-        <InlineReveal>{d.note?.trim() && <p className="tr-workout-note">{d.note.trim()}</p>}</InlineReveal>
-        {!displayLifts.length && <section className="tr-card tr-ready">
-          <h3>{t("Ready when you are")}</h3>
-        </section>}
         {displayLifts.map(l => {
           // Every handler, label and hint reads the latest real lift; the
           // display snapshot exists only for the exit visual and renders
@@ -686,7 +687,9 @@ export function Workout({ draft: d }: { draft: Draft }) {
                 onClick={() => { haptic("selection"); save(draft => draft.lifts.some(l => l.id === live.id) ? { ...draft, activeLiftId: live.id } : draft); }}>
                 <Icon name="heart" size={20} filled={hrActive}/>
               </button>}
-              <button aria-label={t("Options for {exercise}", { exercise: exerciseName })} onClick={() => openPanel({ type: "actions", lift: live })}><Icon name="more"/></button>
+              <button aria-label={t("Options for {exercise}", { exercise: exerciseName })} 
+                aria-haspopup="menu" aria-expanded={menuOpen && menu?.liftId === live.id}
+                onClick={e => { haptic("light"); setSwiped(""); setMenu({ liftId: live.id, anchor: e.currentTarget }); setMenuOpen(true); }}><Icon name="more"/></button>
             </div>
             {coaching && <button className="tr-call" onClick={() => openPanel({ type: "target", lift: live })}><Coach size={32}/>{t("Mike’s call · {call}", { call: call(live) })} <Icon name="info"/></button>}
             <div className="tr-set tr-label"><span>{t.ctx("workout", "Set")}</span><span>{t("Weight")}</span><span>{t("Reps")}</span><span>{t.ctx("workout", "Rest")}</span><Icon name="check" size={16}/></div>
@@ -706,11 +709,12 @@ export function Workout({ draft: d }: { draft: Draft }) {
               <div className="tr-set" id={r.id} data-done={!!r.done} data-invalid={invalid === r.id}
                 data-just-accepted={accepted === r.id} data-auto-logged={r.autoLogged}>
                 <button aria-label={t("Set {index} actions", { index: liveIndex + 1 })} onClick={() => openPanel({ type: "set", lift: live, row: r })}>{r.kind === "working" ? liveIndex + 1 : r.kind === "warmup" ? t.ctx("set-badge", "W") : t.ctx("set-badge", "D")}</button>
-                {body ? <span>–</span> : <label><input inputMode="decimal" aria-label={t("{exercise} weight {index}", { exercise: exerciseName, index: liveIndex + 1 })}
+                {body ? <span>–</span> : <label><input inputMode="none" data-set-keypad="decimal" autoComplete="off"
+                  style={{ "--chars": cellChars(r.weight || hint?.weight) } as CSSProperties} aria-label={t("{exercise} weight {index}", { exercise: exerciseName, index: liveIndex + 1 })}
                   placeholder={hint?.weight ?? ""} value={r.weight}
                   onChange={e => { const weight = e.target.value.replace(",", "."); if (/^\d{0,4}(\.\d{0,3})?$/.test(weight)) edit(live, r, { weight, unit: undefined }); }}/>
-                  {(!r.weight || r.weight.length <= 4) && <span>{unitLabel(r.weight ? r.unit ?? d.unit : hint?.weight ? hint.unit : d.unit)}</span>}</label>}
-                <input inputMode="numeric" aria-label={t("{exercise} reps {index}", { exercise: exerciseName, index: liveIndex + 1 })} placeholder={hint?.reps || "–"} value={r.reps}
+                  {(!r.weight || r.weight.length <= 5) && <span>{unitLabel(r.weight ? r.unit ?? d.unit : hint?.weight ? hint.unit : d.unit)}</span>}</label>}
+                <input inputMode="none" data-set-keypad="integer" autoComplete="off" aria-label={t("{exercise} reps {index}", { exercise: exerciseName, index: liveIndex + 1 })} placeholder={hint?.reps || "–"} value={r.reps}
                   onChange={e => edit(live, r, { reps: e.target.value.replace(/\D/g, "").slice(0, 3) })}/>
                 <button type="button" className="tr-rest-chip" onClick={() => openPanel({ type: "rest", lift: live, row: r })}
                   aria-label={t("Rest after set {index}, {time}", { index: liveIndex + 1, time: clock(running ? left : r.rest) })}>
@@ -742,10 +746,20 @@ export function Workout({ draft: d }: { draft: Draft }) {
           onClick={() => openPanel({ type: "add" })}>
           <Icon name="plus"/>{t("Add exercise")}</button>
       </div>
-      <KeypadBar/>
+      <SetKeypad/>
       <RestBar open={!!restRowId} ended={!!restEndedFor} left={left} onAdjust={adjust}
         onOpen={() => { haptic("light"); openRestFor(restRowId); }}/>
     </div>
+    <ExerciseMenu open={open && menuOpen && !!menuLift} anchor={menu?.anchor ?? null} onClose={() => setMenuOpen(false)}
+      label={menuExercise ? t(menuExercise.name) : t("Workout options")} actions={!menuLift ? [] : [
+        { id: "detail", label: t("How to and history"), icon: "book", run: () => openPanel({ type: "detail", lift: menuLift }) },
+        { id: "swap", label: t("Swap exercise"), icon: "swap", run: () => openPanel({ type: "swap", lift: menuLift }) },
+        { id: "pain", label: t("This hurt"), icon: "hurt", run: () => {
+          patch(menuLift, l => ({ rows: l.rows.map(r => ({ ...r, pain: true })) }));
+          openPanel({ type: "pain", lift: menuLift });
+        } },
+        { id: "remove", label: t("Remove exercise"), icon: "trash", danger: true, run: () => remove(menuLift) },
+      ]}/>
     <Sheet open={!!panel} close={close} label={panel?.type === "order" ? t("Reorder exercises") : t("Workout options")}>
       {panel?.type === "order" && <WorkoutOrder groups={groups} close={close} onMove={(id, target) => {
         if (scroll.current) captureOrder(scroll.current.querySelectorAll<HTMLElement>(":scope > .tr-collapse"));
@@ -775,16 +789,6 @@ export function Workout({ draft: d }: { draft: Draft }) {
         return <NotesForm key={selected.id} title={t("Notes")} about={ex && t(ex.name)} note={selected.note}
           onSave={note => patch(selected, () => ({ note }))} onDone={close}/>;
       })()}
-      {panel?.type === "workoutNotes" && <NotesForm title={t("Workout notes")} note={d.note}
-        onSave={note => save(draft => ({ ...draft, note }))} onDone={close}/>}
-      {selected && panel?.type === "actions" && <>
-        <h2>{(() => { const ex = byId.get(selected.slot.exerciseId); return ex ? t(ex.name) : undefined; })()}</h2>
-        {(["detail", "swap", "pain"] as const).map((type, i) => <button key={type} className="tr-line" onClick={() => {
-          if (type === "pain") patch(selected, l => ({ rows: l.rows.map(r => ({ ...r, pain: true })) }));
-          openPanel({ type, lift: selected });
-        }}>{[t("How to and history"), t("Swap exercise"), t("This hurt")][i]}<Icon name="chevronRight"/></button>)}
-        <button className="tr-danger" onClick={() => remove(selected)}>{t("Remove exercise")}</button>
-      </>}
       {selected && panel?.type === "detail" &&
         <><ExerciseDetail exerciseId={selected.slot.exerciseId} embedded/><button className="tr-secondary" onClick={() => openPanel({ type: "swap", lift: selected })}>{t("Swap exercise")}</button></>}
       {selected && panel?.type === "target" && <><h2>{t("Mike’s call · {call}", { call: call(selected) })}</h2>

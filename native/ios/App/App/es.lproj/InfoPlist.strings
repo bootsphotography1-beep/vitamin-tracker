@@ -10,7 +10,7 @@
 
 "NSHealthShareUsageDescription" = "Mike lee de Apple Health tu energía activa, energía en reposo, entrenamientos, peso corporal, análisis del sueño, frecuencia cardíaca y glucosa en sangre para mostrar las calorías que gastas cada día, la tendencia de tu peso, la duración del sueño y la frecuencia cardíaca mientras duermes, tus lecturas de glucosa junto a las comidas que registras y resúmenes de actividad. Durante los entrenamientos, Mike puede usar la frecuencia cardíaca para registrar series automáticamente durante la recuperación. Tus registros de salud se quedan en tu iPhone y nunca se usan para publicidad.";
 
-"NSHealthUpdateUsageDescription" = "Mike puede guardar en Apple Health las comidas que registras (calorías de la dieta, proteínas, carbohidratos y grasas) cuando activas Guardar comidas en Apple Health.";
+"NSHealthUpdateUsageDescription" = "Mike puede guardar opcionalmente en Apple Health las comidas que registras (calorías de la dieta, proteínas, carbohidratos y grasas) y el agua que registras. Puedes desactivar cada opción en cualquier momento.";
 
 "NSMicrophoneUsageDescription" = "Mike escucha por el micrófono cuando tocas Hablar para que puedas registrar comidas con la voz.";
 

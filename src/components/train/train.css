@@ -52,7 +52,6 @@
 .tr .tr-danger {color:var(--tr-red);background:none}
 .tr .tr-back {align-self:flex-start;min-width:44px;justify-content:flex-start;text-align:left}
 .tr .tr-avatar {width:56px;height:56px;border-radius:50%;background:var(--tr-card)}
-.phone-shell[data-route=recommendations] .app-header {display:none;pointer-events:none}
 .phone-shell[data-route=recommendations] .page-content:has(.tr-home,.tr-page) {padding:0 0 calc(135px + var(--safe-bottom))}
 .tr-home {padding:10px var(--tr-gutter) 0;animation:tr-in 240ms var(--tr-ease)}
 .tr-home>header {min-height:58px;margin-bottom:14px}
@@ -154,6 +153,10 @@ body:has(.mike-undo-toast--train) .mike-undo-toast-viewport {z-index:220}
 body:has(.tr-logger[data-open=true]) .mike-undo-toast--train {bottom:calc(var(--safe-bottom) + 12px)}
 body:has(.tr-bubble) .phone-shell .page-content {padding-bottom:calc(236px + var(--safe-bottom))!important}
 body:has(.tr-bubble) .phone-shell .scroll-viewport {scroll-padding-bottom:calc(220px + var(--safe-bottom))}
+/* No dock on this page: the bar comes down with it. */
+.tr.tr-bubble {translate:0 0;transition:opacity 200ms ease,transform 240ms var(--tr-ease),translate 360ms cubic-bezier(.65,0,.35,1)}
+body:has(.phone-shell[data-dock-away=true]) .tr.tr-bubble {translate:0 80px}
+body:has(.tr-bubble) .phone-shell[data-dock-away=true] .page-content {padding-bottom:calc(108px + var(--safe-bottom))!important}
 @media(max-width:380px) {
   .tr {--tr-gutter:12px}
   .tr-set {gap:2px}
@@ -270,7 +273,9 @@ body:has(.tr-bubble) .phone-shell .scroll-viewport {scroll-padding-bottom:calc(2
 :root:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item .nav-label-slot {position:static;margin:0;font:500 12px/15px Inter,sans-serif}
 :root:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item .nav-label {opacity:1;max-width:100%;filter:none;color:var(--mike-ink);transition:color 180ms var(--tr-ease,ease-out)}
 :root:root[data-skin="bone-mono"] .phone-bottom .ms-dock .nav-item-active .nav-label {color:var(--mike-hero-ink)}
-:root .phone-shell[data-route=recommendations] .ms-header.app-header {display:none}
+/* Train brings its own header. The shared one gives up its place and fades, so a swipe never blinks. */
+:root .phone-shell .ms-header.app-header {transition:opacity 240ms cubic-bezier(.65,0,.35,1),visibility 0s}
+:root:root:root:root .phone-shell[data-route=recommendations] .ms-header.app-header {position:absolute;left:0;right:0;opacity:0;visibility:hidden;pointer-events:none;background:none;transition:opacity 240ms cubic-bezier(.65,0,.35,1),visibility 0s 240ms}
 .tr-set[data-invalid=true] .tr-box {margin-right:2px}
 .tr-set[data-invalid=true] label input:placeholder-shown {border-radius:9px}
 .mike-undo-toast.mike-undo-toast--train button.mike-undo-toast__action {color:#44dc95;transition:scale 160ms ease-out}
@@ -279,4 +284,4 @@ body:has(.tr-bubble) .phone-shell .scroll-viewport {scroll-padding-bottom:calc(2
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .mike-undo-toast.mike-undo-toast--train button.mike-undo-toast__action {color:#08663b}}
 
 /* Tabular figures only where numbers tick or line up (Inter's tnum also widens hyphens in names). */
-.tr :is(input[inputmode=decimal], input[inputmode=numeric], .tr-rest-chip, .tr-bubble-rest, .tr-rest-digits, .tr-header small, .tr-bubble-main small) { font-variant-numeric: tabular-nums; }
+.tr :is(input[inputmode=decimal], input[inputmode=numeric], input[data-set-keypad], .tr-rest-chip, .tr-bubble-rest, .tr-rest-digits, .tr-header small, .tr-bubble-main small) { font-variant-numeric: tabular-nums; }

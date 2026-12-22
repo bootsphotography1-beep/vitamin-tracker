@@ -27,8 +27,8 @@ private final class MikeAccessibilitySettings: NSObject, WKScriptMessageHandlerW
 /// WKWebView puts a "previous / next / done" bar above the keyboard for every web field. Mike's fields stand
 /// alone, so the arrows do nothing useful and the bar sat on a black band that cut the sheet off. UIKit asks
 /// the web view for its `inputAccessoryView`; returning nil removes the bar. A tap outside the field still
-/// closes the keyboard, which matters for the number pads (they have no return key). The workout logger draws
-/// its own Next and Done on top of the pad (KeypadBar.tsx), placed by the keyboard frame reported below.
+/// closes the keyboard, which matters for the number pads (they have no return key). The workout logger never
+/// raises this keyboard for weight and reps: it has its own number pad (SetKeypad.tsx).
 private final class MikeWebView: WKWebView {
     override var inputAccessoryView: UIView? { nil }
 }

@@ -82,6 +82,7 @@ interface MikeNotificationsPlugin {
   sendTestMealNotification(options: SendTestMealNotificationOptions): Promise<{ success: boolean }>;
   syncWidgetSnapshot(options: { snapshot: MealCheckInWidgetSnapshot }): Promise<void>;
   syncTodayWidgetSnapshot?(options: { snapshot: TodayWidgetSnapshot }): Promise<void>;
+  syncWaterWidget?(options: { state: WaterWidgetState; taken: readonly string[] }): Promise<{ taps?: unknown }>;
   syncNutrientNudges?(options: { items: readonly NativeNutrientNudge[] }): Promise<SyncNutrientNudgesResult>;
   clearNutrientNudges?(): Promise<void>;
   openNotificationSettings?(): Promise<{ opened: boolean }>;
@@ -188,6 +189,26 @@ export async function syncTodayWidgetSnapshot(snapshot: TodayWidgetSnapshot): Pr
     await nativePlugin()?.syncTodayWidgetSnapshot?.({ snapshot });
   } catch {
     // Keep Today usable if the shared container is unavailable.
+  }
+}
+
+/** What the home-screen Water widget shows. */
+export interface WaterWidgetState {
+  date: string;
+  cutoffHour: number;
+  unit: "oz" | "ml";
+  goalMl: number;
+  totalMl: number;
+}
+
+/** Sends the Water widget its day and returns the taps made on it that the app has not logged yet.
+ *  `taken` are taps now in the log. Null where there is no such widget, or the call failed. */
+export async function syncWaterWidget(state: WaterWidgetState, taken: readonly string[] = []): Promise<unknown[] | null> {
+  try {
+    const result = await nativePlugin()?.syncWaterWidget?.({ state, taken });
+    return result ? (Array.isArray(result.taps) ? result.taps : []) : null;
+  } catch {
+    return null;
   }
 }
 

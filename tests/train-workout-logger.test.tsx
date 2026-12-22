@@ -314,32 +314,41 @@ describe("workout logger", () => {
     } finally { view.unmount(); }
   });
 
-  it("puts Next and Done over the number pad", async () => {
+  it("raises its own number pad for a set field, with Next and Done", () => {
     seed();
     const view = renderLogger();
     try {
       openLogger();
-      const bar = document.querySelector<HTMLElement>('[data-testid="workout-keypad-bar"]')!;
-      const [next, done] = bar.querySelectorAll("button");
-      expect(bar.dataset.open).toBe("false");
-      act(() => byLabel<HTMLInputElement>("Barbell bench press weight 1")!.focus());
-      expect(bar.dataset.open).toBe("true");
+      const pad = document.querySelector<HTMLElement>('[data-testid="workout-keypad"]')!;
+      const next = pad.querySelector<HTMLButtonElement>('[data-testid="keypad-next"]')!;
+      const done = pad.querySelector<HTMLButtonElement>('[data-testid="keypad-done"]')!;
+      const weight = byLabel<HTMLInputElement>("Barbell bench press weight 1")!;
+      expect(pad.dataset.open).toBe("false");
+      // inputmode="none" is what keeps the iPhone's own keyboard down.
+      expect(weight.getAttribute("inputmode")).toBe("none");
+      expect(byLabel("Barbell bench press reps 1")!.getAttribute("inputmode")).toBe("none");
+      act(() => weight.focus());
+      expect(pad.dataset.open).toBe("true");
       act(() => next.click());
       expect(document.activeElement).toBe(byLabel("Barbell bench press reps 1"));
       act(() => byLabel<HTMLInputElement>("Barbell bench press reps 2")!.focus());
       expect(next.disabled).toBe(true);
       act(() => done.click());
       expect(document.activeElement).toBe(document.body);
-      expect(bar.dataset.open).toBe("false");
+      expect(pad.dataset.open).toBe("false");
     } finally { view.unmount(); }
   });
 
-  it("has no lbs/kg switch in the logger", () => {
+  it("has no lbs/kg switch and no workout-wide notes, only notes per exercise", () => {
     seed();
     const view = renderLogger();
     try {
       openLogger();
-      expect(byLabel("Workout notes")).toBeTruthy();
+      expect(byLabel("Workout notes")).toBeNull();
+      const cards = document.querySelectorAll("[data-testid='workout-add-exercise']")[0].closest(".tr-logger")!;
+      const notes = [...cards.querySelectorAll("button")].filter(b => b.textContent?.trim() === "Notes");
+      expect(notes.length).toBeGreaterThan(0);
+      expect(notes.every(b => b.closest(".tr-logger-head, .tr-logger-tools") === null)).toBe(true);
       expect(document.querySelector(".tr-unitswitch")).toBeNull();
       expect(byLabel("Pounds")).toBeNull();
       expect(byLabel("Kilograms")).toBeNull();

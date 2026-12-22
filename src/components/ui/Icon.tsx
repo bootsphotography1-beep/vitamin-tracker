@@ -4,7 +4,7 @@ export type IconName =
   | "train" | "gift" | "trophy" | "timer" | "today" | "trends" | "mike" | "you" | "plus" | "search" | "barcode" | "camera" | "mic" | "quickLog" | "custom" | "library" | "history" | "energy"
   | "breakfast" | "lunch" | "dinner" | "snacks" | "mealGeneric" | "edit" | "copy" | "trash" | "more" | "close" | "back" | "chevronLeft" | "chevronRight" | "chevronDown" | "check" | "info" | "warning"
   | "synced" | "syncing" | "offline" | "error" | "lock" | "account" | "reminders" | "rhythm" | "timing" | "education" | "help" | "export" | "appearance" | "trendUp" | "trendDown" | "steady" | "calendar" | "weight" | "water" | "sleep"
-  | "minus" | "leaf" | "user" | "sunrise" | "sun" | "moon" | "spark" | "arrow" | "arrowUp" | "heart" | "target" | "external" | "home" | "mikeChat" | "book" | "scale" | "sound" | "scan" | "flame" | "download" | "upload" | "play" | "chevronUp" | "flashlight" | "keypad" | "syringe" | "pill" | "globe" | "signOut" | "bell";
+  | "minus" | "leaf" | "user" | "sunrise" | "sun" | "moon" | "spark" | "arrow" | "arrowUp" | "heart" | "target" | "external" | "home" | "mikeChat" | "book" | "scale" | "sound" | "scan" | "flame" | "download" | "upload" | "play" | "chevronUp" | "flashlight" | "keypad" | "syringe" | "pill" | "globe" | "signOut" | "bell" | "swap" | "hurt";
 
 const paths: Record<IconName, string> = {
   signOut: "M10 4H5v16h5 M15 8l4 4-4 4 M19 12H9",
@@ -96,6 +96,10 @@ const paths: Record<IconName, string> = {
   syringe: "M12 2v4 M9 6h6 M8 8h8v6a4 4 0 0 1-8 0z M12 18v3 M10 11h4",
   // A capsule on the diagonal, split across its middle (Log Supplement).
   pill: "M10.97 17.97 17.97 10.97a3.5 3.5 0 0 0-4.95-4.95L6.03 13.03a3.5 3.5 0 0 0 4.95 4.95z M9.5 9.5l5 5",
+  // Two opposing horizontal arrows (Swap exercise).
+  swap: "M4 8h13 M14 5l3 3-3 3 M20 16H7 M10 13l-3 3 3 3",
+  // An adhesive bandage on the diagonal, centre pad and wing perforations (This hurt).
+  hurt: "M4.4 12.6l8.2-8.2a4.95 4.95 0 0 1 7 7l-8.2 8.2a4.95 4.95 0 0 1-7-7z M8.5 8.5l7 7 M12 10v.01 M14 12v.01 M10 12v.01 M12 14v.01",
 };
 
 export type IconSize = 16 | 20 | 24;

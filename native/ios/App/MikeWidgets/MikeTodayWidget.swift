@@ -910,3 +910,172 @@ private extension Color {
         )
     }
 }
+
+// MARK: - Water
+
+/// One tap on the Water widget. It never opens the app: the tap waits in the App Group until Mike is next open.
+@available(iOS 17.0, *)
+struct LogWaterIntent: AppIntent {
+    static let title: LocalizedStringResource = "Log water"
+    static let description = IntentDescription("Adds water to today's log")
+    static let openAppWhenRun: Bool = false
+    static let isDiscoverable: Bool = false
+
+    @Parameter(title: "Milliliters", default: 250)
+    var milliliters: Double
+
+    init() {
+        self.milliliters = 250
+    }
+
+    init(milliliters: Double) {
+        self.milliliters = milliliters
+    }
+
+    func perform() async throws -> some IntentResult {
+        WaterWidgetState.addTap(milliliters: milliliters, at: Date())
+        return .result()
+    }
+}
+
+@available(iOS 17.0, *)
+struct WaterWidgetEntry: TimelineEntry {
+    let date: Date
+    let state: WaterWidgetState?
+    let totalMl: Double
+}
+
+@available(iOS 17.0, *)
+struct WaterWidgetProvider: TimelineProvider {
+    private static let galleryState = WaterWidgetState(date: "", cutoffHour: 0, unit: "oz", goalMl: 1893, totalMl: 1183)
+
+    func placeholder(in context: Context) -> WaterWidgetEntry {
+        WaterWidgetEntry(date: Date(), state: Self.galleryState, totalMl: Self.galleryState.totalMl)
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (WaterWidgetEntry) -> Void) {
+        completion(context.isPreview ? placeholder(in: context) : entry(at: Date()))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<WaterWidgetEntry>) -> Void) {
+        let now = Date()
+        let current = entry(at: now)
+        guard let cutoffHour = current.state?.cutoffHour,
+              let nextDay = WidgetDay.next(after: now, cutoffHour: cutoffHour) else {
+            completion(Timeline(entries: [current], policy: .after(now.addingTimeInterval(15 * 60))))
+            return
+        }
+        completion(Timeline(entries: [current, entry(at: nextDay)], policy: .after(nextDay)))
+    }
+
+    private func entry(at date: Date) -> WaterWidgetEntry {
+        let state = WaterWidgetState.load()
+        return WaterWidgetEntry(date: date, state: state, totalMl: state?.total(at: date) ?? 0)
+    }
+}
+
+@available(iOS 17.0, *)
+struct MikeWaterWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: WaterWidgetState.kind, provider: WaterWidgetProvider()) { entry in
+            WaterWidgetView(entry: entry)
+                .widgetURL(URL(string: "mike://today"))
+        }
+        .configurationDisplayName("Water")
+        .description("Log water with one tap and see today's goal")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+@available(iOS 17.0, *)
+struct WaterWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var colorScheme
+    let entry: WaterWidgetEntry
+
+    private var theme: WidgetTheme { WidgetTheme.palette(colorScheme) }
+    private var water: Color { colorScheme == .dark ? Color(hex: 0x7CC0DA) : Color(hex: 0x2F7E9E) }
+
+    var body: some View {
+        Group {
+            if let state = entry.state {
+                content(state)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    header(complete: false)
+                    Text("Open Mike to update")
+                        .font(.system(size: 13))
+                        .foregroundStyle(theme.muted)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+        .containerBackground(theme.background, for: .widget)
+    }
+
+    private func header(complete: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: complete ? "checkmark.circle.fill" : "drop.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(water)
+                .accessibilityHidden(true)
+            Text("Water")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(theme.ink)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func content(_ state: WaterWidgetState) -> some View {
+        let total = state.shown(entry.totalMl)
+        let goal = state.shown(state.goalMl)
+        let complete = total >= goal
+        let fill = complete ? 1 : min(1, max(0, entry.totalMl / state.goalMl))
+        let amounts = family == .systemMedium ? state.quickAmounts : Array(state.quickAmounts.prefix(1))
+        return VStack(alignment: .leading, spacing: 8) {
+            header(complete: complete)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(total.formatted())
+                    .font(.system(size: 30, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(theme.ink)
+                    .contentTransition(.numericText())
+                Text(complete ? "Goal met" : "of \(goal.formatted()) \(state.unitLabel)")
+                    .font(.system(size: 12))
+                    .foregroundStyle(theme.muted)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .privacySensitive()
+            .accessibilityElement(children: .combine)
+            Capsule()
+                .fill(theme.track)
+                .frame(height: 8)
+                .overlay(alignment: .leading) {
+                    GeometryReader { geometry in
+                        Capsule()
+                            .fill(water)
+                            .frame(width: max(0, geometry.size.width * fill))
+                    }
+                }
+                .privacySensitive()
+                .accessibilityHidden(true)
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                ForEach(amounts, id: \.self) { amount in
+                    Button(intent: LogWaterIntent(milliliters: state.milliliters(for: amount))) {
+                        Text("+ \(amount) \(state.unitLabel)")
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .foregroundStyle(theme.ink)
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .background(water.opacity(0.22), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Add \(amount) \(state.unitLabel) of water")
+                }
+            }
+        }
+    }
+}

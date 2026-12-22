@@ -1,0 +1,81 @@
+/* Compact in-app number pad for the set cells, replacing the native iOS pad.
+   The row grows from nothing so the list above eases up instead of jumping,
+   and the keys slide up from below, clipped by the row. */
+
+/* Shared with the floating rest timer, which lifts above the open pad. */
+.tr-logger {
+  --keypad-h: calc(8px + 4 * 46px + 3 * 6px + max(8px, var(--safe-bottom, 0px) - 12px));
+}
+
+.tr-keypad {
+  --tr-keypad-ease: cubic-bezier(0.65, 0, 0.35, 1);
+  flex: none; display: grid; grid-template-rows: 0fr; opacity: 0;
+  margin-inline: calc(-1 * var(--tr-gutter));
+  background: var(--tr-card); border-radius: 22px 22px 0 0;
+  box-shadow: 0 -1px 0 var(--tr-line);
+  transition: grid-template-rows 240ms var(--tr-keypad-ease), opacity 240ms var(--tr-keypad-ease);
+}
+.tr-keypad[data-open=true] {
+  grid-template-rows: 1fr; opacity: 1;
+  transition-duration: 280ms;
+}
+/* Bottom-anchored, so the keys rise in step with the growing row. */
+.tr-keypad-clip {
+  min-height: 0; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: flex-end;
+}
+.tr-keypad-grid {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1.05fr;
+  grid-template-rows: repeat(4, 46px);
+  gap: 6px;
+  padding: 8px 10px max(8px, var(--safe-bottom, 0px) - 12px);
+  transform: translateY(100%);
+  transition: transform 240ms var(--tr-keypad-ease);
+}
+.tr-keypad[data-open=true] .tr-keypad-grid {
+  transform: translateY(0);
+  transition-duration: 280ms;
+}
+
+.tr .tr-keypad button {
+  --tr-key-base: var(--tr-field);
+  min-width: 0; border-radius: 12px;
+  background: var(--tr-key-base); color: var(--tr-ink);
+  font-size: 23px; font-weight: 550; font-variant-numeric: tabular-nums;
+  transition: background-color 160ms var(--tr-keypad-ease), scale 160ms var(--tr-keypad-ease);
+}
+/* "." and backspace sit on a transparent background so the ten digits read as the grid. */
+.tr .tr-keypad .tr-keypad-ghost { --tr-key-base: transparent; }
+/* Press mixes toward ink instantly, then eases back over 160ms. */
+.tr .tr-keypad button:active:not(:disabled) {
+  background: color-mix(in srgb, var(--tr-ink) 16%, var(--tr-key-base));
+  scale: .96;
+  transition: none;
+}
+.tr .tr-keypad .tr-keypad-next {
+  grid-column: 4; grid-row: 1 / 3;
+  --tr-key-base: color-mix(in srgb, var(--tr-ink) 14%, var(--tr-card));
+  color: var(--tr-ink); font-size: clamp(12px, 4.2vw, 16px); font-weight: 650;
+  white-space: nowrap;
+}
+.tr .tr-keypad .tr-keypad-done {
+  grid-column: 4; grid-row: 3 / 5;
+  --tr-key-base: var(--tr-ink);
+  color: var(--tr-bg); font-size: clamp(12px, 4.2vw, 16px); font-weight: 700;
+  white-space: nowrap;
+}
+
+/* The floating rest timer rides up above the open pad. */
+.tr-keypad[data-open=true] ~ .tr-glassbar {
+  translate: 0 calc(-1 * (var(--keypad-h) - var(--safe-bottom, 0px)));
+}
+
+/* Fast replace: a field focused with a value is tinted like a selection until the first key. */
+.tr .tr-set input[data-keypad-fresh=true]:not(:placeholder-shown) { color: var(--tr-green); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tr .tr-keypad { transition: opacity 100ms linear !important; }
+  .tr .tr-keypad-grid { transition: none !important; }
+}

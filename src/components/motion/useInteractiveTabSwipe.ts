@@ -27,6 +27,8 @@ export interface InteractiveTabSwipeOptions {
   currentRef: RefObject<HTMLDivElement>;
   neighborRef: RefObject<HTMLDivElement>;
   dockWrapRef: RefObject<HTMLDivElement>;
+  /** How far a drag toward a tab has come, 0..1; null once the finger's frame is cleared. */
+  onDragProgress?: (progress: number | null, direction: SwipeDirection | null) => void;
   onDragStart: () => void;
   onNeighborPeek: (direction: SwipeDirection | null) => void;
   onCommitSwipe: (direction: SwipeDirection, release?: SwipeRelease) => void;
@@ -83,7 +85,7 @@ function paintFrame(node: HTMLElement | null, frame?: Keyframe) {
 /** Once the gesture locks, only DOM styles change as the finger moves. */
 export function useInteractiveTabSwipe({
   enabled, edgeBackEnabled, canGoPrevious, canGoNext, reduced,
-  stageRef, currentRef, neighborRef, dockWrapRef,
+  stageRef, currentRef, neighborRef, dockWrapRef, onDragProgress,
   onDragStart, onNeighborPeek, onCommitSwipe, onCommitEdgeBack,
 }: InteractiveTabSwipeOptions) {
   const gesture = useRef<GestureState | null>(null);
@@ -111,8 +113,9 @@ export function useInteractiveTabSwipe({
     paintFrame(neighborRef.current);
     paintFrame(dockWrapRef.current);
     paintedNeighbor.current = null;
+    onDragProgress?.(null, null);
     setDragActive(false);
-  }, [stageRef, currentRef, neighborRef, dockWrapRef, setDragActive]);
+  }, [stageRef, currentRef, neighborRef, dockWrapRef, onDragProgress, setDragActive]);
   const dockCommitTimer = useRef<number | null>(null);
 
   const stopSettling = useCallback(() => {
@@ -277,8 +280,8 @@ export function useInteractiveTabSwipe({
       const progress = x / width;
       active.release = {
         outgoing: slideFrame(`${x}px`, 1, 1),
-        incoming: slideFrame(`${-width * 0.16 * (1 - progress)}px`, 0.985, 0),
-        exit: slideFrame(`${x + width * 0.16}px`, 0.985, 0),
+        incoming: slideFrame(`${-width * 0.16 * (1 - progress)}px`, 1, 0),
+        exit: slideFrame(`${x + width * 0.16}px`, 1, 0),
       };
       paintFrame(stageRef.current, active.release.outgoing);
       paintFrame(dockWrapRef.current, { transform: `translate3d(0, ${progress * 3}px, 0)` });
@@ -306,10 +309,13 @@ export function useInteractiveTabSwipe({
       ? active.resumeNeighbor.x + travel
       : sign * width + x;
     active.release = {
-      outgoing: slideFrame(`${x}px`, 1 - progress * 0.015, 1 - progress * 0.32),
-      incoming: slideFrame(`${neighborX}px`, 0.985 + progress * 0.015, 0.55 + progress * 0.45),
-      exit: slideFrame(`${x - sign * width * 0.16}px`, 0.985, 0),
+      // Sideways only. A scale pivots on the middle of the whole page, so on a long page the part in view slid
+      // up or down as the finger moved, and jumped back when the new tab landed.
+      outgoing: slideFrame(`${x}px`, 1, 1 - progress * 0.32),
+      incoming: slideFrame(`${neighborX}px`, 1, 0.55 + progress * 0.45),
+      exit: slideFrame(`${x - sign * width * 0.16}px`, 1, 0),
     };
+    onDragProgress?.(hasNeighbor ? progress : 0, hasNeighbor ? direction : null);
     paintFrame(currentRef.current, active.release.outgoing);
     if (hasNeighbor) paintFrame(neighborRef.current, active.release.incoming);
     // The dock dip is written only while a tab is in reach (or the dock is
@@ -366,6 +372,7 @@ export function useInteractiveTabSwipe({
         paintFrame(neighborRef.current);
         paintFrame(dockWrapRef.current);
         paintedNeighbor.current = null;
+        onDragProgress?.(null, null);
         window.setTimeout(() => { if (!gesture.current && current?.style.transform) paintFrame(current); }, 120);
       } else {
         clearFrames();
@@ -423,14 +430,15 @@ export function useInteractiveTabSwipe({
       duration: settleBackDurationMs(readTranslateX(current, active.width), active.width, active.vx),
       easing: SWIPE_SETTLE_EASING,
     };
+    onDragProgress?.(null, null);
     const animation = current.animate([outgoingStart, restingFrame], options);
     settling.current = [animation];
     if (neighbor && peekDirection) {
       const sign = peekDirection === "next" ? 1 : -1;
       const neighborStart = release?.incoming ?? (neighbor.style.transform
         ? { transform: neighbor.style.transform, opacity: Number(neighbor.style.opacity || 1) }
-        : slideFrame(`${sign * active.width}px`, 0.985, 0.55));
-      settling.current.push(neighbor.animate([neighborStart, slideFrame(`${sign * active.width}px`, 0.985, 0.55)], options));
+        : slideFrame(`${sign * active.width}px`, 1, 0.55));
+      settling.current.push(neighbor.animate([neighborStart, slideFrame(`${sign * active.width}px`, 1, 0.55)], options));
     }
     animation.onfinish = () => {
       settling.current = [];

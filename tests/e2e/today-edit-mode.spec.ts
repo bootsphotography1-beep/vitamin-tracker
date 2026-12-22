@@ -40,7 +40,7 @@ test("edit Today: remove, undo, add from the sheet, drag to reorder, done, and i
   await seed(page);
   await page.getByTestId("today-edit-toggle").click();
   await expect(page.getByTestId("today-edit-bar")).toBeVisible();
-  expect(await widgetOrder(page)).toEqual(["week", "summary", "meals", "streak", "workout", "daySummary"]);
+  expect(await widgetOrder(page)).toEqual(["week", "summary", "meals", "hydration", "streak", "workout", "daySummary"]);
   await expect(page.getByTestId("widget-remove-meals")).toBeVisible();
   await page.waitForTimeout(400);
   await shot(page, "20-edit-mode");
@@ -79,12 +79,12 @@ test("edit Today: remove, undo, add from the sheet, drag to reorder, done, and i
   }
   await shot(page, "22-dragging");
   await page.mouse.up();
-  await expect.poll(() => widgetOrder(page)).toEqual(["week", "summary", "meals", "calories", "streak", "workout", "daySummary"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["week", "summary", "meals", "hydration", "calories", "streak", "workout", "daySummary"]);
 
   await page.getByTestId("today-edit-done").click();
   await expect(page.getByTestId("today-edit-bar")).toHaveCount(0);
   await page.reload();
-  await expect.poll(() => widgetOrder(page)).toEqual(["week", "summary", "meals", "calories", "streak", "workout", "daySummary"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["week", "summary", "meals", "hydration", "calories", "streak", "workout", "daySummary"]);
   await shot(page, "23-after-edit");
 });
 
@@ -93,7 +93,7 @@ test("keyboard: move buttons reorder, Escape finishes", async ({ page }) => {
   await page.getByTestId("today-edit-toggle").click();
   await page.getByRole("button", { name: "Move Day summary earlier" }).focus();
   await page.keyboard.press("Enter");
-  await expect.poll(() => widgetOrder(page)).toEqual(["week", "summary", "meals", "streak", "daySummary", "workout"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["week", "summary", "meals", "hydration", "streak", "daySummary", "workout"]);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("today-edit-bar")).toHaveCount(0);
 });

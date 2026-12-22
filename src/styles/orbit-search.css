@@ -197,8 +197,14 @@
 }
 
 /* ---- Result rows inside cards ---- */
+/* The row button, the bin and the star are columns of one line. Nothing floats over the row, so the star can never
+   land on the ring, whatever padding the keyboard-focused layout gives the button. */
 .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .search-result-wrap.orb-result-wrap {
   position: relative;
+  display: flex;
+  align-items: center;
+  padding-right: 2px;
+  transition: background-color 240ms var(--orb-ease);
   background: none;
   margin: 0;
   border-radius: 0;
@@ -212,14 +218,16 @@
 }
 .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .food-row.search-result.orb-result,
 .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .food-row.search-result.orb-result.is-usual,
-html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .search-result-wrap.orb-result-wrap > .food-row.search-result.orb-result {
+html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .search-result-wrap.orb-result-wrap > .food-row.search-result.orb-result.orb-result {
   display: flex;
   align-items: center;
   gap: 12px;
-  width: 100%;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
   min-height: 58px;
   height: auto;
-  padding: 8px 10px 8px 12px;
+  padding: 8px 2px 8px 12px;
   margin: 0;
   background: transparent;
   border: 0;
@@ -228,9 +236,9 @@ html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .orb-grou
   backdrop-filter: none;
   text-align: left;
   color: var(--orb-ink);
-  transition: background-color 240ms var(--orb-ease);
 }
-.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .food-row.search-result.orb-result:active {
+/* The press tint covers the whole line, the star's column too. */
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap:has(> .orb-result:active) {
   background: rgba(128, 128, 128, 0.08);
 }
 .orb-result .orb-result-tile {
@@ -323,20 +331,28 @@ html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .orb-grou
   font-variant-numeric: tabular-nums;
 }
 
-/* Star and delete sit outside the row button, at the right edge of the card row. */
-.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-star.food-star {
-  position: absolute;
-  top: 50%;
-  right: 4px;
-  transform: translateY(-50%);
-  width: 36px;
+/* Star and delete: siblings of the row button, each a 44px target in its own column. The star is always last, so the
+   stars line up down the list. */
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-star.food-star,
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-delete {
+  position: static;
+  flex: none;
+  width: 44px;
   height: 44px;
-  opacity: 1;
-  color: var(--orb-chevron);
   transition: color 240ms var(--orb-ease), transform 180ms var(--orb-ease);
 }
-.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-star.food-star:active {
-  transform: translateY(-50%) scale(0.97);
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-star.food-star {
+  order: 2;
+  opacity: 1;
+  color: var(--orb-chevron);
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-delete {
+  order: 1;
+  color: var(--orb-ink-2);
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-star.food-star:active,
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-delete:active {
+  transform: scale(0.97);
 }
 .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-star.food-star svg {
   width: 21px;
@@ -345,30 +361,11 @@ html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .orb-grou
 .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-star.food-star.is-on {
   color: #F4BE37;
 }
-.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-delete {
-  position: absolute;
-  top: 50%;
-  right: 40px;
-  transform: translateY(-50%);
-  width: 36px;
-  height: 44px;
-  color: var(--orb-ink-2);
-  display: grid;
-  place-items: center;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  transition: color 240ms var(--orb-ease), transform 180ms var(--orb-ease);
-}
-.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-delete:active {
-  transform: translateY(-50%) scale(0.97);
-}
-/* Make room for the star (and delete) so the ring never sits under them. */
-.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-row.search-result.orb-result {
-  padding-right: 44px;
-}
-.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap[data-deletable="true"] .food-row.search-result.orb-result {
-  padding-right: 80px;
+/* Two 44px targets on a custom food: the name gets its room back from the gaps. */
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap[data-deletable="true"] .orb-result-ring { margin-left: 0; }
+@media (max-width: 359px) {
+  .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .search-result-wrap.orb-result-wrap > .food-row.search-result.orb-result.orb-result.orb-result.orb-result { gap: 10px; padding-left: 10px; }
+  .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-ring { margin-left: 0; }
 }
 
 /* ---- Tab-switch list animation: 210ms fade + rise ---- */
@@ -443,7 +440,7 @@ html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .orb-grou
   .orb-search-head .orb-close-btn,
   .mike-add-sheet.v7[data-sheet-route="search"] .orb-barcode-btn,
   .mike-add-sheet.v7[data-sheet-route="search"] .orb-create-btn,
-  .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .food-row.search-result.orb-result,
+  .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .search-result-wrap.orb-result-wrap,
   .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-star.food-star,
   .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-delete {
     transition: none;

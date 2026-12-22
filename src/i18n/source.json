@@ -4,13 +4,13 @@
     "  ·  rest is up": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:285"
+        "components/train/Workout.tsx:289"
       ]
     },
     "  ·  rest {time}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:285"
+        "components/train/Workout.tsx:289"
       ]
     },
     " (partial)": {
@@ -98,6 +98,12 @@
         "components/train/Exercises.tsx:370"
       ]
     },
+    "+ {amount} {unit}": {
+      "part": "core",
+      "refs": [
+        "components/today/HydrationWidget.tsx:147"
+      ]
+    },
     "+ {count} more ({names})": {
       "part": "core",
       "refs": [
@@ -126,8 +132,8 @@
       "part": "core",
       "refs": [
         "components/CustomMealSheet.tsx:605",
-        "components/DiaryScreen.tsx:1262",
-        "components/DiaryScreen.tsx:900"
+        "components/DiaryScreen.tsx:1264",
+        "components/DiaryScreen.tsx:902"
       ]
     },
     "+{count} micros · per serving": {
@@ -145,7 +151,7 @@
     "+{seconds}s": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:49"
+        "components/train/Workout.tsx:50"
       ]
     },
     "1 AM": {
@@ -569,8 +575,8 @@
     "Account": {
       "part": "core",
       "refs": [
-        "App.tsx:1131",
-        "App.tsx:1155",
+        "App.tsx:1165",
+        "App.tsx:1189",
         "components/AccountScreen.tsx:106"
       ],
       "more": 1
@@ -623,7 +629,7 @@
     "Active energy": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:170"
+        "components/more/AppleHealthSettings.tsx:171"
       ]
     },
     "Active energy · {date}": {
@@ -708,7 +714,7 @@
     "Add a little weight": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:541"
+        "components/train/Workout.tsx:548"
       ]
     },
     "Add a name for this supplement.": {
@@ -787,7 +793,7 @@
     "Add custom meal…": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1049"
+        "components/DiaryScreen.tsx:1051"
       ]
     },
     "Add details": {
@@ -815,7 +821,7 @@
     "Add food": {
       "part": "core",
       "refs": [
-        "App.tsx:1114",
+        "App.tsx:1148",
         "components/AddFoodSheet.tsx:743",
         "components/PackageScan.tsx:165"
       ],
@@ -836,7 +842,7 @@
     "Add food to {label}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:931"
+        "components/DiaryScreen.tsx:933"
       ]
     },
     "Add how much is in one unit to count it.": {
@@ -868,13 +874,13 @@
       "refs": [
         "components/train/EditSession.tsx:363",
         "components/train/Plans.tsx:612",
-        "components/train/Workout.tsx:732"
+        "components/train/Workout.tsx:736"
       ]
     },
     "Add sets & reps": {
       "part": "core",
       "refs": [
-        "components/train/HealthWorkouts.tsx:32"
+        "components/train/HealthWorkouts.tsx:33"
       ]
     },
     "Add sets to workout": {
@@ -978,6 +984,12 @@
         "components/nutrition-setup/DailyTargetsScreen.tsx:257"
       ]
     },
+    "Add {amount} {unit} of water": {
+      "part": "core",
+      "refs": [
+        "components/today/HydrationWidget.tsx:144"
+      ]
+    },
     "Add {count, plural, one {# exercise} other {# exercises}}": {
       "part": "core",
       "refs": [
@@ -1012,7 +1024,7 @@
     "Add {seconds} seconds": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:48"
+        "components/train/Workout.tsx:49"
       ]
     },
     "Add “{name}”": {
@@ -1167,7 +1179,7 @@
     "Aim for {reps} reps": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:544"
+        "components/train/Workout.tsx:551"
       ]
     },
     "Alerts work while Mike is open in your browser. Change them in Profile › Notifications.": {
@@ -1193,7 +1205,7 @@
       "refs": [
         "components/DashboardInsights.tsx:399",
         "components/charts/TrendChart.tsx:460",
-        "lib/todayWidgets.ts:61"
+        "lib/todayWidgets.ts:62"
       ]
     },
     "All equipment": {
@@ -1256,7 +1268,7 @@
     "All workouts": {
       "part": "core",
       "refs": [
-        "components/train/HealthWorkouts.tsx:59",
+        "components/train/HealthWorkouts.tsx:79",
         "components/train/PastLifts.tsx:391",
         "components/train/TrainScreen.tsx:163"
       ],
@@ -1585,7 +1597,7 @@
     "Apple Health isn’t available on iPhone.": {
       "part": "core",
       "refs": [
-        "lib/appleHealth.ts:456"
+        "lib/appleHealth.ts:476"
       ]
     },
     "Apple Health keeps your activity up to date.": {
@@ -1609,7 +1621,7 @@
     "Apple Health readings, here and in Trends": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:81"
+        "lib/todayWidgets.ts:83"
       ]
     },
     "Apple Health sets your activity level": {
@@ -1664,7 +1676,7 @@
     "Apple Health workouts": {
       "part": "core",
       "refs": [
-        "components/train/HealthWorkouts.tsx:47"
+        "components/train/HealthWorkouts.tsx:61"
       ]
     },
     "Apple Health workouts aren’t available right now, so pick a level below.": {
@@ -1974,7 +1986,7 @@
     "Auto-log sets for {exercise}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:685"
+        "components/train/Workout.tsx:686"
       ]
     },
     "Automatic": {
@@ -2007,7 +2019,7 @@
     "Available in the iPhone app": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:141",
+        "components/more/AppleHealthSettings.tsx:142",
         "components/more/moreModel.ts:88"
       ]
     },
@@ -3115,7 +3127,7 @@
     "Calories left today": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:77"
+        "lib/todayWidgets.ts:79"
       ]
     },
     "Calories out are shown separately from suggested intake.": {
@@ -3134,7 +3146,7 @@
     "Calories, vitamins, minerals and electrolytes, and your score": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:72"
+        "lib/todayWidgets.ts:73"
       ]
     },
     "Calves": {
@@ -3998,7 +4010,7 @@
     "Clear {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1066"
+        "components/DiaryScreen.tsx:1068"
       ]
     },
     "Cleared {meal}": {
@@ -4021,7 +4033,7 @@
         "components/CopyMealSheet.tsx:207",
         "components/CustomFoodScreen.tsx:171"
       ],
-      "more": 33
+      "more": 34
     },
     "Close Mike chat": {
       "part": "core",
@@ -4069,7 +4081,7 @@
     "Close rest countdown": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:136"
+        "components/train/Workout.tsx:140"
       ]
     },
     "Close wearable setup": {
@@ -4361,7 +4373,7 @@
     "Complete set {index}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:720"
+        "components/train/Workout.tsx:724"
       ]
     },
     "Complete the working leg, then switch sides and repeat.": {
@@ -4398,7 +4410,7 @@
       "part": "core",
       "refs": [
         "components/ConnectedAgentsScreen.tsx:135",
-        "components/train/HealthWorkouts.tsx:45",
+        "components/train/HealthWorkouts.tsx:48",
         "components/train/WearableConnect.tsx:223"
       ]
     },
@@ -4469,7 +4481,7 @@
     "Connected": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:152",
+        "components/more/AppleHealthSettings.tsx:153",
         "components/more/moreModel.ts:91",
         "components/train/WearableConnect.tsx:190"
       ]
@@ -4793,7 +4805,7 @@
     "Copy from another day…": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1033"
+        "components/DiaryScreen.tsx:1035"
       ]
     },
     "Copy items to {meal}": {
@@ -5114,6 +5126,12 @@
       "part": "core",
       "refs": [
         "state/SyncContext.tsx:393"
+      ]
+    },
+    "Couldn’t read workouts": {
+      "part": "core",
+      "refs": [
+        "components/train/HealthWorkouts.tsx:50"
       ]
     },
     "Couldn’t read workouts. Check Apple Health access and try again.": {
@@ -5481,7 +5499,7 @@
     "Custom food": {
       "part": "core",
       "refs": [
-        "App.tsx:1116",
+        "App.tsx:1150",
         "components/AppShell.tsx:644",
         "components/CustomFoodScreen.tsx:180"
       ],
@@ -5528,8 +5546,8 @@
       "part": "core",
       "refs": [
         "components/CustomMealSheet.tsx:439",
-        "components/DiaryScreen.tsx:1252",
-        "components/DiaryScreen.tsx:1260"
+        "components/DiaryScreen.tsx:1254",
+        "components/DiaryScreen.tsx:1262"
       ],
       "more": 3
     },
@@ -5646,6 +5664,12 @@
       "part": "core",
       "refs": [
         "lib/nutritionTargets.ts:353"
+      ]
+    },
+    "Daily goal": {
+      "part": "core",
+      "refs": [
+        "components/today/HydrationWidget.tsx:158"
       ]
     },
     "Daily goal {count} calories. {days}": {
@@ -5825,13 +5849,13 @@
     "Day summary": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:76"
+        "lib/todayWidgets.ts:78"
       ]
     },
     "Days and meals in a row": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:74"
+        "lib/todayWidgets.ts:76"
       ]
     },
     "Days in a row": {
@@ -5858,6 +5882,12 @@
       "part": "content",
       "refs": [
         "lib/train/catalog.ts:1435"
+      ]
+    },
+    "Decimal point": {
+      "part": "core",
+      "refs": [
+        "components/train/SetKeypad.tsx:227"
       ]
     },
     "Decrease amount": {
@@ -5969,6 +5999,12 @@
         "components/orbit/OrbitResultRow.tsx:140"
       ]
     },
+    "Delete digit": {
+      "part": "core",
+      "refs": [
+        "components/train/SetKeypad.tsx:230"
+      ]
+    },
     "Delete entry": {
       "part": "core",
       "refs": [
@@ -5986,13 +6022,13 @@
     "Delete set": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:771"
+        "components/train/Workout.tsx:785"
       ]
     },
     "Delete set {index}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:703"
+        "components/train/Workout.tsx:706"
       ]
     },
     "Delete set {index} for {exercise}": {
@@ -6235,7 +6271,7 @@
       "part": "core",
       "refs": [
         "components/train/HubDock.tsx:113",
-        "components/train/Workout.tsx:626"
+        "components/train/Workout.tsx:635"
       ]
     },
     "Disconnect": {
@@ -6680,13 +6716,13 @@
     "Drop here": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:977"
+        "components/DiaryScreen.tsx:979"
       ]
     },
     "Drop set": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:770"
+        "components/train/Workout.tsx:784"
       ]
     },
     "Drop your heels slowly to a full bottom stretch to remove bounce from the Achilles tendon.": {
@@ -6858,7 +6894,7 @@
       "part": "core",
       "refs": [
         "components/ChartsDetailPages.tsx:135",
-        "components/DiaryScreen.tsx:560",
+        "components/DiaryScreen.tsx:561",
         "components/MikeChatPage.tsx:182"
       ],
       "more": 4
@@ -6866,7 +6902,7 @@
     "Edit Today": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:701",
+        "components/DiaryScreen.tsx:703",
         "components/today/TodayEditBar.tsx:43"
       ]
     },
@@ -6942,7 +6978,7 @@
     "Edit sets & reps": {
       "part": "core",
       "refs": [
-        "components/train/HealthWorkouts.tsx:32"
+        "components/train/HealthWorkouts.tsx:33"
       ]
     },
     "Edit supplement": {
@@ -7457,7 +7493,7 @@
       "part": "core",
       "refs": [
         "components/train/Plans.tsx:350",
-        "components/train/Workout.tsx:475"
+        "components/train/Workout.tsx:482"
       ]
     },
     "Exercise sets": {
@@ -7795,7 +7831,7 @@
     "Fills in your body details": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:166"
+        "components/more/AppleHealthSettings.tsx:167"
       ]
     },
     "Filter meals": {
@@ -7837,7 +7873,7 @@
     "Finish": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:634"
+        "components/train/Workout.tsx:643"
       ]
     },
     "Finish a workout and each muscle group grows out from the center by how much you trained it.": {
@@ -8376,7 +8412,7 @@
       "refs": [
         "components/train/Completion.tsx:73",
         "components/train/HubDock.tsx:107",
-        "components/train/Workout.tsx:284"
+        "components/train/Workout.tsx:288"
       ]
     },
     "Free Founding Member Premium": {
@@ -8837,6 +8873,12 @@
         "components/more/YouScreen.tsx:308"
       ]
     },
+    "Goal met": {
+      "part": "core",
+      "refs": [
+        "components/today/HydrationWidget.tsx:129"
+      ]
+    },
     "Goal {count} kcal": {
       "part": "core",
       "refs": [
@@ -9093,7 +9135,7 @@
       "refs": [
         "components/WeightLogScreen.tsx:293",
         "components/WeightLogSheet.tsx:144",
-        "lib/todayWidgets.ts:65"
+        "lib/todayWidgets.ts:66"
       ]
     },
     "Heart rate": {
@@ -9168,7 +9210,7 @@
     "Height": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:169",
+        "components/more/AppleHealthSettings.tsx:170",
         "components/more/MoSheets.tsx:240",
         "components/more/YouScreen.tsx:185"
       ],
@@ -9214,8 +9256,8 @@
     "Help": {
       "part": "core",
       "refs": [
-        "App.tsx:1137",
-        "App.tsx:1161",
+        "App.tsx:1171",
+        "App.tsx:1195",
         "components/PreferencesScreen.tsx:566"
       ],
       "more": 1
@@ -9517,7 +9559,7 @@
     "Hold or swap": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:539"
+        "components/train/Workout.tsx:546"
       ]
     },
     "Hold steadily for the target duration, lower your hips gently, and switch sides.": {
@@ -9627,7 +9669,7 @@
     "How complete today's log is": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:76"
+        "lib/todayWidgets.ts:78"
       ]
     },
     "How do I edit or remove a logged food?": {
@@ -9727,7 +9769,7 @@
     "How to and history": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:785"
+        "components/train/Workout.tsx:755"
       ]
     },
     "How to do it": {
@@ -9969,6 +10011,12 @@
       "part": "core",
       "refs": [
         "lib/supplementSuggestions.ts:191"
+      ]
+    },
+    "Imports are off": {
+      "part": "core",
+      "refs": [
+        "components/train/HealthWorkouts.tsx:51"
       ]
     },
     "In Claude or ChatGPT, add it as a connector": {
@@ -10637,7 +10685,7 @@
     "Last read {time}": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:143"
+        "components/more/AppleHealthSettings.tsx:144"
       ]
     },
     "Last synced {time}": {
@@ -11407,6 +11455,12 @@
         "lib/train/typedWorkout.ts:1009"
       ]
     },
+    "Log water and see today's goal": {
+      "part": "core",
+      "refs": [
+        "lib/todayWidgets.ts:75"
+      ]
+    },
     "Log weight": {
       "part": "core",
       "refs": [
@@ -11701,6 +11755,12 @@
       "part": "content",
       "refs": [
         "data/micronutrientEducation.ts:338"
+      ]
+    },
+    "Lower goal": {
+      "part": "core",
+      "refs": [
+        "components/today/HydrationWidget.tsx:163"
       ]
     },
     "Lower slowly for two seconds without letting the weights swing off your hips.": {
@@ -12240,7 +12300,7 @@
     "Macros and 31 micronutrients": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:181"
+        "components/more/AppleHealthSettings.tsx:182"
       ]
     },
     "Macros today": {
@@ -12492,8 +12552,8 @@
     "Meal idea": {
       "part": "core",
       "refs": [
-        "App.tsx:1135",
-        "App.tsx:1159"
+        "App.tsx:1169",
+        "App.tsx:1193"
       ]
     },
     "Meal ideas are paused. You can still tell me what you ate to add it to your diary.": {
@@ -12588,7 +12648,7 @@
     "Meals": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:618",
+        "components/DiaryScreen.tsx:619",
         "components/MealsScreen.tsx:165",
         "components/PreferencesScreen.tsx:460"
       ],
@@ -12893,7 +12953,8 @@
     "Mike couldn’t ask Apple Health for access. Try again, or check Health › Profile › Apps › Mike.": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:27"
+        "components/more/AppleHealthSettings.tsx:28",
+        "components/more/WaterHealthToggle.tsx:13"
       ]
     },
     "Mike couldn’t catch that — try again or type it.": {
@@ -12919,7 +12980,7 @@
     "Mike couldn’t remove a deleted meal from Apple Health. Check Health access for Mike in Settings.": {
       "part": "core",
       "refs": [
-        "lib/appleHealth.ts:900"
+        "lib/appleHealth.ts:920"
       ]
     },
     "Mike couldn’t request access to save meals. Review Health access for Mike in Apple Health, then try again.": {
@@ -12932,7 +12993,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/AppleHealthPanel.tsx:87",
-        "lib/appleHealth.ts:458"
+        "lib/appleHealth.ts:478"
       ]
     },
     "Mike couldn’t request access. Try again or continue without alerts.": {
@@ -12944,13 +13005,14 @@
     "Mike couldn’t save a meal to Apple Health. Check Health access for Mike in Settings.": {
       "part": "core",
       "refs": [
-        "lib/appleHealth.ts:897"
+        "lib/appleHealth.ts:917"
       ]
     },
     "Mike couldn’t save that setting. Nothing was changed.": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:28"
+        "components/more/AppleHealthSettings.tsx:29",
+        "components/more/WaterHealthToggle.tsx:14"
       ]
     },
     "Mike couldn’t save that, so nothing was changed.": {
@@ -12982,7 +13044,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/AppleHealthPanel.tsx:92",
-        "lib/appleHealth.ts:460"
+        "lib/appleHealth.ts:480"
       ]
     },
     "Mike couldn’t update the meal sync setting. Nothing was changed — try again.": {
@@ -13055,7 +13117,7 @@
     "Mike keeps what you already logged": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:195"
+        "components/more/AppleHealthSettings.tsx:197"
       ]
     },
     "Mike looks at the last 7 full days. Today can only help.": {
@@ -13097,13 +13159,13 @@
     "Mike reads": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:166"
+        "components/more/AppleHealthSettings.tsx:167"
       ]
     },
     "Mike reads nothing until you connect": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:144"
+        "components/more/AppleHealthSettings.tsx:145"
       ]
     },
     "Mike reads the label and the front of the package. You check everything next.": {
@@ -13164,7 +13226,7 @@
     "Mike writes": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:176"
+        "components/more/AppleHealthSettings.tsx:177"
       ]
     },
     "Mike's call is part of Coach": {
@@ -13231,8 +13293,8 @@
     "Mike’s call · {call}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:691",
-        "components/train/Workout.tsx:790"
+        "components/train/Workout.tsx:694",
+        "components/train/Workout.tsx:794"
       ]
     },
     "Mike’s gateway uses paid Google Gemini and can use Cloudflare Workers AI during outages.": {
@@ -13296,13 +13358,13 @@
     "Minimize": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:632"
+        "components/train/Workout.tsx:641"
       ]
     },
     "Minimize workout": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:631"
+        "components/train/Workout.tsx:640"
       ]
     },
     "Minute": {
@@ -13396,7 +13458,7 @@
     "More": {
       "part": "core",
       "refs": [
-        "App.tsx:1151",
+        "App.tsx:1185",
         "components/PortionScreen.tsx:1057",
         "components/train/MealReviewScreen.tsx:87"
       ]
@@ -13410,7 +13472,7 @@
     "More options for {label}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:918"
+        "components/DiaryScreen.tsx:920"
       ]
     },
     "More {macro}": {
@@ -13687,7 +13749,7 @@
       "refs": [
         "components/firstmeal/InspicadoWelcome.tsx:53",
         "components/train/Completion.tsx:123",
-        "components/train/KeypadBar.tsx:108"
+        "components/train/SetKeypad.tsx:238"
       ]
     },
     "Next day": {
@@ -13752,13 +13814,7 @@
     "No Apple Watch needed. See workouts from WHOOP, Garmin or other apps that share with Apple Health. Log sets and reps here or during a Mike workout.": {
       "part": "core",
       "refs": [
-        "components/train/HealthWorkouts.tsx:56"
-      ]
-    },
-    "No Apple Watch needed. Workouts sync automatically. Add sets and reps only if you want to track lifts.": {
-      "part": "core",
-      "refs": [
-        "components/train/HealthWorkouts.tsx:55"
+        "components/train/HealthWorkouts.tsx:58"
       ]
     },
     "No Premium purchase was found for this Apple Account.": {
@@ -14176,6 +14232,12 @@
         "components/GlucoseCharts.tsx:372"
       ]
     },
+    "No recent workouts": {
+      "part": "core",
+      "refs": [
+        "components/train/HealthWorkouts.tsx:55"
+      ]
+    },
     "No reported food amounts for this day.": {
       "part": "core",
       "refs": [
@@ -14238,6 +14300,12 @@
         "components/PortionScreen.tsx:949"
       ]
     },
+    "No water logged yet": {
+      "part": "core",
+      "refs": [
+        "components/today/HydrationWidget.tsx:207"
+      ]
+    },
     "No wearables found": {
       "part": "core",
       "refs": [
@@ -14278,7 +14346,7 @@
     "No workouts found in the last 30 days. Sync your tracker, then check Workouts in Health → Profile → Apps → Mike. No Apple Watch needed.": {
       "part": "core",
       "refs": [
-        "components/train/HealthWorkouts.tsx:54"
+        "components/train/HealthWorkouts.tsx:59"
       ]
     },
     "No workouts logged this month yet": {
@@ -14387,7 +14455,8 @@
     "Not connected": {
       "part": "core",
       "refs": [
-        "components/more/moreModel.ts:89"
+        "components/more/moreModel.ts:89",
+        "components/train/HealthWorkouts.tsx:52"
       ]
     },
     "Not counted in nutrients": {
@@ -14447,7 +14516,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:566",
-        "components/DiaryScreen.tsx:900"
+        "components/DiaryScreen.tsx:902"
       ]
     },
     "Not logged yet.": {
@@ -14569,9 +14638,9 @@
       "refs": [
         "components/train/Plans.tsx:546",
         "components/train/Plans.tsx:616",
-        "components/train/Workout.tsx:649"
+        "components/train/Workout.tsx:737"
       ],
-      "more": 2
+      "more": 1
     },
     "Notes (optional)": {
       "part": "core",
@@ -14695,6 +14764,12 @@
         "components/nudges/NotificationSettings.tsx:209"
       ]
     },
+    "Number keypad": {
+      "part": "core",
+      "refs": [
+        "components/train/SetKeypad.tsx:219"
+      ]
+    },
     "Number of servings": {
       "part": "core",
       "refs": [
@@ -14767,8 +14842,8 @@
     "Nutrition": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:180",
-        "lib/todayWidgets.ts:62"
+        "components/more/AppleHealthSettings.tsx:181",
+        "lib/todayWidgets.ts:63"
       ]
     },
     "Nutrition Facts": {
@@ -15303,7 +15378,7 @@
     "Options for {exercise}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:689"
+        "components/train/Workout.tsx:690"
       ]
     },
     "Other": {
@@ -15979,7 +16054,7 @@
     "Portion": {
       "part": "core",
       "refs": [
-        "App.tsx:1115"
+        "App.tsx:1149"
       ]
     },
     "Portion for {name}": {
@@ -16085,7 +16160,7 @@
       "refs": [
         "components/train/Completion.tsx:73",
         "components/train/HubDock.tsx:107",
-        "components/train/Workout.tsx:284"
+        "components/train/Workout.tsx:288"
       ]
     },
     "Premium becomes <em>{monthly} or {yearly}</em> for new people. You keep it free, for life.": {
@@ -16467,7 +16542,7 @@
       "part": "core",
       "refs": [
         "components/train/Exercises.tsx:69",
-        "lib/todayWidgets.ts:64"
+        "lib/todayWidgets.ts:65"
       ]
     },
     "Prop your top knee or ankle on a bench with your bottom elbow stacked under your shoulder.": {
@@ -16568,7 +16643,7 @@
     "Protein, carbs and fat": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:78"
+        "lib/todayWidgets.ts:80"
       ]
     },
     "Pull": {
@@ -17058,6 +17133,12 @@
         "lib/train/exerciseMedia.ts:1310"
       ]
     },
+    "Raise goal": {
+      "part": "core",
+      "refs": [
+        "components/today/HydrationWidget.tsx:176"
+      ]
+    },
     "Raise the bar back overhead until you feel a clean stretch along your sides.": {
       "part": "content",
       "refs": [
@@ -17227,7 +17308,7 @@
     "Reading what you allow": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:143"
+        "components/more/AppleHealthSettings.tsx:144"
       ]
     },
     "Reading your Apple Health workouts…": {
@@ -17258,12 +17339,6 @@
       "part": "core",
       "refs": [
         "components/train/useHeartRate.ts:14"
-      ]
-    },
-    "Ready when you are": {
-      "part": "core",
-      "refs": [
-        "components/train/Workout.tsx:655"
       ]
     },
     "Reanalyze": {
@@ -17348,7 +17423,7 @@
       "refs": [
         "components/ConnectedAgentsScreen.tsx:159",
         "components/nutrition-setup/AppleHealthPanel.tsx:358",
-        "components/train/HealthWorkouts.tsx:46"
+        "components/train/HealthWorkouts.tsx:49"
       ]
     },
     "Refresh workouts": {
@@ -17430,7 +17505,7 @@
       "part": "core",
       "refs": [
         "components/train/Plans.tsx:548",
-        "components/train/Workout.tsx:786"
+        "components/train/Workout.tsx:761"
       ]
     },
     "Remove first logged meal": {
@@ -17461,6 +17536,12 @@
       "part": "core",
       "refs": [
         "components/MealsScreen.tsx:352"
+      ]
+    },
+    "Remove {amount} {unit}": {
+      "part": "core",
+      "refs": [
+        "components/today/HydrationWidget.tsx:220"
       ]
     },
     "Remove {food}": {
@@ -17523,14 +17604,14 @@
     "Reorder": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:644"
+        "components/train/Workout.tsx:653"
       ]
     },
     "Reorder exercises": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:639",
-        "components/train/Workout.tsx:749",
+        "components/train/Workout.tsx:648",
+        "components/train/Workout.tsx:763",
         "components/train/WorkoutOrder.tsx:155"
       ]
     },
@@ -17543,7 +17624,7 @@
     "Repeat yesterday’s {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1014"
+        "components/DiaryScreen.tsx:1016"
       ]
     },
     "Repeating {meal} from {date}": {
@@ -17678,7 +17759,7 @@
     "Rest after set {index}, {time}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:716"
+        "components/train/Workout.tsx:720"
       ]
     },
     "Rest alerts are on.": {
@@ -17696,8 +17777,8 @@
     "Rest countdown": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:623",
-        "components/train/Workout.tsx:66"
+        "components/train/Workout.tsx:632",
+        "components/train/Workout.tsx:67"
       ]
     },
     "Rest for {name} set {number}": {
@@ -17709,22 +17790,22 @@
     "Rest is up": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:135",
-        "components/train/Workout.tsx:625",
-        "components/train/Workout.tsx:67"
+        "components/train/Workout.tsx:139",
+        "components/train/Workout.tsx:634",
+        "components/train/Workout.tsx:68"
       ],
       "more": 1
     },
     "Rest length": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:155"
+        "components/train/Workout.tsx:159"
       ]
     },
     "Rest length, minutes and seconds": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:156"
+        "components/train/Workout.tsx:160"
       ]
     },
     "Rest the bar on your front deltoids with fingertips under the bar and elbows driven high.": {
@@ -18179,7 +18260,7 @@
     "Same rest for every set of {exercise}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:162"
+        "components/train/Workout.tsx:166"
       ]
     },
     "Same weight next time on {exercise}. Aim for one more rep on set {set}.": {
@@ -18317,6 +18398,12 @@
       "part": "core",
       "refs": [
         "components/reference/ReferenceSettings.tsx:234"
+      ]
+    },
+    "Save water to Apple Health": {
+      "part": "core",
+      "refs": [
+        "components/more/WaterHealthToggle.tsx:70"
       ]
     },
     "Save weight": {
@@ -18684,7 +18771,7 @@
     "See swaps": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:792"
+        "components/train/Workout.tsx:796"
       ]
     },
     "See your micros and nutrient gaps": {
@@ -18835,7 +18922,7 @@
     "Sessions and average heart rate in Train and Today": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:172"
+        "components/more/AppleHealthSettings.tsx:173"
       ]
     },
     "Set": {
@@ -18914,13 +19001,13 @@
     "Set logged · Check reps before finishing": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:725"
+        "components/train/Workout.tsx:729"
       ]
     },
     "Set logged · Check weight and reps before finishing": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:725"
+        "components/train/Workout.tsx:729"
       ]
     },
     "Set my targets": {
@@ -18932,7 +19019,7 @@
     "Set removed": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:475"
+        "components/train/Workout.tsx:482"
       ]
     },
     "Set the bar across your upper back, take an even grip and stand with feet shoulder-width apart slightly ahead of the rails.": {
@@ -19040,7 +19127,7 @@
     "Set type": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:765"
+        "components/train/Workout.tsx:779"
       ]
     },
     "Set up": {
@@ -19138,7 +19225,7 @@
     "Set {index} actions": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:708"
+        "components/train/Workout.tsx:711"
       ]
     },
     "Set {index} of {total}": {
@@ -19389,8 +19476,8 @@
     "Sign in": {
       "part": "core",
       "refs": [
-        "App.tsx:1129",
-        "App.tsx:1157",
+        "App.tsx:1163",
+        "App.tsx:1191",
         "components/SigninScreen.tsx:378"
       ],
       "more": 4
@@ -19823,7 +19910,7 @@
     "Skip rest": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:149"
+        "components/train/Workout.tsx:153"
       ]
     },
     "Skip this meal reminder": {
@@ -20703,7 +20790,7 @@
     "Start rest": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:151"
+        "components/train/Workout.tsx:155"
       ]
     },
     "Start this program": {
@@ -20790,9 +20877,9 @@
     "Stats": {
       "part": "core",
       "refs": [
-        "App.tsx:1119",
-        "App.tsx:1123",
-        "App.tsx:1147"
+        "App.tsx:1153",
+        "App.tsx:1157",
+        "App.tsx:1181"
       ]
     },
     "Steady": {
@@ -20948,7 +21035,7 @@
     "Stop reading Apple Health": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:195"
+        "components/more/AppleHealthSettings.tsx:197"
       ]
     },
     "Stop sharing": {
@@ -21362,7 +21449,7 @@
       "refs": [
         "components/train/Exercises.tsx:411",
         "components/train/Exercises.tsx:68",
-        "components/train/Workout.tsx:785"
+        "components/train/Workout.tsx:756"
       ],
       "more": 1
     },
@@ -21560,7 +21647,7 @@
         "components/more/accountModel.ts:34",
         "components/nutrition-setup/AppleHealthPanel.tsx:703"
       ],
-      "more": 1
+      "more": 2
     },
     "Table salt, bread, cheese, soups, sauces, and many prepared foods.": {
       "part": "content",
@@ -21619,7 +21706,7 @@
     "Take off {seconds} seconds": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:48"
+        "components/train/Workout.tsx:49"
       ]
     },
     "Take photo": {
@@ -21671,7 +21758,7 @@
     "Tap + next to any meal to add food.": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:739"
+        "components/DiaryScreen.tsx:741"
       ]
     },
     "Tap a muscle to compare this week and month.": {
@@ -22189,7 +22276,7 @@
     "The seven days to switch between": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:71"
+        "lib/todayWidgets.ts:72"
       ]
     },
     "The signed-in account changed.": {
@@ -22440,7 +22527,7 @@
     "This hurt": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:785"
+        "components/train/Workout.tsx:757"
       ]
     },
     "This idea has no time to snooze.": {
@@ -22616,7 +22703,7 @@
     "This week's training at a glance": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:75"
+        "lib/todayWidgets.ts:77"
       ]
     },
     "This workout is no longer here.": {
@@ -22711,7 +22798,7 @@
     "To change access later, open the Health app, then Profile, Apps, Mike.": {
       "part": "core",
       "refs": [
-        "components/more/AppleHealthSettings.tsx:192"
+        "components/more/AppleHealthSettings.tsx:194"
       ]
     },
     "To choose it yourself, use your manual activity under Apple Health activity.": {
@@ -22753,16 +22840,16 @@
     "Today": {
       "part": "core",
       "refs": [
-        "App.tsx:1139",
-        "App.tsx:1163",
-        "components/DiaryScreen.tsx:543"
+        "App.tsx:1173",
+        "App.tsx:1197",
+        "components/DiaryScreen.tsx:544"
       ],
       "more": 7
     },
     "Today summary": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:72"
+        "lib/todayWidgets.ts:73"
       ]
     },
     "Today you logged {foods}{more}.\n{amounts}": {
@@ -22986,8 +23073,8 @@
     "Train": {
       "part": "core",
       "refs": [
-        "App.tsx:1125",
-        "App.tsx:1149",
+        "App.tsx:1159",
+        "App.tsx:1183",
         "components/navItems.ts:19"
       ],
       "more": 7
@@ -23008,7 +23095,7 @@
     "Training": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:63"
+        "lib/todayWidgets.ts:64"
       ]
     },
     "Trans": {
@@ -23109,7 +23196,7 @@
     "Try a swap": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:540"
+        "components/train/Workout.tsx:547"
       ]
     },
     "Try again": {
@@ -23178,7 +23265,7 @@
     "Turn on": {
       "part": "core",
       "refs": [
-        "components/train/HealthWorkouts.tsx:45"
+        "components/train/HealthWorkouts.tsx:48"
       ]
     },
     "Turn on Bluetooth in iPhone Settings, then try again.": {
@@ -23431,7 +23518,8 @@
       "part": "core",
       "refs": [
         "components/GlucoseCharts.tsx:604",
-        "components/more/YouScreen.tsx:218"
+        "components/more/YouScreen.tsx:218",
+        "components/today/HydrationWidget.tsx:187"
       ]
     },
     "Units, timers and workout data.": {
@@ -23583,7 +23671,7 @@
     "Use a challenging load you can control. Leave 1 or 2 reps in reserve. Once you hit your targets, move up one increment.": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:791"
+        "components/train/Workout.tsx:795"
       ]
     },
     "Use a lead time between {min} and {max} minutes.": {
@@ -23661,7 +23749,7 @@
     "Use minutes and seconds, like 2:30.": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:163"
+        "components/train/Workout.tsx:167"
       ]
     },
     "Use my manual activity": {
@@ -23807,7 +23895,7 @@
     "View logged {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:609"
+        "components/DiaryScreen.tsx:610"
       ]
     },
     "View pass": {
@@ -24105,8 +24193,8 @@
     "Vitamin guide": {
       "part": "core",
       "refs": [
-        "App.tsx:1133",
-        "App.tsx:1153",
+        "App.tsx:1167",
+        "App.tsx:1187",
         "components/EducationScreen.tsx:21"
       ],
       "more": 1
@@ -24160,7 +24248,7 @@
     "Vitamins, minerals and electrolytes met": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:79"
+        "lib/todayWidgets.ts:81"
       ]
     },
     "Voice dictation isn’t available right now — type what you ate instead.": {
@@ -24302,7 +24390,22 @@
     "Warm-up": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:770"
+        "components/train/Workout.tsx:784"
+      ]
+    },
+    "Water": {
+      "part": "core",
+      "refs": [
+        "components/today/HydrationWidget.tsx:100",
+        "components/today/HydrationWidget.tsx:152",
+        "components/today/HydrationWidget.tsx:154"
+      ],
+      "more": 1
+    },
+    "Water settings": {
+      "part": "core",
+      "refs": [
+        "components/today/HydrationWidget.tsx:104"
       ]
     },
     "Water-soluble and widely available as standard oral or sublingual tablets — especially important if you eat mostly plant-based meals.": {
@@ -24399,7 +24502,7 @@
       "part": "core",
       "refs": [
         "components/DateNav.tsx:55",
-        "lib/todayWidgets.ts:71"
+        "lib/todayWidgets.ts:72"
       ]
     },
     "Weekly": {
@@ -24866,7 +24969,7 @@
     "Working set": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:770"
+        "components/train/Workout.tsx:784"
       ]
     },
     "Working…": {
@@ -24914,7 +25017,7 @@
     "Workout imports are off. Turn them on to see recent sessions here and in Today.": {
       "part": "core",
       "refs": [
-        "components/train/HealthWorkouts.tsx:53"
+        "components/train/HealthWorkouts.tsx:57"
       ]
     },
     "Workout in progress": {
@@ -24927,20 +25030,13 @@
       "part": "core",
       "refs": [
         "components/train/HubDock.tsx:107",
-        "components/train/Workout.tsx:620"
+        "components/train/Workout.tsx:629"
       ]
     },
     "Workout name": {
       "part": "core",
       "refs": [
         "components/train/EditSession.tsx:310"
-      ]
-    },
-    "Workout notes": {
-      "part": "core",
-      "refs": [
-        "components/train/Workout.tsx:648",
-        "components/train/Workout.tsx:778"
       ]
     },
     "Workout options": {
@@ -24950,7 +25046,7 @@
         "components/train/PastLifts.tsx:437",
         "components/train/PastLifts.tsx:584"
       ],
-      "more": 1
+      "more": 2
     },
     "Workout saved in Train.": {
       "part": "core",
@@ -24987,7 +25083,7 @@
       "part": "core",
       "refs": [
         "components/AgentWorkouts.tsx:43",
-        "components/more/AppleHealthSettings.tsx:172",
+        "components/more/AppleHealthSettings.tsx:173",
         "components/train/MuscleMap.tsx:144"
       ]
     },
@@ -25609,13 +25705,13 @@
     "Your meals, in your order": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:73"
+        "lib/todayWidgets.ts:74"
       ]
     },
     "Your micronutrient score": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:80"
+        "lib/todayWidgets.ts:82"
       ]
     },
     "Your nutrients today": {
@@ -26417,9 +26513,9 @@
     "hidden in Trends too": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:398",
-        "lib/todayWidgets.ts:399",
-        "lib/todayWidgets.ts:400"
+        "lib/todayWidgets.ts:400",
+        "lib/todayWidgets.ts:401",
+        "lib/todayWidgets.ts:402"
       ],
       "more": 1
     },
@@ -26704,6 +26800,12 @@
         "components/NutritionInServing.tsx:140"
       ]
     },
+    "of {goal} {unit}": {
+      "part": "core",
+      "refs": [
+        "components/today/HydrationWidget.tsx:126"
+      ]
+    },
     "of {kcal} kcal": {
       "part": "core",
       "refs": [
@@ -26960,14 +27062,14 @@
     "set-badge\u0004D": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:708"
+        "components/train/Workout.tsx:711"
       ],
       "context": "set-badge"
     },
     "set-badge\u0004W": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:708"
+        "components/train/Workout.tsx:711"
       ],
       "context": "set-badge"
     },
@@ -26997,7 +27099,7 @@
     "streak pop-ups off too": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:402"
+        "lib/todayWidgets.ts:404"
       ]
     },
     "sunflower seeds, almonds, avocado, olive oil": {
@@ -27134,7 +27236,7 @@
     "via {agent}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1261"
+        "components/DiaryScreen.tsx:1263"
       ]
     },
     "vitamin A": {
@@ -27195,8 +27297,8 @@
     "workout\u0004Rest": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:135",
-        "components/train/Workout.tsx:692",
+        "components/train/Workout.tsx:139",
+        "components/train/Workout.tsx:695",
         "lib/train/workoutActivity.ts:36"
       ],
       "context": "workout"
@@ -27205,7 +27307,7 @@
       "part": "core",
       "refs": [
         "components/train/EditSession.tsx:324",
-        "components/train/Workout.tsx:692"
+        "components/train/Workout.tsx:695"
       ],
       "context": "workout"
     },
@@ -27335,6 +27437,18 @@
         "components/train/WeeklyStats.tsx:202"
       ]
     },
+    "{amount} {unit} of water added": {
+      "part": "core",
+      "refs": [
+        "components/today/HydrationWidget.tsx:65"
+      ]
+    },
+    "{amount} {unit} of water removed": {
+      "part": "core",
+      "refs": [
+        "components/today/HydrationWidget.tsx:78"
+      ]
+    },
     "{amount} {unit} {label}": {
       "part": "core",
       "refs": [
@@ -27351,7 +27465,7 @@
       "part": "core",
       "refs": [
         "components/train/Exercises.tsx:73",
-        "components/train/Workout.tsx:543",
+        "components/train/Workout.tsx:550",
         "lib/train/stats.ts:149"
       ]
     },
@@ -27419,7 +27533,7 @@
     "{bpm} bpm avg": {
       "part": "core",
       "refs": [
-        "components/train/HealthWorkouts.tsx:14"
+        "components/train/HealthWorkouts.tsx:15"
       ]
     },
     "{brand} · USDA branded label": {
@@ -27546,7 +27660,7 @@
     "{count, plural, one {# item} other {# items}} · {kcal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1016"
+        "components/DiaryScreen.tsx:1018"
       ]
     },
     "{count, plural, one {# lift} other {# lifts}}": {
@@ -27584,6 +27698,12 @@
       "part": "core",
       "refs": [
         "components/train/Completion.tsx:75"
+      ]
+    },
+    "{count, plural, one {# recent workout} other {# recent workouts}}": {
+      "part": "core",
+      "refs": [
+        "components/train/HealthWorkouts.tsx:54"
       ]
     },
     "{count, plural, one {# rep} other {# reps}}": {
@@ -28126,7 +28246,7 @@
     "{elapsed}  ·  {done} of {total} sets": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:283"
+        "components/train/Workout.tsx:287"
       ]
     },
     "{energy} kcal": {
@@ -28181,19 +28301,19 @@
     "{exercise} reps {index}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:713"
+        "components/train/Workout.tsx:717"
       ]
     },
     "{exercise} weight {index}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:709"
+        "components/train/Workout.tsx:713"
       ]
     },
     "{exercise} · after set {index}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:138"
+        "components/train/Workout.tsx:142"
       ]
     },
     "{exercise}: \"+\" with no weight after it": {
@@ -28498,7 +28618,7 @@
     "{kcal} active kcal": {
       "part": "core",
       "refs": [
-        "components/train/HealthWorkouts.tsx:13"
+        "components/train/HealthWorkouts.tsx:14"
       ]
     },
     "{kcal} kcal": {
@@ -28609,7 +28729,7 @@
     "{label} options": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:993"
+        "components/DiaryScreen.tsx:995"
       ]
     },
     "{label} per serving": {
@@ -28639,13 +28759,13 @@
     "{label} removed": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:409"
+        "lib/todayWidgets.ts:411"
       ]
     },
     "{label} removed, {effects}": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:409"
+        "lib/todayWidgets.ts:411"
       ]
     },
     "{label} removed.": {
@@ -29198,13 +29318,13 @@
     "{name}, logged at {time}, via {agent}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1184"
+        "components/DiaryScreen.tsx:1186"
       ]
     },
     "{name}, logged at {time}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1186"
+        "components/DiaryScreen.tsx:1188"
       ]
     },
     "{name}, part {chapter} of 4": {
@@ -29222,7 +29342,7 @@
     "{name}, via {agent}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1188"
+        "components/DiaryScreen.tsx:1190"
       ]
     },
     "{name}, {dose}, logged at {time}. Edit": {
@@ -29246,7 +29366,7 @@
     "{name}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1189"
+        "components/DiaryScreen.tsx:1191"
       ]
     },
     "{name}, {serving}: {kcal} kcal, protein {protein} g, carbs {carbs} g, fat {fat} g.": {
@@ -29901,7 +30021,7 @@
     "−{seconds}s": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:49"
+        "components/train/Workout.tsx:50"
       ]
     },
     "≈ {amount}": {

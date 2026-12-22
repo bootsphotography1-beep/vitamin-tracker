@@ -85,17 +85,18 @@ test("the rest bar and its buttons ease on the S-curve", async ({ page }) => {
   }
 });
 
-test("workout notes save while typing and survive a reload", async ({ page }) => {
+test("notes belong to an exercise, save while typing and survive a reload", async ({ page }) => {
   await openLogger(page);
-  await page.getByRole("button", { name: "Workout notes" }).click();
+  await expect(page.getByRole("button", { name: "Workout notes" })).toHaveCount(0);
+  await page.locator(".tr-logger").getByRole("button", { name: "Notes", exact: true }).first().click();
   await page.waitForTimeout(600);
-  await page.getByRole("textbox", { name: "Workout notes" }).fill("Slept badly, kept it light");
+  await page.locator('.tr-sheet textarea[name="note"]').fill("Elbows in, slow down");
   await shot(page, "notes-sheet");
   await page.reload();
   await expect(page.locator(".cold-start-splash")).toHaveCount(0, { timeout: 15_000 });
   await page.locator(".tr-bubble-main").click();
   await page.waitForTimeout(600);
-  await expect(page.locator(".tr-workout-note")).toHaveText("Slept badly, kept it light");
+  await expect(page.locator(".tr-logger")).toContainText("Elbows in, slow down");
   await shot(page, "notes-logger");
 });
 
@@ -150,57 +151,59 @@ for (const [locale, width, dark] of [["en", 390, false], ["de", 320, true], ["ja
 test.describe("number pad", () => {
   test.use({ hasTouch: true });
   const weight = (page: Page, set = 1) => page.getByRole("textbox", { name: `Bench press weight ${set}` });
-  /** What the iOS shell does when the pad rises: the native signal, then a shorter visible band. */
-  const keyboard = async (page: Page, visible: boolean) => {
-    await page.evaluate(visible => {
-      (window as unknown as { __mikeKeyboardVisible: boolean }).__mikeKeyboardVisible = visible;
-      window.dispatchEvent(new CustomEvent("mike:keyboard", { detail: { visible } }));
-    }, visible);
-    await page.setViewportSize({ width: 390, height: visible ? 540 : 844 });
-  };
-  const bar = (page: Page) => page.getByTestId("workout-keypad-bar");
+  const pad = (page: Page) => page.getByTestId("workout-keypad");
+  const curve = "cubic-bezier(0.65, 0, 0.35, 1)";
 
   for (const dark of [true, false]) {
-    test(`Next and Done sit on the pad and the field has one rounded ring (${dark ? "dark" : "light"})`, async ({ page }) => {
+    test(`types weight and reps without the system keyboard (${dark ? "dark" : "light"})`, async ({ page }) => {
       await openLogger(page, { dark });
-      await expect(bar(page)).toHaveAttribute("data-open", "false");
+      await expect(pad(page)).toHaveAttribute("data-open", "false");
+      await expect(weight(page)).toHaveAttribute("inputmode", "none");
       await weight(page).tap();
-      await keyboard(page, true);
-      await expect(bar(page)).toHaveAttribute("data-open", "true");
-      await page.waitForTimeout(400);
+      await expect(pad(page)).toHaveAttribute("data-open", "true");
+      await page.waitForTimeout(500);
       await shot(page, `keypad-${dark ? "dark" : "light"}`);
-      const box = (await bar(page).boundingBox())!;
-      expect(Math.round(box.y + box.height)).toBe(540);
+      const box = (await pad(page).boundingBox())!;
+      expect(Math.round(box.y + box.height)).toBe(844);
       expect(box.width).toBe(390);
-      for (const button of await bar(page).getByRole("button").all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      expect(await bar(page).evaluate(el => getComputedStyle(el).transitionTimingFunction)).toBe("cubic-bezier(0.65, 0, 0.35, 1)".concat(", cubic-bezier(0.65, 0, 0.35, 1)"));
-      const ring = await weight(page).evaluate(el => ({
-        inner: getComputedStyle(el).boxShadow, outline: getComputedStyle(el).outlineStyle,
-        cell: `${getComputedStyle(el.closest("label")!).outlineWidth} ${getComputedStyle(el.closest("label")!).outlineStyle}`,
-        color: getComputedStyle(el.closest("label")!).outlineColor, radius: getComputedStyle(el.closest("label")!).borderRadius,
-      }));
-      expect(ring.inner).toBe("none");
-      expect(ring.outline).toBe("none");
-      expect(ring.cell).toMatch(/^1(\.\d+)?px solid$/);
-      expect(ring.color).not.toBe("rgba(0, 0, 0, 0)");
-      expect(parseFloat(ring.radius)).toBeGreaterThanOrEqual(9);
+      expect(box.height).toBeLessThanOrEqual(300);
+      for (const button of await pad(page).locator("button").all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      const easing = await pad(page).evaluate(el => getComputedStyle(el).transitionTimingFunction);
+      expect(easing.replaceAll(curve, "S").split(", ").every(part => part === "S")).toBeTruthy();
 
-      await bar(page).getByRole("button", { name: "Next" }).tap();
-      await expect(page.getByRole("textbox", { name: "Bench press reps 1" })).toBeFocused();
-      await page.waitForTimeout(300);
-      await shot(page, `keypad-reps-${dark ? "dark" : "light"}`);
-      await bar(page).getByRole("button", { name: "Next" }).tap();
+      for (const key of ["1", "0", "2", "dot", "5"]) await page.getByTestId(`keypad-key-${key}`).tap();
+      await expect(weight(page)).toHaveValue("102.5");
+      await page.getByTestId("keypad-key-backspace").tap();
+      await expect(weight(page)).toHaveValue("102.");
+      await page.getByTestId("keypad-next").tap();
+      const reps = page.getByRole("textbox", { name: "Bench press reps 1" });
+      await expect(reps).toBeFocused();
+      await expect(page.getByTestId("keypad-key-dot")).toBeDisabled();
+      await page.getByTestId("keypad-key-7").tap();
+      await expect(reps).toHaveValue("7");
+      await page.getByTestId("keypad-next").tap();
       await expect(weight(page, 2)).toBeFocused();
-      await bar(page).getByRole("button", { name: "Done" }).tap();
+      await page.getByTestId("keypad-done").tap();
       await expect(weight(page, 2)).not.toBeFocused();
-      await expect(bar(page)).toHaveAttribute("data-open", "false");
+      await expect(pad(page)).toHaveAttribute("data-open", "false");
     });
   }
 
-  test("a tap outside or a scroll of the list puts the pad away, and buttons still work on that tap", async ({ page }) => {
+  test("the number and its unit never touch", async ({ page }) => {
     await openLogger(page);
     await weight(page).tap();
-    await expect(bar(page)).toHaveAttribute("data-open", "true");
+    for (const key of ["2", "5", "3", "0"]) await page.getByTestId(`keypad-key-${key}`).tap();
+    const gap = await weight(page).evaluate(el => {
+      const unit = el.closest("label")!.querySelector("span")!.getBoundingClientRect();
+      return unit.left - el.getBoundingClientRect().right;
+    });
+    expect(gap).toBeGreaterThanOrEqual(3);
+  });
+
+  test("a tap outside puts the pad away, and buttons still work on that tap", async ({ page }) => {
+    await openLogger(page);
+    await weight(page).tap();
+    await expect(pad(page)).toHaveAttribute("data-open", "true");
     await page.locator(".tr-set.tr-label").first().tap();
     await expect(weight(page)).not.toBeFocused();
 
@@ -209,39 +212,28 @@ test.describe("number pad", () => {
     await page.locator(".tr-set label span").first().tap();
     await expect(weight(page)).toBeFocused();
 
-    const client = await page.context().newCDPSession(page);
-    const box = (await page.locator(".tr-set.tr-label").first().boundingBox())!;
-    const point = (y: number) => [{ x: box.x + 20, y }];
-    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point(box.y + 200) });
-    for (const y of [190, 170, 140, 100]) await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: point(box.y + y) });
-    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await expect(weight(page)).not.toBeFocused();
-
-    await weight(page).tap();
-    await expect(bar(page)).toHaveAttribute("data-open", "true");
     await page.locator(".tr-check-btn").first().tap();
     await expect(page.getByTestId("workout-rest-bar")).toHaveAttribute("data-state", "open");
     await expect(weight(page)).not.toBeFocused();
-    await expect(bar(page)).toHaveAttribute("data-open", "false");
+    await expect(pad(page)).toHaveAttribute("data-open", "false");
 
-    // With a rest running, the timer rides above Next and Done.
+    // With a rest running, the timer rides above the pad.
     await weight(page, 2).tap();
-    await expect(bar(page)).toHaveAttribute("data-open", "true");
-    await page.waitForTimeout(400);
+    await expect(pad(page)).toHaveAttribute("data-open", "true");
+    await page.waitForTimeout(500);
     await shot(page, "keypad-rest");
     const timer = (await page.getByTestId("workout-rest-bar").boundingBox())!;
-    expect(timer.y + timer.height).toBeLessThanOrEqual((await bar(page).boundingBox())!.y);
+    expect(timer.y + timer.height).toBeLessThanOrEqual((await pad(page).boundingBox())!.y + 1);
   });
 
-  test("the last field stays visible above the bar", async ({ page }) => {
+  test("the last field stays visible above the pad", async ({ page }) => {
     await openLogger(page);
     const last = page.locator(".tr-set input").last();
     await last.tap();
-    await keyboard(page, true);
-    await expect(bar(page)).toHaveAttribute("data-open", "true");
+    await expect(pad(page)).toHaveAttribute("data-open", "true");
     await page.waitForTimeout(600);
     const field = (await last.boundingBox())!;
-    expect(field.y + field.height).toBeLessThanOrEqual((await bar(page).boundingBox())!.y);
-    await expect(bar(page).getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(field.y + field.height).toBeLessThanOrEqual((await pad(page).boundingBox())!.y);
+    await expect(page.getByTestId("keypad-next")).toBeDisabled();
   });
 });

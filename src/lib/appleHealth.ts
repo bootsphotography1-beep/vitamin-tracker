@@ -70,7 +70,22 @@ export interface MikeHealthFoodEntryPayload {
   fatGrams?: number;
 }
 
-interface MikeHealthPlugin {
+export interface MikeHealthWaterPayload {
+  syncIdentifier: string;
+  syncVersion: number;
+  milliliters: number;
+  timestampIso: string;
+}
+
+export interface MikeHealthWaterSaveResult {
+  saved: boolean;
+  /** "ok" on a write, "denied" / "notDetermined" when sharing is not authorized. */
+  status?: string;
+  syncIdentifier?: string;
+  syncVersion?: number;
+}
+
+export interface MikeHealthPlugin {
   availability(): Promise<MikeHealthAvailability>;
   requestAccess(): Promise<unknown>;
   activeEnergy(options: { date: string }): Promise<MikeHealthActiveEnergy>;
@@ -96,6 +111,11 @@ interface MikeHealthPlugin {
     syncVersion: number;
   }>;
   deleteFoodEntry?(options: { syncIdentifier: string }): Promise<{ deleted: boolean }>;
+  /** Present only in a native build that can ask for dietary-water share access. */
+  requestWaterAccess?(): Promise<unknown>;
+  /** Present only in a native build that writes dietary water samples. */
+  saveWater?(options: MikeHealthWaterPayload): Promise<MikeHealthWaterSaveResult>;
+  deleteWater?(options: { syncIdentifier: string }): Promise<{ deleted: boolean }>;
 }
 
 interface CapacitorGlobal {
@@ -137,7 +157,7 @@ function platformId(): string | null {
  *  The plugin is iOS-only, so its presence on a bridge that does not
  *  report a platform is treated as iOS. A bridge that reports web or
  *  android is never iOS, even if something is registered under the name. */
-function nativePlugin(): MikeHealthPlugin | null {
+export function nativePlugin(): MikeHealthPlugin | null {
   const plugin = registeredPlugin();
   if (!plugin) return null;
   const platform = platformId();

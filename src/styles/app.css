@@ -9667,18 +9667,18 @@ html[data-mike-large-text] .mike-dropdown-option-text {
   background: var(--mike-canvas);
   pointer-events: none;
   padding-inline: var(--space-5);
-  padding-top: 7px;
+  padding-top: 6px;
   padding-bottom: calc(96px + var(--safe-bottom));
   box-sizing: border-box;
 }
 
 .mike-pager-neighbor[data-side="right"] {
-  transform: translate3d(100%, 0, 0) scale(0.985);
+  transform: translate3d(100%, 0, 0);
   opacity: 0.55;
 }
 
 .mike-pager-neighbor[data-side="left"] {
-  transform: translate3d(-100%, 0, 0) scale(0.985);
+  transform: translate3d(-100%, 0, 0);
   opacity: 0.55;
 }
 

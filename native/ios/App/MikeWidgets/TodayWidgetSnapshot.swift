@@ -133,13 +133,24 @@ struct TodayWidgetSnapshot: Codable {
         return snapshot
     }
 
-    private var localCalendar: Calendar {
+    private func dayKey(at date: Date) -> String {
+        WidgetDay.key(at: date, cutoffHour: cutoffHour)
+    }
+
+    func nextDay(after date: Date) -> Date? {
+        WidgetDay.next(after: date, cutoffHour: cutoffHour)
+    }
+}
+
+/// The app's logging day: it turns over at the person's cutoff hour, not always at midnight.
+enum WidgetDay {
+    private static var localCalendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .autoupdatingCurrent
         return calendar
     }
 
-    private func dayKey(at date: Date) -> String {
+    static func key(at date: Date, cutoffHour: Int) -> String {
         let calendar = localCalendar
         let localDay = calendar.startOfDay(for: date)
         let day = calendar.component(.hour, from: date) < cutoffHour
@@ -149,11 +160,93 @@ struct TodayWidgetSnapshot: Codable {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
-    func nextDay(after date: Date) -> Date? {
+    static func next(after date: Date, cutoffHour: Int) -> Date? {
         localCalendar.nextDate(
             after: date,
             matching: DateComponents(hour: cutoffHour, minute: 0, second: 0),
             matchingPolicy: .nextTime
         )
     }
+}
+
+/// Water on the home screen. The app owns the log: it sends the day's total here, and the widget only
+/// queues taps for the app to take in (and mirror to Apple Health) the next time it is open.
+struct WaterWidgetState: Codable {
+    /// One tap on the widget, in the same shape as a log in the app.
+    struct Tap: Codable {
+        let id: String
+        let date: String
+        let ml: Double
+        /// Milliseconds since 1970, like the web view's clock.
+        let at: Double
+    }
+
+    static let kind = "MikeWater"
+    static let defaultsKey = "mike.widget.water.v1"
+    static let tapsKey = "mike.widget.water.taps.v1"
+    private static let maxTaps = 200
+    private static let millilitersPerOunce = 29.5735
+
+    let date: String
+    let cutoffHour: Int
+    /// "oz" or "ml".
+    let unit: String
+    let goalMl: Double
+    /// Water the app has logged on `date`. Taps still in the queue are not in it.
+    let totalMl: Double
+
+    var isValid: Bool {
+        (0...5).contains(cutoffHour) && goalMl.isFinite && goalMl > 0 && totalMl.isFinite && totalMl >= 0
+    }
+
+    static func load() -> WaterWidgetState? {
+        guard let data = UserDefaults(suiteName: TodayWidgetSnapshot.appGroup)?.data(forKey: defaultsKey),
+              let state = try? JSONDecoder().decode(WaterWidgetState.self, from: data),
+              state.isValid else { return nil }
+        return state
+    }
+
+    static func taps() -> [Tap] {
+        guard let data = UserDefaults(suiteName: TodayWidgetSnapshot.appGroup)?.data(forKey: tapsKey),
+              let taps = try? JSONDecoder().decode([Tap].self, from: data) else { return [] }
+        return taps
+    }
+
+    static func save(taps: [Tap]) {
+        guard let shared = UserDefaults(suiteName: TodayWidgetSnapshot.appGroup),
+              let data = try? JSONEncoder().encode(Array(taps.suffix(maxTaps))) else { return }
+        shared.set(data, forKey: tapsKey)
+    }
+
+    static func addTap(milliliters: Double, at now: Date) {
+        guard milliliters.isFinite, milliliters > 0, milliliters <= 3000, let state = load() else { return }
+        let tap = Tap(
+            id: UUID().uuidString.lowercased(),
+            date: WidgetDay.key(at: now, cutoffHour: state.cutoffHour),
+            ml: milliliters,
+            at: (now.timeIntervalSince1970 * 1000).rounded()
+        )
+        save(taps: taps() + [tap])
+    }
+
+    /// What the widget shows at `now`: a new day starts from nothing.
+    func total(at now: Date) -> Double {
+        let today = WidgetDay.key(at: now, cutoffHour: cutoffHour)
+        let queued = Self.taps().filter { $0.date == today }.reduce(0) { $0 + $1.ml }
+        return (date == today ? totalMl : 0) + queued
+    }
+
+    /// A whole number in the person's unit, rounded the way the app rounds it.
+    func shown(_ milliliters: Double) -> Int {
+        Int((unit == "oz" ? milliliters / Self.millilitersPerOunce : milliliters).rounded())
+    }
+
+    /// The app's own one-tap amounts.
+    var quickAmounts: [Int] { unit == "oz" ? [8, 12, 16] : [250, 350, 500] }
+
+    func milliliters(for amount: Int) -> Double {
+        unit == "oz" ? (Double(amount) * Self.millilitersPerOunce).rounded() : Double(amount)
+    }
+
+    var unitLabel: String { unit == "oz" ? "oz" : "mL" }
 }

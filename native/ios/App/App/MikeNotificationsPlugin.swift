@@ -17,6 +17,7 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "sendTestMealNotification", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncWidgetSnapshot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncTodayWidgetSnapshot", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncWaterWidget", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncNutrientNudges", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearNutrientNudges", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openNotificationSettings", returnType: CAPPluginReturnPromise)
@@ -371,6 +372,38 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
             call.resolve()
+        }
+    }
+
+    /// Saves what the Water widget shows, drops the taps the app has already logged (`taken`) and returns the
+    /// ones still waiting. A tap leaves the queue only once the app says it has it, so none is ever lost.
+    @objc public func syncWaterWidget(_ call: CAPPluginCall) {
+        guard let input = call.getObject("state"),
+              JSONSerialization.isValidJSONObject(input),
+              let json = try? JSONSerialization.data(withJSONObject: input),
+              let state = try? JSONDecoder().decode(WaterWidgetState.self, from: json),
+              state.isValid,
+              let data = try? JSONEncoder().encode(state) else {
+            call.resolve(["taps": [Any]()])
+            return
+        }
+        let taken = Set((call.getArray("taken") ?? []).compactMap { $0 as? String })
+
+        widgetQueue.async {
+            guard let shared = UserDefaults(suiteName: TodayWidgetSnapshot.appGroup) else {
+                call.resolve(["taps": [Any]()])
+                return
+            }
+            var taps = WaterWidgetState.taps()
+            if taps.contains(where: { taken.contains($0.id) }) {
+                taps.removeAll { taken.contains($0.id) }
+                WaterWidgetState.save(taps: taps)
+            }
+            shared.set(data, forKey: WaterWidgetState.defaultsKey)
+            WidgetCenter.shared.reloadTimelines(ofKind: WaterWidgetState.kind)
+            call.resolve(["taps": taps.map { tap -> [String: Any] in
+                ["id": tap.id, "date": tap.date, "ml": tap.ml, "at": tap.at]
+            }])
         }
     }
 

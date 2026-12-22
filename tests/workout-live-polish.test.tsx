@@ -617,39 +617,17 @@ describe("rest chime", () => {
 // ─── Workout notes ─────────────────────────────────────────────────────────
 
 describe("workout notes", () => {
-  it("note typed without Done survives close, unmount and re-render, and is shown in the logger", () => {
+  it("has no workout-wide notes, and a note already in the draft is left alone", () => {
     const draft = makeDraft(2, 90);
+    draft.note = "  felt strong today  ";
     seed(draft);
     const view = renderLogger();
     try {
       openLogger();
-
-      // Open the workout notes sheet.
-      click(byLabel("Workout notes"));
-      const textarea = document.querySelector<HTMLTextAreaElement>('.tr-sheet textarea[name="note"]');
-      expect(textarea, "workout notes textarea should be visible").toBeTruthy();
-
-      // Type without pressing Done.
-      typeIntoTextarea(textarea!, "  felt strong today  ");
-
-      // Close the sheet without Done (backdrop click).
-      const backdrop = document.querySelector<HTMLElement>('[data-testid="motion-sheet-backdrop"]');
-      expect(backdrop, "sheet backdrop should exist").toBeTruthy();
-      act(() => backdrop!.click());
-
-      // The note is already in the persisted draft (saves while typing).
+      expect(byLabel("Workout notes")).toBeNull();
+      expect(document.querySelector(".tr-workout-note")).toBeNull();
       expect(readDraft()!.note).toBe("  felt strong today  ");
     } finally { view.unmount(); }
-
-    // Re-render fresh: the note survives and is displayed.
-    const view2 = renderLogger();
-    try {
-      openLogger();
-      expect(readDraft()!.note).toBe("  felt strong today  ");
-      const noteEl = document.querySelector(".tr-workout-note");
-      expect(noteEl, "workout note should be displayed").toBeTruthy();
-      expect(noteEl!.textContent).toBe("felt strong today");
-    } finally { view2.unmount(); }
   });
 
   it("finishing the workout stores the trimmed note on the session and the exercise note on exercises[0]", () => {

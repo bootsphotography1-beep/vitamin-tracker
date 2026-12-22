@@ -6,7 +6,6 @@
 .tr-logger-tools .mike-inline-reveal { min-width: 0; }
 .tr .tr-order-open { font-size: 15px; text-align: left; overflow-wrap: anywhere; padding: 0 3px; }
 .tr .tr-order-open:focus-visible { outline-offset: -2px; }
-.tr-workout-note { padding: 0 2px 14px; white-space: pre-line; }
 .tr-lift-note { padding: 4px 8px 0; white-space: pre-line; }
 .tr-order-head { margin-bottom: 12px; }
 .tr-order-head button { flex: none; }
@@ -42,6 +41,11 @@
   grid-template-columns: 32px minmax(62px, 1fr) minmax(46px, .72fr) 60px 42px;
   transition: background-color 160ms ease-out, color 160ms ease-out, box-shadow 160ms ease-out;
 }
+/* The number and its unit sit together in the middle of the cell, always 5 px apart: the field is as wide as its text. */
+.tr.tr-logger .tr-set label { gap: 5px; padding: 0 4px; overflow: hidden; }
+.tr.tr-logger .tr-set label input { flex: 0 1 auto; width: calc(var(--chars, 1) * 1ch + 3px); text-align: right; }
+.tr.tr-logger .tr-set label:not(:has(span)) input { text-align: center; }
+.tr.tr-logger .tr-set label span { flex: none; padding: 0; }
 .tr.tr-logger .tr-set.tr-label { justify-items: center; }
 .tr .tr-set input::placeholder { transition: opacity 120ms ease-out; }
 .tr .tr-set input:focus::placeholder { opacity: .4; }
@@ -76,10 +80,6 @@
 .tr-lift-head .tr-title { justify-content: flex-start; text-align: left; }
 .tr-lift-head > button:last-child { width: 44px; margin-right: -8px; flex: none; }
 @keyframes wl-card-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-
-.tr-ready { text-align: center; padding: 28px 20px; margin: 8px 0 16px; animation: wl-card-in 240ms ease-out; }
-.tr-ready h3 { margin: 0 0 6px; }
-.tr-ready p { font-size: 15px; }
 
 /* Minimized bubble: main tap opens the logger; rest pill opens the countdown;
    the X on the right discards (change 4) with its own 44pt hit target. */

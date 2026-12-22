@@ -806,11 +806,6 @@ button.mo-row:disabled {
   }
 }
 
-/* The dock steps aside while Export shows its own bottom bar. */
-.phone-bottom[data-dock-hidden="true"] .mike-dock-spring-wrap {
-  display: none;
-}
-
 /* ---------- top bar Back (Profile and its pages): the same round button as the profile avatar ---------- */
 
 .mike-header-back {

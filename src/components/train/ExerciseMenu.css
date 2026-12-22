@@ -1,0 +1,187 @@
+/* ExerciseMenu: a compact floating menu that grows out of an exercise card's
+ * "..." button. See ExerciseMenu.tsx.
+ *
+ * Only transform and opacity move. Every moving part uses a transition, so a
+ * tap mid-flight retargets from where it is. The panel scales from the corner
+ * nearest the anchor (top right normally, bottom right when it opens upward). */
+
+.tr-exmenu {
+  position: fixed;
+  inset: 0;
+  z-index: 1180;
+  pointer-events: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- the dimming scrim ---------- */
+
+.tr-exmenu-scrim {
+  position: absolute;
+  inset: 0;
+  /* A plain tint: WebKit pops a full-screen backdrop-filter layer on and off
+   * in one frame instead of fading it, so the frost lives on the panel. */
+  background: rgba(10, 9, 8, 0.6);
+  opacity: 0;
+  transition: opacity var(--exmenu-close-ms) var(--exmenu-ease);
+}
+
+.tr-exmenu[data-state="open"] .tr-exmenu-scrim {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 220ms var(--exmenu-ease);
+}
+
+/* ---------- the frosted panel ---------- */
+
+.tr-exmenu-panel {
+  position: absolute;
+  width: max-content;
+  min-width: 216px;
+  max-width: min(300px, 100vw - 24px);
+  padding: 6px;
+  border-radius: 22px;
+  /* Nearly solid: set numbers sit right behind this, and must never read through the labels. */
+  background: rgba(30, 28, 26, 0.96);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  backdrop-filter: blur(22px) saturate(1.4);
+  box-shadow:
+    inset 0 0 0 1px rgba(243, 238, 231, 0.12),
+    0 14px 36px rgba(0, 0, 0, 0.42);
+  color: #f3eee7;
+  pointer-events: auto;
+  opacity: 0;
+  transform: scale(0.82);
+  transform-origin: top right;
+  transition:
+    transform var(--exmenu-close-ms) var(--exmenu-ease),
+    opacity var(--exmenu-close-ms) var(--exmenu-ease);
+}
+
+.tr-exmenu[data-upward] .tr-exmenu-panel {
+  transform-origin: bottom right;
+}
+
+.tr-exmenu[data-state="open"] .tr-exmenu-panel {
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    transform var(--exmenu-open-ms) var(--exmenu-ease),
+    opacity var(--exmenu-open-ms) var(--exmenu-ease);
+}
+
+/* ---------- the action rows ---------- */
+
+.tr-exmenu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 14px 0 6px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: #f3eee7;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 160ms var(--exmenu-ease);
+}
+
+.tr-exmenu-item:active {
+  background: rgba(243, 238, 231, 0.1);
+}
+
+.tr-exmenu-item:focus-visible {
+  outline: 2px solid var(--mike-accent, #e8a87c);
+  outline-offset: -2px;
+}
+
+.tr-exmenu-item-danger {
+  margin-top: 4px;
+}
+
+.tr-exmenu-circle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: #efe7da;
+  color: #1c1712;
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    transform var(--exmenu-close-ms) var(--exmenu-ease) calc(var(--exmenu-i) * 24ms),
+    opacity var(--exmenu-close-ms) var(--exmenu-ease) calc(var(--exmenu-i) * 24ms);
+}
+
+.tr-exmenu-item-danger .tr-exmenu-circle {
+  background: rgba(255, 107, 94, 0.18);
+  color: #ff8a7e;
+}
+
+.tr-exmenu-label {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+  opacity: 0;
+  transform: translate(8px, 0);
+  transition:
+    transform var(--exmenu-close-ms) var(--exmenu-ease) calc(var(--exmenu-i) * 24ms),
+    opacity var(--exmenu-close-ms) var(--exmenu-ease) calc(var(--exmenu-i) * 24ms);
+}
+
+.tr-exmenu-item-danger .tr-exmenu-label {
+  color: #ff8a7e;
+}
+
+.tr-exmenu[data-state="open"] .tr-exmenu-circle {
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    transform var(--exmenu-open-ms) var(--exmenu-ease) calc(var(--exmenu-i) * 24ms),
+    opacity var(--exmenu-open-ms) var(--exmenu-ease) calc(var(--exmenu-i) * 24ms);
+}
+
+.tr-exmenu[data-state="open"] .tr-exmenu-label {
+  opacity: 1;
+  transform: translate(0, 0);
+  transition:
+    transform var(--exmenu-open-ms) var(--exmenu-ease) calc(var(--exmenu-i) * 24ms),
+    opacity var(--exmenu-open-ms) var(--exmenu-ease) calc(var(--exmenu-i) * 24ms);
+}
+
+/* ---------- reduced motion: opacity only ---------- */
+
+.tr-exmenu[data-still] .tr-exmenu-panel,
+.tr-exmenu[data-still][data-state="open"] .tr-exmenu-panel {
+  transform: none;
+  transition: opacity var(--exmenu-close-ms) ease;
+}
+
+.tr-exmenu[data-still][data-state="open"] .tr-exmenu-panel {
+  transition: opacity 120ms ease;
+}
+
+.tr-exmenu[data-still] .tr-exmenu-circle,
+.tr-exmenu[data-still] .tr-exmenu-label,
+.tr-exmenu[data-still][data-state="open"] .tr-exmenu-circle,
+.tr-exmenu[data-still][data-state="open"] .tr-exmenu-label {
+  transform: none;
+  transition: opacity var(--exmenu-close-ms) ease;
+}
+
+.tr-exmenu[data-still][data-state="open"] .tr-exmenu-circle,
+.tr-exmenu[data-still][data-state="open"] .tr-exmenu-label {
+  transition: opacity 120ms ease;
+}

@@ -26,10 +26,21 @@ function polygonPoints(name: string): string[] {
 describe("scroll-chrome.css", () => {
   it("the top of --page-mask is solid: the first stop is opaque #000 and only the last stop is transparent", () => {
     const mask = /--page-mask:\s*([^;]+);/.exec(css)?.[1] ?? "";
-    expect(mask).toMatch(/^linear-gradient\(to bottom, #000 calc\(100% - var\(--page-fade\)\)/);
+    expect(mask).toMatch(/^linear-gradient\(to bottom, #000 calc\(100% - var\(--page-fade-from\)\)/);
     expect(mask).not.toMatch(/rgba\(0,\s*0,\s*0,\s*0\)/);
     expect(mask.match(/transparent/g) ?? []).toHaveLength(1);
-    expect(mask).toMatch(/transparent calc\(100% - 4px\)\)$/);
+    expect(mask).toMatch(/transparent calc\(100% - var\(--page-fade-to\)\)\)$/);
+  });
+
+  it("nothing of the page shows under the dock: it is fully faded out by the dock's own middle", () => {
+    const px = (name: string) => Number(new RegExp(`--${name}: calc\\((\\d+)px \\+ var\\(--safe-bottom, 0px\\)\\)`).exec(css)?.[1]);
+    // The dock stands from 15 to 81 px above the safe area.
+    expect(px("page-fade-to")).toBeGreaterThanOrEqual(48);
+    expect(px("page-fade-to")).toBeLessThan(81);
+    expect(px("page-fade-from")).toBeGreaterThan(81);
+    // The last row still scrolls clear of the fade.
+    const room = Number(/\.page-content \{ padding-bottom: calc\((\d+)px/.exec(css)?.[1]);
+    expect(room).toBeGreaterThan(px("page-fade-from"));
   });
 
   it("--page-edge and --page-edge-rest exist with the SAME number of points", () => {
@@ -40,13 +51,13 @@ describe("scroll-chrome.css", () => {
   });
 
   it("the clip-path transition runs on cubic-bezier(0.65, 0, 0.35, 1)", () => {
-    const block = /\.mike-refresh-surface > \.scroll-viewport\s*\{([^}]*)\}/.exec(css)![1];
+    const block = /\n\.mike-refresh-surface > \.scroll-viewport\s*\{([^}]*)\}/.exec(css)![1];
     expect(block).toMatch(/transition:[^;]*clip-path[^;]*cubic-bezier\(0\.65,\s*0,\s*0\.35,\s*1\)/);
   });
 
   it("reduced motion switches the transition off", () => {
     expect(css).toMatch(
-      /@media \(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.mike-refresh-surface > \.scroll-viewport\s*\{\s*transition:\s*none;?\s*\}/,
+      /@media \(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.mike-refresh-surface > \.scroll-viewport,[^{}]*\{\s*transition:\s*none;?\s*\}/,
     );
   });
 
@@ -57,6 +68,15 @@ describe("scroll-chrome.css", () => {
     expect(css).toMatch(
       /\.ms-add-button\s*\{[^}]*background-color:\s*var\(--mike-cta\)[^}]*(?<!-webkit-)backdrop-filter:\s*none/,
     );
+  });
+});
+
+describe("the dock on pages without a tab", () => {
+  it("slides away on the S-curve and takes no touches", () => {
+    const rule = /\[data-dock-hidden="true"\] \.mike-dock-spring-wrap\s*\{([^}]*)\}/.exec(css)![1];
+    expect(rule).toMatch(/visibility:\s*hidden/);
+    expect(rule).toMatch(/pointer-events:\s*none/);
+    expect(rule).toMatch(/transform 360ms cubic-bezier\(0\.65, 0, 0\.35, 1\)/);
   });
 });
 

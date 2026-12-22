@@ -42,6 +42,7 @@ import { TodayEditBar } from "./today/TodayEditBar";
 import { setTodayEditing } from "../lib/todayEditing";
 import { AddWidgetSheet } from "./today/AddWidgetSheet";
 import { CaloriesWidget, MacrosWidget, MicrosWidget, ScoreWidget, StreakWidget, WorkoutWidget } from "./today/TodayWidgets";
+import { HydrationWidget } from "./today/HydrationWidget";
 import { useUndoToastOptional } from "./motion/UndoToast";
 import "../styles/today-widgets.css";
 import { GlucoseDetailPage, TodayGlucoseCard, useGlucoseOverview } from "./GlucoseCharts";
@@ -79,7 +80,7 @@ import { useLogRingMotion } from "./useLogRingMotion";
 import { RoutePreviewContext } from "./motion/RouteBlend";
 import { armNutrientHop } from "./motion/nutrientMapHop";
 import { ROW_HIGHLIGHT_MS } from "../lib/logRingMotion";
-import { addDays, relativeLabel, todayKey } from "../lib/dates";
+import { addDays, isFuture, relativeLabel, todayKey } from "../lib/dates";
 import { haptic } from "../lib/haptics";
 import {
   appleHealthConnectErrorMessage,
@@ -639,6 +640,7 @@ export function DiaryScreen() {
               </section>
             </>
           );
+          case "hydration": return <HydrationWidget size={size} date={date} disabled={editing || isFuture(date)} />;
           case "glucose": return (
             <TodayGlucoseCard
               connected={healthOn}

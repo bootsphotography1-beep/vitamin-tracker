@@ -35,6 +35,8 @@ import { PortionScreen } from "./components/PortionScreen";
 import { AddFoodSheet } from "./components/AddFoodSheet";
 import { DeferredScreen, deferredScreen } from "./components/DeferredScreen";
 import { refreshAppleHealthActivityIfDue } from "./lib/appleHealth";
+import { startAppleHealthWaterSync } from "./lib/appleHealthWater";
+import { startWaterWidgetSync } from "./lib/waterWidget";
 import { installSfxUnlock } from "./lib/sfx";
 import { isLandscapeLocked, subscribeLandscapeLock } from "./lib/nativeOrientation";
 import type { SigninScreenProps } from "./components/SigninScreen";
@@ -399,16 +401,23 @@ export function useWipeMikeChatOnLeave(view: View): void {
 function MobileApp({ suspended }: { suspended: boolean }) {
   useT();
   // Export brings its own bottom action bar, so the dock steps aside while it is open.
-  const dockHidden = useDockHidden();
+  const dockAsked = useDockHidden();
   // Today's edit mode puts its own Add widget / Done bar where the dock is.
   const dockSwapped = useDockSwapped();
   const { state, dispatch } = useAppState();
+  // Profile and its pages belong to no tab, and the dock would only cover their last rows.
+  const dockHidden = dockAsked || activeNavId(state.view) == null;
   // Today's widget layout is kept per signed-in person.
   useTodayWidgetsOwner(useAuthOptional()?.user?.id ?? null);
   // A removed widget's module leaves the app: removing Streak turns streak pop-ups off.
   // The Train tab stays visible whatever Today's widgets are.
   const streaksOn = useAppModuleVisible("streaks");
   useWipeMikeChatOnLeave(state.view);
+  // Health first: water tapped on the home-screen widget is logged by the second, and must reach it too.
+  useEffect(() => {
+    const stops = [startAppleHealthWaterSync(), startWaterWidgetSync()];
+    return () => stops.forEach((stop) => stop());
+  }, []);
   // The main scroller.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const reduced = useReducedMotion();
@@ -552,6 +561,14 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     if (direction) startTransition(() => setPeekDir(direction));
     else setPeekDir(null);
   }, []);
+  // Train has no shared header, so the header leaves with the page that owns it.
+  const fadeHeader = useCallback((progress: number | null, direction: SwipeDirection | null) => {
+    const header = scroller?.parentElement?.querySelector<HTMLElement>(":scope > .app-header");
+    if (!header) return;
+    const leaving = progress != null && direction != null && ALL_PRIMARY_TABS[tabIndex + (direction === "next" ? 1 : -1)] === "recommendations";
+    header.style.transition = leaving ? "none" : "";
+    header.style.opacity = leaving ? String(1 - progress) : "";
+  }, [scroller, tabIndex]);
   const swipe = useInteractiveTabSwipe({
     enabled: swipeEnabled,
     edgeBackEnabled: !suspended && isPushedSubpage,
@@ -562,6 +579,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     currentRef: page,
     neighborRef,
     dockWrapRef,
+    onDragProgress: fadeHeader,
     onDragStart: () => blend.current?.interrupt(),
     onNeighborPeek: peek,
     onCommitSwipe: (direction, release) => {
@@ -964,6 +982,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     <div
       className="phone-shell"
       data-route={route}
+      data-dock-away={dockHidden ? "true" : undefined}
       data-sheet-open={isAddFoodSheetOpen ? "true" : undefined}
       data-mike-chat-open={state.mikeChatOpen ? "true" : undefined}
       data-log-motion={state.pendingLogMotion ? "true" : undefined}
@@ -1059,10 +1078,10 @@ function TabPeek({ view, direction, neighborRef, scroller }: {
     neighbor.replaceChildren(contents);
     // Most peeks start at the top. Avoid forcing layout on their first frame.
     if (offset > 0) {
-      const availableScroll = Math.max(0, neighbor.scrollHeight - (scroller?.clientHeight ?? 0));
+      const availableScroll = Math.max(0, neighbor.scrollHeight - neighbor.clientHeight);
       contents.style.transform = `translate3d(0, -${Math.min(offset, availableScroll)}px, 0)`;
     }
-  }, [detached, neighborRef, scroller, view]);
+  }, [detached, neighborRef, view]);
   // The deep clone of a whole tab screen is the heaviest work a swipe does.
   // Run it in an animation frame after the commit instead of inside React's
   // commit phase (ref callback / layout effect), so the touchmove that locked
@@ -1086,13 +1105,27 @@ function TabPeek({ view, direction, neighborRef, scroller }: {
     }
   }, [neighborRef, schedulePopulate]);
 
-  return (
+  // The page area starts under the shared header, except on Train, which has none. Measured before the swipe commits,
+  // so the preview already stands where the page will land and nothing jumps when the finger lifts.
+  const [place] = useState(() => {
+    const surface = scroller?.parentElement;
+    const header = surface?.querySelector<HTMLElement>(":scope > .app-header");
+    const strip = header?.offsetHeight ?? 0;
+    const onTrain = header ? getComputedStyle(header).position === "absolute" : false;
+    if (view === "recommendations" && surface && header && !onTrain) {
+      return { full: surface, style: { top: header.offsetTop, height: surface.clientHeight - header.offsetTop } };
+    }
+    const shift = onTrain ? strip : 0;
+    return { full: null, style: { top: (scroller?.scrollTop ?? 0) + shift, height: (scroller?.clientHeight ?? 0) - shift || undefined } };
+  });
+  const preview = (
     <div
       ref={bindNeighbor}
       className="mike-pager-neighbor"
       data-side={direction === "next" ? "right" : "left"}
+      data-full={place.full ? "" : undefined}
       aria-hidden="true"
-      style={{ top: scroller?.scrollTop ?? 0, height: scroller?.clientHeight }}
+      style={place.style}
     >
       {createPortal(
         <RoutePreviewContext.Provider value={true}>
@@ -1107,6 +1140,7 @@ function TabPeek({ view, direction, neighborRef, scroller }: {
       )}
     </div>
   );
+  return place.full ? createPortal(preview, place.full) : preview;
 }
 
 /** Short section name that fades in next to the dynamic "[M]ike" wordmark on scroll. */
