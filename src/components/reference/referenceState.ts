@@ -6,7 +6,6 @@ import {
   type AgeBand,
   type DriKind,
   type NutritionProfile,
-  type ReferenceSex,
 } from "../../lib/nutrientReference";
 import { EM_DASH, formatAmountWithUnit, formatReference } from "../macroTotalsModel";
 
@@ -53,11 +52,6 @@ export const AGE_BAND_OPTIONS: { id: AgeBand; label: string }[] = [
   { id: "31-50", label: msg("31–50 years") },
   { id: "51-70", label: msg("51–70 years") },
   { id: "71+", label: msg("71 years and over") },
-];
-
-export const SEX_OPTIONS: { id: ReferenceSex; label: string }[] = [
-  { id: "female", label: msg("Female") },
-  { id: "male", label: msg("Male") },
 ];
 
 export function ageBandLabel(band: AgeBand): string {

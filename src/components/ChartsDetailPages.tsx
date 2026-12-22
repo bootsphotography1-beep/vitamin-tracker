@@ -10,9 +10,6 @@ import { MacroChart } from "./MacroChart";
 import { MacroTotals } from "./MacroTotals";
 import type { MacroSplitModel, MacroTargets } from "./macroTotalsModel";
 import { NutrientTable } from "./NutrientTable";
-import { ReferenceSettings } from "./reference/ReferenceSettings";
-import { activeTableLabel } from "./reference/referenceState";
-import { SlideStackView } from "./motion/SlideStackView";
 import { WeeklySupplementSection } from "./WeeklySupplementSection";
 import { WeightLogScreen } from "./WeightLogScreen";
 import { TrendChart } from "./charts/TrendChart";
@@ -80,17 +77,13 @@ export function MacrosDetailPage({ date, totals, split, targets, onClose }: {
   );
 }
 
-/** The Micros detail page: what the old Vitamins tab showed (reference bar with
- *  Edit, the nutrients table and the 7-day vitamin check), plus the nutrient
- *  drill-down pushed over it. ReferenceSettings slides in over the list, exactly
- *  as it did over the whole screen before. */
+/** The Micros detail page: the nutrient rings and the 7-day vitamin check, plus
+ *  the nutrient drill-down pushed over it. The targets follow the age and sex in
+ *  the person's profile. */
 export function MicrosDetailPage({
   profile,
   totals,
   hasEntries,
-  showReference,
-  onShowReference,
-  onReferenceSave,
   onOpenNutrient,
   nutrientOpen,
   nutrientPane,
@@ -100,11 +93,8 @@ export function MicrosDetailPage({
   readonly profile: NutritionProfile;
   readonly totals: Record<NutrientId, NutrientTotal>;
   readonly hasEntries: boolean;
-  readonly showReference: boolean;
-  readonly onShowReference: (open: boolean) => void;
-  readonly onReferenceSave: (profile: NutritionProfile) => string | null;
   readonly onOpenNutrient: (nutrientId: NutrientId) => void;
-  /** A nutrient row was tapped: its detail pushes over this page. */
+  /** A nutrient's own page was opened: it pushes over this page. */
   readonly nutrientOpen: boolean;
   readonly nutrientPane: ReactNode;
   readonly onCloseNutrient: () => void;
@@ -113,41 +103,16 @@ export function MicrosDetailPage({
   const t = useT();
   return (
     <ChartsDetailShell title={t("Micros")} testId="micros-detail-page" onClose={onClose}>
-      <SlideStackView
-        viewKey={showReference ? "reference" : "root"}
-        isChild={showReference}
-        onBack={() => onShowReference(false)}
-      >
-        {showReference ? (
-          <ReferenceSettings
-            profile={profile}
-            onSave={onReferenceSave}
-            onClose={() => onShowReference(false)}
-          />
-        ) : (
-          <div className="mike-stats-stack">
-            <div className="mike-stats-ref-bar" role="group" aria-label={t("Vitamin targets")}>
-              <span className="mike-stats-ref-label" data-testid="active-reference-table">
-                {activeTableLabel(profile)}
-              </span>
-              <div className="mike-stats-ref-actions">
-                <button type="button" onClick={() => onShowReference(true)}>
-                  {t("Edit")}
-                </button>
-              </div>
-            </div>
+      <div className="mike-stats-stack">
+        {!hasEntries ? (
+          <p className="mike-note">{t("Add food to see your vitamins and minerals.")}</p>
+        ) : null}
 
-            {!hasEntries ? (
-              <p className="mike-note">{t("Add food to see your vitamins and minerals.")}</p>
-            ) : null}
+        <NutrientTable totals={totals} profile={profile} onOpen={onOpenNutrient} />
 
-            <NutrientTable totals={totals} profile={profile} onOpen={onOpenNutrient} />
-
-            {/* Moved here from the old Trends bottom, unchanged. */}
-            <WeeklySupplementSection />
-          </div>
-        )}
-      </SlideStackView>
+        {/* Moved here from the old Trends bottom, unchanged. */}
+        <WeeklySupplementSection />
+      </div>
 
       {/* The nutrient drill-down: its own pushed page, so the list (and its
        * scroll) stays underneath while the detail is open. */}

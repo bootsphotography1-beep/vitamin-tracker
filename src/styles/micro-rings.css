@@ -1,0 +1,82 @@
+/*
+ * The Micros grid (NutrientTable.tsx): the food detail's "Today's targets" rings, for every micronutrient. Same ring,
+ * type and spacing as .orbd-targets in orbit-detail.css; colours come from orbit.css.
+ */
+@import "./orbit.css";
+
+.micro-rings {
+  /* The food sheet's typeface (.v7), which this page sits outside of. */
+  --v7-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  padding-top: 10px; color: var(--orb-ink); font: 400 15px/20px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent;
+}
+.micro-rings :is(p, h2, dl, dd) { margin: 0; padding: 0; }
+.micro-rings button { margin: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; }
+.micro-rings button:focus-visible { outline: 2px solid var(--orb-ink); outline-offset: 2px; border-radius: 10px; }
+/* The tapped ring is held in place by the component; the browser's own anchoring would fight it. */
+.chart-detail-body:has(.micro-rings) { overflow-anchor: none; }
+
+.micro-section { margin-top: 26px; }
+.micro-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin-bottom: 14px; }
+.micro-section h2 { color: var(--orb-ink); font: 600 16px/22px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.015em; }
+
+/* Rings, a line at a time. */
+.micro-line { animation: micro-rise 420ms var(--orb-ease) calc(var(--micro-line) * 40ms) backwards; }
+.micro-section .micro-line ~ .micro-line { margin-top: 16px; }
+@keyframes micro-rise { from { opacity: 0; transform: translateY(8px); } }
+.micro-line-grid { display: grid; grid-template-columns: repeat(var(--micro-columns), minmax(0, 1fr)); }
+
+.micro-rings .micro-tile { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 0; text-align: center; }
+.micro-ring { position: relative; flex: none; display: block; height: 54px; transition: transform 240ms var(--orb-ease); }
+.micro-tile:active .micro-ring { transform: scale(0.94); }
+.micro-ring .orb-arc { transition-duration: 720ms; transition-delay: calc(140ms + var(--micro-line) * 40ms); }
+/* A full ring closes on itself: the cap covers the hairline where its two ends meet. */
+.micro-ring[data-full="true"] .orb-arc { stroke-linecap: square; }
+.micro-percent { color: var(--orb-ink); font-size: 13px; font-weight: 600; line-height: 16px; letter-spacing: -0.02em; }
+.micro-text { display: block; width: 100%; }
+.micro-name { display: block; color: var(--orb-ink-2); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; hyphens: auto; transition: color 360ms var(--orb-ease); }
+.micro-amount { display: block; color: var(--orb-ink-2); font-size: 11px; line-height: 15px; }
+.micro-amount > span { white-space: nowrap; }
+.micro-tile[aria-expanded="true"] .micro-name { color: var(--orb-ink); }
+
+/* Fiber: the same ring with its words beside it. */
+.micro-line-wide .micro-tile { flex-direction: row; gap: 14px; width: 100%; text-align: start; }
+.micro-line-wide .micro-name { color: var(--orb-ink); font-size: 16px; font-weight: 600; line-height: 22px; letter-spacing: -0.015em; }
+.micro-line-wide .micro-amount { font-size: 13px; line-height: 18px; }
+
+/* Some of the logged foods report no value. */
+.micro-partial-dot { flex: none; display: inline-block; width: 6px; height: 6px; border-radius: 3px; background: var(--orb-before); }
+.micro-ring > .micro-partial-dot { position: absolute; top: 5px; inset-inline-end: 5px; box-shadow: 0 0 0 2.5px var(--mike-canvas); }
+.micro-partial-note { display: flex; align-items: center; gap: 7px; color: var(--orb-ink-2); font-size: 12px; line-height: 16px; }
+
+/* The detail unfolds under its line. */
+.micro-unfold { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 360ms var(--orb-ease), visibility 0s 360ms; }
+.micro-unfold[data-open="true"] { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows 360ms var(--orb-ease), visibility 0s; }
+.micro-unfold > div { min-height: 0; overflow: hidden; opacity: 0; transition: opacity 360ms var(--orb-ease); }
+.micro-unfold[data-open="true"] > div { opacity: 1; }
+.micro-detail { position: relative; margin-top: 14px; padding: 14px 16px 4px; border-radius: 14px; background: var(--mike-surface); }
+.micro-detail::before {
+  content: ""; position: absolute; top: -5px; left: calc(var(--micro-pointer) - 6px); width: 12px; height: 12px; border-radius: 3px 0 0;
+  background: inherit; transform: rotate(45deg);
+}
+.micro-detail-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
+.micro-detail-head b { font-size: 16px; font-weight: 600; line-height: 22px; letter-spacing: -0.015em; }
+.micro-detail-head span { color: var(--orb-ink-2); font-size: 13px; line-height: 18px; }
+.micro-detail-head span[data-status="sodium-above"] { color: var(--mike-validation); }
+.micro-detail dl { margin-top: 6px; }
+.micro-detail dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; padding: 9px 0; }
+.micro-detail dl > div ~ div { box-shadow: inset 0 1px 0 var(--orb-hair); }
+.micro-detail dt { color: var(--orb-ink-2); }
+.micro-detail dd { margin-inline-start: auto; font-weight: 600; }
+.micro-detail .micro-partial-note { padding: 2px 0 8px; }
+.micro-rings .micro-detail-link {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 0; font-weight: 600; text-align: start;
+  box-shadow: inset 0 1px 0 var(--orb-hair); transition: opacity 240ms var(--orb-ease);
+}
+.micro-detail-link:active { opacity: 0.6; }
+.micro-detail-link svg { flex: none; color: var(--orb-chevron); }
+
+@media (prefers-reduced-motion: reduce) {
+  .micro-line { animation: none; }
+  .micro-rings *, .micro-rings *::before { transition-duration: 1ms !important; transition-delay: 0s !important; }
+}

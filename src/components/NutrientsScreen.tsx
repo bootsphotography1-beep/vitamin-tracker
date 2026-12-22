@@ -50,20 +50,19 @@ type ChartsPageId = "macros" | "micros" | "weight" | "sleep" | "glucose";
  *  over-time charts: Calories, Weight, Sleep and Glucose (Apple Health,
  *  read only, kept on the device). Every card pushes its detail
  *  page over the screen (PushedPage), and the vitamin list keeps its nutrient
- *  drill-down and the ReferenceSettings slide. */
+ *  drill-down. */
 export function NutrientsScreen() {
   const t = useT();
   const preview = useContext(RoutePreviewContext);
   const { state, dispatch } = useAppState();
   const getFood = useFoodResolver(state.customFoods);
-  const { profile, targets, update } = useNutritionProfile();
+  const { profile, targets } = useNutritionProfile();
   /** Logged workouts, for the muscle focus chart (mobile only: the Train provider wraps the phone app). */
   const training = useTrainingOptional();
   // The Today ring (and `/trends/micros`) lands here with the Micros page
   // already pushed; a preview of this page never opens it.
   const arrivalPage = preview ? null : (state.trendsPage ?? null);
   const [openPage, setOpenPage] = useState<ChartsPageId | null>(arrivalPage);
-  const [showReference, setShowReference] = useState(false);
   const [sleepDate, setSleepDate] = useState(state.selectedDate);
   const [weightLogOpen, setWeightLogOpen] = useState(false);
   const [healthOn, setHealthOn] = useState(() => isAppleHealthEnabled());
@@ -284,9 +283,6 @@ export function NutrientsScreen() {
             profile={profile}
             totals={totals.totals}
             hasEntries={hasEntries}
-            showReference={showReference}
-            onShowReference={setShowReference}
-            onReferenceSave={update}
             onOpenNutrient={openNutrient}
             nutrientOpen={nutrientDetail != null}
             nutrientPane={nutrientDetail ? buildNutrientDetail(nutrientDetail) : null}

@@ -20,8 +20,7 @@ export interface NutritionProfileEditorProps {
  * It is the same profile the onboarding writes: one local profile, one
  * store, one set of bounds. The fields are optional, and the person can
  * change the exact age at any time — the adult reference band follows the
- * age, and the reference table itself is edited under "Nutrient
- * references".
+ * age, and the vitamin and mineral targets follow the band and the sex.
  *
  * The activity level has two sources here too: the person's own choice,
  * which is what this form writes, and the level Apple Health derives from

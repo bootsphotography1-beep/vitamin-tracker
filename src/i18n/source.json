@@ -193,13 +193,13 @@
     "18 years (young-adult 14–18 DRI)": {
       "part": "core",
       "refs": [
-        "components/reference/referenceState.ts:51"
+        "components/reference/referenceState.ts:50"
       ]
     },
     "19–30 years": {
       "part": "core",
       "refs": [
-        "components/reference/referenceState.ts:52"
+        "components/reference/referenceState.ts:51"
       ]
     },
     "2 AM": {
@@ -229,7 +229,7 @@
     "31–50 years": {
       "part": "core",
       "refs": [
-        "components/reference/referenceState.ts:53"
+        "components/reference/referenceState.ts:52"
       ]
     },
     "4 AM": {
@@ -259,7 +259,7 @@
     "51–70 years": {
       "part": "core",
       "refs": [
-        "components/reference/referenceState.ts:54"
+        "components/reference/referenceState.ts:53"
       ]
     },
     "6 months": {
@@ -298,7 +298,7 @@
     "71 years and over": {
       "part": "core",
       "refs": [
-        "components/reference/referenceState.ts:55"
+        "components/reference/referenceState.ts:54"
       ]
     },
     "8-digit barcode type": {
@@ -569,7 +569,7 @@
     "Above benchmark": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:70"
+        "components/nutrientProgressModel.ts:75"
       ]
     },
     "Account": {
@@ -836,7 +836,7 @@
     "Add food to see your vitamins and minerals.": {
       "part": "core",
       "refs": [
-        "components/ChartsDetailPages.tsx:141"
+        "components/ChartsDetailPages.tsx:108"
       ]
     },
     "Add food to {label}": {
@@ -929,7 +929,7 @@
     "Add weight": {
       "part": "core",
       "refs": [
-        "components/NutrientsScreen.tsx:80"
+        "components/NutrientsScreen.tsx:79"
       ]
     },
     "Add widget": {
@@ -1157,13 +1157,6 @@
         "lib/nutritionTargets.ts:751"
       ]
     },
-    "Age range": {
-      "part": "core",
-      "refs": [
-        "components/reference/ReferenceSettings.tsx:162",
-        "components/reference/ReferenceSettings.tsx:166"
-      ]
-    },
     "Agents you connect yourself (Claude, ChatGPT and others) see the diary access you approve": {
       "part": "core",
       "refs": [
@@ -1173,7 +1166,7 @@
     "Ages {band} · {sex} table": {
       "part": "core",
       "refs": [
-        "components/reference/referenceState.ts:75"
+        "components/reference/referenceState.ts:69"
       ]
     },
     "Aim for {reps} reps": {
@@ -1573,7 +1566,7 @@
       "refs": [
         "components/nutrition-setup/AppleHealthPanel.tsx:426",
         "components/nutrition-setup/AppleHealthPanel.tsx:594",
-        "components/nutrition-setup/NutritionProfileEditor.tsx:97"
+        "components/nutrition-setup/NutritionProfileEditor.tsx:96"
       ]
     },
     "Apple Health is not connected. Opens the sleep page.": {
@@ -1914,7 +1907,7 @@
     "At benchmark": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:69"
+        "components/nutrientProgressModel.ts:74"
       ]
     },
     "At least 8 characters": {
@@ -2089,10 +2082,10 @@
       "part": "core",
       "refs": [
         "components/ChartDetailPage.tsx:72",
-        "components/ChartsDetailPages.tsx:54",
+        "components/ChartsDetailPages.tsx:51",
         "components/CustomMealSheet.tsx:429"
       ],
-      "more": 29
+      "more": 27
     },
     "Back in sync.": {
       "part": "core",
@@ -2380,7 +2373,7 @@
     "Below": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:197"
+        "components/nutrientProgressModel.ts:218"
       ]
     },
     "Below <b>{percent}</b>": {
@@ -2392,7 +2385,7 @@
     "Below benchmark": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:68"
+        "components/nutrientProgressModel.ts:73"
       ]
     },
     "Bench": {
@@ -3840,12 +3833,6 @@
       "part": "core",
       "refs": [
         "components/SigninScreen.tsx:434"
-      ]
-    },
-    "Choose the age range and reference table you want to use. Both are optional and saved here.": {
-      "part": "core",
-      "refs": [
-        "components/reference/ReferenceSettings.tsx:157"
       ]
     },
     "Choose the device broadcasting your heart rate.": {
@@ -5621,12 +5608,6 @@
         "lib/train/healthWorkouts.ts:16"
       ]
     },
-    "DRI · Adult {sex}": {
-      "part": "core",
-      "refs": [
-        "components/reference/ReferenceSettings.tsx:199"
-      ]
-    },
     "Daily": {
       "part": "core",
       "refs": [
@@ -5638,7 +5619,8 @@
     "Daily Value (DV)": {
       "part": "core",
       "refs": [
-        "components/NutrientDetail.tsx:62"
+        "components/NutrientDetail.tsx:62",
+        "components/NutrientTable.tsx:229"
       ]
     },
     "Daily average": {
@@ -5712,14 +5694,16 @@
       "part": "core",
       "refs": [
         "components/NutrientDetail.tsx:65",
-        "lib/lowNutrients.ts:204",
-        "lib/lowNutrients.ts:208"
-      ]
+        "components/NutrientTable.tsx:229",
+        "lib/lowNutrients.ts:204"
+      ],
+      "more": 1
     },
     "Daily target ({kind})": {
       "part": "core",
       "refs": [
-        "components/NutrientDetail.tsx:64"
+        "components/NutrientDetail.tsx:64",
+        "components/NutrientTable.tsx:229"
       ]
     },
     "Daily targets": {
@@ -6242,7 +6226,7 @@
     "Different forms": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:67"
+        "components/nutrientProgressModel.ts:72"
       ]
     },
     "Dinner": {
@@ -6893,11 +6877,11 @@
     "Edit": {
       "part": "core",
       "refs": [
-        "components/ChartsDetailPages.tsx:135",
         "components/DiaryScreen.tsx:561",
-        "components/MikeChatPage.tsx:182"
+        "components/MikeChatPage.tsx:182",
+        "components/firstmeal/FirstMealAddFood.tsx:387"
       ],
-      "more": 4
+      "more": 3
     },
     "Edit Today": {
       "part": "core",
@@ -7650,7 +7634,7 @@
     "FDA has no Daily Value for this nutrient.": {
       "part": "core",
       "refs": [
-        "components/reference/referenceState.ts:149"
+        "components/reference/referenceState.ts:143"
       ]
     },
     "Face a bar secured at its far end and hold the free end at one shoulder.": {
@@ -7803,7 +7787,7 @@
         "components/more/moreModel.ts:124",
         "components/nutrition-setup/GenderSwitch.tsx:9"
       ],
-      "more": 4
+      "more": 3
     },
     "Fewer than {min} days are logged in the {priorLabel}.": {
       "part": "core",
@@ -8725,8 +8709,7 @@
     "General FDA Daily Values": {
       "part": "core",
       "refs": [
-        "components/reference/ReferenceSettings.tsx:196",
-        "components/reference/referenceState.ts:77"
+        "components/reference/referenceState.ts:71"
       ]
     },
     "General education about nutrients and food sources. Not medical advice.": {
@@ -11470,7 +11453,7 @@
     "Log weight": {
       "part": "core",
       "refs": [
-        "components/ChartsDetailPages.tsx:190",
+        "components/ChartsDetailPages.tsx:155",
         "components/WeightLogScreen.tsx:178",
         "components/WeightLogSheet.tsx:103"
       ]
@@ -11576,7 +11559,8 @@
     "Logged amount": {
       "part": "core",
       "refs": [
-        "components/NutrientDetail.tsx:76"
+        "components/NutrientDetail.tsx:76",
+        "components/NutrientTable.tsx:227"
       ]
     },
     "Logged as {dose}. Pick a nutrient above to count it in your totals.": {
@@ -12291,7 +12275,7 @@
     "Macros": {
       "part": "core",
       "refs": [
-        "components/ChartsDetailPages.tsx:74",
+        "components/ChartsDetailPages.tsx:71",
         "components/ChartsRingCards.tsx:139",
         "components/ChartsRingCards.tsx:201"
       ],
@@ -12400,7 +12384,7 @@
         "components/more/moreModel.ts:123",
         "components/nutrition-setup/GenderSwitch.tsx:10"
       ],
-      "more": 4
+      "more": 3
     },
     "Manage Bluetooth wearable": {
       "part": "core",
@@ -12840,7 +12824,7 @@
     "Micros": {
       "part": "core",
       "refs": [
-        "components/ChartsDetailPages.tsx:115",
+        "components/ChartsDetailPages.tsx:105",
         "components/ChartsRingCards.tsx:243",
         "components/today/TodayWidgets.tsx:178"
       ],
@@ -13208,12 +13192,6 @@
       "part": "core",
       "refs": [
         "components/PrivacyPanel.tsx:94"
-      ]
-    },
-    "Mike uses published adult reference values when you select both fields. You can switch back to FDA Daily Values at any time. <a>Reference sources</a>": {
-      "part": "core",
-      "refs": [
-        "components/reference/ReferenceSettings.tsx:221"
       ]
     },
     "Mike walks you through it in chat: tare, units, jars and raw vs. cooked.": {
@@ -13859,12 +13837,6 @@
         "components/premium/MikeProPaywall.tsx:124"
       ]
     },
-    "No age range": {
-      "part": "core",
-      "refs": [
-        "components/reference/ReferenceSettings.tsx:170"
-      ]
-    },
     "No agents yet": {
       "part": "core",
       "refs": [
@@ -14037,7 +14009,7 @@
     "No food data": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:65"
+        "components/nutrientProgressModel.ts:70"
       ]
     },
     "No food fits this suggestion": {
@@ -14229,13 +14201,13 @@
     "No published reference": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:66"
+        "components/nutrientProgressModel.ts:71"
       ]
     },
     "No published value for this table.": {
       "part": "core",
       "refs": [
-        "components/reference/referenceState.ts:127"
+        "components/reference/referenceState.ts:121"
       ]
     },
     "No readings this day": {
@@ -14826,12 +14798,6 @@
         "components/nudges/NotificationSettings.tsx:25"
       ]
     },
-    "Nutrient references": {
-      "part": "core",
-      "refs": [
-        "components/reference/ReferenceSettings.tsx:150"
-      ]
-    },
     "Nutrients": {
       "part": "core",
       "refs": [
@@ -14930,7 +14896,7 @@
     "Nutrition profile": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionProfileEditor.tsx:72"
+        "components/nutrition-setup/NutritionProfileEditor.tsx:71"
       ]
     },
     "Nutrition profile saved": {
@@ -15384,13 +15350,13 @@
     "Optional. Your details stay here and are used for suggestions only.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionProfileEditor.tsx:85"
+        "components/nutrition-setup/NutritionProfileEditor.tsx:84"
       ]
     },
     "Optional. Your first name stays here.": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionProfileEditor.tsx:101"
+        "components/nutrition-setup/NutritionProfileEditor.tsx:100"
       ]
     },
     "Options for {exercise}": {
@@ -15542,8 +15508,8 @@
     "Partial food data": {
       "part": "core",
       "refs": [
-        "components/NutrientTable.tsx:70",
-        "components/nutrientProgressModel.ts:71"
+        "components/NutrientTable.tsx:244",
+        "components/nutrientProgressModel.ts:76"
       ]
     },
     "Password": {
@@ -17234,7 +17200,7 @@
     "Reached": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:197"
+        "components/nutrientProgressModel.ts:218"
       ]
     },
     "Read Vitamin guide": {
@@ -17427,13 +17393,6 @@
       "part": "core",
       "refs": [
         "components/GlucoseCharts.tsx:597"
-      ]
-    },
-    "Reference table": {
-      "part": "core",
-      "refs": [
-        "components/reference/ReferenceSettings.tsx:189",
-        "components/reference/ReferenceSettings.tsx:193"
       ]
     },
     "Refresh": {
@@ -18404,7 +18363,7 @@
     "Save name": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionProfileEditor.tsx:126"
+        "components/nutrition-setup/NutritionProfileEditor.tsx:125"
       ]
     },
     "Save portion": {
@@ -18416,13 +18375,7 @@
     "Save profile": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionProfileEditor.tsx:92"
-      ]
-    },
-    "Save references": {
-      "part": "core",
-      "refs": [
-        "components/reference/ReferenceSettings.tsx:234"
+        "components/nutrition-setup/NutritionProfileEditor.tsx:91"
       ]
     },
     "Save water to Apple Health": {
@@ -18779,6 +18732,12 @@
       "part": "core",
       "refs": [
         "components/ChartsRingCards.tsx:250"
+      ]
+    },
+    "See foods and history": {
+      "part": "core",
+      "refs": [
+        "components/NutrientTable.tsx:235"
       ]
     },
     "See how you sleep": {
@@ -21852,7 +21811,7 @@
     "Target {reference}": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:138"
+        "components/nutrientProgressModel.ts:160"
       ]
     },
     "Target {target} g": {
@@ -23184,7 +23143,7 @@
     "Trends": {
       "part": "core",
       "refs": [
-        "components/NutrientsScreen.tsx:232",
+        "components/NutrientsScreen.tsx:231",
         "components/navItems.ts:18",
         "lib/gettingStartedModel.ts:217"
       ]
@@ -23767,12 +23726,6 @@
         "components/SigninScreen.tsx:410"
       ]
     },
-    "Use general Daily Values": {
-      "part": "core",
-      "refs": [
-        "components/reference/ReferenceSettings.tsx:237"
-      ]
-    },
     "Use minutes and seconds, like 2:30.": {
       "part": "core",
       "refs": [
@@ -24226,12 +24179,6 @@
       ],
       "more": 1
     },
-    "Vitamin targets": {
-      "part": "core",
-      "refs": [
-        "components/ChartsDetailPages.tsx:129"
-      ]
-    },
     "Vitamins": {
       "part": "core",
       "refs": [
@@ -24244,7 +24191,7 @@
     "Vitamins and choline": {
       "part": "core",
       "refs": [
-        "components/reference/referenceState.ts:217"
+        "components/reference/referenceState.ts:211"
       ]
     },
     "Vitamins and minerals": {
@@ -24594,8 +24541,8 @@
       "part": "core",
       "refs": [
         "components/ChartsBodyCards.tsx:102",
-        "components/ChartsDetailPages.tsx:177",
-        "components/ChartsDetailPages.tsx:180"
+        "components/ChartsDetailPages.tsx:142",
+        "components/ChartsDetailPages.tsx:145"
       ],
       "more": 15
     },
@@ -24769,7 +24716,7 @@
     "What should Mike call you?": {
       "part": "core",
       "refs": [
-        "components/nutrition-setup/NutritionProfileEditor.tsx:100"
+        "components/nutrition-setup/NutritionProfileEditor.tsx:99"
       ]
     },
     "What sounds good?": {
@@ -25619,12 +25566,6 @@
         "lib/storage.ts:439"
       ]
     },
-    "Your exact age ({age}) sets this range. Change your age under Nutrition profile.": {
-      "part": "core",
-      "refs": [
-        "components/reference/ReferenceSettings.tsx:182"
-      ]
-    },
     "Your favorites": {
       "part": "core",
       "refs": [
@@ -25751,12 +25692,6 @@
       "part": "core",
       "refs": [
         "lib/nutrientReference.ts:392"
-      ]
-    },
-    "Your nutrition profile is kept: {summary}. Change it under Nutrition profile.": {
-      "part": "core",
-      "refs": [
-        "components/reference/ReferenceSettings.tsx:216"
       ]
     },
     "Your own activity choice is kept for when you turn this off.": {
@@ -26076,12 +26011,6 @@
       "refs": [
         "components/nutrition-setup/DailyTargetsScreen.tsx:125",
         "components/nutrition-setup/DailyTargetsScreen.tsx:129"
-      ]
-    },
-    "age {age}": {
-      "part": "core",
-      "refs": [
-        "components/reference/ReferenceSettings.tsx:58"
       ]
     },
     "all time": {
@@ -27408,7 +27337,7 @@
     "{amount} of {reference}": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:104"
+        "components/nutrientProgressModel.ts:109"
       ]
     },
     "{amount} protein": {
@@ -27479,7 +27408,7 @@
     "{amount} · reference {reference}": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:98"
+        "components/nutrientProgressModel.ts:103"
       ]
     },
     "{answer}, got it. Tell me a bit more about how that goes for you.": {
@@ -27554,12 +27483,6 @@
       "refs": [
         "components/MikeChatPage.tsx:316",
         "lib/mikeChat.ts:743"
-      ]
-    },
-    "{calories} kcal a day (your goal)": {
-      "part": "core",
-      "refs": [
-        "components/reference/ReferenceSettings.tsx:63"
       ]
     },
     "{calories} per serving": {
@@ -28883,16 +28806,16 @@
         "components/NutrientMap.tsx:299"
       ]
     },
-    "{label}: {amount} {kind}. {status}. Open details": {
+    "{label}: {amount} {kind}. {status}": {
       "part": "core",
       "refs": [
-        "components/NutrientTable.tsx:52"
+        "components/NutrientTable.tsx:198"
       ]
     },
-    "{label}: {amount}. {status}. Open details": {
+    "{label}: {amount}. {status}": {
       "part": "core",
       "refs": [
-        "components/NutrientTable.tsx:53"
+        "components/NutrientTable.tsx:199"
       ]
     },
     "{label}: {percent} of your target, {word}": {
@@ -29725,13 +29648,13 @@
     "{state} · {percent}": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:197"
+        "components/nutrientProgressModel.ts:218"
       ]
     },
     "{status} DV": {
       "part": "core",
       "refs": [
-        "components/NutrientTable.tsx:43"
+        "components/NutrientTable.tsx:164"
       ]
     },
     "{status} · {minutes} min": {

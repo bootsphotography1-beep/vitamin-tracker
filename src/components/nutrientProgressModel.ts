@@ -49,6 +49,11 @@ export interface NutrientProgressRow {
   percent: number | null;
   /** The rendered percentage, e.g. "68%". */
   percentText: string;
+  /** The figure inside the nutrient's ring. The same as `percentText`, except sodium: its ring shows the share of the
+   *  benchmark in its own colour, because sodium is never offered as progress towards a goal. */
+  ringText: string;
+  /** The short amount under a ring: "612/900 mcg", "—/900 mcg", or the amount alone when nothing compares with it. */
+  tileText: string;
   /** 0..1, the EXACT ratio capped at 1: how much of the track is filled. */
   fill: number;
   status: ProgressStatus;
@@ -104,6 +109,17 @@ export function buildProgressAmountText(
   return t("{amount} of {reference}", { amount: amountText, reference: formatReference(referenceValue, referenceUnit) });
 }
 
+/** Room is short under a ring: whole numbers from 100 up, and the unit without its form ("mcg", not "mcg RAE"). The
+ *  exact amounts and full units are one tap away. */
+function buildTileText(id: NutrientId, amount: number | null, referenceValue: number | null, comparable: boolean): string {
+  const unit = NUTRIENT_MAP[id].unit;
+  const short = (value: number | null) => value == null ? EM_DASH
+    : formatGroupedNumber(value, value >= 100 ? 0 : unit !== "g" && value > 0 && value < 2 ? 2 : undefined);
+  const shortUnit = unit.split(" ")[0]!;
+  if (referenceValue == null || !comparable) return amount == null ? EM_DASH : `${short(amount)} ${shortUnit}`;
+  return `${short(amount)}/${short(referenceValue)} ${shortUnit}`;
+}
+
 /** One row of the micronutrient progress list. */
 export function buildProgressRow(
   id: NutrientId,
@@ -115,9 +131,15 @@ export function buildProgressRow(
   const amount = total.sum;
   const amountText = buildProgressAmountText(id, amount, reference.value, reference.unit);
   const partial = amount != null && !total.complete;
+  // The published comparability flags decide whether the food and the reference measure the same chemical form, not an
+  // inference from the units.
+  const info = getNutrientReference(id, profile);
+  const comparable = usesDriTable(profile) ? info.driComparable : info.dvComparable;
 
   const base = {
     id,
+    ringText: EM_DASH,
+    tileText: buildTileText(id, amount, reference.value, comparable),
     label: t(def.label),
     amountText,
     kind: reference.kind,
@@ -154,10 +176,7 @@ export function buildProgressRow(
   }
 
   // A different chemical form: the reference exists, but no percentage may
-  // be offered for it. The published comparability flags decide this — not
-  // an inference from the units.
-  const info = getNutrientReference(id, profile);
-  const comparable = usesDriTable(profile) ? info.driComparable : info.dvComparable;
+  // be offered for it.
   if (!comparable) {
     return {
       ...base,
@@ -181,6 +200,7 @@ export function buildProgressRow(
       ...base,
       percent: null,
       percentText: EM_DASH,
+      ringText: shown,
       fill,
       status: ratio > 1 ? "sodium-above" : "sodium-below",
       statusText: ratio > 1 ? t(STATUS_ABOVE_BENCHMARK) : ratio === 1 ? t(STATUS_AT_BENCHMARK) : t(STATUS_BELOW_BENCHMARK),
@@ -192,6 +212,7 @@ export function buildProgressRow(
     ...base,
     percent,
     percentText: shown,
+    ringText: shown,
     fill,
     status: reached ? "reached" : "below",
     statusText: t("{state} · {percent}", { state: reached ? t("Reached") : t("Below"), percent: shown }),
