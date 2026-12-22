@@ -181,11 +181,11 @@ for (const theme of ["dark", "light"] as const) {
 
     const chips = dialog.locator(".pw-chips");
     await expect(chips).toContainText("Log by text & voice");
-    await expect(chips).toContainText("Connect your AI (MCP)");
+    await expect(chips).not.toContainText("MCP");
     await expect(chips).toContainText("Coach");
     await expect(chips).toContainText("Future features");
-    // Log, Coach, MCP (a paid feature, owner 2026-12-09) and Future features.
-    await expect(dialog.locator(".pw-chip")).toHaveCount(4);
+    // Log, Coach and Future features. Connecting your own AI is free (Fin, 2026-12-22).
+    await expect(dialog.locator(".pw-chip")).toHaveCount(3);
     await expect(dialog.locator(".pw-timer")).toHaveCount(0);
     await expect(dialog.locator(".pw-plans")).toHaveCount(0);
 

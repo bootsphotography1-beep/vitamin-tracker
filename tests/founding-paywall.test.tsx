@@ -83,7 +83,7 @@ describe("FoundingPaywall", () => {
 
     // Three chips, then CTA and microcopy.
     const chips = Array.from(dialog.querySelectorAll(".pw-chip")).map((chip) => chip.textContent?.trim());
-    expect(chips).toEqual(["Log by text & voice", "Coach", "Connect your AI (MCP)", "Future features"]);
+    expect(chips).toEqual(["Log by text & voice", "Coach", "Future features"]);
     for (const benefit of PREMIUM_BENEFITS.slice(0, 3)) {
       expect(text).toContain(benefit.shortLabel ?? benefit.label);
     }

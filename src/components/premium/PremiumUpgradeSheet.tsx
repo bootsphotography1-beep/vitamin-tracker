@@ -147,7 +147,7 @@ export function PremiumUpgradeSheet({
       </p>
 
       <div className="pw-chips pw-stagger">
-        {PREMIUM_BENEFITS.slice(0, 4).map((benefit) => {
+        {PREMIUM_BENEFITS.filter((benefit) => benefit.shortLabel).map((benefit) => {
           const label = benefit.shortLabel ?? benefit.label;
           return (
           <span key={benefit.id} className="pw-chip">

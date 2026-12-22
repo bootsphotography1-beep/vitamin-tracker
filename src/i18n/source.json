@@ -577,7 +577,7 @@
       "refs": [
         "App.tsx:1165",
         "App.tsx:1189",
-        "components/AccountScreen.tsx:106"
+        "components/AccountScreen.tsx:109"
       ],
       "more": 1
     },
@@ -642,7 +642,7 @@
     "Active subscription": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:147"
+        "components/AccountScreen.tsx:150"
       ]
     },
     "Active {active} kcal · Resting {resting} kcal": {
@@ -836,7 +836,7 @@
     "Add food by": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:104"
+        "components/QuickLogScreen.tsx:103"
       ]
     },
     "Add food to see your vitamins and minerals.": {
@@ -979,8 +979,8 @@
       "part": "core",
       "refs": [
         "components/firstmeal/FirstMealAddFood.tsx:279",
-        "components/firstmeal/FirstMealFlow.tsx:59",
-        "components/firstmeal/FirstMealFlow.tsx:68"
+        "components/firstmeal/FirstMealFlow.tsx:58",
+        "components/firstmeal/FirstMealFlow.tsx:67"
       ]
     },
     "Add your name": {
@@ -1620,7 +1620,7 @@
     "Apple Health keeps your activity up to date.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:505"
+        "components/firstmeal/FirstMealFlow.tsx:503"
       ]
     },
     "Apple Health linked": {
@@ -2288,7 +2288,7 @@
       "part": "core",
       "refs": [
         "components/PackageScan.tsx:712",
-        "components/QuickLogScreen.tsx:106"
+        "components/QuickLogScreen.tsx:105"
       ]
     },
     "Barcode foods that aren’t already in our database are added after verification.": {
@@ -3765,7 +3765,7 @@
       "refs": [
         "components/firstmeal/FirstMealChooseMeal.tsx:53",
         "components/firstmeal/FirstMealConfirm.tsx:27",
-        "components/firstmeal/FirstMealFlow.tsx:58"
+        "components/firstmeal/FirstMealFlow.tsx:57"
       ],
       "more": 1
     },
@@ -3954,19 +3954,19 @@
     "Claim closes in {days, plural, one {# day} other {# days}}, {hours, plural, one {# hour} other {# hours}}, {minutes, plural, one {# minute} other {# minutes}}": {
       "part": "core",
       "refs": [
-        "lib/premiumOffer.ts:199"
+        "lib/premiumOffer.ts:198"
       ]
     },
     "Claim closes in {days}d {hours}h": {
       "part": "core",
       "refs": [
-        "lib/premiumOffer.ts:198"
+        "lib/premiumOffer.ts:197"
       ]
     },
     "Claim free Premium": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:160"
+        "components/AccountScreen.tsx:163"
       ]
     },
     "Claim it once and you'll never pay for Mike.": {
@@ -4493,7 +4493,7 @@
       "part": "core",
       "refs": [
         "components/ConnectedAgentsScreen.tsx:126",
-        "components/QuickLogScreen.tsx:156"
+        "components/QuickLogScreen.tsx:154"
       ]
     },
     "Connect my AI agent": {
@@ -4511,13 +4511,7 @@
     "Connect your AI": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:110"
-      ]
-    },
-    "Connect your AI (MCP)": {
-      "part": "core",
-      "refs": [
-        "lib/premiumOffer.ts:42"
+        "components/firstmeal/FirstMealFlow.tsx:109"
       ]
     },
     "Connect your AI agent": {
@@ -4631,7 +4625,7 @@
       "refs": [
         "components/DeleteAccountSheet.tsx:324",
         "components/firstmeal/FirstMealConnectAgent.tsx:344",
-        "components/firstmeal/FirstMealFlow.tsx:829"
+        "components/firstmeal/FirstMealFlow.tsx:816"
       ],
       "more": 15
     },
@@ -5069,7 +5063,7 @@
     "Couldn’t finish setup. Try again.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:527"
+        "components/firstmeal/FirstMealFlow.tsx:525"
       ]
     },
     "Couldn’t identify the food. Add it below or retake the photo.": {
@@ -5381,8 +5375,8 @@
       "part": "core",
       "refs": [
         "components/SigninScreen.tsx:378",
-        "components/firstmeal/FirstMealFlow.tsx:225",
-        "components/firstmeal/FirstMealFlow.tsx:71"
+        "components/firstmeal/FirstMealFlow.tsx:223",
+        "components/firstmeal/FirstMealFlow.tsx:70"
       ]
     },
     "Create your free account to lock it in": {
@@ -6024,7 +6018,7 @@
     "Delete": {
       "part": "core",
       "refs": [
-        "components/SwipeableFoodRow.tsx:395",
+        "components/SwipeableFoodRow.tsx:399",
         "components/train/Plans.tsx:196",
         "components/train/SwipeRow.tsx:168"
       ]
@@ -6032,7 +6026,7 @@
     "Delete account": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:180",
+        "components/AccountScreen.tsx:183",
         "components/DeleteAccountSheet.tsx:391"
       ]
     },
@@ -6116,7 +6110,7 @@
     "Delete {name}": {
       "part": "core",
       "refs": [
-        "components/SwipeableFoodRow.tsx:387",
+        "components/SwipeableFoodRow.tsx:391",
         "components/supplements/LogSupplementSheet.tsx:747"
       ]
     },
@@ -7484,7 +7478,7 @@
     "Every future Premium feature": {
       "part": "core",
       "refs": [
-        "lib/premiumOffer.ts:43"
+        "lib/premiumOffer.ts:42"
       ]
     },
     "Every logged day": {
@@ -7508,7 +7502,7 @@
     "Everything already saves privately": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:132"
+        "components/AccountScreen.tsx:135"
       ]
     },
     "Evidence about chromium's role in human health is mixed. Researchers have studied its possible involvement in glucose metabolism.": {
@@ -7611,7 +7605,7 @@
     "Export and backup": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:169",
+        "components/AccountScreen.tsx:172",
         "components/PreferencesScreen.tsx:557"
       ]
     },
@@ -7842,8 +7836,8 @@
     "Favorites": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:294",
-        "components/QuickLogScreen.tsx:295"
+        "components/QuickLogScreen.tsx:292",
+        "components/QuickLogScreen.tsx:293"
       ]
     },
     "Favourite {name}": {
@@ -8015,7 +8009,7 @@
     "First meal progress": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:707",
+        "components/firstmeal/FirstMealFlow.tsx:694",
         "components/firstmeal/MealStepProgress.tsx:7"
       ]
     },
@@ -8340,7 +8334,7 @@
     "Foods you log show up here.": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:321"
+        "components/QuickLogScreen.tsx:319"
       ]
     },
     "Foods you made": {
@@ -8459,7 +8453,7 @@
     "Founding member": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:146",
+        "components/AccountScreen.tsx:149",
         "components/premium/FoundingPaywall.tsx:101",
         "components/premium/PaywallClaimedScreen.tsx:156"
       ]
@@ -8524,7 +8518,7 @@
     "Free forever if you claim by Dec 20": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:161"
+        "components/AccountScreen.tsx:164"
       ]
     },
     "Free plan": {
@@ -8717,7 +8711,7 @@
     "Future features": {
       "part": "core",
       "refs": [
-        "lib/premiumOffer.ts:43"
+        "lib/premiumOffer.ts:42"
       ]
     },
     "GLP-1": {
@@ -9423,7 +9417,7 @@
     "Hide Log with your agent": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:164"
+        "components/QuickLogScreen.tsx:162"
       ]
     },
     "Hide foods": {
@@ -10735,13 +10729,13 @@
     "Last day · {hms}": {
       "part": "core",
       "refs": [
-        "lib/premiumOffer.ts:161"
+        "lib/premiumOffer.ts:160"
       ]
     },
     "Last day, {hours, plural, one {# hour} other {# hours}}, {minutes, plural, one {# minute} other {# minutes}} left": {
       "part": "core",
       "refs": [
-        "lib/premiumOffer.ts:178"
+        "lib/premiumOffer.ts:177"
       ]
     },
     "Last night": {
@@ -10765,7 +10759,7 @@
     "Last synced {time}": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:100"
+        "components/AccountScreen.tsx:103"
       ]
     },
     "Last week": {
@@ -10801,8 +10795,8 @@
     "Latest": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:316",
-        "components/QuickLogScreen.tsx:317"
+        "components/QuickLogScreen.tsx:314",
+        "components/QuickLogScreen.tsx:315"
       ]
     },
     "Lats": {
@@ -11003,7 +10997,7 @@
     "Let’s set you up": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:748"
+        "components/firstmeal/FirstMealFlow.tsx:735"
       ]
     },
     "Library": {
@@ -11498,7 +11492,7 @@
     "Log this {meal} again?": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:359"
+        "components/QuickLogScreen.tsx:357"
       ]
     },
     "Log to {meal}": {
@@ -11553,7 +11547,7 @@
     "Log with your agent": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:154"
+        "components/QuickLogScreen.tsx:152"
       ]
     },
     "Log without nutrients": {
@@ -11596,7 +11590,7 @@
     "Log your first meal — {description}": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:690"
+        "components/firstmeal/FirstMealFlow.tsx:677"
       ]
     },
     "Log your next meal to make it {count} in a row": {
@@ -11614,7 +11608,7 @@
     "Log {count, plural, one {# selected food} other {# selected foods}}?": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:360"
+        "components/QuickLogScreen.tsx:358"
       ]
     },
     "Log {meal}": {
@@ -12480,7 +12474,7 @@
     "Manage in App Store": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:153"
+        "components/AccountScreen.tsx:156"
       ]
     },
     "Manage subscription": {
@@ -12679,13 +12673,13 @@
     "Meal saved": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:70"
+        "components/firstmeal/FirstMealFlow.tsx:69"
       ]
     },
     "Meal step {step} of {total}": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:702"
+        "components/firstmeal/FirstMealFlow.tsx:689"
       ]
     },
     "Meal sync": {
@@ -13773,7 +13767,7 @@
     "Never see a paywall again": {
       "part": "core",
       "refs": [
-        "lib/premiumOffer.ts:44"
+        "lib/premiumOffer.ts:43"
       ]
     },
     "Never sent: your name, email, account ID, the rest of your diary, your goals, or any Apple Health data.": {
@@ -14675,7 +14669,7 @@
     "Not synced yet": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:101"
+        "components/AccountScreen.tsx:104"
       ]
     },
     "Not through the air, since penguin wings turned into flippers, and underwater they are brilliant fliers in their own way. They get their fuel from fish, so they would approve of a protein-rich lunch. What have you eaten today?": {
@@ -14879,7 +14873,7 @@
     "Nutrient notifications": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:113"
+        "components/firstmeal/FirstMealFlow.tsx:112"
       ]
     },
     "Nutrient nudges": {
@@ -14993,13 +14987,13 @@
     "Nutrition profile saved": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:813"
+        "components/firstmeal/FirstMealFlow.tsx:800"
       ]
     },
     "Nutrition setup": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:227"
+        "components/firstmeal/FirstMealFlow.tsx:225"
       ]
     },
     "Nuts, seeds, beans, whole grains, and leafy greens.": {
@@ -15044,7 +15038,7 @@
     "Offer ended": {
       "part": "core",
       "refs": [
-        "lib/premiumOffer.ts:131"
+        "lib/premiumOffer.ts:130"
       ]
     },
     "Offline": {
@@ -16296,7 +16290,7 @@
     "Premium, free forever": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:147"
+        "components/AccountScreen.tsx:150"
       ]
     },
     "Prep one base and a few toppings ahead. Use leftovers for the next meal and add herbs or a squeeze of lemon when you serve it.": {
@@ -17065,7 +17059,7 @@
     "Quick Add": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:114"
+        "components/QuickLogScreen.tsx:113"
       ]
     },
     "Quick Log": {
@@ -17078,7 +17072,7 @@
     "Quick Log and personal coaching": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:161"
+        "components/AccountScreen.tsx:164"
       ]
     },
     "Quick Log is included for founding members. You can log meals anytime with Add food on Today.": {
@@ -17697,7 +17691,7 @@
     "Removes your diary, foods and meals.": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:181"
+        "components/AccountScreen.tsx:184"
       ]
     },
     "Rename meal": {
@@ -17747,7 +17741,7 @@
     "Repeating {meal} from {date}": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:373"
+        "components/QuickLogScreen.tsx:371"
       ]
     },
     "Replace everything": {
@@ -18238,7 +18232,7 @@
     "Review your meal": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:69"
+        "components/firstmeal/FirstMealFlow.tsx:68"
       ]
     },
     "Review your {meal}": {
@@ -18758,7 +18752,7 @@
       "part": "core",
       "refs": [
         "components/PackageScan.tsx:428",
-        "components/QuickLogScreen.tsx:110",
+        "components/QuickLogScreen.tsx:109",
         "components/VoiceFoodLogCard.tsx:309"
       ]
     },
@@ -19732,7 +19726,7 @@
     "Sign out": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:171"
+        "components/AccountScreen.tsx:174"
       ]
     },
     "Sign up": {
@@ -19744,14 +19738,14 @@
     "Sign up or sign in": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:131"
+        "components/AccountScreen.tsx:134"
       ]
     },
     "Sign-in": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:109",
-        "components/AccountScreen.tsx:127"
+        "components/AccountScreen.tsx:112",
+        "components/AccountScreen.tsx:130"
       ]
     },
     "Sign-in did not return a session. Please try again.": {
@@ -19836,7 +19830,7 @@
     "Signed out": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:58"
+        "components/AccountScreen.tsx:61"
       ]
     },
     "Signed out here.": {
@@ -19863,7 +19857,7 @@
     "Signing out…": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:171"
+        "components/AccountScreen.tsx:174"
       ]
     },
     "Signing up is optional. You can use Mike privately here and create an account anytime in Settings.": {
@@ -21161,7 +21155,7 @@
     "Step {step} of {total}: {label}": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:710",
+        "components/firstmeal/FirstMealFlow.tsx:697",
         "components/firstmeal/FirstMealNameStep.tsx:103",
         "components/firstmeal/MealStepProgress.tsx:8"
       ]
@@ -21739,7 +21733,7 @@
     "Sync": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:115"
+        "components/AccountScreen.tsx:118"
       ]
     },
     "Sync Apple Health workouts": {
@@ -22547,7 +22541,7 @@
     "These foods will go into {destination} · {meal}": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:387"
+        "components/QuickLogScreen.tsx:385"
       ]
     },
     "These verified meals fit your request and preferences.": {
@@ -24087,7 +24081,7 @@
     "View pass": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:151"
+        "components/AccountScreen.tsx:154"
       ]
     },
     "View recipe steps": {
@@ -24822,7 +24816,7 @@
     "Welcome": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:66"
+        "components/firstmeal/FirstMealFlow.tsx:65"
       ]
     },
     "Welcome back, {name}.": {
@@ -25403,7 +25397,7 @@
     "You can log a meal whenever you’re ready.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:402"
+        "components/firstmeal/FirstMealFlow.tsx:400"
       ]
     },
     "You can still add or edit food.": {
@@ -25660,7 +25654,7 @@
     "Your daily calorie goal is set.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:497"
+        "components/firstmeal/FirstMealFlow.tsx:495"
       ]
     },
     "Your daily calorie goal is {energy} kcal, the number you set yourself. I use it as it is, and it stays the same when your weight or activity changes.": {
@@ -25690,20 +25684,20 @@
     "Your daily targets": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:112",
+        "components/firstmeal/FirstMealFlow.tsx:111",
         "components/firstmeal/FirstMealTargetsReveal.tsx:176"
       ]
     },
     "Your daily targets are tuned to you.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:498"
+        "components/firstmeal/FirstMealFlow.tsx:496"
       ]
     },
     "Your data": {
       "part": "core",
       "refs": [
-        "components/AccountScreen.tsx:167"
+        "components/AccountScreen.tsx:170"
       ]
     },
     "Your day": {
@@ -25799,7 +25793,7 @@
     "Your first name": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:109",
+        "components/firstmeal/FirstMealFlow.tsx:108",
         "components/firstmeal/FirstMealNameStep.tsx:103"
       ]
     },
@@ -25830,7 +25824,7 @@
     "Your journey starts now": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:111"
+        "components/firstmeal/FirstMealFlow.tsx:110"
       ]
     },
     "Your journey starts now, {name}.": {
@@ -25866,7 +25860,7 @@
     "Your meal couldn't be saved. Your foods are still here.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:673",
+        "components/firstmeal/FirstMealFlow.tsx:660",
         "components/firstmeal/FirstMealReview.tsx:111"
       ]
     },
@@ -26118,7 +26112,7 @@
     "Your {meal} is already in your diary.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:492"
+        "components/firstmeal/FirstMealFlow.tsx:490"
       ]
     },
     "Your {parts} preferences": {
@@ -26952,7 +26946,7 @@
     "no longer available": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:280"
+        "components/QuickLogScreen.tsx:278"
       ]
     },
     "no product matched this barcode": {
@@ -28289,7 +28283,7 @@
     "{days, plural, one {# day} other {# days}} · {hms} left": {
       "part": "core",
       "refs": [
-        "lib/premiumOffer.ts:197"
+        "lib/premiumOffer.ts:196"
       ]
     },
     "{days, plural, one {day in a row} other {days in a row}}": {
@@ -28367,7 +28361,7 @@
     "{description}. {count, plural, one {# food} other {# foods}} in your draft for {date}.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:697"
+        "components/firstmeal/FirstMealFlow.tsx:684"
       ]
     },
     "{done} of 3 done. Each one fills the ring.": {
@@ -29235,8 +29229,8 @@
     "{meal} picks": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:310",
-        "components/QuickLogScreen.tsx:311"
+        "components/QuickLogScreen.tsx:308",
+        "components/QuickLogScreen.tsx:309"
       ]
     },
     "{meal} tomorrow": {
@@ -29377,7 +29371,7 @@
     "{name} connected": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:156"
+        "components/QuickLogScreen.tsx:154"
       ]
     },
     "{name} copy": {
@@ -29932,7 +29926,7 @@
     "{step} — {screen} confirmation": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:233"
+        "components/firstmeal/FirstMealFlow.tsx:231"
       ]
     },
     "{summary} + {count} more · {minutes} min": {

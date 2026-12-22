@@ -8,6 +8,8 @@ import { foundingRingSuccessAtMs } from "../src/components/premium/foundingRingM
 import { TodayPremiumBanner } from "../src/components/premium/TodayPremiumBanner";
 import { DiaryNutrientPreview } from "../src/components/DiaryNutrientPreview";
 import { AccountScreen } from "../src/components/AccountScreen";
+import { PremiumProvider } from "../src/state/PremiumContext";
+import { applyRemoteFeatureFlags, resetFeatureFlagsForTests, setFeatureFlagOverridesForTests } from "../src/lib/featureFlags";
 import { computeTotals } from "../src/lib/nutrition";
 import {
   buildCaloriesLeft,
@@ -33,6 +35,7 @@ const mockAuthState = {
 
 vi.mock("../src/state/AuthContext", () => ({
   useAuth: () => mockAuthState,
+  useAuthOptional: () => mockAuthState,
 }));
 
 vi.mock("../src/state/AppStateContext", () => ({
@@ -417,18 +420,26 @@ describe("AccountScreen Founding Member / Claim row", () => {
     expect(openPaywall).toHaveBeenCalledWith("account");
   });
 
-  it("shows Mike Pro once the founding offer closes", () => {
-    renderNode(
-      <PremiumPaywallContext.Provider
-        value={makePaywallContext({
-          isClaimed: false,
-          isOfferOpen: false,
-        })}
-      >
+  const closedOffer = () => (
+    <PremiumProvider>
+      <PremiumPaywallContext.Provider value={makePaywallContext({ isClaimed: false, isOfferOpen: false })}>
         <AccountScreen />
-      </PremiumPaywallContext.Provider>,
-    );
+      </PremiumPaywallContext.Provider>
+    </PremiumProvider>
+  );
 
+  it("sells nothing once the founding offer closes and paywalls are not live, even with the PostHog flag on", () => {
+    applyRemoteFeatureFlags({ paywall_enabled: true });
+    renderNode(closedOffer());
+    expect(container.querySelector('[data-testid="account-premium-row"]')).toBeNull();
+    expect(container.textContent).not.toContain("Mike Pro");
+    resetFeatureFlagsForTests();
+  });
+
+  it("shows Mike Pro once the founding offer closes and paywalls are on sale", () => {
+    setFeatureFlagOverridesForTests({ paywall_enabled: true });
+    renderNode(closedOffer());
     expect(container.querySelector('[data-testid="account-premium-row"]')?.textContent).toContain("Mike Pro");
+    act(() => resetFeatureFlagsForTests());
   });
 });

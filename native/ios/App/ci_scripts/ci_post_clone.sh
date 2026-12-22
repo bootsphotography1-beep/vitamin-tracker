@@ -77,7 +77,7 @@ export VITE_SUPABASE_ANON_KEY="${VITE_SUPABASE_ANON_KEY:-sb_publishable_O-ScUFmT
 export VITE_RECIPE_AI_URL="${VITE_RECIPE_AI_URL:-https://lunogrxfxqgvblyarchc.supabase.co/functions/v1/mike-chat}"
 export VITE_RECIPE_AI_ALLOW_GUEST="${VITE_RECIPE_AI_ALLOW_GUEST:-true}"
 # Mike MCP server (owner, 2026-12-09: "MCP server should be on for this build"). Connecting your
-# own AI is Premium-only in the app (PreferencesScreen / FirstMealFlow).
+# own AI is free for everyone (Fin, 2026-12-22): Settings, Quick Log and the last onboarding step offer it.
 export VITE_AGENT_MCP_URL="${VITE_AGENT_MCP_URL:-https://mike-mcp.bootsphotography1.workers.dev}"
 # PostHog project key is a public, write-only client token (it ships inside the app bundle).
 export VITE_POSTHOG_KEY="${VITE_POSTHOG_KEY:-phc_wiD3P8JEPeozckDs6GgSA9MjNJi5v96PLUcPfynWGptM}"

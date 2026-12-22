@@ -26,7 +26,6 @@ import { requestConnectedAgents } from "../lib/agentsRequest";
 import { setDevicePrefs, useDevicePrefs } from "../state/devicePrefs";
 import { listGrants, agentMcpBaseUrl } from "../lib/agentGrants";
 import { useAuthOptional } from "../state/AuthContext";
-import { usePremiumOptional } from "../state/PremiumContext";
 import { isUuid } from "../lib/sync/types";
 import { microShares } from "../lib/v7Micros";
 import type { Food } from "../data/foodTypes";
@@ -118,15 +117,14 @@ function LogTabs({ onSelectMode }: { onSelectMode?: (mode: "Search" | "Barcode" 
   );
 }
 
-/** "Log with your agent": the way into Connect an agent. Shown where connected agents exist (signed in, Premium, server set up)
+/** "Log with your agent": the way into Connect an agent. Free for everyone, so shown where connected agents exist (signed in, server set up)
  *  until it is dismissed with the x; dismissing is remembered on this device and Profile › Connected agents still reaches the screen. */
 function AgentRow() {
   const t = useT();
   const { dispatch } = useAppState();
   const auth = useAuthOptional();
-  const premium = usePremiumOptional();
   const { agentRowDismissed } = useDevicePrefs();
-  const available = auth?.status === "authenticated" && isUuid(auth.user?.id) && agentMcpBaseUrl() !== null && premium?.isPremium === true;
+  const available = auth?.status === "authenticated" && isUuid(auth.user?.id) && agentMcpBaseUrl() !== null;
   const [connected, setConnected] = useState<string | null>(null);
   useEffect(() => {
     if (!available || agentRowDismissed) return undefined;

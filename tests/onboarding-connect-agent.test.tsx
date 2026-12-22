@@ -5,7 +5,6 @@ import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { ReminderProvider } from "../src/state/ReminderContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
-import { PREMIUM_PAYWALL_STORAGE_KEY } from "../src/lib/premiumOffer";
 import { FirstMealFlow } from "../src/components/firstmeal/FirstMealFlow";
 import { FirstMealConnectAgent } from "../src/components/firstmeal/FirstMealConnectAgent";
 import { haptic } from "../src/lib/haptics";
@@ -26,8 +25,8 @@ vi.mock("../src/lib/sfx", async (importOriginal) => {
 });
 
 /* "Connect your AI agent": the optional step after the account. It opens on a Yes / Not right now
- * choice, and Yes shows how to connect. It is offered only when VITE_AGENT_MCP_URL is set, the
- * person has Premium and the walkthrough is a first run (not a replay from You). Every
+ * choice, and Yes shows how to connect. It is offered to every signed-in person, Premium or not, when
+ * VITE_AGENT_MCP_URL is set and the walkthrough is a first run (not a replay from You). Every
  * other way out of the walkthrough (guest, deferred, unset URL) must behave as it always did. */
 
 const MCP_BASE = "https://mike-mcp.example.workers.dev";
@@ -62,14 +61,6 @@ function withProviders(node: ReactNode) {
   );
 }
 
-
-/** Connecting your own AI is Premium-only (owner, 2026-12-09). These tests cover the page itself,
- *  so the device carries a founding claim: once the account signs in, it is Premium. */
-function seedFoundingClaim(): void {
-  window.localStorage.setItem(PREMIUM_PAYWALL_STORAGE_KEY, JSON.stringify({
-    variant: "claim", firstShownAt: null, dismissedAt: null, claimedAt: null, pendingClaimAt: "2026-12-01T10:00:00.000Z",
-  }));
-}
 
 /** Shows the view the app is on, so a test can see where the run landed. */
 function ViewProbe() {
@@ -131,8 +122,8 @@ function stubSignIn(): void {
           access_token: jwt,
           refresh_token: "refresh-agent",
           expires_in: 3600,
-          // A founding member: connecting your own AI is Premium-only (owner, 2026-12-09).
-          user: { id: "user-agent", email: EMAIL, user_metadata: { founding_premium_claimed_at: "2026-12-01T10:00:00.000Z" } },
+          // A free account: connecting your own AI is free for everyone (Fin, 2026-12-22).
+          user: { id: "user-agent", email: EMAIL, user_metadata: {} },
         }),
       } as Response;
     }
@@ -222,7 +213,6 @@ function stubClipboard(writeText: (text: string) => Promise<void>): ReturnType<t
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   window.localStorage.clear();
-  seedFoundingClaim();
   resetAnalyticsForTests();
   records = [];
   unsubscribe = onAnalyticsEvent((record) => records.push(record));
@@ -475,11 +465,9 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
         accessToken: "token-agent",
         refreshToken: "refresh-agent",
         expiresAt: Date.now() + 3_600_000,
-        user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: EMAIL, foundingPremiumClaimedAt: "2026-12-01T10:00:00.000Z" },
+        user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: EMAIL },
       }),
     );
-    // Founding Premium now comes from the Supabase mike_pro row, not account metadata.
-    window.localStorage.setItem("mike:entitlements:v1", JSON.stringify({ userId: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", rows: [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }], fetchedAt: Date.now() }));
     vi.spyOn(globalThis, "fetch").mockImplementation(
       async () => ({ ok: false, status: 400, json: async () => ({}) }) as Response,
     );
@@ -507,7 +495,6 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
     expect(currentView(host)).toBe("diary");
     expect(runIsClosed()).toBe(true);
   });
-    window.localStorage.setItem("mike:entitlements:v1", JSON.stringify({ userId: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", rows: [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }], fetchedAt: Date.now() }));
 
   it("signed in with the URL unset: skipping targets closes the run straight away", async () => {
     vi.stubEnv("VITE_AGENT_MCP_URL", "");

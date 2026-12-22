@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 /** The optional "Connect your AI agent" step, reached through the real first run by a signed-in
- *  Premium account. Needs the MCP server's URL in the build:
+ *  free account. Needs the MCP server's URL in the build:
  *
  *    VITE_AGENT_MCP_URL=https://mike-mcp.bootsphotography1.workers.dev npx playwright test onboarding-connect-agent
  *
@@ -12,7 +12,7 @@ const MCP = process.env.VITE_AGENT_MCP_URL ?? "";
 const SHOTS = process.env.CONNECT_AGENT_SHOTS;
 const S_CURVE = "cubic-bezier(0.65, 0, 0.35, 1)";
 const USER = "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24";
-const ROWS = [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }];
+const ROWS: unknown[] = []; // no Premium: connecting your own AI is free
 
 test.skip(!MCP, "Needs VITE_AGENT_MCP_URL.");
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, permissions: ["clipboard-read", "clipboard-write"] });

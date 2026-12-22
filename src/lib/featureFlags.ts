@@ -2,9 +2,9 @@
  * Mike — remote feature flags (PostHog project flags) with safe local defaults.
  *
  * Three boolean flags drive Build 162's money and stability switches:
- *  - `paywall_enabled`         (default OFF)  the hard paywall: Ask Mike and AI food scan
- *                                             past their free daily allowance. Fin flips it
- *                                             on in PostHog when ready (premiumGate.ts).
+ *  - `paywall_enabled`         (default OFF)  the hard paywall (premiumGate.ts). Only read once
+ *                                             `PAYWALLS_LIVE` below is true: until Mike is on the
+ *                                             App Store no paywall opens, whatever PostHog says.
  *  - `revenuecat_enabled`      (default ON)   offer RevenueCat purchases, restore and the
  *                                             Customer Center. Off is a kill switch for
  *                                             selling only: an active `mike_pro` entitlement
@@ -27,6 +27,14 @@ export const FEATURE_FLAG_DEFAULTS: Readonly<Record<FeatureFlagName, boolean>> =
   revenuecat_enabled: true,
   crash_reporting_enabled: true,
 });
+
+/**
+ * The App Store launch switch (Fin, 2026-12-22): no paywall is shown to anyone before Mike ships on the App Store.
+ * While this is false, `paywall_enabled` always reads off, so a flag flipped in PostHog, or one cached on a device,
+ * cannot open a paywall. To sell Mike Pro at launch: set it to true, ship that build, then turn `paywall_enabled` on
+ * in PostHog. Test overrides still win, so the paywalls stay covered by tests meanwhile.
+ */
+export const PAYWALLS_LIVE: boolean = false;
 
 export const FEATURE_FLAGS_STORAGE_KEY = "mike:feature-flags:v1";
 
@@ -85,9 +93,10 @@ function notify(): void {
   }
 }
 
-/** The current value of a flag: test override, then the last PostHog value, then the safe default. */
+/** The current value of a flag: test override, then the launch switch, then the last PostHog value, then the safe default. */
 export function getFeatureFlag(name: FeatureFlagName): boolean {
   if (typeof overrides[name] === "boolean") return overrides[name]!;
+  if (name === "paywall_enabled" && !PAYWALLS_LIVE) return false;
   hydrateOnce();
   const value = remote[name];
   return typeof value === "boolean" ? value : FEATURE_FLAG_DEFAULTS[name];
