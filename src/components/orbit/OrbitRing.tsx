@@ -71,7 +71,8 @@ export function macroArcs(protein: number | null | undefined, carbs: number | nu
   let from = 0;
   return (["protein", "carbs", "fat"] as const).map((key, i) => {
     const share = total > 0 ? kcal[i]! / total : 0;
-    const arc = { key, from: from + space / 2, length: Math.max(0, share - space), color: `var(--orb-${key})` };
+    const length = Math.max(0, share - space);
+    const arc = { key, from: Math.min(from + space / 2, 1 - length), length, color: `var(--orb-${key})` };
     from += share;
     return arc;
   });

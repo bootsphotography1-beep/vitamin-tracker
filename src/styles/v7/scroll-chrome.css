@@ -1,23 +1,26 @@
 /*
  * Scroll chrome B, "Clean header" (Fin's pick, 2026-12-22). No gradient at the top: the page ends on the header's edge.
- * At rest that edge is square and full width; once the page has moved, the scroller draws in to the cards' own gutter and
- * takes their corners, so content slides under one crisp shape. At the bottom the page runs on behind a solid dock and
+ * At rest that edge is square and full width; once the page has moved, its top corners draw in to the cards'
+ * own gutter and curve, so content slides under one crisp shape. At the bottom the page runs on behind a solid dock and
  * fades out over the last stretch.
  */
 .mike-refresh-surface > .scroll-viewport {
   --page-fade: calc(82px + var(--safe-bottom, 0px));
   /* An S-curve in stops: a straight fade shows a visible start line. */
   --page-mask: linear-gradient(to bottom, #000 calc(100% - var(--page-fade)), rgba(0, 0, 0, 0.93) calc(100% - var(--page-fade) * 0.84), rgba(0, 0, 0, 0.74) calc(100% - var(--page-fade) * 0.68), rgba(0, 0, 0, 0.5) calc(100% - var(--page-fade) * 0.52), rgba(0, 0, 0, 0.26) calc(100% - var(--page-fade) * 0.36), rgba(0, 0, 0, 0.07) calc(100% - var(--page-fade) * 0.2), transparent calc(100% - 4px));
+  /* Same number of points in both, so one shape moves into the other: the top corners at the cards' gutter, full width below (slanted, so a card's shadow has no hard start). */
+  --page-edge-rest: polygon(0px 0px, 0px 0px, 0px 0px, 0px 0px, 0px 0px, 0px 0px, 0px 0px, 0px 0px, 0px 0px, 0px 0px, 100% 0px, 100% 0px, 100% 0px, 100% 0px, 100% 0px, 100% 0px, 100% 0px, 100% 0px, 100% 0px, 100% 0px, 100% 100%, 0px 100%);
+  --page-edge: polygon(0px 64px, 18px 24px, 18.5px 19.3px, 19.8px 14.8px, 22px 10.7px, 25px 7px, 28.7px 4px, 32.8px 1.8px, 37.3px 0.5px, 42px 0px, calc(100% - 42px) 0px, calc(100% - 37.3px) 0.5px, calc(100% - 32.8px) 1.8px, calc(100% - 28.7px) 4px, calc(100% - 25px) 7px, calc(100% - 22px) 10.7px, calc(100% - 19.8px) 14.8px, calc(100% - 18.5px) 19.3px, calc(100% - 18px) 24px, 100% 64px, 100% 100%, 0px 100%);
   -webkit-mask-image: var(--page-mask);
   mask-image: var(--page-mask);
-  -webkit-clip-path: inset(0px 0px 0px 0px round 0px 0px 0px 0px);
-  clip-path: inset(0px 0px 0px 0px round 0px 0px 0px 0px);
+  -webkit-clip-path: var(--page-edge-rest);
+  clip-path: var(--page-edge-rest);
   transition: clip-path 300ms cubic-bezier(0.65, 0, 0.35, 1), -webkit-clip-path 300ms cubic-bezier(0.65, 0, 0.35, 1);
 }
 /* A sideways tab swipe needs the whole width, so the shape opens again while it moves. */
 .mike-refresh-surface > .scroll-viewport[data-scrolled-under="true"]:not(:has([data-tab-swipe-active])) {
-  -webkit-clip-path: inset(0px 18px 0px 18px round 24px 24px 0px 0px);
-  clip-path: inset(0px 18px 0px 18px round 24px 24px 0px 0px);
+  -webkit-clip-path: var(--page-edge);
+  clip-path: var(--page-edge);
 }
 
 /* The dock floats over the page. Only its buttons take touches: the strip around them belongs to the page. */
