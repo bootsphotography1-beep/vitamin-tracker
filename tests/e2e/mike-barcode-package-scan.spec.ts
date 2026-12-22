@@ -18,7 +18,7 @@ const BARCODE = "036000291452";
 
 const LABEL_REPLY = {
   name: "Honey oat clusters",
-  brand: "Northfield",
+  brand: "Sprouts Farmers Market",
   category: "Breakfast cereal",
   serving: { text: "1 cup (40 g)", amount: 1, unit: "cup", metricAmount: 40, metricUnit: "g", perHundred: false },
   servingsPerContainer: 9,
@@ -51,11 +51,11 @@ async function seed(page: Page, width: number, height: number): Promise<Seen> {
   });
   await page.route(/^https?:\/\/(?!localhost:)/, route => route.abort());
   const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
-  // Supabase (fake origin): the USDA barcode function knows nothing, sync answers empty, auth answers the user.
+  // Supabase (fake origin): the mobile barcode function knows nothing, sync answers empty, auth answers the user.
   await page.route("https://sync-test.invalid/**", (route: Route) => {
     const url = route.request().url();
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-    if (/\/functions\/v1\/usda-barcode/.test(url)) return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify({ status: "not-found" }) });
+    if (/\/functions\/v1\/(?:usda|off)-barcode/.test(url)) return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify({ status: "not-found" }) });
     return route.fulfill({
       status: 200, headers: cors, contentType: "application/json",
       body: /\/auth\/v1\/user/.test(url) ? JSON.stringify({ id: "e2e-user", email: "person@example.invalid" }) : "[]",
@@ -63,7 +63,7 @@ async function seed(page: Page, width: number, height: number): Promise<Seen> {
   });
   // Open Food Facts doesn't know the product either.
   await page.route(/openfoodfacts\.org/, route => route.fulfill({ status: 404, headers: cors, contentType: "application/json", body: JSON.stringify({ status: 0, status_verbose: "product not found" }) }));
-  // The first read can't make out the label; Try again reads it.
+  // The first read can't make out the label; Retaking reads it.
   await page.route(GATEWAY + "/**", async (route: Route) => {
     const request = route.request();
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
@@ -83,7 +83,6 @@ async function seed(page: Page, width: number, height: number): Promise<Seen> {
     localStorage.setItem("mike.device-prefs.v1", JSON.stringify({ glp1: "no", agentRowDismissed: true }));
     const claimed = "2026-12-01T10:00:00.000Z";
     localStorage.setItem("mike:premium-paywall:v1", JSON.stringify({ variant: "claim", firstShownAt: claimed, dismissedAt: claimed, claimedAt: claimed }));
-    localStorage.setItem("mike:cloud-ai-consent:v2", "granted");
     localStorage.setItem("mike:auth-session:v1", JSON.stringify({ accessToken: token, refreshToken: "refresh", expiresAt: Date.now() + 8 * 3_600_000, user: { id: "e2e-user", email: "person@example.invalid" } }));
     localStorage.setItem("bloom:v1", JSON.stringify({
       version: 1, diary: [], customFoods: [], preferences: { diet: "none", exclusions: [] }, demo: false, savedPortions: [],
@@ -159,25 +158,59 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
     await expect(reading.getByRole("button", { name: "Type it in" })).toBeVisible();
     await checkLayout(page, `04-reading-${width}-${mode}`);
 
-    // 5. An unreadable label says so, with Try again and Type it in.
+    // 5. An unreadable label says so, with Retake label and Type it in.
     await expect(reading.getByRole("heading", { name: "Label not read" })).toBeVisible();
-    await expect(reading.getByRole("alert")).toHaveText("Couldn’t read that label. Try again in better light, or type it in.");
+    await expect(reading.getByRole("alert")).toContainText("Nutrition Facts");
     await checkLayout(page, `05-not-read-${width}-${mode}`);
     expect(seen.labelScan[0]).toMatchObject({ barcode: BARCODE });
     expect(String((seen.labelScan[0].label as { data: string }).data)).toMatch(/^data:image\//);
     expect(String((seen.labelScan[0].front as { data: string }).data)).toMatch(/^data:image\//);
 
-    // 6. Try again reads it into an editable food.
-    await reading.getByRole("button", { name: "Try again" }).click();
+    // 6. Retaking reads it into an editable food.
+    await reading.getByRole("button", { name: "Retake label" }).click();
+    await expect(camera.locator(".package-stage")).toHaveAttribute("data-shape", "label");
+    expect(seen.labelScan).toHaveLength(1);
+    await page.getByTestId("package-shutter").click();
+    await expect(camera).toContainText("Google Gemini");
+    await page.getByTestId("package-shutter").click();
+    await expect(page.getByTestId("ai-consent-sheet")).toHaveCount(0);
     const review = page.getByTestId("package-review");
     await expect(review).toBeVisible({ timeout: 10_000 });
     await expect(review.getByRole("button", { name: /^Edit name, Honey oat clusters/ })).toBeVisible();
-    await expect(review).toContainText("Northfield · Breakfast cereal");
+    await expect(review).toContainText("Sprouts Farmers Market · Breakfast cereal");
     await expect(review.getByRole("textbox", { name: "Calories per serving" })).toHaveValue("160");
     await expect(review.getByRole("textbox", { name: "Protein per serving (g)" })).toHaveValue("3");
     await expect(review.locator("#package-serving")).toHaveValue("40");
     await expect(review.getByTestId("package-barcode")).toBeVisible();
     await checkLayout(page, `06-review-${width}-${mode}`);
+    const image = await review.locator(".local-preview").boundingBox();
+    const title = await review.locator(".review-title").boundingBox();
+    expect(title!.y).toBeGreaterThanOrEqual(image!.y + image!.height);
+    const brand = review.getByRole("textbox", { name: "Brand" });
+    await expect(brand).toHaveValue("Sprouts Farmers Market");
+    expect(await brand.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+    await brand.fill("Sprouts Farmers Market Organic & Natural Foods Cooperative");
+    expect(await brand.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+    await brand.fill("Sprouts Farmers Market");
+    const category = review.locator("#package-category");
+    await category.click();
+    const picker = page.getByRole("dialog", { name: "Category", exact: true });
+    await expect(picker).toBeVisible();
+    await checkLayout(page, `06-picker-${width}-${mode}`);
+    expect((await picker.boundingBox())!.width).toBe(width);
+    await expect(picker).toHaveCSS("animation-timing-function", "cubic-bezier(0.65, 0, 0.35, 1)");
+    await expect(picker).toHaveCSS("animation-name", "package-picker-in");
+    expect(await picker.locator(".package-options button").evaluateAll(nodes =>
+      nodes.every(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight))).toBe(true);
+    await picker.getByRole("button", { name: "Condiments and sauces" }).click();
+    await expect(picker).not.toBeVisible();
+    await expect(category).toHaveText("Condiments and sauces");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await category.click();
+    await expect(picker.getByRole("button", { name: "Condiments and sauces" })).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await expect(picker).not.toBeVisible();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await review.locator(".mc-detail-scroll").evaluate(node => node.scrollTo({ top: node.scrollHeight }));
     await checkLayout(page, `07-review-details-${width}-${mode}`);
 
@@ -186,7 +219,7 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
 
     // 7. Save opens the new food on its portion page.
     await page.getByTestId("package-save").click();
-    const add = page.getByRole("button", { name: /^Log to breakfast/ });
+    const add = page.getByRole("button", { name: "Add to Breakfast", exact: true });
     await expect(add).toBeVisible();
     await expect(page.getByText("Honey oat clusters").first()).toBeVisible();
     await checkLayout(page, `08-saved-portion-${width}-${mode}`);
@@ -196,7 +229,7 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
     // 8. The next scan of the same barcode opens the saved food straight away.
     await page.evaluate(() => { (window as unknown as { __mikeCamera?: boolean }).__mikeCamera = false; });
     await scanByNumber(page);
-    await expect(page.getByRole("button", { name: /^Log to breakfast/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add to Breakfast", exact: true })).toBeVisible();
     await expect(page.getByText("Honey oat clusters").first()).toBeVisible();
     await expect(page.locator(".mike-undo-toast--notice")).toHaveCount(0);
     expect(seen.labelScan).toHaveLength(2);

@@ -3,6 +3,7 @@ import { preferredLabelRegion, isLabelRegion } from "./labelRegion";
 import { webRoutingAvailable } from "./webRoutes";
 import { CUSTOM_FOOD_UNITS } from "./portionUnits";
 import { downscalePhoto } from "./geminiVision";
+import { LABEL_NUTRIENTS } from "../../services/llm-gateway/src/shared/labelScan";
 import { aiRoute, cloudRoute, consentedAiRoute, fetchJson } from "./mikeRecipeAssistant";
 import { AI_CONSENT_DECLINED } from "./aiConsent";
 import type { CustomFood } from "./storage";
@@ -77,7 +78,7 @@ export function parseLabelOcrToCustomDraft(
   const values: Record<string, string> = {};
   const rawPer = payload.perServing ?? {};
   for (const [key, val] of Object.entries(rawPer)) {
-    if (typeof val === "number" && Number.isFinite(val) && val >= 0) {
+    if (Object.hasOwn(LABEL_NUTRIENTS, key) && typeof val === "number" && Number.isFinite(val) && val >= 0) {
       values[key] = String(val);
     }
   }
@@ -102,18 +103,28 @@ export function cloudLabelOcrAvailable(): boolean {
   return aiRoute() != null;
 }
 
+// Package captures have already been cropped, bounded and stripped of metadata.
+// Reusing the encoded bytes avoids a second JPEG pass at meal-photo resolution.
+function packageImage(url: string) {
+  const match = /^data:(image\/(?:jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(url);
+  if (!match) throw new Error("Invalid package image");
+  return { mimeType: match[1], data: match[2] };
+}
+
 export async function analyzeNutritionLabelPhoto(
   source: string | Blob,
   gtinUpc?: string,
   signal?: AbortSignal,
+  confirmedScan?: { front?: string },
 ): Promise<CustomFoodDraft> {
   if (!aiRoute()) throw new Error("not_configured");
-  const route = await consentedAiRoute();
+  const route = await consentedAiRoute(confirmedScan ? "confirmedScan" : "foodLog");
   if (!route) throw new Error(AI_CONSENT_DECLINED);
-  const image = await downscalePhoto(source);
+  const image = confirmedScan && typeof source === "string" ? packageImage(source) : await downscalePhoto(source);
+  const front = confirmedScan?.front ? packageImage(confirmedScan.front) : undefined;
   const res = await fetchJson<{ label?: LabelOcrResponsePayload }>(route.url, {
     method: "POST",
-    body: { kind: "label_ocr", image, ...(!webRoutingAvailable() ? { region: preferredLabelRegion() } : {}), ...(gtinUpc ? { gtinUpc } : {}) },
+    body: { kind: "label_ocr", image, ...(front ? { front } : {}), ...(!webRoutingAvailable() ? { region: preferredLabelRegion() } : {}), ...(gtinUpc ? { gtinUpc } : {}) },
     ...(route.headers ? { headers: route.headers } : {}),
     signal,
     timeoutMs: 25_000,

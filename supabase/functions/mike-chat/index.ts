@@ -1847,6 +1847,10 @@ async function handleGeminiMode(
     }
     if (kind === "label_ocr") {
       const label = await extractNutritionLabel(call, input as Parameters<typeof extractNutritionLabel>[1]);
+      const rows = Object.values(label.perServing).filter(value => value != null);
+      if (rows.length < (label.supplement ? 1 : 2)) {
+        return jsonResponse(422, { error: "unreadable", message: "Retake the Nutrition Facts panel." }, cors);
+      }
       return jsonResponse(200, { label }, cors);
     }
     if (kind === "voice_log") {

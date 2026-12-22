@@ -4,10 +4,11 @@
  * Logging food by text or voice and reading nutrition labels send data
  * through Mike's server to a third-party AI (Google Gemini). Ask Mike's chat
  * answers and recipe search would too, but they are off in this build
- * (src/lib/mikeFeatures.ts). Nothing is sent until the person says yes:
+ * (src/lib/mikeFeatures.ts).
  *
- *  - "unset"    never asked. The first cloud request opens the consent sheet
- *               and waits for the answer.
+ *  - "unset"    food logs stay local. The package camera explains the upload
+ *               before its final capture, which authorizes only that scan.
+ *               Other AI features still ask before their first request.
  *  - "granted"  cloud AI on.
  *  - "declined" cloud AI off. Mike answers on the device, matches foods
  *               itself, and asks for label numbers to be typed in.
@@ -27,6 +28,7 @@ export const AI_CONSENT_EVENT = "mike:cloud-ai-consent";
 export const AI_PROVIDER_NAME = "Google Gemini";
 export const PRIVACY_POLICY_URL = "https://mike-beta.pages.dev/privacy";
 
+export type AiRequestScope = "ask" | "foodLog" | "confirmedScan";
 export type AiConsent = "granted" | "declined" | "unset";
 
 /** Unit tests exercise the cloud paths with a mocked fetch, so in Vitest the
@@ -72,15 +74,13 @@ export function registerAiConsentAsker(next: ConsentAsker | null): () => void {
   };
 }
 
-/**
- * Resolve to true only when the person has allowed cloud AI. When they have
- * not been asked yet, open the consent sheet (one sheet for concurrent
- * requests) and wait. With no sheet mounted, nothing is sent.
- */
-export async function requestAiConsent(): Promise<boolean> {
+/** Respect saved choices first. Only non-logging features may open a sheet. */
+export async function requestAiConsent(scope: AiRequestScope = "ask"): Promise<boolean> {
   const current = getAiConsent();
   if (current === "granted") return true;
   if (current === "declined") return false;
+  // A camera action never changes the saved choice or authorizes other features.
+  if (scope !== "ask") return scope === "confirmedScan";
   if (!asker) return false;
   if (!pending) {
     const ask = asker;

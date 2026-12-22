@@ -9,6 +9,14 @@ function parse(body: object, fallback?: LabelRegion) {
 }
 
 describe("regional label photo to saved mobile food", () => {
+  it("ignores front claims when the panel was unreadable and validates the optional identity photo", () => {
+    const image = { mimeType: "image/jpeg", data: "YWJj" };
+    expect(normalizeLabelOcrRequest({ image, front: image })).toMatchObject({ front: image });
+    expect(normalizeLabelOcrRequest({ image, front: { ...image, data: "???" } })).toHaveProperty("error");
+    const label = parse({ readable: false, name: "Bottle", perServing: { energy: 120, protein: 3 } });
+    expect(label.confidence).toBe(0);
+    expect(Object.values(label.perServing).every(value => value == null)).toBe(true);
+  });
   it("accepts only supported region hints and prefers the panel", () => {
     const image = { mimeType: "image/jpeg", data: "YWJj" };
     expect(normalizeLabelOcrRequest({ image, region: "CA" })).toMatchObject({ region: "CA" });

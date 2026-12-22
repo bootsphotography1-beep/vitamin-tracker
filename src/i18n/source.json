@@ -817,7 +817,7 @@
       "refs": [
         "App.tsx:1114",
         "components/AddFoodSheet.tsx:743",
-        "components/PackageScan.tsx:165"
+        "components/PackageScan.tsx:166"
       ],
       "more": 5
     },
@@ -1155,7 +1155,7 @@
     "Agents you connect yourself (Claude, ChatGPT and others) see the diary access you approve": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:118"
+        "components/PrivacyPanel.tsx:119"
       ]
     },
     "Ages {band} · {sex} table": {
@@ -2252,7 +2252,7 @@
     "Barcode": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:649",
+        "components/PackageScan.tsx:712",
         "components/QuickLogScreen.tsx:106"
       ]
     },
@@ -2854,7 +2854,7 @@
       "part": "core",
       "refs": [
         "components/CustomFoodScreen.tsx:245",
-        "components/PackageScan.tsx:638"
+        "components/PackageScan.tsx:699"
       ]
     },
     "Brand · USDA branded label": {
@@ -2923,7 +2923,7 @@
     "Broadening the search past “{words}”…": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2697"
+        "lib/mikeRecipeAssistant.ts:2695"
       ]
     },
     "Build a repeatable lift with your own exercises, sets and rest times.": {
@@ -3208,6 +3208,12 @@
         "components/train/WearableConnect.tsx:177"
       ]
     },
+    "Capture the name and brand to send both photos to Google Gemini.": {
+      "part": "core",
+      "refs": [
+        "lib/packageScan.ts:23"
+      ]
+    },
     "Carbohydrate": {
       "part": "core",
       "refs": [
@@ -3269,7 +3275,8 @@
     "Category": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:643"
+        "components/PackageScan.tsx:523",
+        "components/PackageScan.tsx:707"
       ]
     },
     "Center a padded barbell across your hip crease and set your feet so your shins stand vertical at lockout.": {
@@ -3447,7 +3454,7 @@
     "Checked the USDA meal library…": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2430"
+        "lib/mikeRecipeAssistant.ts:2428"
       ]
     },
     "Checked the amount before logging.": {
@@ -3655,7 +3662,7 @@
     "Choose": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:645"
+        "components/PackageScan.tsx:509"
       ]
     },
     "Choose a date": {
@@ -3724,13 +3731,13 @@
     "Choose a photo of the front of the package": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:436"
+        "components/PackageScan.tsx:440"
       ]
     },
     "Choose a photo of the nutrition label": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:436"
+        "components/PackageScan.tsx:440"
       ]
     },
     "Choose a plan": {
@@ -3814,8 +3821,8 @@
     "Choose photo": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:452",
-        "components/PackageScan.tsx:455"
+        "components/PackageScan.tsx:456",
+        "components/PackageScan.tsx:459"
       ]
     },
     "Choose portion": {
@@ -4021,7 +4028,7 @@
         "components/CopyMealSheet.tsx:207",
         "components/CustomFoodScreen.tsx:171"
       ],
-      "more": 33
+      "more": 34
     },
     "Close Mike chat": {
       "part": "core",
@@ -4105,7 +4112,7 @@
     "Cloud AI is off, so Mike can’t read the label. Type it in instead.": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:53"
+        "lib/packageScan.ts:55"
       ]
     },
     "Cloud AI, your data and the privacy policy": {
@@ -5091,12 +5098,6 @@
         "components/ConnectedAgentsScreen.tsx:42"
       ]
     },
-    "Couldn’t read that label. Try again in better light, or type it in.": {
-      "part": "core",
-      "refs": [
-        "lib/packageScan.ts:51"
-      ]
-    },
     "Couldn’t read that photo. Try another image or type your meal.": {
       "part": "core",
       "refs": [
@@ -5107,7 +5108,7 @@
       "part": "core",
       "refs": [
         "components/PackageScan.tsx:118",
-        "lib/packageScan.ts:54"
+        "lib/packageScan.ts:56"
       ]
     },
     "Couldn’t read the saved data.": {
@@ -5180,7 +5181,7 @@
     "Couldn’t save this food. Check device storage and try again.": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:542"
+        "components/PackageScan.tsx:603"
       ]
     },
     "Couldn’t save this meal. Check device storage and retry.": {
@@ -5223,7 +5224,7 @@
     "Couldn’t take that picture. Try again.": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:394"
+        "components/PackageScan.tsx:398"
       ]
     },
     "Couldn’t update that suggestion. Try again.": {
@@ -5241,7 +5242,7 @@
     "Couldn’t use that photo. Try another one.": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:376"
+        "components/PackageScan.tsx:380"
       ]
     },
     "Count slow five-second exhales as reps while holding a straight line from ears to ankles.": {
@@ -6092,7 +6093,7 @@
     "Details": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:624",
+        "components/PackageScan.tsx:685",
         "components/train/PastLifts.tsx:478"
       ]
     },
@@ -6879,7 +6880,7 @@
     "Edit all fields": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:666"
+        "components/PackageScan.tsx:729"
       ]
     },
     "Edit custom meal": {
@@ -6923,7 +6924,7 @@
     "Edit name, {name}": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:592"
+        "components/PackageScan.tsx:653"
       ]
     },
     "Edit plan": {
@@ -7373,7 +7374,7 @@
     "Every card below is USDA-verified, so the macros are exact.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2731"
+        "lib/mikeRecipeAssistant.ts:2729"
       ]
     },
     "Every day at {time}": {
@@ -7719,13 +7720,13 @@
     "Fats, carbs and salt": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:657"
+        "components/PackageScan.tsx:720"
       ]
     },
     "Fats, carbs and sodium": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:475"
+        "components/PackageScan.tsx:479"
       ]
     },
     "Fatty fish, egg yolks, and milk or plant drinks fortified with vitamin D.": {
@@ -7790,6 +7791,12 @@
         "components/NutritionInServing.tsx:123",
         "components/NutritionInServing.tsx:141",
         "lib/labelEntry.ts:41"
+      ]
+    },
+    "Fill the frame with the Nutrition Facts panel. Avoid glare.": {
+      "part": "core",
+      "refs": [
+        "lib/packageScan.ts:22"
       ]
     },
     "Fills in your body details": {
@@ -7949,12 +7956,6 @@
         "components/BarcodeScan.tsx:370"
       ]
     },
-    "Fit the whole panel inside the frame": {
-      "part": "core",
-      "refs": [
-        "lib/packageScan.ts:22"
-      ]
-    },
     "Fitbit Air: in the Google Health app, open your Fitbit Air and set Share heart rate to Always visible.": {
       "part": "core",
       "refs": [
@@ -8099,7 +8100,7 @@
     "Food details": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:623",
+        "components/PackageScan.tsx:684",
         "components/PortionScreen.tsx:729",
         "components/orbit/OrbitDetail.tsx:312"
       ]
@@ -8134,10 +8135,16 @@
         "components/MealIdeaScreen.tsx:117"
       ]
     },
+    "Food logs stay local. You can send package photos when scanning.": {
+      "part": "core",
+      "refs": [
+        "components/PrivacyPanel.tsx:24"
+      ]
+    },
     "Food name": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:585"
+        "components/PackageScan.tsx:646"
       ]
     },
     "Food results": {
@@ -8518,8 +8525,8 @@
     "Front of the package": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:186",
-        "components/PackageScan.tsx:578"
+        "components/PackageScan.tsx:189",
+        "components/PackageScan.tsx:639"
       ]
     },
     "Full backup exported.": {
@@ -9241,7 +9248,7 @@
     "Here {curatedCount, plural, one {is a USDA-verified meal that matches} other {are # USDA-verified meals that match}} your request.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2748"
+        "lib/mikeRecipeAssistant.ts:2746"
       ]
     },
     "Here’s the quick way to use a food scale:": {
@@ -9815,25 +9822,25 @@
     "I couldn't reach online recipes right now and didn't find a match for \"{query}\" under your current preferences. Try a different ingredient or meal.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2739"
+        "lib/mikeRecipeAssistant.ts:2737"
       ]
     },
     "I couldn’t find a match online. Here’s what I found in Mike’s recipe library.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2483"
+        "lib/mikeRecipeAssistant.ts:2481"
       ]
     },
     "I couldn’t find a recipe that fits. Want to try a different ingredient?": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2484"
+        "lib/mikeRecipeAssistant.ts:2482"
       ]
     },
     "I couldn’t find a verified match. Try a different craving or swap a meal already in your plan.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2449"
+        "lib/mikeRecipeAssistant.ts:2447"
       ]
     },
     "I couldn’t find a verified source of {nutrient} that fits your preferences.": {
@@ -9851,13 +9858,13 @@
     "I couldn’t reach recipe search. Here’s what I found in Mike’s recipe library.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2480"
+        "lib/mikeRecipeAssistant.ts:2478"
       ]
     },
     "I couldn’t reach recipe search. I couldn’t find a match in Mike’s recipes, either.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2481"
+        "lib/mikeRecipeAssistant.ts:2479"
       ]
     },
     "I couldn’t save that serving. Try again.": {
@@ -9869,13 +9876,13 @@
     "I found a recipe that fits.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2470"
+        "lib/mikeRecipeAssistant.ts:2468"
       ]
     },
     "I found these recipes for you.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2470"
+        "lib/mikeRecipeAssistant.ts:2468"
       ]
     },
     "I had chicken, rice and broccoli": {
@@ -9905,7 +9912,7 @@
     "I searched online and my USDA library for \"{query}\", but nothing matched your request and food preferences{goal}.{prefNote} Try another ingredient or cuisine!": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2740"
+        "lib/mikeRecipeAssistant.ts:2738"
       ]
     },
     "IU, natural (d-alpha)": {
@@ -10048,12 +10055,6 @@
       "part": "core",
       "refs": [
         "components/firstmeal/FirstMealQuickLog.tsx:38"
-      ]
-    },
-    "Include the name and brand": {
-      "part": "core",
-      "refs": [
-        "lib/packageScan.ts:23"
       ]
     },
     "Include {food}": {
@@ -10234,8 +10235,8 @@
     "I’m out of new matches for that request. Try another ingredient or meal.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2683",
-        "lib/mikeRecipeAssistant.ts:2737"
+        "lib/mikeRecipeAssistant.ts:2681",
+        "lib/mikeRecipeAssistant.ts:2735"
       ]
     },
     "JSON file": {
@@ -10548,8 +10549,8 @@
     "Label not read": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:173",
-        "components/PackageScan.tsx:179"
+        "components/PackageScan.tsx:175",
+        "components/PackageScan.tsx:181"
       ]
     },
     "Label standard": {
@@ -11578,7 +11579,7 @@
     "Looking for recipes…": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2456"
+        "lib/mikeRecipeAssistant.ts:2454"
       ]
     },
     "Looking for wearables…": {
@@ -12500,7 +12501,7 @@
       "part": "core",
       "refs": [
         "lib/mikeChat.ts:882",
-        "lib/mikeRecipeAssistant.ts:2276"
+        "lib/mikeRecipeAssistant.ts:2274"
       ]
     },
     "Meal in a row": {
@@ -12817,12 +12818,6 @@
         "components/nutrition-setup/AppleHealthPanel.tsx:67"
       ]
     },
-    "Mike asks before the first request": {
-      "part": "core",
-      "refs": [
-        "components/PrivacyPanel.tsx:24"
-      ]
-    },
     "Mike asks to read active and resting energy, workouts, body weight, and sleep (read-only unless you turn on Save meals to Apple Health).": {
       "part": "core",
       "refs": [
@@ -13109,7 +13104,7 @@
     "Mike reads the label and the front of the package. You check everything next.": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:190"
+        "components/PackageScan.tsx:191"
       ]
     },
     "Mike rises from the bottom of the screen, smiling calmly": {
@@ -13139,7 +13134,7 @@
     "Mike uses Google’s free Gemini tier: {googleUse}": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:94"
+        "components/PrivacyPanel.tsx:95"
       ]
     },
     "Mike uses published adult reference values when you select both fields. You can switch back to FDA Daily Values at any time. <a>Reference sources</a>": {
@@ -13591,7 +13586,7 @@
     "Name this food": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:585"
+        "components/PackageScan.tsx:646"
       ]
     },
     "Name your food": {
@@ -13622,7 +13617,7 @@
       "part": "core",
       "refs": [
         "components/NutritionInServing.tsx:27",
-        "components/PackageScan.tsx:550",
+        "components/PackageScan.tsx:611",
         "data/nutrients.ts:234"
       ]
     },
@@ -13733,13 +13728,13 @@
     "Nice — I found {onlineCount, plural, one {# fresh online recipe} other {# fresh online recipes}} for \"{query}\".": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2744"
+        "lib/mikeRecipeAssistant.ts:2742"
       ]
     },
     "Nice — I found {onlineCount, plural, one {# fresh online recipe} other {# fresh online recipes}} plus {curatedCount, plural, one {# USDA-verified meal} other {# USDA-verified meals}} you can log in one tap.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2742"
+        "lib/mikeRecipeAssistant.ts:2740"
       ]
     },
     "No": {
@@ -14817,15 +14812,15 @@
       "part": "core",
       "refs": [
         "components/LabelEntryControls.tsx:41",
-        "components/PackageScan.tsx:182",
-        "components/PackageScan.tsx:578"
+        "components/PackageScan.tsx:185",
+        "components/PackageScan.tsx:639"
       ],
       "more": 2
     },
     "Nutrition label photo": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:445"
+        "components/PackageScan.tsx:449"
       ]
     },
     "Nutrition label · entered by you": {
@@ -15047,7 +15042,7 @@
     "Online search is offline right now, but I found {curatedCount, plural, one {# USDA-verified meal} other {# USDA-verified meals}} that match.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2746"
+        "lib/mikeRecipeAssistant.ts:2744"
       ]
     },
     "Only a signed-in cloud account can sync.": {
@@ -15277,7 +15272,7 @@
       "part": "core",
       "refs": [
         "components/CustomFoodScreen.tsx:249",
-        "components/PackageScan.tsx:639",
+        "components/PackageScan.tsx:701",
         "components/train/LocalLog.tsx:356"
       ],
       "more": 1
@@ -15309,7 +15304,7 @@
     "Other": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:478",
+        "components/PackageScan.tsx:482",
         "components/nutrition-setup/GenderSwitch.tsx:11",
         "components/nutrition-setup/NutritionSetup.tsx:111"
       ]
@@ -15329,7 +15324,7 @@
     "Other services Mike uses": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:111"
+        "components/PrivacyPanel.tsx:112"
       ]
     },
     "Other ways to continue": {
@@ -15396,6 +15391,12 @@
       "part": "content",
       "refs": [
         "lib/train/catalog.ts:221"
+      ]
+    },
+    "Package photos you choose to scan": {
+      "part": "core",
+      "refs": [
+        "components/PrivacyPanel.tsx:90"
       ]
     },
     "Pair with sweet fresh strawberries and a cold glass of fortified soy milk.": {
@@ -15601,7 +15602,7 @@
       "refs": [
         "components/LabelEntryControls.tsx:52",
         "components/NutritionInServing.tsx:248",
-        "components/PackageScan.tsx:612"
+        "components/PackageScan.tsx:673"
       ]
     },
     "Per serving, calculated from USDA": {
@@ -15621,7 +15622,7 @@
       "refs": [
         "components/LabelEntryControls.tsx:52",
         "components/NutritionInServing.tsx:247",
-        "components/PackageScan.tsx:612"
+        "components/PackageScan.tsx:673"
       ],
       "more": 1
     },
@@ -16015,7 +16016,7 @@
     "PostHog: which screens and buttons are used, rough loading times, and crash reports with personal details removed. Never food names, typed text or health values": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:116"
+        "components/PrivacyPanel.tsx:117"
       ]
     },
     "Postpartum": {
@@ -16134,7 +16135,7 @@
     "Preparing a reply from matching recipes…": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2574"
+        "lib/mikeRecipeAssistant.ts:2572"
       ]
     },
     "Preset": {
@@ -16421,7 +16422,7 @@
     "Prioritizing {nutrients}.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2723"
+        "lib/mikeRecipeAssistant.ts:2721"
       ]
     },
     "Privacy": {
@@ -17147,7 +17148,7 @@
     "Read again": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:669"
+        "components/PackageScan.tsx:732"
       ]
     },
     "Read liquids at eye level": {
@@ -17183,7 +17184,7 @@
     "Read the full privacy policy": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:124"
+        "components/PrivacyPanel.tsx:125"
       ]
     },
     "Read today’s micros": {
@@ -17208,20 +17209,20 @@
     "Reading label": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:173",
-        "components/PackageScan.tsx:179"
+        "components/PackageScan.tsx:175",
+        "components/PackageScan.tsx:181"
       ]
     },
     "Reading labels needs Mike’s cloud AI. Type it in instead.": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:52"
+        "lib/packageScan.ts:54"
       ]
     },
     "Reading label…": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:184"
+        "components/PackageScan.tsx:187"
       ]
     },
     "Reading what you allow": {
@@ -17897,9 +17898,15 @@
     "Retake": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:175",
-        "components/PackageScan.tsx:668",
+        "components/PackageScan.tsx:177",
+        "components/PackageScan.tsx:731",
         "components/train/MealReviewScreen.tsx:290"
+      ]
+    },
+    "Retake label": {
+      "part": "core",
+      "refs": [
+        "components/PackageScan.tsx:195"
       ]
     },
     "Retrying that meal request": {
@@ -17947,7 +17954,7 @@
     "RevenueCat and Apple: subscriptions and purchases, linked to your account ID, never your email": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:115"
+        "components/PrivacyPanel.tsx:116"
       ]
     },
     "Reverse EZ-bar curl": {
@@ -17992,7 +17999,7 @@
     "Review food": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:574"
+        "components/PackageScan.tsx:635"
       ]
     },
     "Review foods": {
@@ -18273,7 +18280,7 @@
     "Save food": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:677"
+        "components/PackageScan.tsx:740"
       ]
     },
     "Save for later": {
@@ -18446,7 +18453,7 @@
       "part": "core",
       "refs": [
         "components/CustomFoodScreen.tsx:332",
-        "components/PackageScan.tsx:677",
+        "components/PackageScan.tsx:740",
         "components/firstmeal/FirstMealReview.tsx:227"
       ],
       "more": 1
@@ -18522,7 +18529,7 @@
     "Search": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:424",
+        "components/PackageScan.tsx:428",
         "components/QuickLogScreen.tsx:110",
         "components/VoiceFoodLogCard.tsx:309"
       ]
@@ -18612,7 +18619,7 @@
     "Searching online recipes for {query}{goal}…": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2563"
+        "lib/mikeRecipeAssistant.ts:2561"
       ]
     },
     "Searching…": {
@@ -18778,7 +18785,7 @@
     "Serving": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:626",
+        "components/PackageScan.tsx:687",
         "components/PortionScreen.tsx:657"
       ]
     },
@@ -18810,14 +18817,14 @@
     "Serving unit": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:632"
+        "components/PackageScan.tsx:693"
       ]
     },
     "Serving weight wasn’t printed. Check it before saving.": {
       "part": "core",
       "refs": [
-        "lib/labelOcr.ts:74",
-        "lib/packageScan.ts:118"
+        "lib/labelOcr.ts:75",
+        "lib/packageScan.ts:121"
       ]
     },
     "Servings": {
@@ -19365,7 +19372,7 @@
     "Showing quicker options.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2717"
+        "lib/mikeRecipeAssistant.ts:2715"
       ]
     },
     "Showing the first {shown} of {total} matches. Keep typing to narrow it down.": {
@@ -20056,7 +20063,7 @@
     "Some % Daily Value rows were converted to amounts — check before saving.": {
       "part": "core",
       "refs": [
-        "lib/labelOcr.ts:50"
+        "lib/labelOcr.ts:51"
       ]
     },
     "Some entries couldn’t be synced.": {
@@ -20143,7 +20150,7 @@
       "part": "core",
       "refs": [
         "lib/llmGateway.ts:143",
-        "lib/llmGateway.ts:308"
+        "lib/llmGateway.ts:315"
       ]
     },
     "Sound effects": {
@@ -21231,7 +21238,7 @@
     "Supabase: your account, and your diary, goals and preferences backed up when you sign in. Also your Premium status, and crash reports with personal details removed": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:114"
+        "components/PrivacyPanel.tsx:115"
       ]
     },
     "Supplement": {
@@ -21256,7 +21263,7 @@
     "Supplement label": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:607"
+        "components/PackageScan.tsx:668"
       ]
     },
     "Supplement or vitamin": {
@@ -21631,14 +21638,14 @@
     "Take picture of nutrition label": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:448",
+        "components/PackageScan.tsx:452",
         "lib/packageScan.ts:22"
       ]
     },
     "Take picture of the front of the package": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:448"
+        "components/PackageScan.tsx:452"
       ]
     },
     "Take short, quick steps so the bar stays steady without swinging into your shins.": {
@@ -22298,7 +22305,7 @@
     "These verified meals fit your request and preferences.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2448"
+        "lib/mikeRecipeAssistant.ts:2446"
       ]
     },
     "Thiamin": {
@@ -22896,7 +22903,7 @@
       "part": "core",
       "refs": [
         "components/NutritionInServing.tsx:24",
-        "components/PackageScan.tsx:551",
+        "components/PackageScan.tsx:612",
         "lib/customFoodForm.ts:39"
       ]
     },
@@ -23219,6 +23226,12 @@
         "components/nudges/NudgeExplainerSheet.tsx:15"
       ]
     },
+    "Turn the package to the Nutrition Facts panel. Retake the whole panel in good light.": {
+      "part": "core",
+      "refs": [
+        "lib/packageScan.ts:53"
+      ]
+    },
     "Turn your chest and hips away from the pulley and draw the handle diagonally toward the opposite hip.": {
       "part": "content",
       "refs": [
@@ -23351,7 +23364,7 @@
     "USDA FoodData Central and Open Food Facts: the foods and barcodes you search for": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:117"
+        "components/PrivacyPanel.tsx:118"
       ]
     },
     "USDA reports preformed niacin (mg); the FDA Daily Value and the DRI RDA are niacin equivalents (NE), which include 60:1 tryptophan conversion. Percent-of-reference is not offered for niacin.": {
@@ -24830,7 +24843,7 @@
     "Widening the calorie window for matching meals…": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2522"
+        "lib/mikeRecipeAssistant.ts:2520"
       ]
     },
     "Widget categories": {
@@ -24842,7 +24855,7 @@
     "With cloud AI off, Mike matches the foods you log on your iPhone, and you type label numbers in yourself.": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:97"
+        "components/PrivacyPanel.tsx:98"
       ]
     },
     "Work stress is draining, and your body feels it in your food and sleep too. Take five slow breaths, drink some water, and step away from the screen for ten minutes. Then eat something steady with protein so your energy does not crash. Tell me what you have had today and I will help.": {
@@ -27643,7 +27656,7 @@
     "{count, plural, one {Found # matching USDA meal…} other {Found # matching USDA meals…}}": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2429"
+        "lib/mikeRecipeAssistant.ts:2427"
       ]
     },
     "{count, plural, one {Here is one option that clears your filters: {titles}.} other {Here are # options that clear your filters: {titles}.}}": {
@@ -28012,13 +28025,13 @@
     "{day} has room for {allowance} kcal to add a meal within the {target} kcal target.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2441"
+        "lib/mikeRecipeAssistant.ts:2439"
       ]
     },
     "{day} has room for {allowance} kcal to replace {title} within the {target} kcal target.": {
       "part": "core",
       "refs": [
-        "lib/mikeRecipeAssistant.ts:2435"
+        "lib/mikeRecipeAssistant.ts:2433"
       ]
     },
     "{day} has {planned} of {target} kcal planned. {rest}": {
@@ -29622,7 +29635,7 @@
     "{step} of {total}": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:429",
+        "components/PackageScan.tsx:433",
         "components/nutrition-setup/NutritionSetup.tsx:1083",
         "components/nutrition-setup/TargetsProgress.tsx:24"
       ],
