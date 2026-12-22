@@ -1,16 +1,92 @@
-.history-import { --import-curve: cubic-bezier(.65,0,.35,1); }
-.history-import .mo-cta { width: 100%; transition: scale 180ms var(--import-curve), opacity 180ms var(--import-curve); }
-.history-import .mo-cta:active { scale: .98; }
-.history-import .import-review, .history-import p[role] { animation: history-in 260ms var(--import-curve); }
-.import-review { background: var(--mo-card); border-radius: 24px; padding: 18px; margin: 16px 0; }
-.import-review h2 { margin: 0 0 8px; font-size: 20px; }
-.import-review p, .history-import p[role] { margin: 8px 0; font-size: 14px; line-height: 1.45; color: var(--mo-ink-2); }
-.import-review > div { padding: 12px 0; border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent); display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
-.import-review span { overflow-wrap: anywhere; }
-.import-review b { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.import-review button { margin-top: 10px; }
-@keyframes history-in { from { opacity: 0; transform: translateY(8px); } }
+.history-import .import-file,
+.history-import .import-guide button,
+.history-import .mo-cta {
+  transition: scale 180ms var(--mo-ease), opacity 180ms var(--mo-ease), background-color 180ms var(--mo-ease);
+}
+.history-import :is(.import-file, .import-guide button, .mo-cta):active:not(:disabled) { scale: .98; }
+.history-import .import-file,
+.history-import .import-guide button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  text-align: start;
+  gap: 12px;
+  width: 100%;
+}
+.history-import .import-file {
+  background: var(--mo-card);
+  padding: 14px;
+  border-radius: 18px;
+  min-height: 76px;
+}
+.import-file:disabled { opacity: .65; }
+.import-file > svg, .import-change { flex: none; color: var(--mo-accent); }
+.import-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 46px;
+  background: color-mix(in srgb, var(--mo-accent) 10%, var(--mo-card));
+  color: var(--mo-accent);
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 11px;
+}
+.import-file-info { flex: 1; min-width: 0; animation: import-in 240ms var(--mo-ease); }
+.import-file-info strong { font-size: 17px; overflow-wrap: anywhere; }
+.import-file-info > span {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mo-ink-2);
+  font-size: 13px;
+}
+.import-file:not(:has(.import-change)) .import-file-info > span { white-space: normal; overflow-wrap: anywhere; }
+.import-change { font-size: 14px; font-weight: 600; max-width: 34%; overflow-wrap: anywhere; }
+.import-review { padding-top: 25px; }
+.import-review h2 { margin: 0 0 10px; }
+.import-review h2 span { font-weight: 500; color: var(--mo-ink-2); }
+.import-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 15px 14px;
+  font-size: 15px;
+}
+.import-record strong { font-weight: 600; overflow-wrap: anywhere; }
+.import-record span { margin-inline-start: auto; font-size: 13px; color: var(--mo-ink-2); }
+.import-record + .import-record, .import-guide + .import-guide { border-top: 1px solid color-mix(in srgb, currentColor 9%, transparent); }
+.import-review p, .history-import p[role] { margin: 10px 0 0; font-size: 14px; line-height: 1.45; color: var(--mo-ink-2); }
+.history-import p[role="alert"] { color: var(--mo-danger); }
+.history-import .mo-cta { height: auto; min-height: 50px; padding: 10px 16px; }
+.history-import .mo-section { margin-top: 28px; }
+.history-import .import-guide button {
+  font-size: 16px;
+  font-weight: 600;
+  padding: 15px 16px;
+  min-height: 54px;
+}
+.history-import .import-guide button:active { background: var(--mo-press); }
+.import-guide button > svg { color: var(--mo-icon); }
+.import-guide button > svg:last-child {
+  margin-inline-start: auto;
+  transition: rotate 300ms var(--mo-ease);
+}
+.import-guide button[aria-expanded=true] > svg:last-child { rotate: 180deg; }
+.import-guide ol { padding: 0 18px 18px 38px; margin: 0; list-style: decimal; }
+.import-guide li { padding-inline-start: 5px; font-size: 15px; line-height: 1.42; overflow-wrap: anywhere; }
+.import-guide li + li { margin-top: 12px; }
+.import-guide li::marker { color: var(--mo-accent); font-weight: 650; }
+@keyframes import-in { from { opacity: 0; transform: translateY(5px); } }
 @media (prefers-reduced-motion: reduce) {
-  .history-import .import-review, .history-import p[role] { animation: none; }
-  .history-import .mo-cta { transition: none; }
+  .history-import *, .history-import button > svg:last-child { transition: none !important; animation: none !important; }
 }

@@ -221,6 +221,8 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const sub = t("{elapsed}  ·  {done} of {total} sets", { elapsed, done: countedSets(d), total: rows.length });
   const tier = premium ? t("Premium") : t("Free");
   const restText = restEndedFor ? t("  ·  rest is up") : left ? t("  ·  rest {time}", { time: clock(left) }) : "";
+  const heartRateNotice = bpm == null ? heartRateMessage || t("Waiting for heart rate") : "";
+  const heartRateLabel = bpm == null ? heartRateNotice : t("{count} beats per minute", { count: bpm });
   const activeLift = data.settings.heartRate && heartRateTarget(d)?.lift;
   // Every mutation applies to the latest draft inside the updater, guarded by
   // draft id: a batched HR auto-log, timer change, delete or discard lands
@@ -575,13 +577,17 @@ export function Workout({ draft: d }: { draft: Draft }) {
     <div ref={ref} className="tr tr-full tr-logger" role="dialog" aria-modal="true" aria-label={t("Workout")} data-open={open} {...(!open ? { inert: "" } : {})}>
       <div className="tr-header">
         <button className="tr-grab" aria-label={t("Minimize workout")} {...handle} onClick={e => { if (e.detail === 0 || !gestureMoved.current) minimize(); }}/>
-        <button aria-label={t("Minimize")} onClick={minimize}><Icon name="chevronDown" size={24}/></button>
-        <div><strong>{d.name} · {tier}</strong><small>{sub}{restText}{heartRateMessage && <span className="tr-hr-status" role="status">{heartRateMessage}</span>}</small></div>
-        {data.settings.heartRate && <span className="tr-live-bpm" data-live={bpm != null}
-          aria-label={bpm == null ? heartRateMessage : t("{count} beats per minute", { count: bpm })}>
-          <Icon name="heart" size={16} filled/>{bpm ?? "––"}
+        <button className="tr-minimize" aria-label={t("Minimize")} onClick={minimize}><Icon name="chevronDown" size={24}/></button>
+        <div className="tr-header-copy"><strong>{d.name}{!data.settings.heartRate && <> · {tier}</>}</strong><small>{sub}{restText}</small></div>
+        {data.settings.heartRate && <span className="tr-live-bpm" data-live={bpm != null} role="img" aria-label={heartRateLabel}>
+          <Icon name="heart" size={16} filled/><span className="tr-live-bpm-value">{bpm ?? "––"}</span>
         </span>}
         <button className="tr-primary" onClick={finish}>{t("Finish")}</button>
+        {data.settings.heartRate && <InlineReveal>{heartRateNotice &&
+          <span className="tr-hr-status" role="status">{heartRateNotice}</span>}</InlineReveal>}
+        {data.settings.heartRate && <span className="sr-only" role="status" aria-atomic="true">
+          {bpm != null ? t("Heart rate live") : ""}
+        </span>}
       </div>
       <div className="tr-logger-unitrow">
         <UnitSwitch value={d.unit} onChange={switchUnit} label={t("Weight unit")} />

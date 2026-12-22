@@ -296,12 +296,22 @@ describe("native strap set logging", () => {
   it("expires the number on sample time, contact loss and disconnect", async () => {
     vi.useFakeTimers();
     await renderNative();
-    const display = () => document.querySelector(".tr-live-bpm")?.textContent;
+    const meter = () => document.querySelector(".tr-live-bpm");
+    const display = () => meter()?.textContent;
+    const notice = () => document.querySelector(".tr-hr-status")?.textContent;
+    const announcement = () => document.querySelector('.tr-header > .sr-only[role="status"]')?.textContent;
     expect(display()).toBe("––");
+    expect(notice()).toBe("Waiting for heart rate");
+    expect(meter()?.getAttribute("aria-label")).toBe("Waiting for heart rate");
     act(() => strap.emit("heartRate", { t: Date.now(), bpm: 121 }));
     expect(display()).toBe("121");
+    expect(meter()?.getAttribute("data-live")).toBe("true");
+    expect(meter()?.getAttribute("aria-label")).toBe("121 beats per minute");
+    expect(announcement()).toBe("Heart rate live");
     act(() => vi.advanceTimersByTime(15_000));
     expect(display()).toBe("––");
+    expect(notice()).toBe("Waiting for heart rate");
+    expect(announcement()).toBe("");
     act(() => strap.emit("heartRate", { t: Date.now() - 14_000, bpm: 126 }));
     expect(display()).toBe("126");
     act(() => vi.advanceTimersByTime(1_000));
@@ -309,22 +319,28 @@ describe("native strap set logging", () => {
     act(() => strap.emit("heartRate", { t: Date.now(), bpm: 116 }));
     act(() => strap.emit("contactLost", {}));
     expect(display()).toBe("––");
+    expect(notice()).toBe("Waiting for heart rate");
     act(() => vi.advanceTimersByTime(1_000));
     act(() => strap.emit("heartRate", { t: Date.now(), bpm: 114 }));
     expect(display()).toBe("114");
     act(() => strap.emit("status", { state: "disconnected" }));
     expect(display()).toBe("––");
+    expect(notice()).toBe("Wearable disconnected. Check the fit and reconnect.");
+    expect(meter()?.getAttribute("aria-label")).toBe("Wearable disconnected. Check the fit and reconnect.");
     act(() => strap.emit("heartRate", { t: Date.now() + 1, bpm: 110 }));
     expect(display()).toBe("––");
+    expect(announcement()).toBe("");
   });
 
-  it("never logs from heartRate events on the native path but keeps the live message", async () => {
+  it("never logs from heartRate events on the native path and announces live without a visible status line", async () => {
     const draft = makeDraft();
     await renderNative({ draft });
     const bubble = document.querySelector<HTMLElement>(".tr-bubble-main");
     expect(bubble).toBeTruthy();
     await act(async () => { bubble!.click(); });
-    expect(document.querySelector(".tr-header")?.textContent).toContain("Waiting for heart rate");
+    const header = document.querySelector(".tr-header");
+    expect(header?.textContent).toContain("Waiting for heart rate");
+    expect(header?.querySelector(".tr-hr-status")?.textContent).toBe("Waiting for heart rate");
     const now = vi.spyOn(Date, "now");
     const samples = mockHeartRate({ start: Date.now(), sets: 1 });
     await act(async () => {
@@ -334,7 +350,13 @@ describe("native strap set logging", () => {
       }
     });
     now.mockRestore();
-    expect(document.querySelector(".tr-header")?.textContent).toContain("Heart rate live");
+    expect(header?.querySelector(".tr-live-bpm")?.getAttribute("data-live")).toBe("true");
+    expect(header?.querySelector(".tr-live-bpm")?.getAttribute("aria-label")).toMatch(/^\d+ beats per minute$/);
+    expect(header?.querySelector('.sr-only[role="status"]')?.textContent).toBe("Heart rate live");
+    // Happy-dom has no transitionend, so the old row uses the 400 ms presence fallback.
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 450)); });
+    // Once it exits, live has no permanent third line.
+    expect(header?.querySelector(".tr-hr-status")).toBeNull();
     const merged = readTraining().draft!;
     expect(merged.lifts.flatMap(l => l.rows).some(r => r.done)).toBe(false);
     expect(merged.mergedSets).toBeUndefined();

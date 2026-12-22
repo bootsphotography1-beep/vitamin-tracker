@@ -436,7 +436,9 @@ export function useWorkoutHeartRate(
   }, [source, id, draftId, strap, access, setData, onStrapDrop]);
 
   const unlinked = source === "strap" && id && !statusLinked(status, id);
-  const raw = unlinked ? strapMessages[status.state === "connected" ? "disconnected" : status.state] : message;
   const bpm = !unlinked && reading && Date.now() - reading.t < 15_000 ? Math.round(reading.bpm) : undefined;
+  // A render can precede the expiry timer when resuming from the background.
+  const raw = unlinked ? strapMessages[status.state === "connected" ? "disconnected" : status.state]
+    : reading && bpm == null ? msg("Waiting for heart rate") : message;
   return { heartRateMessage: raw ? t(raw) : "", bpm };
 }

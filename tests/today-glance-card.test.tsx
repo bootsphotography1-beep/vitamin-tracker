@@ -216,36 +216,66 @@ describe("the one glance card", () => {
   });
 
   it("expands in place from the card and the ring and ranks the selected macro's foods", () => {
-    const macroSources = vi.fn((): [string, number][] => [["Greek yogurt", 16], ["Almonds", 4]]);
-    const host = mount(createElement(DiaryNutrientPreview, cardProps({ macroSources, macros: [macro({})] }, 1037)));
+    const macroSources = vi.fn((id: MacroColumnModel["id"]): [string, number][] => id === "protein"
+      ? [["Almonds", 4], ["Greek yogurt", 16], ["Kefir", 0]]
+      : [["Beans", 25], ["Rice", 50]]);
+    const macros = [
+      macro({}),
+      macro({ id: "carbohydrates", label: "Carbs", grams: 113, targetGrams: 250, fill: 0.452 }),
+      macro({ id: "totalFat", label: "Fat", grams: 37, targetGrams: 67, fill: 0.552 }),
+    ];
+    const host = mount(createElement(DiaryNutrientPreview, cardProps({ macroSources, macros }, 1037)));
     const card = host.querySelector<HTMLElement>('[data-testid="score-page-ring"]')!;
     const stage = card.querySelector<HTMLElement>('[data-testid="score-stage"]')!;
     act(() => card.querySelector<HTMLElement>('[data-testid="today-kcal"]')!.click());
     expect(stage.getAttribute("aria-expanded")).toBe("true");
-    act(() => card.querySelector<HTMLButtonElement>(".macro-hit")!.click());
+    expect(card.querySelectorAll(".macro-hit")).toHaveLength(3);
+    expect(card.querySelectorAll(".today-macro-goal")).toHaveLength(0);
+    act(() => card.querySelector<HTMLButtonElement>('[data-macro="protein"] .macro-hit')!.click());
     expect(macroSources).toHaveBeenCalledWith("protein");
-    expect(card.querySelector(".today-sources")?.textContent).toContain("Greek yogurt16 gAlmonds4 g");
+    expect(card.querySelector(".today-sources")?.textContent).toContain("Greek yogurt16 gAlmonds4 gKefir0 g");
+    const proteinFills = [...card.querySelectorAll<HTMLElement>(".today-source-fill")];
+    expect(proteinFills.map((fill) => fill.style.getPropertyValue("--source-share"))).toEqual(["1", "0.25", "0"]);
+    expect(proteinFills[0].style.background).toBe("#5DBB3F");
     expect(card.querySelector('[data-testid="score-groups"]')).toBeTruthy();
+    act(() => card.querySelector<HTMLButtonElement>('[data-macro="carbohydrates"] .macro-hit')!.click());
+    expect(macroSources).toHaveBeenCalledWith("carbohydrates");
+    expect(card.querySelector('[data-macro="carbohydrates"] .macro-hit')?.getAttribute("aria-pressed")).toBe("true");
+    expect(card.querySelector('[data-macro="protein"] .macro-hit')?.getAttribute("aria-pressed")).toBe("false");
+    expect(card.querySelector(".today-sources")?.textContent).toContain("Rice50 gBeans25 g");
+    const carbFills = [...card.querySelectorAll<HTMLElement>(".today-source-fill")];
+    expect(carbFills.map((fill) => fill.style.getPropertyValue("--source-share"))).toEqual(["1", "0.5"]);
+    expect(carbFills[0].style.background).toBe("#4C7DF0");
     act(() => stage.click());
     expect(stage.getAttribute("aria-expanded")).toBe("false");
     expect(card.querySelector(".today-sources")).toBeNull();
+    expect(card.querySelectorAll(".macro-hit")).toHaveLength(0);
+    expect(card.querySelectorAll(".today-macro-goal")).toHaveLength(3);
     act(() => stage.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     expect(stage.getAttribute("aria-expanded")).toBe("true");
     expect(document.querySelector('[data-testid="nutrient-map"]')).toBeNull();
   });
 
-  it("for someone without their own targets keeps the grams and draws no bar or goal", () => {
+  it("for someone without their own targets keeps the grams and draws no bar or goal, collapsed or expanded", () => {
     const macros = [
       macro({ personalized: false, targetGrams: null, targetText: "", grams: 41, fill: 0 }),
       macro({ id: "carbohydrates", label: "Carbs", personalized: false, targetGrams: null, targetText: "", grams: 120, fill: 0 }),
       macro({ id: "totalFat", label: "Fat", personalized: false, targetGrams: null, targetText: "", grams: 30, fill: 0 }),
     ];
-    const host = mount(createElement(DiaryNutrientPreview, cardProps({ macros }, 900)));
-    const nums = [...host.querySelectorAll('[data-testid="today-macros"] .today-macro-num')].map((n) => n.textContent);
-    expect(nums).toEqual(["41 g", "120 g", "30 g"]);
+    const macroSources = vi.fn((): [string, number][] => [["Chicken", 20]]);
+    const host = mount(createElement(DiaryNutrientPreview, cardProps({ macros, macroSources }, 900)));
+    const nums = () => [...host.querySelectorAll('[data-testid="today-macros"] .today-macro-num')].map((n) => n.textContent);
+    expect(nums()).toEqual(["41 g", "120 g", "30 g"]);
     expect(host.querySelector(".today-macro-goal")).toBeNull();
     expect(host.querySelector(".today-macro-track")).toBeNull();
     expect(host.querySelector(".mike-score-of")?.textContent).toBe("of 100");
+    act(() => host.querySelector<HTMLElement>('[data-testid="today-kcal"]')!.click());
+    expect(host.querySelectorAll(".macro-hit")).toHaveLength(3);
+    expect(nums()).toEqual(["41 g", "120 g", "30 g"]);
+    expect(host.querySelector(".today-macro-goal")).toBeNull();
+    expect(host.querySelector(".today-macro-track")).toBeNull();
+    act(() => host.querySelector<HTMLButtonElement>('[data-macro="protein"] .macro-hit')!.click());
+    expect(host.querySelector(".today-sources")?.textContent).toContain("Chicken20 g");
   });
 
   it("never reads the GLP-1 answer itself or reports anything to analytics", () => {

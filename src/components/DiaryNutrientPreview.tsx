@@ -35,7 +35,7 @@ import { segmentTopColor } from "./ScoreRing3D";
 import { RING_SIZE, segmentPath } from "./micronutrientRingGeometry";
 import { GAUGE_SHAPE, RING_SHAPE } from "./micronutrientGaugeGeometry";
 import { glanceFamilyRows, proteinCueText } from "./todayGlanceModel";
-import { formatList, t, useT } from "../i18n";
+import { formatList, formatNumber, t, useT } from "../i18n";
 
 /** Today v3: the micronutrient hero (with calories and macros inside it), Mike's tip and the body-data tiles. Presentational:
  *  every number arrives already computed from the diary model, and an unknown
@@ -147,19 +147,32 @@ export function DiaryNutrientPreview({
   const expandable = glance && !!macroSources;
   const [expanded, setExpanded] = useState(false);
   const [selected, select] = useState<MacroColumnModel["id"]>();
-  const sources = selected && macroSources?.(selected);
+  const sources = selected && macroSources
+    ? macroSources(selected)
+      .map(([name, grams]) => [name, Number.isFinite(grams) ? Math.max(0, grams) : 0] as [string, number])
+      .sort((a, b) => b[1] - a[1])
+    : null;
+  const largestSource = sources?.[0]?.[1] ?? 0;
   const card = useRef<HTMLDivElement>(null);
   const heightBefore = useRef<number>();
+  const previousExpansion = useRef(false);
   const resize = useRef<Animation>();
   const reduced = useReducedMotion();
   const measure = () => { heightBefore.current = card.current?.getBoundingClientRect().height; };
   useLayoutEffect(() => {
     const node = card.current;
+    const layoutChanged = previousExpansion.current !== expanded;
+    previousExpansion.current = expanded;
     const before = heightBefore.current;
     heightBefore.current = undefined;
     resize.current?.cancel();
     if (!node?.animate || !before || reduced) return;
     const after = node.getBoundingClientRect().height;
+    // Only animate the column/row swap. Selecting another macro keeps the
+    // controls stationary while the ranked foods and card height transition.
+    if (layoutChanged) node.querySelector<HTMLElement>(".today-macros")?.animate(
+      [{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "translateY(0)" }],
+      { duration: 260, easing: MOTION_S_CURVE });
     if (before !== after) resize.current = node.animate(
       [{ height: before + "px" }, { height: after + "px" }], { duration: 260, easing: MOTION_S_CURVE });
   }, [expanded, selected, reduced]);
@@ -392,11 +405,30 @@ export function DiaryNutrientPreview({
             {showCalories ? <SummaryMacros macros={macros} proteinFocus={proteinFocus}
               selected={selected} onSelect={expanded ? id => { measure(); select(selected === id ? undefined : id); } : undefined} /> : null}
             {expanded && !selected && <p className="today-sources-hint">{t("Tap a macro to see your top foods")}</p>}
-            {selected && sources && <div className="today-sources" key={selected} aria-live="polite">
+            {selected && sources && <div
+              className="today-sources"
+              key={selected}
+              aria-live="polite"
+              style={{ "--macro-color": MACRO_COLOR[selected] } as CSSProperties}
+            >
               <strong>{t("Top foods for {macro}", { macro: macros.find(m => m.id === selected)?.label ?? "" })}</strong>
-              {sources.length ? sources.map(([name, grams]) => <div key={name}>
-                <span>{name}</span><b>{grams < .1 ? "<0.1" : +grams.toFixed(1)} g</b>
-              </div>) : <p>{t("No foods logged for this macro")}</p>}
+              {sources.length ? sources.map(([name, grams]) => {
+                const share = largestSource > 0 ? Math.min(1, grams / largestSource) : 0;
+                return <div className="today-source" key={name}>
+                  <div className="today-source-heading">
+                    <span>{name}</span><b>{grams > 0 && grams < .1 ? "<" + formatNumber(.1) : formatNumber(grams, { maximumFractionDigits: 1 })} g</b>
+                  </div>
+                  <span className="today-source-track" aria-hidden="true">
+                    <span
+                      className="today-source-fill"
+                      style={{
+                        "--source-share": share,
+                        background: MACRO_COLOR[selected],
+                      } as CSSProperties}
+                    />
+                  </span>
+                </div>;
+              }) : <p>{t("No foods logged for this macro")}</p>}
             </div>}
             {showCalories && proteinCue ? (
               <p className="today-protein-cue" data-testid="today-protein-cue">
@@ -483,6 +515,22 @@ function SummaryMacros({ macros, proteinFocus = false, selected, onSelect }: {
           : withTarget
             ? t("{label} {grams} of {target} grams", { label: macro.label, grams: macro.grams, target: macro.targetGrams })
             : t("{label} {grams} grams", { label: macro.label, grams: macro.grams });
+        const content = <>
+          <span className="today-macro-label" aria-hidden="true">{macro.label}</span>
+          <span className="today-macro-value" aria-hidden="true">
+            <b className="today-macro-num">{grams}</b>
+            {withTarget && !onSelect ? <span className="today-macro-goal">/ {macro.targetGrams} g</span> : null}
+          </span>
+          {withTarget ? (
+            <span className="today-macro-track" role="presentation">
+              <span
+                className="today-macro-fill"
+                data-testid={`today-macro-fill-${macro.id}`}
+                style={{ width: `${Math.round(Math.min(1, Math.max(0, macro.fill)) * 100)}%`, background: MACRO_COLOR[macro.id] }}
+              />
+            </span>
+          ) : null}
+        </>;
         return (
           <li
             key={macro.id}
@@ -490,24 +538,13 @@ function SummaryMacros({ macros, proteinFocus = false, selected, onSelect }: {
             data-macro={macro.id}
             data-focus={proteinFocus && macro.id === "protein" ? "true" : undefined}
             aria-label={spoken}
+            style={{ "--macro-color": MACRO_COLOR[macro.id] } as CSSProperties}
           >
-            {onSelect && <button type="button" className="macro-hit" aria-label={spoken}
+            {onSelect ? <button type="button" className="macro-hit" aria-label={spoken}
               aria-pressed={macro.id === selected}
-              onClick={event => { event.stopPropagation(); onSelect(macro.id); }} />}
-            <span className="today-macro-label" aria-hidden="true">{macro.label}</span>
-            <span className="today-macro-value" aria-hidden="true">
-              <b className="today-macro-num">{grams}</b>
-              {withTarget ? <span className="today-macro-goal">/ {macro.targetGrams} g</span> : null}
-            </span>
-            {withTarget ? (
-              <span className="today-macro-track" role="presentation">
-                <span
-                  className="today-macro-fill"
-                  data-testid={`today-macro-fill-${macro.id}`}
-                  style={{ width: `${Math.round(Math.min(1, Math.max(0, macro.fill)) * 100)}%`, background: MACRO_COLOR[macro.id] }}
-                />
-              </span>
-            ) : null}
+              onClick={event => { event.stopPropagation(); onSelect(macro.id); }}>
+              {content}
+            </button> : content}
           </li>
         );
       })}

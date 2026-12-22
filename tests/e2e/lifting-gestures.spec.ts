@@ -7,6 +7,10 @@ test.beforeEach(async ({ page }) => {
   await page.route(/^https?:\/\/(?!localhost:)/, r => r.abort());
   await page.addInitScript(() => {
     localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
+    localStorage.setItem("bloom:nutrition-profile:v1", JSON.stringify({
+      version: 1, calorieMode: "manual", manualCalories: 2000, goal: "maintain",
+      macroSplit: { protein: .28, carbohydrates: .45, totalFat: .27 },
+    }));
     localStorage.setItem("mike.device-prefs.v1", JSON.stringify({ glp1: "no", agentRowDismissed: true }));
   });
   await seedSignedIn(page);
@@ -36,7 +40,20 @@ test("Today expands in place and the week owns both directions", async ({ page }
   await page.waitForTimeout(400);
   await page.locator(".mike-bento-score").evaluate(el => el.scrollIntoView({block:"start"}));
   await page.waitForTimeout(450);
+  const rows = page.locator(".macro-hit");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.locator(".today-macro-track")).toHaveCount(3);
+  const boxes = await rows.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()));
+  expect(boxes[0].width).toBeGreaterThan(245);
+  expect(boxes[0].bottom).toBeLessThanOrEqual(boxes[1].top);
+  expect(boxes[1].bottom).toBeLessThanOrEqual(boxes[2].top);
   await shot(page, "today-expanded");
+  for (const [index, label] of [[1, "Carbs"], [2, "Fat"]] as const) {
+    await rows.nth(index).tap();
+    await expect(rows.nth(index)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".today-sources")).toContainText(label);
+    await expect(page.locator(".today-source-fill").first()).toBeVisible();
+  }
   await page.getByTestId("score-stage").click();
   await page.locator(".mike-week").scrollIntoViewIfNeeded();
   await page.waitForTimeout(450);
@@ -53,8 +70,19 @@ test("Today expands in place and the week owns both directions", async ({ page }
 
 test("Profile holds its parent underneath and pops just one level", async ({ page }) => {
   await page.getByRole("button", { name: "Profile and settings" }).click();
-  await page.waitForTimeout(400);
   const row = page.getByTestId("open-apple-health");
+  const settleProfile = async () => {
+    await expect(row).toBeVisible();
+    await row.evaluate(async el => {
+      // The lazy Profile route may still be entering when its rows first appear.
+      const animations = document.getAnimations().filter(a => {
+        const target = (a.effect as KeyframeEffect | null)?.target;
+        return target?.contains(el) && a.effect?.getTiming().iterations !== Infinity;
+      });
+      await Promise.allSettled(animations.map(a => a.finished));
+    });
+  };
+  await settleProfile();
   const originalY = (await row.boundingBox())!.y;
   await row.click();
   await page.waitForTimeout(450);
@@ -66,6 +94,7 @@ test("Profile holds its parent underneath and pops just one level", async ({ pag
   await expect(page.locator(".mike-stack-parent")).toContainText("Profile");
   await release();
   await expect(page.getByTestId("more-screen")).toBeVisible();
+  await settleProfile();
   expect(Math.abs((await row.boundingBox())!.y - originalY)).toBeLessThan(1);
   await shot(page, "profile-return");
 });
@@ -115,6 +144,60 @@ test("Train keeps its width and a diagonal edge swipe returns to Micros", async 
   await back();
 });
 
+test("CSV export guides expand in place beside the file picker", async ({ page }) => {
+  await page.getByRole("button", { name: "Profile and settings" }).click();
+  await page.getByTestId("open-history-import").click();
+  const picker = page.getByRole("button", { name: /Choose CSV/ });
+  const hevy = page.getByRole("button", { name: "Hevy", exact: true });
+  const cron = page.getByRole("button", { name: "Cronometer", exact: true });
+  await expect(picker).toBeVisible();
+  await page.waitForTimeout(400);
+  expect((await picker.boundingBox())!.y).toBeLessThan((await hevy.boundingBox())!.y);
+  await shot(page, "import-file-first");
+  await hevy.tap();
+  await expect(hevy).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".import-guide ol")).toContainText("Export Workouts");
+  await page.waitForTimeout(350);
+  await shot(page, "guide-hevy");
+  await cron.tap();
+  await expect(hevy).toHaveAttribute("aria-expanded", "false");
+  await expect(cron).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".import-guide ol")).toHaveCount(1);
+  await expect(page.locator(".import-guide ol")).toContainText("Export Food & Recipe Entries");
+  await expect(page.locator(".import-guide ol")).toContainText("Export Daily Nutrition");
+  await page.waitForTimeout(350);
+  await shot(page, "guide-cronometer");
+  await cron.tap();
+  await expect(page.locator(".import-guide ol")).toHaveCount(0);
+  const chosen = page.waitForEvent("filechooser");
+  await picker.tap();
+  await (await chosen).setFiles({ name: "unsupported.csv", mimeType: "text/csv", buffer: Buffer.from("Other,Data\n1,2") });
+  await expect(page.locator(".history-import [role=alert]")).toBeVisible();
+  await expect(page.locator(".import-review button")).toHaveCount(0);
+});
+
+test("German CSV help and confirmation fit a narrow phone with reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.evaluate(() => localStorage.setItem("mike:language:v1", "de"));
+  await page.reload();
+  await page.getByTestId("header-profile-avatar").click();
+  await page.getByTestId("open-history-import").click();
+  await expect(page.locator(".import-file")).toContainText("Englische Spaltentitel");
+  await page.getByRole("button", { name: "Cronometer", exact: true }).tap();
+  await expect(page.locator(".import-guide ol")).toContainText("Tagessummen");
+  const overflow = () => page.locator(".history-import").evaluate(el => el.scrollWidth - el.clientWidth);
+  expect(await overflow()).toBeLessThanOrEqual(1);
+  await shot(page, "guide-de-narrow");
+  await page.locator(".history-import input").setInputFiles({
+    name: "workouts-from-all-of-last-year-and-this-year.csv", mimeType: "text/csv",
+    buffer: Buffer.from('title,start_time,end_time,exercise_title,set_index,set_type,weight_kg,reps\nPush,"30 Jun 2025, 19:56","30 Jun 2025, 20:58",Bench Press (Barbell),0,normal,60,10'),
+  });
+  await expect(page.locator(".import-review button")).toHaveText("1 Training importieren");
+  expect(await overflow()).toBeLessThanOrEqual(1);
+  await shot(page, "preview-de-narrow");
+});
+
 test("CSV preview, confirmation and re-import", async ({ page }) => {
   await page.getByRole("button", { name: "Profile and settings" }).click();
   await page.getByTestId("open-history-import").click();
@@ -125,6 +208,8 @@ test("CSV preview, confirmation and re-import", async ({ page }) => {
     "2026-12-05,08:05:00,Breakfast,Oatmeal,1 cup,150,27,4,3,5\n2026-12-06,12:30:00,Lunch,Chicken sandwich,1 serving,420,38,2,14,32";
   await choose(csv);
   await expect(page.locator(".import-review")).toContainText("Oatmeal");
+  await expect(page.locator(".import-file")).toContainText("export.csv");
+  await expect(page.locator(".import-review button")).toHaveText("Import 2 entries");
   await page.waitForTimeout(400);
   await shot(page, "import-preview");
   const entries = () => page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary.length);
@@ -134,6 +219,10 @@ test("CSV preview, confirmation and re-import", async ({ page }) => {
   await choose(csv);
   await expect(page.locator(".import-review")).toContainText("Nothing new");
   await choose('title,start_time,end_time,exercise_title,set_index,set_type,weight_kg,reps\nPush,"30 Jun 2025, 19:56","30 Jun 2025, 20:58",Bench Press (Barbell),0,normal,60,10');
+  await expect(page.locator(".import-review button")).toHaveText("Import 1 workout");
+  await expect(page.locator(".import-record")).toContainText("1 set");
+  await page.waitForTimeout(400);
+  await shot(page, "import-hevy-preview");
   await page.locator(".import-review button").click();
   await page.reload();
   await expect.poll(entries).toBe(before + 2);
@@ -161,4 +250,14 @@ test("workout header shows a live sample while scrolled", async ({ page }) => {
   await page.waitForTimeout(500);
   await expect(page.locator(".tr-live-bpm")).toBeInViewport();
   await shot(page, "workout-test-sample");
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const meter = (await page.locator(".tr-live-bpm").boundingBox())!;
+    const finish = (await page.locator(".tr-header .tr-primary").boundingBox())!;
+    expect(meter.x + meter.width).toBeLessThanOrEqual(finish.x);
+    expect(Math.abs(meter.y - finish.y)).toBeLessThan(3);
+    expect(finish.x + finish.width).toBeLessThanOrEqual(width);
+    await expect(page.locator(".tr-hr-status")).toHaveCount(0);
+  }
+  await shot(page, "workout-narrow");
 });
