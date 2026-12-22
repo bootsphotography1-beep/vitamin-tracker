@@ -89,8 +89,38 @@ async function reachAddFood(host: HTMLElement): Promise<void> {
   expect(host.querySelector('[data-testid="fm-add-food"]')).not.toBeNull();
 }
 
+/** Reduce Motion: "Building your day" shows finished and hands over after 600 ms. */
+function reduceMotion(): void {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query: string) =>
+      ({
+        matches: query.includes("prefers-reduced-motion"),
+        media: query,
+        onchange: null,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => false,
+      }) as unknown as MediaQueryList,
+  );
+}
+
+async function wait(ms: number): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+}
+
+/** Wait out "Building your day" (finished at once under Reduce Motion). */
+async function waitForReveal(host: HTMLElement): Promise<void> {
+  expect(host.querySelector('[data-testid="fm-targets-building"]')).not.toBeNull();
+  await wait(750);
+  expect(host.querySelector('[data-testid="fm-targets-reveal"]')).not.toBeNull();
+}
+
 /** Without HealthKit, manual activity follows measurements and Goal ends setup. */
-async function answerTargets(host: HTMLElement, options: { gender?: "female" | "male" } = {}): Promise<void> {
+async function answerTargets(host: HTMLElement, options: { gender?: "female" | "male"; goal?: "track-only" } = {}): Promise<void> {
   expect(host.querySelector('[data-testid="nutrition-setup"]')).not.toBeNull();
   if (options.gender) click(host, `ns-gender-${options.gender}`);
   click(host, "ns-about-continue");
@@ -98,6 +128,7 @@ async function answerTargets(host: HTMLElement, options: { gender?: "female" | "
   click(host, "ns-height-continue");
   click(host, "ns-activity-option-moderate");
   click(host, "ns-activity-continue");
+  if (options.goal) click(host, `ns-goal-${options.goal}`);
   click(host, "ns-goal-continue");
   await settle();
   expect(host.querySelector('[data-testid="ns-exclusions-none"]')).toBeNull();
@@ -246,6 +277,7 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
   it("flows Log your first meal -> dinner preset -> log -> result -> targets -> Keep your dinner sign-up", async () => {
     const events: AnalyticsRecord[] = [];
     const unsubscribe = onAnalyticsEvent((record) => events.push(record));
+    reduceMotion();
 
     try {
       const { host } = mount(withProviders(createElement(FirstMealFlow, {})));
@@ -269,8 +301,9 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
       await settle();
       await answerTargets(host);
 
-      // The goal is the last question: nothing sits between it and the account.
-      expect(host.textContent).not.toMatch(/Building your day|Your day, set|Your daily targets/);
+      await waitForReveal(host);
+      click(host, "fm-targets-continue");
+      await settle();
       expect(host.querySelector('[data-testid="signin-account-card"]')).not.toBeNull();
       expect(host.querySelector("h1")?.textContent).toBe("Create your account");
       expect(host.querySelector(".screen-sub")).toBeNull();
@@ -347,6 +380,19 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
     expect(host.querySelector('[data-testid="fm-quick-log-notice"]')?.textContent).toContain("founding members");
   });
 
+  it("Just track has no targets to show, so no page sits between the goal and the account", async () => {
+    reduceMotion();
+    const { host } = mount(withProviders(createElement(FirstMealFlow, {})));
+    await settle();
+    await reachAddFood(host);
+    await logFirstFoodToResult(host);
+    click(host, "fm-set-targets");
+    await settle();
+    await answerTargets(host, { goal: "track-only" });
+    expect(host.querySelector(".tv3-targets-root")).toBeNull();
+    expect(host.querySelector('[data-testid="signin-account-card"]')).not.toBeNull();
+  });
+
   it("skips targets on the result and offers the account before Today", async () => {
     const { host } = mount(withProviders(createElement(FirstMealFlow, {})));
     await settle();
@@ -363,6 +409,7 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
   });
 
   it("includes targets in sign-up subcopy when the targets step saved a profile", async () => {
+    reduceMotion();
     const { host } = mount(withProviders(createElement(FirstMealFlow, {})));
     await settle();
     await reachAddFood(host);
@@ -371,6 +418,14 @@ describe("Integrated onboarding flow: meal first, then targets, then sign-up", (
     await settle();
 
     await answerTargets(host, { gender: "male" });
+    await waitForReveal(host);
+    const reveal = host.querySelector('[data-testid="fm-targets-reveal"]');
+    expect(reveal?.querySelector('[data-testid="fm-targets-kcal"]')?.textContent).toMatch(/^\d[\d,]*$/);
+    expect(reveal?.querySelector('[data-testid="fm-targets-macros"]')).not.toBeNull();
+    // Never the "lit N of 28" page.
+    expect(host.textContent).not.toMatch(/of 28|Your day, set/);
+    click(host, "fm-targets-continue");
+    await settle();
 
     expect(host.querySelector('[data-testid="signin-account-card"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="fm-keep-card"]')?.textContent).toContain("your targets");

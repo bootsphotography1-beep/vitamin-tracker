@@ -44,7 +44,6 @@ export const COACH_LOCKED_COPY = {
   summaryCard: msg("Want Mike to plan your next session? Coach sets your targets and spots plateaus."),
   summaryButton: msg("See Coach"),
   progressState: msg("Coach tracks plateaus for you"),
-  swapPicks: msg("Coach picks the best swaps for you"),
   paywallLine: msg("Mike plans every session, spots plateaus and suggests meals for training days."),
 } as const;
 

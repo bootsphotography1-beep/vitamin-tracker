@@ -1,7 +1,7 @@
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import type { NutrientTotal } from "../lib/nutrition";
 import type { NutritionProfile } from "../lib/nutrientReference";
-import { customMacroSplit, estimateNutritionTargets, GENERAL_REFERENCE_KCAL, MACRO_SPLITS, type MacroSplit, type NutritionTargets } from "../lib/nutritionTargets";
+import { customMacroSplit, estimateNutritionTargets, GENERAL_REFERENCE_KCAL, macroGrams, MACRO_SPLITS, type MacroSplit, type NutritionTargets } from "../lib/nutritionTargets";
 import { EM_DASH, formatAmountWithUnit, formatGroupedInteger, MACRO_ORDER } from "./macroTotalsModel";
 import {
   buildProgressRow,
@@ -157,12 +157,7 @@ function buildTargetBar(
 }
 
 function targetsFromSplit(split: MacroSplit): NutritionTargets {
-  return {
-    energy: GENERAL_REFERENCE_KCAL,
-    protein: (GENERAL_REFERENCE_KCAL * split.protein) / 4,
-    carbohydrates: (GENERAL_REFERENCE_KCAL * split.carbohydrates) / 4,
-    totalFat: (GENERAL_REFERENCE_KCAL * split.totalFat) / 9,
-  };
+  return { energy: GENERAL_REFERENCE_KCAL, ...macroGrams(GENERAL_REFERENCE_KCAL, split) };
 }
 
 function ownSplitOnReference(profile: NutritionProfile): NutritionTargets | null {
@@ -187,7 +182,7 @@ export function selectDiaryTargets(
   const own = ownSplitOnReference(profile);
   if (own) return own;
   // Nothing chosen yet: the goal's own split on the same reference energy. This is exactly what Daily targets shows
-  // before a preset is picked (Balanced: 100 / 250 / 67 g), so Today and Daily targets never disagree. Track-only has
+  // before a preset is picked (Balanced: 100 / 247 / 68 g), so Today and Daily targets never disagree. Track-only has
   // no split to show, so it keeps the general nutrient references.
   if (profile.goal !== "track-only") return targetsFromSplit(MACRO_SPLITS[profile.goal ?? "maintain"] ?? MACRO_SPLITS.maintain);
   return {

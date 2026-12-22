@@ -78,8 +78,8 @@ describe("Today hero and calories block", () => {
     const macros = card.querySelector('[data-testid="today-macros"]')!;
     expect(macros.querySelectorAll("[data-macro]")).toHaveLength(3);
     expect(macros.querySelector('[data-macro="protein"]')?.textContent).toContain("43 g/ 100 g");
-    expect(macros.querySelector('[data-macro="carbohydrates"]')?.textContent).toContain("85 g/ 250 g");
-    expect(macros.querySelector('[data-macro="totalFat"]')?.textContent).toContain("20 g/ 67 g");
+    expect(macros.querySelector('[data-macro="carbohydrates"]')?.textContent).toContain("85 g/ 247 g");
+    expect(macros.querySelector('[data-macro="totalFat"]')?.textContent).toContain("20 g/ 68 g");
     // One VoiceOver-friendly list item per macro; the bars are presentation only.
     expect(macros.querySelector('[data-macro="protein"]')?.getAttribute("aria-label")).toBe("Protein 43 of 100 grams");
     for (const track of macros.querySelectorAll(".today-macro-track")) expect(track.getAttribute("role")).toBe("presentation");

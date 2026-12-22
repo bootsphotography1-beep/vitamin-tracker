@@ -445,7 +445,7 @@ describe("daily nudge integration", () => {
       nudges.updateSettings({ nutrients: ["carbohydrates"] });
     });
     save();
-    expect(last().body).toContain("177.2 g of carbs");
+    expect(last().body).toContain("180.2 g of carbs");
     vi.setSystemTime(new Date(2026, 11, 9, 17, 31));
     act(() => nudges.openGaps(last().id));
     // 22.84 g provides over 10% at a goal of 200 g, but under 10% at 300 g.

@@ -25,6 +25,7 @@ import {
 } from "../../lib/nutritionTargets";
 import { formatNumber, groupThousands } from "../../lib/format";
 import { round } from "../../lib/nutrition";
+import { useTrainingOptional } from "../train/TrainingContext";
 import type { NutritionProfileDraft } from "../reference/useNutritionProfile";
 import { Icon } from "../ui/Icon";
 import { MikeSelect } from "../ui/MikeSelect";
@@ -144,6 +145,7 @@ export function NutritionProfileForm({
   idPrefix,
 }: NutritionProfileFormProps) {
   const t = useT();
+  const coachEnabled = useTrainingOptional()?.coaching ?? false;
   const uid = useId();
   const prefix = idPrefix ?? uid;
   const [draft, setDraft] = useState<Draft>(() => draftFrom(profile));
@@ -179,13 +181,13 @@ export function NutritionProfileForm({
     calorieMode: undefined,
     manualCalories: undefined,
     activity: syncedActivity ?? nextProfile.activity,
-  });
+  }, { coachEnabled });
   const manualOn = draft.calorieMode === "manual" && draft.goal !== "track-only";
   // While a manual number is being typed (or is not yet valid) no figure is
   // shown: the automatic estimate would otherwise pose as the goal.
   const preview = manualOn
     ? parseManualCalories(draft.manualCalories) != null
-      ? estimateNutritionTargets(nextProfile)
+      ? estimateNutritionTargets(nextProfile, { coachEnabled })
       : null
     : autoPreview;
   const [calorieError, setCalorieError] = useState<string | null>(null);

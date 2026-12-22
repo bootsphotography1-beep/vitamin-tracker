@@ -150,6 +150,8 @@ export const MACRO_SPLITS: Record<WeightGoal, MacroSplit> = {
 /** Each macro keeps at least this share of the energy when the person sets
  *  their own split (onboarding reveal): 5% of the day. */
 export const MACRO_SPLIT_MIN = 0.05;
+/** What is left for one macro when the other two keep their 5%. */
+export const MACRO_SPLIT_MAX = 0.9;
 
 /** A person's own macro split, as shares of the energy (0–1, summing to 1),
  *  or null when it is absent or not a usable split. A usable split has every
@@ -165,10 +167,100 @@ export function customMacroSplit(value: unknown): MacroSplit | null {
   const totalFat = v.totalFat;
   if (typeof protein !== "number" || typeof carbohydrates !== "number" || typeof totalFat !== "number") return null;
   const parts = [protein, carbohydrates, totalFat];
-  if (!parts.every((part) => Number.isFinite(part) && part >= MACRO_SPLIT_MIN && part <= 0.9)) return null;
+  if (!parts.every((part) => Number.isFinite(part) && part >= MACRO_SPLIT_MIN - 1e-9 && part <= MACRO_SPLIT_MAX + 1e-9)) return null;
   const sum = protein + carbohydrates + totalFat;
   if (Math.abs(sum - 1) > 0.01) return null;
   return { protein: protein / sum, carbohydrates: carbohydrates / sum, totalFat: totalFat / sum };
+}
+
+/** Macro targets in whole grams. */
+export interface MacroGrams {
+  protein: number;
+  carbohydrates: number;
+  totalFat: number;
+}
+
+/** The fewest and most whole grams a macro may take of an energy (5% to 90% of it). */
+export function macroGramRange(key: keyof MacroSplit, energy: number): { min: number; max: number } {
+  const perGram = key === "totalFat" ? 9 : 4;
+  return {
+    min: Math.ceil((MACRO_SPLIT_MIN * energy) / perGram - 1e-9),
+    max: Math.floor((MACRO_SPLIT_MAX * energy) / perGram + 1e-9),
+  };
+}
+
+/** Every fat target that leaves an energy the other two can fill exactly.
+ *  Protein and carbs count 4 kcal a gram and fat 9, so what fat leaves over is
+ *  a multiple of 4 only when the fat grams and the energy leave the same
+ *  remainder by 4: one value in four. */
+function fatSteps(energy: number): number[] {
+  const { min, max } = macroGramRange("totalFat", energy);
+  const steps: number[] = [];
+  for (let fat = min; fat <= max; fat += 1) if ((energy - fat) % 4 === 0) steps.push(fat);
+  return steps;
+}
+
+/** Whole grams for a split of a whole number of kcal that add back up to it
+ *  EXACTLY: 4 × protein + 4 × carbs + 9 × fat = energy, always.
+ *
+ *  Rounding each macro on its own leaves the sum a few kcal off (2,000 kcal at
+ *  20/50/30 read 100 / 250 / 67 g = 2,003 kcal). Here fat takes the nearest
+ *  amount that can work (at most 2 g away), protein keeps its own rounding and
+ *  carbs take the rest: 100 / 247 / 68 g. Every macro stays at 5% or more.
+ *
+ *  `keep` pins one macro to an exact number of grams (the one being edited);
+ *  the other two then share the rest in the proportion the split gives them. */
+export function macroGrams(
+  energy: number,
+  split: MacroSplit,
+  keep?: { key: keyof MacroSplit; grams: number },
+): MacroGrams {
+  const proteinRange = macroGramRange("protein", energy);
+  const carbRange = macroGramRange("carbohydrates", energy);
+  const steps = fatSteps(energy);
+  const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+  // Settle to a thousandth of a gram first, so a split read back from storage lands on the same side of a tie.
+  const settle = (value: number) => round(value, 3);
+  const nearestFat = (wanted: number, allowed: number[]) => {
+    const ideal = settle(wanted);
+    return allowed.reduce((best, fat) => (Math.abs(fat - ideal) < Math.abs(best - ideal) ? fat : best), allowed[0]);
+  };
+
+  if (keep && keep.key !== "totalFat") {
+    // Protein or carbs held where it was put: fat and the other one share the rest.
+    const other = keep.key === "protein" ? "carbohydrates" : "protein";
+    const range = macroGramRange(keep.key, energy);
+    let held = clamp(Math.round(keep.grams), range.min, range.max);
+    const otherMin = macroGramRange(other, energy).min;
+    let allowed: number[] = [];
+    // The rest must still leave room for the other two; at the very top of the range that takes a gram or two back.
+    for (; held >= range.min; held -= 1) {
+      allowed = steps.filter((fat) => (energy - 9 * fat) / 4 - held >= otherMin);
+      if (allowed.length) break;
+    }
+    const share = split.totalFat / (split.totalFat + split[other]);
+    const totalFat = nearestFat(((energy - 4 * held) * share) / 9, allowed);
+    const rest = (energy - 9 * totalFat) / 4 - held;
+    return keep.key === "protein"
+      ? { protein: held, carbohydrates: rest, totalFat }
+      : { protein: rest, carbohydrates: held, totalFat };
+  }
+
+  const roomy = steps.filter((fat) => (energy - 9 * fat) / 4 >= proteinRange.min + carbRange.min);
+  const totalFat = nearestFat(keep ? keep.grams : (energy * split.totalFat) / 9, roomy);
+  const rest = (energy - 9 * totalFat) / 4;
+  const wanted = keep ? (rest * split.protein) / (split.protein + split.carbohydrates) : (energy * split.protein) / 4;
+  const protein = clamp(Math.round(settle(wanted)), proteinRange.min, rest - carbRange.min);
+  return { protein, carbohydrates: rest - protein, totalFat };
+}
+
+/** The shares of the energy whole grams come to. */
+export function sharesOfGrams(grams: MacroGrams, energy: number): MacroSplit {
+  return {
+    protein: (grams.protein * 4) / energy,
+    carbohydrates: (grams.carbohydrates * 4) / energy,
+    totalFat: (grams.totalFat * 9) / energy,
+  };
 }
 
 /** Clamp a signed goal change into the supported range. */
@@ -309,7 +401,8 @@ export function ageBandForAge(age: number): AgeBand | null {
 export interface NutritionTargets {
   /** Suggested maintenance energy in kcal, rounded to the nearest 50. */
   energy: number;
-  /** Suggested grams of protein (20% of energy at 4 kcal/g). */
+  /** Suggested whole grams of protein (20% of energy at 4 kcal/g). With carbs
+   *  and fat it adds up to `energy` exactly: see `macroGrams`. */
   protein: number;
   /** Suggested grams of carbohydrate (50% of energy at 4 kcal/g). */
   carbohydrates: number;
@@ -322,9 +415,11 @@ export interface NutritionTargets {
 
 /** Optional Coach protein floor input (docs/coach-mode/SPEC.md §6.1). This is
  *  an input to `estimateNutritionTargets`, never a second target path: the
- *  floor raises protein grams only, and only while Coach is enabled (Premium
- *  plus the Coach switch, decided by the caller). Absent, disabled, or an
- *  unusable weight leaves the targets exactly as they were. */
+ *  floor raises the protein of the goal's own split, takes the same energy off
+ *  the carbs so calories and macros still agree, and applies only while Coach
+ *  is enabled (Premium plus the Coach switch, decided by the caller). A split
+ *  the person set themselves is theirs and is never changed. Absent, disabled,
+ *  or an unusable weight leaves the targets exactly as they were. */
 export interface CoachProteinFloorInput {
   coachEnabled: boolean;
   /** Body weight in kilograms for the floor; falls back to the profile weight. */
@@ -335,16 +430,32 @@ export interface CoachProteinFloorInput {
  *  `COACH_PROTEIN_FLOOR_G_PER_KG` in `src/lib/coach/rules.ts`; keep in sync. */
 export const COACH_PROTEIN_FLOOR_G_PER_KG = 1.6;
 
-function withCoachProteinFloor(
-  protein: number,
+/** The split a profile gets when the person has not set one: the goal's own,
+ *  with the Coach protein floor in it while Coach is on. */
+export function defaultMacroShares(
   profile: NutritionProfile,
+  energy: number,
   coach?: CoachProteinFloorInput | null,
-): number {
-  if (!coach?.coachEnabled) return protein;
+): MacroSplit {
+  const own = MACRO_SPLITS[profile.goal ?? "maintain"] ?? MACRO_SPLITS.maintain;
+  if (!coach?.coachEnabled) return own;
   const weightKg = coach.weightKg ?? profile.weightKg;
-  if (typeof weightKg !== "number" || !Number.isFinite(weightKg)) return protein;
-  if (weightKg < WEIGHT_MIN_KG || weightKg > WEIGHT_MAX_KG) return protein;
-  return Math.max(protein, round(COACH_PROTEIN_FLOOR_G_PER_KG * weightKg, 1));
+  if (typeof weightKg !== "number" || !Number.isFinite(weightKg)) return own;
+  if (weightKg < WEIGHT_MIN_KG || weightKg > WEIGHT_MAX_KG) return own;
+  const floor = (Math.ceil(COACH_PROTEIN_FLOOR_G_PER_KG * weightKg - 1e-9) * 4) / energy;
+  if (floor <= own.protein) return own;
+  // Carbs give way, but keep their 5%.
+  const protein = Math.min(floor, 1 - own.totalFat - MACRO_SPLIT_MIN);
+  return { protein, carbohydrates: 1 - own.totalFat - protein, totalFat: own.totalFat };
+}
+
+/** The split in charge: the person's own when they set a usable one, else the default. */
+export function effectiveMacroShares(
+  profile: NutritionProfile,
+  energy: number,
+  coach?: CoachProteinFloorInput | null,
+): MacroSplit {
+  return customMacroSplit(profile.macroSplit) ?? defaultMacroShares(profile, energy, coach);
 }
 
 /** The sex constant of Mifflin–St Jeor: +5 for men, −161 for women. */
@@ -399,12 +510,9 @@ export function estimateNutritionTargets(
   // activity. Only the macro split policy of the chosen goal still applies.
   const manual = manualCalorieGoal(profile);
   if (manual != null) {
-    const manualSplit = customMacroSplit(profile.macroSplit) ?? MACRO_SPLITS[profile.goal ?? "maintain"] ?? MACRO_SPLITS.maintain;
     return {
       energy: manual,
-      protein: withCoachProteinFloor((manual * manualSplit.protein) / 4, profile, coach),
-      carbohydrates: (manual * manualSplit.carbohydrates) / 4,
-      totalFat: (manual * manualSplit.totalFat) / 9,
+      ...macroGrams(manual, effectiveMacroShares(profile, manual, coach)),
       manual: true,
     };
   }
@@ -431,7 +539,6 @@ export function estimateNutritionTargets(
   // The goal moves the maintenance estimate in one direction only. Without
   // a goal the published estimate stays exactly as it was.
   const goal: WeightGoal = profile.goal ?? "maintain";
-  const split = customMacroSplit(profile.macroSplit) ?? MACRO_SPLITS[goal] ?? MACRO_SPLITS.maintain;
 
   let energy = maintenance;
   if (goal !== "maintain" && profile.goalPaceKgPerWeek != null) {
@@ -465,15 +572,8 @@ export function estimateNutritionTargets(
 
   // The general adult split: 20% protein, 50% carbohydrate, 30% fat. These
   // percentages sit inside the adult Acceptable Macronutrient Distribution
-  // Ranges. The grams are exact; the display layer rounds them.
-  const protein = withCoachProteinFloor((energy * split.protein) / 4, profile, coach);
-  const carbohydrates = (energy * split.carbohydrates) / 4;
-  const totalFat = (energy * split.totalFat) / 9;
-  if (![protein, carbohydrates, totalFat].every((value) => Number.isFinite(value) && value > 0)) {
-    return null;
-  }
-
-  return { energy, protein, carbohydrates, totalFat };
+  // Ranges. The grams are whole and add up to the energy exactly.
+  return { energy, ...macroGrams(energy, effectiveMacroShares(profile, energy, coach)) };
 }
 
 /** The FDA nutrition-label reference energy: a POPULATION reference, not a
@@ -528,14 +628,15 @@ export interface EnergyTargetResolution {
 export function resolveEnergyTarget(
   profile: NutritionProfile,
   effectiveActivity?: ActivityLevel | null,
+  coach?: CoachProteinFloorInput | null,
 ): EnergyTargetResolution {
   if (profile.goal === "track-only") return { basis: "none", energy: null, targets: null };
   if (manualCalorieGoal(profile) != null) {
-    const manualTargets = estimateNutritionTargets(profile);
+    const manualTargets = estimateNutritionTargets(profile, coach);
     if (manualTargets) return { basis: "manual", energy: manualTargets.energy, targets: manualTargets };
   }
   const activity = effectiveActivity ?? profile.activity;
-  const targets = estimateNutritionTargets({ ...profile, activity });
+  const targets = estimateNutritionTargets({ ...profile, activity }, coach);
   if (targets) return { basis: "personalized", energy: targets.energy, targets };
   return { basis: "reference", energy: GENERAL_REFERENCE_KCAL, targets: null };
 }

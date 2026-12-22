@@ -1,4 +1,4 @@
-import { MACRO_SPLITS, MACRO_SPLIT_MIN, type MacroSplit, type WeightGoal } from "../../lib/nutritionTargets";
+import { MACRO_SPLITS, MACRO_SPLIT_MAX, MACRO_SPLIT_MIN, macroGrams, sharesOfGrams, type MacroSplit, type WeightGoal } from "../../lib/nutritionTargets";
 
 /** The three macros, in the order the reveal lists them. */
 export type MacroKey = keyof MacroSplit;
@@ -11,7 +11,7 @@ export const KCAL_PER_GRAM: Record<MacroKey, number> = { protein: 4, carbohydrat
 export type PercentSplit = Record<MacroKey, number>;
 
 export const PERCENT_MIN = Math.round(MACRO_SPLIT_MIN * 100);
-export const PERCENT_MAX = 90;
+export const PERCENT_MAX = Math.round(MACRO_SPLIT_MAX * 100);
 
 /** A fractional split (shares 0–1) as whole percents that add up to 100,
  *  using the largest-remainder rule so rounding never loses a point. */
@@ -71,15 +71,28 @@ export function setPercent(split: PercentSplit, key: MacroKey, next: number): Pe
   return result;
 }
 
-/** Grams a share of the energy comes to, rounded for display. */
+/** Grams one share of the energy comes to on its own, rounded. Only for a split that is not
+ *  complete yet: a whole split uses `macroGrams`, whose grams add up to the energy. */
 export function gramsFor(key: MacroKey, percent: number, energy: number): number {
   return Math.round(((percent / 100) * energy) / KCAL_PER_GRAM[key]);
 }
 
-/** Set one macro from a typed number of grams: the grams become a percent of
- *  the energy, and the other two rebalance to keep the total at 100%. */
-export function setGrams(split: PercentSplit, key: MacroKey, grams: number, energy: number): PercentSplit {
-  if (!Number.isFinite(grams) || energy <= 0) return split;
-  const percent = ((Math.max(0, grams) * KCAL_PER_GRAM[key]) / energy) * 100;
-  return setPercent(split, key, percent);
+/** Set one macro to a number of grams: it keeps exactly those grams (fat moves
+ *  to the nearest amount the other two can balance, at most 2 g away), and the
+ *  other two rebalance so the three still add up to the energy exactly. */
+export function setGrams(shares: MacroSplit, key: MacroKey, grams: number, energy: number): MacroSplit {
+  if (!Number.isFinite(grams) || energy <= 0) return shares;
+  return sharesOfGrams(macroGrams(energy, shares, { key, grams: Math.max(0, grams) }), energy);
+}
+
+/** Whether two splits are the same split. */
+export function sameShares(a: MacroSplit, b: MacroSplit): boolean {
+  return MACRO_KEYS.every((key) => Math.abs(a[key] - b[key]) < 1e-6);
+}
+
+/** Whether two splits come to the same whole grams of an energy. Two neighbouring percents can. */
+export function sameGrams(a: MacroSplit, b: MacroSplit, energy: number): boolean {
+  const left = macroGrams(energy, a);
+  const right = macroGrams(energy, b);
+  return MACRO_KEYS.every((key) => left[key] === right[key]);
 }

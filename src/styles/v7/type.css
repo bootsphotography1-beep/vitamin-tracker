@@ -39,7 +39,7 @@
 :root:root .v7-title, :root:root .v7-intro-title {
   font: var(--type-title); letter-spacing: var(--type-title-ls); font-style: normal; text-wrap: balance;
 }
-:root:root :is(.fm-title, .fm-food-title, .fm-result-title, .fm2-title, .ns-title, .fm-connect-agent-title) {
+:root:root :is(.fm-title, .fm-food-title, .fm-result-title, .fm-targets-title, .fm2-title, .ns-title, .tv3-build-title, .fm-connect-agent-title) {
   font-family: var(--font-display); font-weight: 600; letter-spacing: var(--type-title-ls); font-style: normal; text-wrap: balance;
 }
 :root:root .lf-headline { font: var(--type-display); letter-spacing: var(--type-display-ls); font-style: normal; text-wrap: balance; }

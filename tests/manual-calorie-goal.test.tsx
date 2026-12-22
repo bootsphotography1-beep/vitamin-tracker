@@ -135,9 +135,8 @@ describe("the effective calorie target", () => {
     const profile: NutritionProfile = { calorieMode: "manual", manualCalories: 2137 };
     const targets = estimateNutritionTargets(profile)!;
     expect(targets.energy).toBe(2137);
-    expect(targets.protein).toBeCloseTo((2137 * 0.2) / 4, 6);
-    expect(targets.carbohydrates).toBeCloseTo((2137 * 0.5) / 4, 6);
-    expect(targets.totalFat).toBeCloseTo((2137 * 0.3) / 9, 6);
+    expect([targets.protein, targets.carbohydrates, targets.totalFat]).toEqual([107, 263, 73]);
+    expect(4 * targets.protein + 4 * targets.carbohydrates + 9 * targets.totalFat).toBe(2137);
     const resolution = resolveEnergyTarget(profile);
     expect(resolution).toEqual({ basis: "manual", energy: 2137, targets });
   });
@@ -146,8 +145,8 @@ describe("the effective calorie target", () => {
     const manual: NutritionProfile = { ...BODY, goal: "cut", goalDeltaKg: -9, calorieMode: "manual", manualCalories: 1850 };
     const cut = estimateNutritionTargets(manual)!;
     expect(cut.energy).toBe(1850);
-    expect(cut.protein).toBeCloseTo((1850 * 0.25) / 4, 6);
-    expect(cut.carbohydrates).toBeCloseTo((1850 * 0.45) / 4, 6);
+    expect([cut.protein, cut.carbohydrates, cut.totalFat]).toEqual([116, 207, 62]);
+    expect(4 * cut.protein + 4 * cut.carbohydrates + 9 * cut.totalFat).toBe(1850);
     for (const changed of [
       { ...manual, weightKg: 95, activity: "very-active" as const },
       { ...manual, goalDeltaKg: -2, goalPaceKgPerWeek: 0.9 },

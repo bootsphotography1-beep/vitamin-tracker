@@ -50,6 +50,7 @@ export type OnboardingStepName =
   | "add_food"
   | "review"
   | "result"
+  | "targets_reveal"
   | "account"
   | "connect_agent";
 

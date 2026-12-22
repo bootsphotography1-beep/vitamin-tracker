@@ -287,7 +287,7 @@ export function RecipeSuggestionCard({
     .sort((a, b) => (b.pctOfReference ?? 0) - (a.pctOfReference ?? 0))[0];
   const highlightName = topHighlight ? shortNutrientLabel(topHighlight.id) : null;
   const kicker = featured
-    ? likedBefore ? t("Mike’s pick · {meal}", { meal: mealLabel }) : t("Mike’s pick · New for you")
+    ? likedBefore ? mealLabel : t("New for you")
     : highlightName && topHighlight?.pctOfReference != null
       ? t("High in {nutrient} · {pct}%", {
           nutrient: /^[A-Z][a-z]+$/.test(highlightName) ? highlightName.toLowerCase() : highlightName,

@@ -40,13 +40,19 @@ describe("protein floor inside estimateNutritionTargets (§6.1)", () => {
     expect(estimateNutritionTargets(profile, null)).toEqual(plain);
   });
 
-  it("raises protein to the floor only, leaving energy and other macros unchanged", () => {
+  it("raises protein to the floor and takes the same calories off the carbs, so the macros still add up", () => {
     const plain = estimateNutritionTargets(profile);
     const floored = estimateNutritionTargets(profile, { coachEnabled: true });
     expect(floored?.protein).toBeCloseTo(128, 5);
     expect(floored?.energy).toBe(plain?.energy);
-    expect(floored?.carbohydrates).toBe(plain?.carbohydrates);
     expect(floored?.totalFat).toBe(plain?.totalFat);
+    expect(floored?.carbohydrates).toBe(plain!.carbohydrates - (128 - 105));
+    expect(4 * floored!.protein + 4 * floored!.carbohydrates + 9 * floored!.totalFat).toBe(2100);
+  });
+
+  it("leaves a split the person set themselves alone", () => {
+    const own = { ...profile, macroSplit: { protein: 0.15, carbohydrates: 0.55, totalFat: 0.3 } };
+    expect(estimateNutritionTargets(own, { coachEnabled: true })).toEqual(estimateNutritionTargets(own));
   });
 
   it("uses the explicit weight when given, and ignores an unusable one", () => {

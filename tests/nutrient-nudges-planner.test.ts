@@ -574,7 +574,7 @@ describe("today’s logged meals against active daily targets", () => {
     const split = { protein: 0.3, carbohydrates: 0.475, totalFat: 0.225 };
     const daily = evaluate([entry], macros, { macroSplit: split });
     expect(daily.deficits.map(d => [d.nutrientId, d.remaining])).toEqual([
-      ["totalFat", 30], ["carbohydrates", 137.5], ["protein", 50],
+      ["carbohydrates", 142], ["totalFat", 28], ["protein", 50],
     ]);
     expect(evaluate([entry], macros, { goal: "track-only" }).deficits).toEqual([]);
   });

@@ -13,10 +13,10 @@ import { loadProfile, saveProfile, type NutritionProfile } from "../src/lib/nutr
 import { estimateNutritionTargets } from "../src/lib/nutritionTargets";
 import {
   convertDraft,
-  draftFromSplit,
+  draftFromShares,
   evaluateEditor,
-  gramsRoundTrip,
   presetIdFor,
+  settleFat,
 } from "../src/components/nutrition-setup/dailyTargetsModel";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -94,7 +94,7 @@ describe("summary and presets", () => {
   it("shows the calorie goal and the default split as grams and percents", () => {
     screen();
     expect(q("dt-calorie-goal")?.textContent).toContain("Your own goal");
-    expect(gramsText()).toEqual(["Protein100 g20%", "Carbs250 g50%", "Fat67 g30%"]);
+    expect(gramsText()).toEqual(["Protein100 g20%", "Carbs247 g50%", "Fat68 g30%"]);
     expect(q("dt-open-presets")?.textContent).toContain("Balanced");
     expect((q("dt-reset") as HTMLButtonElement).disabled).toBe(true);
   });
@@ -147,9 +147,7 @@ describe("summary and presets", () => {
 
 describe("custom editor", () => {
   it("round-trips 28/45/27 as 140/225/60 g at 2,000 kcal", () => {
-    const split = { protein: 28, carbohydrates: 45, totalFat: 27 };
-    expect(gramsRoundTrip(split, 2000)).toBe(true);
-    const grams = draftFromSplit(split, "g", 2000);
+    const grams = draftFromShares({ protein: 0.28, carbohydrates: 0.45, totalFat: 0.27 }, "g", 2000);
     expect(grams).toEqual({ protein: "140", carbohydrates: "225", totalFat: "60" });
     expect(convertDraft(grams, "g", "pct", 2000)).toEqual({ protein: "28", carbohydrates: "45", totalFat: "27" });
     const state = evaluateEditor(grams, "g", 2000);
@@ -157,17 +155,42 @@ describe("custom editor", () => {
     expect(state.shares).toEqual({ protein: 0.28, carbohydrates: 0.45, totalFat: 0.27 });
   });
 
-  it("g mode shows the kcal arithmetic and the total; Save starts disabled-free only when complete", () => {
+  it("opens in grams that already add up to the goal, and an untouched default stays the default", () => {
     screen();
     openCustom();
-    // Balanced 100/250/67 g does not add back up to 2,000 kcal, so the editor opens in percent.
-    expect(q("dt-unit-pct")?.getAttribute("aria-checked")).toBe("true");
-    click(q("dt-unit-g"));
+    expect(q("dt-unit-g")?.getAttribute("aria-checked")).toBe("true");
     expect(q("dt-sub-protein")?.textContent).toBe("100 g × 4 kcal = 400 kcal");
-    expect(q("dt-sub-totalFat")?.textContent).toBe("67 g × 9 kcal = 603 kcal");
-    expect(q("dt-total-value")?.textContent).toBe("2,003 of 2,000 kcal");
-    expect(q("dt-chip")?.textContent).toBe("Adds up to 2,003 kcal, 3 kcal over");
-    expect((q("dt-save") as HTMLButtonElement).disabled).toBe(true);
+    expect(q("dt-sub-carbohydrates")?.textContent).toBe("247 g × 4 kcal = 988 kcal");
+    expect(q("dt-sub-totalFat")?.textContent).toBe("68 g × 9 kcal = 612 kcal");
+    expect(q("dt-total-value")?.textContent).toBe("2,000 of 2,000 kcal");
+    // Switching units keeps 20/50/30, not the 20/49/31 the whole grams come to.
+    click(q("dt-unit-pct"));
+    expect(["protein", "carbohydrates", "totalFat"].map((k) => (q(`dt-input-${k}`) as HTMLInputElement).value)).toEqual(["20", "50", "30"]);
+    expect(q("dt-sub-totalFat")?.textContent).toBe("68 g · 612 kcal");
+    click(q("dt-unit-g"));
+    click(q("dt-save"));
+    expect(storedSplit()).toBeUndefined();
+  });
+
+  it("fat settles on an amount the other two can balance when the entry is finished", () => {
+    expect(settleFat("67", 2000)).toBe("68");
+    expect(settleFat("66", 2000)).toBe("68");
+    expect(settleFat("60", 2000)).toBe("60");
+    expect(settleFat("5", 2000)).toBe("5"); // out of range: left for the message
+    expect(settleFat("", 2000)).toBe("");
+    screen();
+    openCustom();
+    const input = q("dt-input-totalFat") as HTMLInputElement;
+    act(() => input.focus());
+    type("dt-input-totalFat", "71");
+    act(() => input.blur());
+    expect(input.value).toBe("72");
+    type("dt-input-carbohydrates", "238");
+    expect(q("dt-total-value")?.textContent).toBe("2,000 of 2,000 kcal");
+    click(q("dt-save"));
+    expect(gramsText().map((text) => text.match(/\d+ g/)?.[0])).toEqual(["100 g", "238 g", "72 g"]);
+    const today = estimateNutritionTargets(loadProfile().profile)!;
+    expect([today.protein, today.carbohydrates, today.totalFat]).toEqual([100, 238, 72]);
   });
 
   it("free entry in % mode: other fields stay as typed, 92% shows the chip, Save stays disabled until 100%", () => {
@@ -237,7 +260,7 @@ describe("custom editor", () => {
   it("Save stores the split on profile.macroSplit; a split equal to the goal's own is stored as none", () => {
     screen();
     openCustom();
-    expect(q("dt-unit-pct")?.getAttribute("aria-checked")).toBe("true");
+    click(q("dt-unit-pct"));
     type("dt-input-protein", "28");
     type("dt-input-carbohydrates", "45");
     type("dt-input-totalFat", "27");
@@ -279,7 +302,7 @@ describe("reset with Undo", () => {
     expect(reset.disabled).toBe(false);
     click(reset);
     expect(storedSplit()).toBeUndefined();
-    expect(gramsText()).toEqual(["Protein100 g20%", "Carbs250 g50%", "Fat67 g30%"]);
+    expect(gramsText()).toEqual(["Protein100 g20%", "Carbs247 g50%", "Fat68 g30%"]);
     expect((q("dt-reset") as HTMLButtonElement).disabled).toBe(true);
     expect(document.body.textContent).toContain("Targets reset");
 
@@ -318,7 +341,7 @@ describe("phase G regressions: what the sim pass reported", () => {
     mounted = undefined;
     screen();
     expect(q("dt-open-presets")?.textContent).toContain("Custom");
-    expect(gramsText()).toEqual(["Protein150 g30%", "Carbs200 g40%", "Fat67 g30%"]);
+    expect(gramsText()).toEqual(["Protein150 g30%", "Carbs197 g40%", "Fat68 g30%"]);
   });
 
   it("Reset then Undo restores a preset split (Higher protein), not the default", () => {
@@ -340,7 +363,7 @@ describe("Today follows the one stored split", () => {
   it("changing the split on the screen changes the targets Today shows", () => {
     mount(createElement("div", null, createElement(DiaryScreen), createElement(DailyTargetsScreen, { onClose: () => undefined, onOpenGoals: () => undefined })));
     const goals = () => Array.from(document.querySelectorAll(".today-macro-goal")).map((el) => el.textContent?.trim());
-    expect(goals()).toEqual(["/ 100 g", "/ 250 g", "/ 67 g"]);
+    expect(goals()).toEqual(["/ 100 g", "/ 247 g", "/ 68 g"]);
 
     openCustom();
     click(q("dt-unit-pct"));
@@ -355,7 +378,7 @@ describe("Today follows the one stored split", () => {
     expect([targets.protein, targets.carbohydrates, targets.totalFat].map(Math.round)).toEqual([140, 225, 60]);
 
     click(q("dt-reset"));
-    expect(goals()).toEqual(["/ 100 g", "/ 250 g", "/ 67 g"]);
+    expect(goals()).toEqual(["/ 100 g", "/ 247 g", "/ 68 g"]);
   });
 
   it("a profile-less person's split also reaches Today (general 2,000 kcal reference)", () => {
@@ -365,6 +388,6 @@ describe("Today follows the one stored split", () => {
     click(q("dt-preset-higher-protein"));
     expect(loadProfile().profile.macroSplit).toEqual({ protein: 0.25, carbohydrates: 0.45, totalFat: 0.3 });
     const goals = Array.from(document.querySelectorAll(".today-macro-goal")).map((el) => el.textContent?.trim());
-    expect(goals).toEqual(["/ 125 g", "/ 225 g", "/ 67 g"]);
+    expect(goals).toEqual(["/ 125 g", "/ 222 g", "/ 68 g"]);
   });
 });

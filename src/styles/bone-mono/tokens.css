@@ -264,13 +264,14 @@
 }
 
 /* Dark mode: the warm family tints are light, so text and icons sitting on a
- * family fill (v3 goal cards, the gender switch knob) switch
+ * family fill (v3 goal cards, the gender switch knob, the build ticks) switch
  * from white to the Bone Mono hero ink to keep AA contrast. Light mode keeps
  * white, since its family tints are deep. */
 @media (prefers-color-scheme: dark) {
   :root[data-skin="bone-mono"]:not([data-theme="light"]) :is(
     .tv3-switch-option[data-selected="true"],
-    .tv3-goal-card
+    .tv3-goal-card,
+    .tv3-build-tick
   ) {
     color: #1C1712;
   }
@@ -278,7 +279,8 @@
 
 :root[data-skin="bone-mono"][data-theme="dark"] :is(
   .tv3-switch-option[data-selected="true"],
-  .tv3-goal-card
+  .tv3-goal-card,
+  .tv3-build-tick
 ) {
   color: #1C1712;
 }

@@ -7,7 +7,6 @@ import type { Equipment, Exercise, MovementPattern, MuscleGroup } from "../../li
 import "./picker.css";
 import { addDays } from "../../lib/dates";
 import { Icon } from "../ui/Icon";
-import { coachEnabled } from "../../lib/mikeFeatures";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { nextSheetPhase } from "../motion/sheetPresence";
 import { haptic } from "../../lib/haptics";
@@ -290,7 +289,7 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
   { original?: string; choose?: (id: string) => void; confirmAdd?: (ids: string[]) => void;
     pain?: boolean; onClose?: () => void }) {
   const t = useT();
-  const { data, coaching, today, setData } = useTraining();
+  const { data, today, setData } = useTraining();
   const [q, query] = useState("");
   const [gear, filter] = useState("");
   const [muscle, focus] = useState("");
@@ -352,7 +351,7 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
     else choose?.(e.id);
   };
 
-  const row = (e: Exercise, rank?: number, animIndex = 0) => (
+  const row = (e: Exercise, animIndex = 0) => (
     <button key={e.id} type="button" className="tr-picker-row"
       data-selected={multiple ? picked.includes(e.id) : undefined}
       style={{ animationDelay: Math.min(animIndex * 8, 48) + "ms" }}
@@ -360,13 +359,7 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
       onClick={() => multiple ? togglePick(e.id) : choose?.(e.id)}>
       <ExerciseThumb exerciseId={e.id} size={44}/>
       <span className="tr-picker-name">{displayName(e)}
-        <small>{e.id.startsWith("custom-") && (!multiple && coaching && rank !== undefined && rank < 3 && score(e) >= 40)
-          ? t("Custom · Mike’s pick · similar movement · {subtitle}", { subtitle: subtitle(e) })
-          : e.id.startsWith("custom-")
-            ? t("Custom · {subtitle}", { subtitle: subtitle(e) })
-            : !multiple && coaching && rank !== undefined && rank < 3 && score(e) >= 40
-              ? t("Mike’s pick · similar movement · {subtitle}", { subtitle: subtitle(e) })
-              : subtitle(e)}</small></span>
+        <small>{e.id.startsWith("custom-") ? t("Custom · {subtitle}", { subtitle: subtitle(e) }) : subtitle(e)}</small></span>
       {multiple
         ? <span className="tr-pick-circle" aria-hidden="true"><Icon name="check" size={16}/></span>
         : <span className="tr-pick-circle tr-pick-plus" aria-hidden="true"><Icon name="plus" size={16}/></span>}
@@ -435,13 +428,12 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
     <p className="tr-picker-count">{multiple
       ? t("{count, plural, one {# exercise} other {# exercises}} · {picked} selected", { count: list.length, picked: picked.length })
       : t("{count, plural, one {# exercise} other {# exercises}}", { count: list.length })}</p>
-    {coachEnabled() && source && !coaching && <small>{t("Coach ranks three swaps for you with Premium.")}</small>}
     <div className="tr-picker-list">
       {multiple ? <>
-        {recent.length > 0 && <><h3 className="tr-picker-section">{t("Recent")}</h3>{recent.map((e, i) => row(e, undefined, i))}</>}
-        {popular.length > 0 && <><h3 className="tr-picker-section">{t("Popular")}</h3>{popular.map((e, i) => row(e, undefined, i))}</>}
-        {rest.length > 0 && <><h3 className="tr-picker-section">{t("All exercises")}</h3>{rest.map((e, i) => row(e, undefined, i))}</>}
-      </> : list.map((e, i) => row(e, i, i))}
+        {recent.length > 0 && <><h3 className="tr-picker-section">{t("Recent")}</h3>{recent.map((e, i) => row(e, i))}</>}
+        {popular.length > 0 && <><h3 className="tr-picker-section">{t("Popular")}</h3>{popular.map((e, i) => row(e, i))}</>}
+        {rest.length > 0 && <><h3 className="tr-picker-section">{t("All exercises")}</h3>{rest.map((e, i) => row(e, i))}</>}
+      </> : list.map((e, i) => row(e, i))}
       {!list.length && <p className="tr-picker-empty">{q.trim()
         ? t("No exercises match “{query}”. Check your filters and Train settings.", { query: q.trim() })
         : t("No exercises match. Check your filters and Train settings.")}</p>}

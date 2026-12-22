@@ -2,7 +2,7 @@ import { startTransition } from "react";
 import { flushSync } from "react-dom";
 import { anchors, animateArrival } from "./onboardingArrival";
 
-type Scope = "journey" | "setup" | "food";
+type Scope = "journey" | "setup" | "food" | "targets";
 
 /** The step host that is lifted into its own visual layer for each scope. The
  *  host is the ONLY live content tree: it is never cloned or mounted twice.
@@ -13,6 +13,7 @@ const HOST_SELECTOR: Partial<Record<Scope, string>> = {
   journey: ".fm-step-host",
   food: ".fm-journey .fm-food-view",
   setup: ".ns-step-content",
+  targets: ".tv3-targets-step",
 };
 
 /** How long the next step may take to commit before the snapshot overlap is
@@ -383,7 +384,7 @@ export function transitionOnboarding(
   }
 
   // Search, portion and list can reuse the same React host element.
-  const quick = scope === "food";
+  const quick = scope === "targets" || scope === "food";
   const fade = () => {
     if (!quick) return;
     const next = incomingHost(scope);

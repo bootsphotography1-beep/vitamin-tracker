@@ -9,9 +9,7 @@ import {
   countMicrosAtTarget,
   selectDiaryTargets,
 } from "../src/components/diaryNutrientPreviewModel";
-import { effectiveSplit } from "../src/components/nutrition-setup/dailyTargetsModel";
-import { gramsFor } from "../src/components/nutrition-setup/macroSplitEdit";
-import { GENERAL_REFERENCE_KCAL } from "../src/lib/nutritionTargets";
+import { GENERAL_REFERENCE_KCAL, effectiveMacroShares, macroGrams } from "../src/lib/nutritionTargets";
 
 const BANANA = FOODS.find((food) => food.id === "usda-173944") ?? FOODS.find((food) => /banana/i.test(food.name))!;
 
@@ -53,33 +51,30 @@ describe("micros count only nutrients that reached their daily target (Fin, 2026
 });
 
 describe("Today and Daily targets agree before a preset is picked (flag 5b)", () => {
-  it("with no body details and no chosen split, Today's macro goals are the goal's own split on 2,000 kcal: 100 / 250 / 67 g", () => {
+  it("with no body details and no chosen split, Today's macro goals are the goal's own split on 2,000 kcal: 100 / 247 / 68 g", () => {
     const profile = { ...loadProfile(), macroSplit: undefined };
     const targets = selectDiaryTargets(profile, null);
     expect(targets.energy).toBe(GENERAL_REFERENCE_KCAL);
-    expect([targets.protein, targets.carbohydrates, Math.round(targets.totalFat)]).toEqual([100, 250, 67]);
+    expect([targets.protein, targets.carbohydrates, Math.round(targets.totalFat)]).toEqual([100, 247, 68]);
   });
 
   it("matches the grams Daily targets shows for the same profile", () => {
     const profile = { ...loadProfile(), macroSplit: undefined };
-    const split = effectiveSplit(profile);
-    const targets = selectDiaryTargets(profile, null);
-    expect(Math.round(targets.protein)).toBe(gramsFor("protein", split.protein, GENERAL_REFERENCE_KCAL));
-    expect(Math.round(targets.carbohydrates)).toBe(gramsFor("carbohydrates", split.carbohydrates, GENERAL_REFERENCE_KCAL));
-    expect(Math.round(targets.totalFat)).toBe(gramsFor("totalFat", split.totalFat, GENERAL_REFERENCE_KCAL));
+    expect(selectDiaryTargets(profile, null)).toEqual({
+      energy: GENERAL_REFERENCE_KCAL,
+      ...macroGrams(GENERAL_REFERENCE_KCAL, effectiveMacroShares(profile, GENERAL_REFERENCE_KCAL)),
+    });
   });
 
-  it("after Higher protein (25 / 45 / 30) both read 125 / 225 / 67 g", () => {
+  it("after Higher protein (25 / 45 / 30) both read 125 / 222 / 68 g", () => {
     const profile = { ...loadProfile(), macroSplit: { protein: 0.25, carbohydrates: 0.45, totalFat: 0.3 } };
     const targets = selectDiaryTargets(profile, null);
-    expect([targets.protein, targets.carbohydrates, Math.round(targets.totalFat)]).toEqual([125, 225, 67]);
+    expect([targets.protein, targets.carbohydrates, Math.round(targets.totalFat)]).toEqual([125, 222, 68]);
   });
 
   it("a cut goal uses its own split too (25 / 45 / 30), the same as Daily targets", () => {
     const profile = { ...loadProfile(), macroSplit: undefined, goal: "cut" as const };
-    const split = effectiveSplit(profile);
-    const targets = selectDiaryTargets(profile, null);
-    expect(Math.round(targets.protein)).toBe(gramsFor("protein", split.protein, GENERAL_REFERENCE_KCAL));
+    expect(selectDiaryTargets(profile, null).protein).toBe(125);
   });
 
   it("track-only keeps the general nutrient references (no split to show)", () => {

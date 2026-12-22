@@ -23,7 +23,7 @@ import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../
 import { useOverlayScreen } from "../../lib/useScreenAnalytics";
 import { markPostOnboardingHelpPending } from "../../lib/foodScalePicks";
 import { loadProfile } from "../../lib/nutrientReference";
-import { manualCalorieGoal } from "../../lib/nutritionTargets";
+import { estimateNutritionTargets, manualCalorieGoal } from "../../lib/nutritionTargets";
 import {
   deriveActivityFromWorkouts,
   isAppleHealthActivityOverrideEnabled,
@@ -38,6 +38,7 @@ import { readCustomizationSnapshot, writeJourneySeen } from "./mikeCustomization
 import type { NutritionSetupStep } from "../nutrition-setup/NutritionSetup";
 import "../../styles/first-run.css";
 import { mealSlotForNow } from "./quickPicks";
+import { FirstMealTargetsReveal } from "./FirstMealTargetsReveal";
 import { FirstMealKeepCard } from "./FirstMealKeepCard";
 import { FirstMealConnectAgent } from "./FirstMealConnectAgent";
 import { agentMcpBaseUrl } from "../../lib/agentGrants";
@@ -99,6 +100,7 @@ type FirstMealScreen =
   | "nutrition"
   | "account"
   | "connect-agent"
+  | "targets"
   | "notifications"
   | "journey";
 
@@ -107,6 +109,7 @@ const SCREEN_DESCRIPTION: Record<string, string> = {
   name: msg("Your first name"),
   "connect-agent": msg("Connect your AI"),
   journey: msg("Your journey starts now"),
+  targets: msg("Your daily targets"),
   notifications: msg("Nutrient notifications"),
 };
 
@@ -114,6 +117,7 @@ const SCREEN_DESCRIPTION: Record<string, string> = {
  *  back and Forward really goes forward. */
 const SCREEN_RANK: Record<string, number> = {
   name: 0.1,
+  targets: 4.6,
   notifications: 4.8,
   "connect-agent": 5.5,
   journey: 6,
@@ -124,6 +128,16 @@ let mountedFlows = 0;
 /** A saved nutrition profile (any field beyond the optional `firstName`). */
 function hasSavedProfileFields(): boolean {
   return Object.keys(loadProfile().profile).some((key) => key !== "firstName");
+}
+
+/** Whether the saved answers add up to daily targets to show. Skipped details and
+ *  "Just track" have none, so the targets step is left out instead of opening empty. */
+function hasTargetsToShow(): boolean {
+  const { profile } = loadProfile();
+  const fromHealth = isAppleHealthActivityOverrideEnabled()
+    ? deriveActivityFromWorkouts(readStoredAppleHealthWorkoutSummary())
+    : null;
+  return estimateNutritionTargets({ ...profile, activity: fromHealth ?? profile.activity }) !== null;
 }
 
 /** Code for the screen a welcome tap that was queued before the app arrived
@@ -159,8 +173,10 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const auth = useAuth();
   const premium = usePremiumOptional();
   const nudges = useNutrientNudgesOptional();
-  /** Where Back from the alerts step goes: the goal question, or the saved meal. */
-  const [alertOrigin, setAlertOrigin] = useState<"nutrition" | "none">("none");
+  /** Where Back from the alerts step goes: the targets, the goal question, or the saved meal. */
+  const [alertOrigin, setAlertOrigin] = useState<"targets" | "nutrition" | "none">("none");
+  /** Back from alerts shows the targets as they were left, without building them again. */
+  const [returnToTargets, setReturnToTargets] = useState(false);
   const [alertsAnswered, setAlertsAnswered] = useState(false);
   const customization = useMikeCustomizationOptional();
   /** The app's Reduce Motion answer (the same hook the splash, the welcome and
@@ -272,9 +288,11 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
         ? "onboarding_name"
         : screen === "journey"
           ? "onboarding_journey_starts"
-          : screen === "connect-agent"
-            ? "onboarding_connect_agent"
-            : null;
+          : screen === "targets"
+            ? "onboarding_targets_reveal"
+            : screen === "connect-agent"
+              ? "onboarding_connect_agent"
+              : null;
   useOverlayScreen(overlayScreenName);
 
   useEffect(() => {
@@ -306,6 +324,8 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           ? "name"
           : screen === "journey"
               ? "journey_starts"
+              : screen === "targets"
+                ? "targets_reveal"
               : screen === "connect-agent"
                 ? "connect_agent"
               : screen !== "none"
@@ -605,9 +625,9 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     setScreen("account");
   };
 
-  /** The targets questions are answered ("nutrition") or skipped ("none"):
-   *  offer alerts once, else finish into the account or Today. */
-  const leaveTargets = (origin: "nutrition" | "none", hasProfileNow: boolean) => {
+  /** The targets were seen ("targets"), the questions gave none ("nutrition") or
+   *  were skipped ("none"): offer alerts once, else finish into the account or Today. */
+  const leaveTargets = (origin: "targets" | "nutrition" | "none", hasProfileNow: boolean) => {
     const offer = !fromApp && saved && !alertsAnswered && nudges && !nudges.effectiveEnabled &&
       (nudges.access === "not-determined" || nudges.access === "on");
     transitionOnboarding("forward", () => {
@@ -762,7 +782,17 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
               if (!fromApp && saved) {
                 // Read the stored profile: the setup's own "saved" flag can lag
                 // when it finishes on the same tap that saved the last step.
-                leaveTargets("nutrition", hasSavedProfileFields());
+                const hasProfileNow = hasSavedProfileFields();
+                if (hasTargetsToShow()) {
+                  transitionOnboarding("forward", () => {
+                    setProfileSaved(hasProfileNow);
+                    setExitError(null);
+                    setReturnToTargets(false);
+                    setScreen("targets");
+                  });
+                  return;
+                }
+                leaveTargets("nutrition", hasProfileNow);
                 return;
               }
               transitionOnboarding("forward", () => {
@@ -792,10 +822,21 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
               });
             }}
           />
+        ) : screen === "targets" ? (
+          <FirstMealTargetsReveal
+            result={saved}
+            alreadyBuilt={returnToTargets}
+            continueLabel={t("Continue")}
+            onContinue={() => {
+              trackEvent("onboarding_step_completed", { step: "targets_reveal", skipped: false });
+              leaveTargets("targets", true);
+            }}
+          />
         ) : screen === "notifications" && saved ? (
           <FirstRunNotifications result={saved}
             onBack={() => transitionOnboarding("back", () => {
               if (alertOrigin === "nutrition") setNutritionStep("goal");
+              setReturnToTargets(alertOrigin === "targets");
               setScreen(alertOrigin);
             })}
             onDone={() => transitionOnboarding("forward", () => {
@@ -830,7 +871,8 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
             onGetStarted={() => {
               trackEvent("onboarding_welcome_action", { action: "get_started", from_you: fromYou });
               // All of it runs inside the transition's update, so the picture
-              // of the welcome that leaves is taken before it settles.
+              // of the welcome that leaves is taken before it settles. Its food
+              // pictures only lift across when the food step is what opens.
               transitionOnboarding("forward", () => {
                 setWelcomeSettled(true);
                 if (hadSavedProfile) {
@@ -842,7 +884,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
                 // open the food step on the meal that fits the time of day.
                 const outcome = api.startMealNow(mealSlotForNow());
                 if (!outcome.ok) setExitError(outcome.error ?? null);
-              }, "journey", { lift: !fromApp });
+              }, "journey", { lift: !fromApp && !hadSavedProfile });
             }}
             onSignIn={() => {
               trackEvent("onboarding_welcome_action", { action: "sign_in", from_you: fromYou });

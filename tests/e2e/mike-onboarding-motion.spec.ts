@@ -77,7 +77,10 @@ for (const link of [true, false]) {
       await page.emulateMedia({ reducedMotion: "no-preference" });
     }
     await id("ns-goal-continue").click();
-    // Goal is the last question: the alerts offer follows it, with no reveal in between.
+    // Goal is the last question: their targets are built and shown, then the alerts offer.
+    await expect(id("fm-targets-kcal")).toBeVisible();
+    await expect(id("fm-targets-reveal")).not.toContainText("of 28");
+    await id("fm-targets-continue").click();
     await expect(id("fm-notifications").getByRole("progressbar")).toHaveAttribute("data-chapter", "4");
     expect(await requests()).toBe(link ? 1 : 0);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:nutrition-profile:v1") ?? "{}"));
@@ -173,14 +176,19 @@ test("the first meal and targets reuse the ring and advance through the remainin
     await expect(root(page)).not.toHaveAttribute("data-onb-vt");
     await page.getByTestId(button).click();
   }
+  await expect(page.getByTestId("fm-targets-building")).toBeVisible();
+  await expect(page.getByTestId("fm-targets-reveal")).toBeVisible();
+  await expect(page.locator(".tv3-targets-root [data-chapter='3']")).toBeVisible();
+  await page.getByTestId("fm-targets-continue").click();
   const alerts = page.getByTestId("fm-notifications");
   await expect(alerts).toContainText("toward your targets based on the meals you log");
   await settled(page);
   await alerts.getByRole("button", { name: "Back" }).click();
-  await expect(page.getByTestId("ns-goal-cards")).toBeVisible();
-  await expect(page.getByTestId("ns-progress")).toHaveAttribute("data-chapter", "3");
+  // Back lands on the targets as they were, not on a second "Building your day".
+  await expect(page.getByTestId("fm-targets-reveal")).toBeVisible();
+  await expect(page.getByTestId("fm-targets-building")).toHaveCount(0);
   await settled(page);
-  await page.getByTestId("ns-goal-continue").click();
+  await page.getByTestId("fm-targets-continue").click();
   await page.getByTestId("fm-notifications-skip").click();
   expect(await enabled(page)).toBe(false);
   expect(await page.evaluate(() => sessionStorage.getItem("alerts-asked"))).toBeNull();

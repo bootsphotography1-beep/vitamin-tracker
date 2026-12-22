@@ -183,9 +183,8 @@ describe("R67 · Req 1–3: Typed Age, Clean Weight Step, Weight Goal Math & Scr
     // Cut: 4.5 kg default -> ~400 kcal deficit and 25/45/30 split
     const cut = estimateNutritionTargets({ ...base, goal: "cut", goalDeltaKg: -4.5 })!;
     expect(cut.energy).toBe(2300);
-    expect(cut.protein).toBeCloseTo((2300 * 0.25) / 4, 5);
-    expect(cut.carbohydrates).toBeCloseTo((2300 * 0.45) / 4, 5);
-    expect(cut.totalFat).toBeCloseTo((2300 * 0.3) / 9, 5);
+    expect(4 * cut.protein + 4 * cut.carbohydrates + 9 * cut.totalFat).toBe(2300);
+    expect([cut.protein, cut.carbohydrates, cut.totalFat]).toEqual([144, 260, 76]);
 
     // Cut omitted goalDeltaKg uses safe default instead of 0
     expect(estimateNutritionTargets({ ...base, goal: "cut" })!.energy).toBe(2300);
@@ -203,9 +202,8 @@ describe("R67 · Req 1–3: Typed Age, Clean Weight Step, Weight Goal Math & Scr
     // Gain: surplus + 25/50/25 split
     const gain = estimateNutritionTargets({ ...base, goal: "gain", goalDeltaKg: 9 })!;
     expect(gain.energy).toBe(3100);
-    expect(gain.protein).toBeCloseTo((3100 * 0.25) / 4, 5);
-    expect(gain.carbohydrates).toBeCloseTo((3100 * 0.5) / 4, 5);
-    expect(gain.totalFat).toBeCloseTo((3100 * 0.25) / 9, 5);
+    expect([gain.protein, gain.carbohydrates, gain.totalFat]).toEqual([194, 383, 88]);
+    expect(4 * 194 + 4 * 383 + 9 * 88).toBe(3100);
 
     expect(cleanProfile({ goal: "cut", goalDeltaKg: -140 }).goalDeltaKg).toBe(-90);
     expect(cleanProfile({ goal: "gain", goalDeltaKg: 120 }).goalDeltaKg).toBe(90);
@@ -458,7 +456,8 @@ describe("R67 · Req 9–10: Eat Better Chat-First, Dropdown Filter, Live Thinki
 
     const cards = Array.from(chat.querySelectorAll("article.mike-suggestion-card"));
     expect(cards.length).toBeGreaterThan(0);
-    expect(cards[0].textContent).toContain("Mike’s pick");
+    expect(cards[0].textContent).toContain("New for you");
+    expect(chat.textContent).not.toMatch(/Mike.s pick/);
     const combinedText = cards.map((c) => c.textContent ?? "").join(" ");
     expect(combinedText).not.toContain("Baked Potato");
     expect(combinedText).not.toMatch(/Yogurt|Parfait/i); // dairy-free respected fail-closed

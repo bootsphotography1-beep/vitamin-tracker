@@ -1,9 +1,13 @@
 import { formatNumber, t } from "../../i18n";
 import {
-  MACRO_SPLITS,
-  customMacroSplit,
+  GENERAL_REFERENCE_KCAL,
+  defaultMacroShares,
+  effectiveMacroShares,
+  macroGramRange,
+  macroGrams,
+  sharesOfGrams,
+  type CoachProteinFloorInput,
   type MacroSplit,
-  type WeightGoal,
 } from "../../lib/nutritionTargets";
 import type { NutritionProfile } from "../../lib/nutrientReference";
 import {
@@ -12,7 +16,7 @@ import {
   PERCENT_MAX,
   PERCENT_MIN,
   gramsFor,
-  recommendedPercents,
+  sameShares,
   samePercents,
   toPercentSplit,
   type MacroKey,
@@ -46,10 +50,14 @@ export const MACRO_LABELS: Record<MacroKey, string> = {
   get totalFat() { return t("Fat"); },
 };
 
-/** The split in charge right now, in whole percents: the stored one, else the goal's own. */
-export function effectiveSplit(profile: NutritionProfile): PercentSplit {
-  const goal: WeightGoal = profile.goal ?? "maintain";
-  return toPercentSplit(customMacroSplit(profile.macroSplit) ?? MACRO_SPLITS[goal] ?? MACRO_SPLITS.maintain);
+/** The split in charge right now, in whole percents: the stored one, else the goal's own (with the Coach protein
+ *  floor in it while Coach is on). Percents are labels only; grams always come from the exact shares. */
+export function effectiveSplit(
+  profile: NutritionProfile,
+  energy: number = GENERAL_REFERENCE_KCAL,
+  coach?: CoachProteinFloorInput | null,
+): PercentSplit {
+  return toPercentSplit(effectiveMacroShares(profile, energy, coach));
 }
 
 /** The preset a split equals, or "custom". */
@@ -58,10 +66,13 @@ export function presetIdFor(split: PercentSplit): PresetId | "custom" {
 }
 
 /** The shares to store for a new split: `undefined` (no split stored) when it equals the goal's own. */
-export function shareToStore(shares: MacroSplit, goal: WeightGoal | undefined): MacroSplit | undefined {
-  const own = MACRO_SPLITS[goal ?? "maintain"] ?? MACRO_SPLITS.maintain;
-  const same = MACRO_KEYS.every((key) => Math.abs(shares[key] - own[key]) < 1e-6);
-  return same ? undefined : shares;
+export function shareToStore(
+  shares: MacroSplit,
+  profile: NutritionProfile,
+  energy: number = GENERAL_REFERENCE_KCAL,
+  coach?: CoachProteinFloorInput | null,
+): MacroSplit | undefined {
+  return sameShares(shares, defaultMacroShares(profile, energy, coach)) ? undefined : shares;
 }
 
 export function percentsToShares(split: PercentSplit): MacroSplit {
@@ -71,8 +82,6 @@ export function percentsToShares(split: PercentSplit): MacroSplit {
     totalFat: split.totalFat / 100,
   };
 }
-
-export { recommendedPercents };
 
 /* ---- The custom editor ---- */
 
@@ -121,14 +130,24 @@ function groupedInt(value: number): string {
   return formatNumber(Math.round(value));
 }
 
-/** Check the typed values against the goal. FREE ENTRY: nothing is rebalanced; the other fields stay as typed. */
-export function evaluateEditor(draft: EditorDraft, unit: EditorUnit, energy: number): EditorState {
+/** Check the typed values against the goal. FREE ENTRY: nothing is rebalanced; the other fields stay as typed.
+ *  `base` is the exact split the fields were opened from: while they are untouched it stays the split in charge, so
+ *  opening the editor and switching units never turns 20/50/30 into 20/49/31. */
+export function evaluateEditor(draft: EditorDraft, unit: EditorUnit, energy: number, base?: MacroSplit): EditorState {
+  const typedValues = MACRO_KEYS.map((key) => parseTyped(draft[key]) ?? 0);
+  const typedSplit = { protein: typedValues[0], carbohydrates: typedValues[1], totalFat: typedValues[2] };
+  const percentShares = base && samePercents(typedSplit, toPercentSplit(base)) ? base : percentsToShares(typedSplit);
+  // A complete percent split shows the grams that will really be used: they add up to the goal.
+  const whole = unit === "pct" && typedValues[0] + typedValues[1] + typedValues[2] === 100
+    ? macroGrams(energy, percentShares)
+    : null;
   const rows: EditorRow[] = MACRO_KEYS.map((key) => {
     const value = parseTyped(draft[key]);
     const typed = value ?? 0;
     const percent = unit === "pct" ? typed : energy > 0 ? ((typed * KCAL_PER_GRAM[key]) / energy) * 100 : 0;
-    const kcal = unit === "pct" ? Math.round((typed / 100) * energy) : typed * KCAL_PER_GRAM[key];
-    const grams = unit === "pct" ? gramsFor(key, typed, energy) : typed;
+    const grams = whole ? whole[key] : unit === "pct" ? gramsFor(key, typed, energy) : typed;
+    const kcal = whole || unit === "g" ? grams * KCAL_PER_GRAM[key] : Math.round((typed / 100) * energy);
+    const range = macroGramRange(key, energy);
     const inRange = percent >= PERCENT_MIN - EPS && percent <= PERCENT_MAX + EPS;
     let error: string | null = null;
     if (!inRange) {
@@ -136,8 +155,8 @@ export function evaluateEditor(draft: EditorDraft, unit: EditorUnit, energy: num
         ? t("{macro} can be {min} to {max}%.", { macro: MACRO_LABELS[key], min: PERCENT_MIN, max: PERCENT_MAX })
         : t("{macro} can be {min} to {max} g.", {
             macro: MACRO_LABELS[key],
-            min: Math.ceil((PERCENT_MIN / 100) * energy / KCAL_PER_GRAM[key] - EPS),
-            max: Math.floor((PERCENT_MAX / 100) * energy / KCAL_PER_GRAM[key] + EPS),
+            min: range.min,
+            max: range.max,
           });
     }
     return { key, value, grams, kcal, percent, error };
@@ -165,33 +184,41 @@ export function evaluateEditor(draft: EditorDraft, unit: EditorUnit, energy: num
     }
   }
 
-  const shares: MacroSplit = {
-    protein: rows[0].percent / 100,
-    carbohydrates: rows[1].percent / 100,
-    totalFat: rows[2].percent / 100,
-  };
+  const typedGrams = { protein: rows[0].grams, carbohydrates: rows[1].grams, totalFat: rows[2].grams };
+  const shares: MacroSplit = unit === "g"
+    ? base && complete && sameGramValues(typedGrams, macroGrams(energy, base)) ? base : sharesOfGrams(typedGrams, energy)
+    : percentShares;
   return { rows, totalPercent, totalKcal, complete, canSave, shares, chip };
 }
 
-/** A draft from a split, in the chosen unit. */
-export function draftFromSplit(split: PercentSplit, unit: EditorUnit, energy: number): EditorDraft {
-  const draft = {} as EditorDraft;
-  for (const key of MACRO_KEYS) {
-    draft[key] = String(unit === "pct" ? split[key] : gramsFor(key, split[key], energy));
+function sameGramValues(a: Record<MacroKey, number>, b: Record<MacroKey, number>): boolean {
+  return MACRO_KEYS.every((key) => a[key] === b[key]);
+}
+
+/** A draft from the exact shares, in the chosen unit. Both views open as a complete split. */
+export function draftFromShares(shares: MacroSplit, unit: EditorUnit, energy: number): EditorDraft {
+  const values = unit === "pct" ? toPercentSplit(shares) : macroGrams(energy, shares);
+  return { protein: String(values.protein), carbohydrates: String(values.carbohydrates), totalFat: String(values.totalFat) };
+}
+
+/** The fat grams a finished entry settles on. Fat counts 9 kcal a gram, so only every fourth number lets protein and
+ *  carbs (4 each) reach the goal exactly: the typed number moves to the nearest one, at most 2 g away. */
+export function settleFat(text: string, energy: number): string {
+  const typed = parseTyped(text);
+  const { min, max } = macroGramRange("totalFat", energy);
+  if (typed === null || typed < min || typed > max) return text;
+  for (const step of [0, 1, -1, 2, -2]) {
+    const fat = typed + step;
+    if (fat >= min && fat <= max && (energy - fat) % 4 === 0) return String(fat);
   }
-  return draft;
+  return text;
 }
 
-/** Whether the split's grams add back up to the goal exactly, so the g view opens as a complete split. */
-export function gramsRoundTrip(split: PercentSplit, energy: number): boolean {
-  const kcal = MACRO_KEYS.reduce((sum, key) => sum + gramsFor(key, split[key], energy) * KCAL_PER_GRAM[key], 0);
-  return kcal === energy;
-}
-
-/** Switch the unit, carrying what is typed across (empty stays empty). */
-export function convertDraft(draft: EditorDraft, from: EditorUnit, to: EditorUnit, energy: number): EditorDraft {
+/** Switch the unit, carrying what is typed across (empty stays empty). A complete split stays complete. */
+export function convertDraft(draft: EditorDraft, from: EditorUnit, to: EditorUnit, energy: number, base?: MacroSplit): EditorDraft {
   if (from === to) return draft;
-  const state = evaluateEditor(draft, from, energy);
+  const state = evaluateEditor(draft, from, energy, base);
+  if (state.canSave) return draftFromShares(state.shares, to, energy);
   const next = {} as EditorDraft;
   for (const row of state.rows) {
     if (row.value === null) next[row.key] = "";
@@ -200,11 +227,3 @@ export function convertDraft(draft: EditorDraft, from: EditorUnit, to: EditorUni
   return next;
 }
 
-/** The More row detail: names the split (the calorie figure lives on the screen itself). */
-export function dailyTargetsSummary(profile: NutritionProfile): string {
-  if (profile.goal === "track-only") return t("Calories and macros");
-  const split = effectiveSplit(profile);
-  const id = presetIdFor(split);
-  const label = MACRO_PRESETS.find((preset) => preset.id === id)?.label ?? t("Custom");
-  return t("{label} · {protein}/{carbs}/{fat}", { label, protein: split.protein, carbs: split.carbohydrates, fat: split.totalFat });
-}

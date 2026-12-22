@@ -121,10 +121,10 @@
   .fm-overlay[data-motion=animated] .fm-result-chips li:nth-child(2) { animation-delay: 330ms; }
   .fm-overlay[data-motion=animated] .fm-result-chips li:nth-child(3) { animation-delay: 380ms; }
   .fm-overlay[data-motion=animated] .fm-result-chips li:nth-child(4) { animation-delay: 430ms; }
-  .fm-overlay[data-motion=animated] :is(.text-link, .fm-resume-action, .mike-row-action, .fm-back, .tv3-act-label, .fm-option, .signin-legal a) {
-    transition: transform 180ms ease-out, opacity 160ms ease-out, color 180ms ease-out, background-color 180ms ease-out;
+  .fm-overlay[data-motion=animated] :is(.text-link, .fm-resume-action, .mike-row-action, .fm-back, .tv3-macro-step, .tv3-macro-value, .tv3-act-label, .fm-option, .signin-legal a) {
+    transition: transform 180ms cubic-bezier(0.65, 0, 0.35, 1), opacity 160ms cubic-bezier(0.65, 0, 0.35, 1), color 180ms cubic-bezier(0.65, 0, 0.35, 1), background-color 180ms cubic-bezier(0.65, 0, 0.35, 1);
   }
-  .fm-overlay[data-motion=animated] :is(.text-link, .fm-resume-action, .mike-row-action, .fm-back, .tv3-act-label, .fm-option, .signin-legal a):active {
+  .fm-overlay[data-motion=animated] :is(.text-link, .fm-resume-action, .mike-row-action, .fm-back, .tv3-macro-step, .tv3-macro-value, .tv3-act-label, .fm-option, .signin-legal a):active {
     transform: scale(.965);
     opacity: .76;
   }
@@ -149,13 +149,13 @@
 .fm-overlay .tv3-wheel-band { background: var(--fam-leaf-soft); }
 .fm-overlay .tv3-switch-knob { background: var(--mike-cta); box-shadow: none; }
 .fm-overlay .tv3-switch-option[aria-checked=true] { color: var(--mike-on-cta); }
-.fm-overlay .tv3-form {
+.fm-overlay .tv3-form, .fm-overlay .tv3-reveal {
   min-height: calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 120px);
   display: flex;
   flex-direction: column;
 }
-.fm-overlay .tv3-form > * { flex-shrink: 0; }
-.fm-overlay .tv3-form .tv3-actions { margin-top: auto; padding-top: 16px; }
+.fm-overlay .tv3-form > *, .fm-overlay .tv3-reveal > * { flex-shrink: 0; }
+.fm-overlay .tv3-form .tv3-actions, .fm-overlay .tv3-reveal .fm-targets-actions { margin-top: auto; padding-top: 16px; }
 .fm-overlay .tv3-health-art {
   align-self: center;
   width: min(94%, 36dvh, 310px);
@@ -198,6 +198,7 @@
     opacity: .76;
   }
 }
+.fm-overlay .tv3-reveal .fm-targets-title { margin: 8px 0 0; text-align: left; align-self: flex-start; }
 :root:root .fm-overlay .tv3-goal-card {
   color: var(--mike-ink);
   background: var(--mike-surface);

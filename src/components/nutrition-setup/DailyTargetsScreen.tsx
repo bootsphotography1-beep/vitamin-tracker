@@ -12,25 +12,26 @@ import {
   ACTIVITY_OPTIONS,
   GENERAL_REFERENCE_KCAL,
   NUTRITION_ESTIMATE_NOTICE,
+  defaultMacroShares,
+  effectiveMacroShares,
+  macroGrams,
   recommendedCaloriesByActivity,
   resolveEnergyTarget,
   type ActivityLevel,
   type MacroSplit,
 } from "../../lib/nutritionTargets";
 import type { NutritionProfile } from "../../lib/nutrientReference";
-import { MACRO_KEYS, gramsFor, type MacroKey, type PercentSplit } from "./macroSplitEdit";
+import { MACRO_KEYS, sameGrams, toPercentSplit, type MacroKey, type PercentSplit } from "./macroSplitEdit";
 import {
   MACRO_LABELS,
   MACRO_PRESETS,
   cleanTyped,
   convertDraft,
-  draftFromSplit,
-  effectiveSplit,
+  draftFromShares,
   evaluateEditor,
-  gramsRoundTrip,
   percentsToShares,
   presetIdFor,
-  recommendedPercents,
+  settleFat,
   shareToStore,
   type EditorDraft,
   type EditorUnit,
@@ -58,7 +59,7 @@ const MACRO_COLOR: Record<MacroKey, string> = MACRO_COLORS;
 export function DailyTargetsScreen({ onClose, onOpenGoals }: DailyTargetsScreenProps) {
   const t = useT();
   const { dispatch } = useAppState();
-  const { profile, update, effectiveActivity, appleHealthActivity, activityOverrideEnabled } = useNutritionProfile();
+  const { profile, update, coachEnabled, effectiveActivity, appleHealthActivity, activityOverrideEnabled } = useNutritionProfile();
   const { showUndoToast } = useUndoToast();
   const [view, setView] = useState<View>("summary");
   const [error, setError] = useState<string | null>(null);
@@ -71,12 +72,16 @@ export function DailyTargetsScreen({ onClose, onOpenGoals }: DailyTargetsScreenP
   }, [view]);
 
   const trackOnly = profile.goal === "track-only";
-  const resolution = resolveEnergyTarget(profile, effectiveActivity);
+  const resolution = resolveEnergyTarget(profile, effectiveActivity, { coachEnabled });
   // With no calorie goal to calculate, the split still works against the general reference energy Today uses.
   const energy = resolution.energy ?? GENERAL_REFERENCE_KCAL;
-  const split = effectiveSplit(profile);
+  // Coach's protein floor is part of a calculated goal, never of the general reference (the same rule Today follows).
+  const coach = resolution.targets ? { coachEnabled } : null;
+  const shares = effectiveMacroShares(profile, energy, coach);
+  const split = toPercentSplit(shares);
+  const grams = macroGrams(energy, shares);
   const presetId = presetIdFor(split);
-  const ownDefault = recommendedPercents(profile.goal);
+  const ownDefault = toPercentSplit(defaultMacroShares(profile, energy, coach));
   const isDefault = profile.macroSplit === undefined;
 
   /** Store a new split (or none) on the profile. Returns true when it was saved. */
@@ -88,7 +93,7 @@ export function DailyTargetsScreen({ onClose, onOpenGoals }: DailyTargetsScreenP
 
   const applyPercents = (next: PercentSplit) => {
     haptic("selection");
-    store(shareToStore(percentsToShares(next), profile.goal));
+    store(shareToStore(percentsToShares(next), profile, energy, coach));
   };
 
   const reset = () => {
@@ -215,11 +220,14 @@ export function DailyTargetsScreen({ onClose, onOpenGoals }: DailyTargetsScreenP
     return (
       <CustomEditor
         energy={energy}
-        split={split}
+        shares={shares}
         headingRef={headingRef}
         onBack={() => setView("presets")}
-        onSave={(shares) => {
-          if (store(shareToStore(shares, profile.goal))) setView("summary");
+        onSave={(next, unit) => {
+          // Typing the default's own grams is choosing the default.
+          const own = defaultMacroShares(profile, energy, coach);
+          const chosen = unit === "g" && sameGrams(next, own, energy) ? own : next;
+          if (store(shareToStore(chosen, profile, energy, coach))) setView("summary");
         }}
         error={error}
       />
@@ -303,7 +311,7 @@ export function DailyTargetsScreen({ onClose, onOpenGoals }: DailyTargetsScreenP
             <div className="dt-macro" key={key} data-testid={`dt-macro-${key}`}>
               <span className="dt-macro-label"><span className="dt-dot" style={{ background: MACRO_COLOR[key] }} aria-hidden="true" />{MACRO_LABELS[key]}</span>
               <span className="dt-macro-figures">
-                <span className="dt-macro-grams">{`${groupThousands(gramsFor(key, split[key], energy))} g`}</span>
+                <span className="dt-macro-grams">{`${groupThousands(grams[key])} g`}</span>
                 <span className="dt-muted">{`${split[key]}%`}</span>
               </span>
               <span className="dt-track" aria-hidden="true"><span className="dt-track-fill" style={{ width: `${split[key]}%`, background: MACRO_COLOR[key] }} /></span>
@@ -312,7 +320,7 @@ export function DailyTargetsScreen({ onClose, onOpenGoals }: DailyTargetsScreenP
         </div>
         <button type="button" className="dt-preset-row" data-testid="dt-open-presets" onClick={() => setView("presets")}>
           <strong>{t("Preset")}</strong>
-          <span className="dt-muted dt-preset-row-value">{presetLabel(presetId)}</span>
+          <span className="dt-muted dt-preset-row-value">{isDefault && presetId === "custom" ? t("Default") : presetLabel(presetId)}</span>
           <Icon name="arrow" />
         </button>
       </div>
@@ -354,24 +362,26 @@ function SplitPercents({ split }: { split: PercentSplit }) {
   );
 }
 
-function CustomEditor({ energy, split, headingRef, onBack, onSave, error }: {
+function CustomEditor({ energy, shares, headingRef, onBack, onSave, error }: {
   energy: number;
-  split: PercentSplit;
+  shares: MacroSplit;
   headingRef: MutableRefObject<HTMLHeadingElement | null>;
   onBack: () => void;
-  onSave: (shares: MacroSplit) => void;
+  onSave: (shares: MacroSplit, unit: EditorUnit) => void;
   error: string | null;
 }) {
   const t = useT();
-  // Open in grams when they add back up to the goal exactly; otherwise in percent, so the split opens complete.
-  const [unit, setUnit] = useState<EditorUnit>(() => (gramsRoundTrip(split, energy) ? "g" : "pct"));
-  const [draft, setDraft] = useState<EditorDraft>(() => draftFromSplit(split, unit, energy));
-  const state = evaluateEditor(draft, unit, energy);
+  const [unit, setUnit] = useState<EditorUnit>("g");
+  const [draft, setDraft] = useState<EditorDraft>(() => draftFromShares(shares, "g", energy));
+  /** The exact split behind the grams on screen, so untouched grams keep their round percents. */
+  const [base, setBase] = useState<MacroSplit>(shares);
+  const state = evaluateEditor(draft, unit, energy, base);
   const [focused, setFocused] = useState<MacroKey | null>(null);
 
   const chooseUnit = (next: EditorUnit) => {
     if (next === unit) return;
-    setDraft(convertDraft(draft, unit, next, energy));
+    setDraft(convertDraft(draft, unit, next, energy, base));
+    if (state.canSave) setBase(state.shares);
     setUnit(next);
   };
 
@@ -428,7 +438,12 @@ function CustomEditor({ energy, split, headingRef, onBack, onSave, error }: {
                     aria-describedby={row.error ? errorId : undefined}
                     value={draft[row.key]}
                     onFocus={() => setFocused(row.key)}
-                    onBlur={() => setFocused((current) => (current === row.key ? null : current))}
+                    onBlur={() => {
+                      setFocused((current) => (current === row.key ? null : current));
+                      if (unit === "g" && row.key === "totalFat") {
+                        setDraft((current) => ({ ...current, totalFat: settleFat(current.totalFat, energy) }));
+                      }
+                    }}
                     onChange={(event) => setDraft({ ...draft, [row.key]: cleanTyped(event.target.value) })}
                   />
                   <span className="dt-unit" aria-hidden="true">{unit === "g" ? "g" : "%"}</span>
@@ -475,7 +490,7 @@ function CustomEditor({ energy, split, headingRef, onBack, onSave, error }: {
           data-testid="dt-save"
           disabled={!state.canSave}
           aria-describedby={hintId}
-          onClick={() => onSave(state.shares)}
+          onClick={() => onSave(state.shares, unit)}
         >
           {t("Save")}
         </button>

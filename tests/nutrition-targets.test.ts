@@ -118,13 +118,11 @@ describe("the maintenance estimate", () => {
     expect(targets!.energy).toBe(1600);
   });
 
-  it("splits the energy 20/50/30 with 4/4/9 kcal per gram", () => {
+  it("splits the energy 20/50/30 with 4/4/9 kcal per gram, in whole grams that add up exactly", () => {
     const targets = estimateNutritionTargets(MALE)!;
-    expect(targets.protein).toBeCloseTo((2700 * 0.2) / 4, 6);
-    expect(targets.carbohydrates).toBeCloseTo((2700 * 0.5) / 4, 6);
-    expect(targets.totalFat).toBeCloseTo((2700 * 0.3) / 9, 6);
-    // The split adds up to the suggested energy.
-    expect(targets.protein * 4 + targets.carbohydrates * 4 + targets.totalFat * 9).toBeCloseTo(targets.energy, 6);
+    // 2,700 kcal: 135 g / 337.5 g / 90 g on paper; fat 88 g is the nearest amount the others can balance.
+    expect([targets.protein, targets.carbohydrates, targets.totalFat]).toEqual([135, 342, 88]);
+    expect(targets.protein * 4 + targets.carbohydrates * 4 + targets.totalFat * 9).toBe(targets.energy);
   });
 
   it("needs age, height, weight and activity", () => {

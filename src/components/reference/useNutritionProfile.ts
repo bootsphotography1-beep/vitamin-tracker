@@ -77,6 +77,8 @@ export interface NutritionProfileApi {
   /** The maintenance suggestion for the current profile, or null when the
    *  profile cannot produce an honest suggestion. */
   targets: NutritionTargets | null;
+  /** Coach is on, so the goal's own split carries the Coach protein floor. */
+  coachEnabled: boolean;
   /** The activity level the estimate actually uses: the derived one while
    *  the Apple Health override is on and usable, the manual one otherwise. */
   effectiveActivity: ActivityLevel | null;
@@ -240,6 +242,7 @@ export function useNutritionProfile(): NutritionProfileApi {
     loaded,
     error,
     targets,
+    coachEnabled,
     effectiveActivity,
     appleHealthActivity,
     activityOverrideEnabled,

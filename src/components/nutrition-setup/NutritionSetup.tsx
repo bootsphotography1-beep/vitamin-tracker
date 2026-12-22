@@ -94,7 +94,7 @@ export interface NutritionSetupProps {
   skipExclusions?: boolean;
   /** First run: leave the Automatic/Manual calorie choice out of the goal
    *  step (it stays Automatic; My Goals can change it), and the running
-   *  calorie estimate too: Today shows the target once setup is done. */
+   *  calorie estimate too, since "Your day, set." reveals it next. */
   hideCalorieMode?: boolean;
 }
 
@@ -227,6 +227,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     update,
     appleHealthActivity,
     activityOverrideEnabled,
+    coachEnabled,
   } = useNutritionProfile();
   const [step, setStep] = useState<NutritionSetupStep>(initialStep === "reminders" ? "exclusions" : initialStep);
   const [direction, setDirection] = useState<"forward" | "back">("forward");
@@ -984,7 +985,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     step === "weight" || step === "goal" || step === "activity"
       ? manualOn && manualValue == null
         ? null
-        : estimateNutritionTargets(previewProfile)
+        : estimateNutritionTargets(previewProfile, { coachEnabled })
       : null;
 
   /** The live target for the goal that is chosen right now. */
@@ -995,9 +996,9 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
     goalDeltaKg: hasDeltaGoal ? signedGoalDeltaKg() : undefined,
     goalPaceKgPerWeek: hasDeltaGoal ? goalPace : undefined,
   };
-  const goalTargets = manualOn && manualValue == null ? null : estimateNutritionTargets(goalProfile);
+  const goalTargets = manualOn && manualValue == null ? null : estimateNutritionTargets(goalProfile, { coachEnabled });
   /** What automatic would suggest, shown beside the choice while it exists. */
-  const goalAutoTargets = estimateNutritionTargets({ ...goalProfile, calorieMode: undefined, manualCalories: undefined });
+  const goalAutoTargets = estimateNutritionTargets({ ...goalProfile, calorieMode: undefined, manualCalories: undefined }, { coachEnabled });
   /** The weight the goal aims at, when the person told us their weight. */
   const currentWeightKg = resolvedWeightKg() ?? profile.weightKg ?? null;
   /** The exclusions step only offers "No exclusions" while there is nothing
