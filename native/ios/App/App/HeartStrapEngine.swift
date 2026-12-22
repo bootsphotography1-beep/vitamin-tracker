@@ -51,6 +51,9 @@ final class HeartStrapEngine: NSObject {
     /// Together they stay inside connectTimeout but leave time to tap Pair.
     private static let maxNotifyAuthRetries = 5
     private static let notifyAuthRetryDelay: TimeInterval = 2
+    /// A connected strap silent for this long is subscribed to again.
+    private static let silenceInterval: TimeInterval = 20
+    private static let maxResubscribes = 3
 
     enum StrapState: String {
         case idle
@@ -104,6 +107,13 @@ final class HeartStrapEngine: NSObject {
     private var reconnectScanBackoff = RetryBackoff()
     /// Notify subscriptions retried while iOS shows its pairing prompt.
     private var notifyAuthRetries = 0
+    /// When the last heart rate packet (or the subscription) arrived, in
+    /// seconds, and the attempts to revive a connection that went silent.
+    private var lastPacketAt: TimeInterval = 0
+    private var silenceToken = 0
+    private var resubscribeAttempts = 0
+    /// True between switching notifications off and on again for a resubscribe.
+    private var resubscribing = false
 
     // MARK: - Auto-reconnect and workout state
 
@@ -576,6 +586,16 @@ final class HeartStrapEngine: NSObject {
     }
 
     private func setState(_ newState: StrapState, peripheral: CBPeripheral? = nil, message: String? = nil) {
+        if newState == .connected {
+            if state != .connected {
+                lastPacketAt = Date().timeIntervalSince1970
+                resubscribeAttempts = 0
+                resubscribing = false
+                armSilenceCheck()
+            }
+        } else {
+            resubscribing = false
+        }
         state = newState
         if let peripheral { activePeripheral = peripheral }
         lastMessage = message
@@ -694,7 +714,9 @@ final class HeartStrapEngine: NSObject {
     private func handleHeartRatePacket(_ data: Data, from peripheral: CBPeripheral) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard peripheral === activePeripheral, state == .connected else { return }
-        guard let bpm = Self.parseHeartRateMeasurement(data) else { return }
+        lastPacketAt = Date().timeIntervalSince1970
+        resubscribeAttempts = 0
+        guard let bpm = HeartRateMeasurement.bpm([UInt8](data)) else { return }
         let now = nowMs()
         guard gate.accept(at: now) else { return }
         onEvent?("heartRate", ["t": now, "bpm": bpm])
@@ -721,23 +743,34 @@ final class HeartStrapEngine: NSObject {
         disconnectFully()
     }
 
-    /// Standard 2A37 parse: flags bit 0 selects a uint8 vs uint16 (little
-    /// endian) bpm value right after the flags byte. Returns nil for clipped
-    /// packets and for a zero reading.
-    static func parseHeartRateMeasurement(_ data: Data) -> Int? {
-        guard data.count >= 2 else { return nil }
-        let flags = data[data.startIndex]
-        // Contact is lost only when support (bit 2) is set and detection (bit 1) is clear.
-        guard flags & 0x06 != 0x04 else { return nil }
-        let body = data.dropFirst()
-        let bpm: Int
-        if flags & 0x01 != 0 {
-            guard body.count >= 2 else { return nil }
-            bpm = Int(body[body.startIndex]) | (Int(body[body.startIndex + 1]) << 8)
-        } else {
-            bpm = Int(body[body.startIndex])
+    // MARK: - Silent connection
+
+    /// Watches a connected strap that sends nothing. The subscription can be
+    /// lost while the link stays up, so subscribe again a few times. Never
+    /// disconnect here: a Fitbit can stop broadcasting once an app lets go.
+    private func armSilenceCheck() {
+        silenceToken += 1
+        let token = silenceToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.silenceInterval) { [weak self] in
+            guard let self, self.silenceToken == token, self.state == .connected,
+                  let peripheral = self.activePeripheral else { return }
+            let silent = Date().timeIntervalSince1970 - self.lastPacketAt >= Self.silenceInterval
+            // Keep watching after the last attempt: readings can come back and
+            // stop again, and each packet restores the attempts.
+            if silent, self.resubscribeAttempts < Self.maxResubscribes {
+                self.resubscribeAttempts += 1
+                if let characteristic = self.measurement(of: peripheral) {
+                    self.resubscribing = true
+                    peripheral.setNotifyValue(false, for: characteristic)
+                }
+            }
+            self.armSilenceCheck()
         }
-        return bpm > 0 ? bpm : nil
+    }
+
+    private func measurement(of peripheral: CBPeripheral) -> CBCharacteristic? {
+        peripheral.services?.first(where: { $0.uuid == Self.heartRateService })?
+            .characteristics?.first(where: { $0.uuid == Self.heartRateMeasurement })
     }
 }
 
@@ -971,6 +1004,21 @@ extension HeartStrapEngine: CBCentralManagerDelegate {
 // MARK: - CBPeripheralDelegate
 
 extension HeartStrapEngine: CBPeripheralDelegate {
+    /// The strap published its services again, e.g. heart rate sharing was
+    /// turned off and on in Google Health. The old characteristic is dead even
+    /// though the link is up, so discover and subscribe again.
+    func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard peripheral === activePeripheral, state == .connected || state == .connecting,
+              invalidatedServices.contains(where: { $0.uuid == Self.heartRateService })
+        else { return }
+        gate.reset()
+        recorder.connectionLost()
+        notifyAuthRetries = 0
+        setState(.connecting, peripheral: peripheral, message: "Reconnecting to the strap…")
+        peripheral.discoverServices([Self.heartRateService])
+    }
+
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard peripheral === activePeripheral else { return }
@@ -1007,6 +1055,12 @@ extension HeartStrapEngine: CBPeripheralDelegate {
         guard peripheral === activePeripheral,
               characteristic.uuid == Self.heartRateMeasurement
         else { return }
+        if resubscribing {
+            // Notifications are off (or the switch failed): turn them on again.
+            resubscribing = false
+            peripheral.setNotifyValue(true, for: characteristic)
+            return
+        }
         guard error == nil, characteristic.isNotifying else {
             // Some firmware needs bonding: right after connect, iOS shows its
             // pairing prompt and the first subscription fails with an

@@ -29,9 +29,23 @@ struct DetectedSet: Codable, Equatable {
 
 /// Discards the backlog iOS delivers in one burst after a suspension; a 2A37
 /// packet has no timestamp of its own, so the gate watches arrival times.
+///
+/// It must never starve a connected band. Only a long gap opens a flush window,
+/// the window has a hard end, and a band whose normal cadence is slower than
+/// the gap limit is recognised after one reading.
 struct HeartRateReadingGate {
+    private static let longGap = 10_000.0
+    private static let tooClose = 150.0
+    private static let quiet = 1_000.0
+    private static let maxFlush = 3_000.0
+
     private var lastT: Double?
+    private var lastAccepted: Double?
     private var rejectUntil = 0.0
+    private var flushEnd = 0.0
+    /// The previous packet also followed a long gap and nothing came right
+    /// after it, so long gaps are this band's cadence.
+    private var slowCadence = false
 
     init() {}
 
@@ -43,19 +57,52 @@ struct HeartRateReadingGate {
         defer { self.lastT = now }
         if let lastT {
             let gap = now - lastT
-            if gap > 10_000 || gap < 150 {
-                // A long gap or a too-close packet means a backlog may be
-                // flushing: reject until 1 s after the most recent such packet.
-                rejectUntil = now + 1_000
-                return false
+            if gap > Self.longGap {
+                if !slowCadence {
+                    // A backlog may be flushing: reject until it goes quiet.
+                    slowCadence = true
+                    rejectUntil = now + Self.quiet
+                    flushEnd = now + Self.maxFlush
+                    return false
+                }
+            } else {
+                slowCadence = false
+                if now < rejectUntil {
+                    if gap < Self.tooClose { rejectUntil = min(now + Self.quiet, flushEnd) }
+                    return false
+                }
             }
         }
-        return now >= rejectUntil
+        // Two packets for one reading: keep the first, and nothing more.
+        if let lastAccepted, now - lastAccepted < Self.tooClose { return false }
+        lastAccepted = now
+        return true
     }
 
     mutating func reset() {
-        lastT = nil
-        rejectUntil = 0
+        self = HeartRateReadingGate()
+    }
+}
+
+/// The standard 2A37 Heart Rate Measurement packet.
+enum HeartRateMeasurement {
+    /// Flags bit 0 selects a uint8 or a little-endian uint16 bpm right after
+    /// the flags byte. Returns nil for clipped packets and for a zero reading.
+    ///
+    /// The sensor contact bits are ignored on purpose: a band that sends a rate
+    /// has measured one, and an optical band that never sets the contact bit
+    /// would otherwise stay connected without a single reading. A band that is
+    /// off the wrist reports zero or a flat rate, and neither logs a set.
+    static func bpm(_ bytes: [UInt8]) -> Int? {
+        guard bytes.count >= 2 else { return nil }
+        let bpm: Int
+        if bytes[0] & 0x01 != 0 {
+            guard bytes.count >= 3 else { return nil }
+            bpm = Int(bytes[1]) | (Int(bytes[2]) << 8)
+        } else {
+            bpm = Int(bytes[1])
+        }
+        return bpm > 0 ? bpm : nil
     }
 }
 

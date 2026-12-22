@@ -7,7 +7,7 @@ import { RoutePreviewContext } from "../motion/RouteBlend";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "./shared";
 import { useTraining } from "./TrainingContext";
-import { useStrap } from "./useHeartRate";
+import { noReadings, useStrap } from "./useHeartRate";
 import "./wearable.css";
 
 function Bluetooth({ size = 20 }: { size?: number }) {
@@ -54,7 +54,7 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
   // The "Don't see yours?" helper: after ~8 s with nothing found, or at expiry.
   const [helper, setHelper] = useState(false);
   const id = selected?.id ?? saved;
-  const { strap, status, report } = useStrap(
+  const { strap, status, report, silent } = useStrap(
     open || saved ? { source: "strap", strapId: id } : undefined, undefined, settings || attempt > 0,
   );
   const connected = !!id && statusLinked(status, id);
@@ -150,7 +150,16 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
       : brand === "fitbit"
         ? t("Turn on Share heart rate (Always visible) for your Fitbit Air in the Google Health app, then try again.")
         : t("This wearable didn’t advertise a heart rate service. Turn on heart rate sharing in its app, then try again.");
-  const [title, detail] = connected
+  // Linked but sending nothing: name the setting that turns readings on.
+  const linkedBrand = strapBrand(name);
+  const silentHint = linkedBrand === "whoop"
+    ? t("Turn on HR Broadcast for your WHOOP in the WHOOP app (Device settings), then try again.")
+    : linkedBrand === "fitbit"
+      ? t("Turn on Share heart rate (Always visible) for your Fitbit Air in the Google Health app, then try again.")
+      : t("Keep the wearable close and check that heart rate broadcasting is on.");
+  const mute = connected && silent;
+  const [title, detail] = mute ? [t(noReadings), silentHint]
+    : connected
     ? [selected ? t("You’re connected") : name, selected
         ? t("{name} is ready. Choose an exercise during a Mike workout to detect sets. Check your reps and weight.", { name })
         : t("Choose an exercise during a Mike workout to detect sets. Check your reps and weight.")]
@@ -178,10 +187,10 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
   return <>
     {settings ? <>
       <button type="button" className="tr-tset-row tr-hr-connect tr-tset-row-divided" onClick={begin}>
-        <span>{saved ? name : t("Scan for wearables")}{saved && <small>{connected ? t("Connected") : t("Manage wearable")}</small>}</span>
+        <span>{saved ? name : t("Scan for wearables")}{saved && <small>{mute ? t(noReadings) : connected ? t("Connected") : t("Manage wearable")}</small>}</span>
         <Bluetooth/>
       </button>
-      {saved && retry && <small className="tr-tset-msg tr-hr-msg" role="status">{title}. {detail}</small>}
+      {saved && (retry || mute) && <small className="tr-tset-msg tr-hr-msg" role="status">{title}. {detail}</small>}
     </> : <button ref={entry} type="button" className={"tr-wear-entry " + (intro ? "tr-card tr-wear-intro" : "tr-wear-quiet")}
       aria-haspopup="dialog" aria-expanded={open} onClick={begin}>
       <strong key={intro ? "intro" : "compact"}>{intro ? <>
@@ -190,7 +199,7 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
         </svg>{t("Using another wearable?")}
       </> : saved ? name : t("Want hands-free set logging?")}</strong>
       <small aria-hidden={!intro}>{t("Mike can use your live heart rate to mark sets as you train. You enter reps and weight.")}</small>
-      <span><Bluetooth/>{intro ? t("Connect via Bluetooth") : connected ? t("Connected · Live set detection") : saved ? t("Manage Bluetooth wearable") : t("Connect a Bluetooth wearable")}
+      <span><Bluetooth/>{intro ? t("Connect via Bluetooth") : mute ? t(noReadings) : connected ? t("Connected · Live set detection") : saved ? t("Manage Bluetooth wearable") : t("Connect a Bluetooth wearable")}
         {!intro && <Icon name="arrow" size={16}/>}
       </span>
     </button>}
@@ -200,9 +209,9 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
           <h2>{t("Bluetooth wearables")}</h2>
           <button type="button" aria-label={t("Close wearable setup")} onClick={close}><Icon name="close" size={20}/></button>
         </div>
-        <div className="tr-wear-scan" aria-hidden="true" data-busy={busy} data-connected={connected}>
+        <div className="tr-wear-scan" aria-hidden="true" data-busy={busy} data-connected={connected && !mute}>
           <i/><i/><i/><b/><b/><b/>
-          <span>{connected ? <Icon name="check" size={24}/> : <Bluetooth size={32}/>}</span>
+          <span>{connected && !mute ? <Icon name="check" size={24}/> : <Bluetooth size={32}/>}</span>
         </div>
         <div role="status" className="tr-wear-copy">
           <div key={title}><h3>{title}</h3><small>{detail}</small></div>
