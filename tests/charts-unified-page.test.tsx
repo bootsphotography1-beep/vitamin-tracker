@@ -241,8 +241,10 @@ describe("the Charts cards' detail pages", () => {
     expect(byTestId("reference-settings")).toBeNull();
     expect(byTestId("nutrient-table", byTestId("micros-detail-page")!)).not.toBeNull();
 
-    // A nutrient row pushes its detail over the Micros page, and closes cleanly.
+    // A nutrient's ring unfolds its amounts; the link there pushes the full page over Micros, and it closes cleanly.
     click(byTestId("nutrient-table", byTestId("micros-detail-page")!)!.querySelector('button[data-nutrient="fiber"]'));
+    expect(byTestId("nutrient-detail-page")).toBeNull();
+    click(byTestId("nutrient-table", byTestId("micros-detail-page")!)!.querySelector('[data-detail="fiber"][data-open="true"] button'));
     await settle();
     const nutrient = byTestId("nutrient-detail-page")!;
     expect(nutrient).not.toBeNull();

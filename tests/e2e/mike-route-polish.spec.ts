@@ -58,6 +58,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.getByTestId("charts-card-micros-toggle").click();
     await page.getByTestId("charts-card-micros-details").click();
     await page.locator('[data-nutrient="fiber"]').click();
+    await page.locator('[data-detail="fiber"]').getByRole("button", { name: "See foods and history" }).click();
     await confirmScreen(page, /Fiber/);
     await page.locator(".nutrient-detail-back").click();
     await confirmScreen(page, "Micros");

@@ -563,7 +563,7 @@
     "Above benchmark": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:70"
+        "components/nutrientProgressModel.ts:75"
       ]
     },
     "Account": {
@@ -1902,7 +1902,7 @@
     "At benchmark": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:69"
+        "components/nutrientProgressModel.ts:74"
       ]
     },
     "At least 8 characters": {
@@ -2368,7 +2368,7 @@
     "Below": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:197"
+        "components/nutrientProgressModel.ts:218"
       ]
     },
     "Below <b>{percent}</b>": {
@@ -2380,7 +2380,7 @@
     "Below benchmark": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:68"
+        "components/nutrientProgressModel.ts:73"
       ]
     },
     "Bench": {
@@ -5620,7 +5620,8 @@
     "Daily Value (DV)": {
       "part": "core",
       "refs": [
-        "components/NutrientDetail.tsx:62"
+        "components/NutrientDetail.tsx:62",
+        "components/NutrientTable.tsx:229"
       ]
     },
     "Daily average": {
@@ -5688,14 +5689,16 @@
       "part": "core",
       "refs": [
         "components/NutrientDetail.tsx:65",
-        "lib/lowNutrients.ts:204",
-        "lib/lowNutrients.ts:208"
-      ]
+        "components/NutrientTable.tsx:229",
+        "lib/lowNutrients.ts:204"
+      ],
+      "more": 1
     },
     "Daily target ({kind})": {
       "part": "core",
       "refs": [
-        "components/NutrientDetail.tsx:64"
+        "components/NutrientDetail.tsx:64",
+        "components/NutrientTable.tsx:229"
       ]
     },
     "Daily targets": {
@@ -6206,7 +6209,7 @@
     "Different forms": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:67"
+        "components/nutrientProgressModel.ts:72"
       ]
     },
     "Dinner": {
@@ -11516,7 +11519,8 @@
     "Logged amount": {
       "part": "core",
       "refs": [
-        "components/NutrientDetail.tsx:76"
+        "components/NutrientDetail.tsx:76",
+        "components/NutrientTable.tsx:227"
       ]
     },
     "Logged as {dose}. Pick a nutrient above to count it in your totals.": {
@@ -13969,7 +13973,7 @@
     "No food data": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:65"
+        "components/nutrientProgressModel.ts:70"
       ]
     },
     "No food fits this suggestion": {
@@ -14161,7 +14165,7 @@
     "No published reference": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:66"
+        "components/nutrientProgressModel.ts:71"
       ]
     },
     "No published value for this table.": {
@@ -15449,8 +15453,8 @@
     "Partial food data": {
       "part": "core",
       "refs": [
-        "components/NutrientTable.tsx:70",
-        "components/nutrientProgressModel.ts:71"
+        "components/NutrientTable.tsx:244",
+        "components/nutrientProgressModel.ts:76"
       ]
     },
     "Password": {
@@ -17135,7 +17139,7 @@
     "Reached": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:197"
+        "components/nutrientProgressModel.ts:218"
       ]
     },
     "Read Vitamin guide": {
@@ -18667,6 +18671,12 @@
       "part": "core",
       "refs": [
         "components/ChartsRingCards.tsx:250"
+      ]
+    },
+    "See foods and history": {
+      "part": "core",
+      "refs": [
+        "components/NutrientTable.tsx:235"
       ]
     },
     "See how you sleep": {
@@ -21738,7 +21748,7 @@
     "Target {reference}": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:138"
+        "components/nutrientProgressModel.ts:160"
       ]
     },
     "Target {target} g": {
@@ -27299,7 +27309,7 @@
     "{amount} of {reference}": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:104"
+        "components/nutrientProgressModel.ts:109"
       ]
     },
     "{amount} protein": {
@@ -27358,7 +27368,7 @@
     "{amount} · reference {reference}": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:98"
+        "components/nutrientProgressModel.ts:103"
       ]
     },
     "{answer}, got it. Tell me a bit more about how that goes for you.": {
@@ -28756,16 +28766,16 @@
         "components/NutrientMap.tsx:299"
       ]
     },
-    "{label}: {amount} {kind}. {status}. Open details": {
+    "{label}: {amount} {kind}. {status}": {
       "part": "core",
       "refs": [
-        "components/NutrientTable.tsx:52"
+        "components/NutrientTable.tsx:198"
       ]
     },
-    "{label}: {amount}. {status}. Open details": {
+    "{label}: {amount}. {status}": {
       "part": "core",
       "refs": [
-        "components/NutrientTable.tsx:53"
+        "components/NutrientTable.tsx:199"
       ]
     },
     "{label}: {percent} of your target, {word}": {
@@ -29598,13 +29608,13 @@
     "{state} · {percent}": {
       "part": "core",
       "refs": [
-        "components/nutrientProgressModel.ts:197"
+        "components/nutrientProgressModel.ts:218"
       ]
     },
     "{status} DV": {
       "part": "core",
       "refs": [
-        "components/NutrientTable.tsx:43"
+        "components/NutrientTable.tsx:164"
       ]
     },
     "{status} · {minutes} min": {

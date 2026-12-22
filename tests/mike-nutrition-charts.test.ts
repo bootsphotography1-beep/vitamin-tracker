@@ -24,7 +24,7 @@ import {
   usesDriTable,
 } from "../src/components/reference/referenceState";
 import { MacroChart } from "../src/components/MacroChart";
-import { NutrientTable } from "../src/components/NutrientTable";
+import { microColumns, NutrientTable } from "../src/components/NutrientTable";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -447,10 +447,53 @@ describe("the chart surface", () => {
   });
 });
 
-/* ---------- the rendered progress list ---------- */
+/* ---------- what fits in and under a ring ---------- */
 
-describe("the progress list", () => {
-  it("links every row to its nutrient", () => {
+describe("the ring's short texts", () => {
+  const row = (id: NutrientId, sum: number | null) =>
+    buildProgressRow(id, total(id, sum), {});
+
+  it("shortens the amounts and the unit, never the meaning", () => {
+    expect(row("vitaminA", 236.6).tileText).toBe("237/900 mcg");
+    expect(row("potassium", 2333.4).tileText).toBe("2,333/4,700 mg");
+    expect(row("thiamin", 0.884).tileText).toBe("0.88/1.2 mg");
+  });
+
+  it("keeps unknown as a dash, and an amount without a comparable target alone", () => {
+    expect(row("biotin", null)).toMatchObject({ ringText: EM_DASH, tileText: `${EM_DASH}/30 mcg` });
+    expect(row("niacin", 24.6)).toMatchObject({ ringText: EM_DASH, tileText: "24.6 mg", status: "different-forms" });
+    expect(row("fluoride", 188)).toMatchObject({ ringText: EM_DASH, tileText: "188 mcg", status: "no-reference" });
+  });
+
+  it("shows sodium's share of its benchmark without calling it progress", () => {
+    expect(row("sodium", 1150)).toMatchObject({ ringText: "50%", percent: null, percentText: EM_DASH, status: "sodium-below" });
+    expect(row("sodium", 4600)).toMatchObject({ ringText: "200%", status: "sodium-above" });
+  });
+
+  it("marks partial data on the ring and explains it", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => root.render(createElement(NutrientTable, { totals: totalsFor({ fiber: 6.1, iron: 4 }, ["iron"]), profile: {}, onOpen: () => undefined })));
+    const iron = container.querySelector('button[data-nutrient="iron"]')!;
+    expect(iron.querySelector(".micro-partial-dot")).not.toBeNull();
+    expect(document.getElementById(iron.getAttribute("aria-describedby")!)?.textContent).toBe("Partial food data");
+    expect(container.querySelector('button[data-nutrient="fiber"] .micro-partial-dot')).toBeNull();
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("puts four rings across a 390 px phone and three across a 320 px one", () => {
+    expect(microColumns(354)).toBe(4);
+    expect(microColumns(284)).toBe(3);
+    expect(microColumns(0)).toBe(4);
+  });
+});
+
+/* ---------- the rendered grid of rings ---------- */
+
+describe("the micronutrient rings", () => {
+  it("shows every nutrient's percentage and unfolds one detail at a time, which links to its page", () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -467,14 +510,30 @@ describe("the progress list", () => {
     const rows = container.querySelectorAll("button[data-nutrient]");
     expect(rows).toHaveLength(30);
     const fiber = container.querySelector<HTMLButtonElement>('button[data-nutrient="fiber"]');
-    expect(fiber?.getAttribute("aria-label")).toMatch(/^Fiber: /);
-    expect(container.querySelector<HTMLButtonElement>('button[data-nutrient="vitaminC"]')?.textContent).toContain(
-      "Reached · 117%",
-    );
-    act(() => {
-      fiber?.click();
-    });
-    expect(opened).toEqual(["fiber"]);
+    expect(fiber?.querySelector(".sr-only")?.textContent).toMatch(/^Fiber: /);
+    const vitaminC = container.querySelector<HTMLButtonElement>('button[data-nutrient="vitaminC"]');
+    expect(vitaminC?.querySelector(".micro-percent")?.textContent).toBe("117%");
+    expect(vitaminC?.querySelector(".micro-amount")?.textContent).toBe("105/90 mg");
+    expect(vitaminC?.querySelector(".sr-only")?.textContent).toContain("Reached · 117%");
+    // Every ring controls a detail that exists.
+    for (const row of rows) expect(document.getElementById(row.getAttribute("aria-controls")!)).not.toBeNull();
+
+    const open = () => Array.from(container.querySelectorAll('.micro-unfold[data-open="true"]')).map((el) => el.getAttribute("data-detail"));
+    expect(open()).toEqual([]);
+    act(() => fiber?.click());
+    expect(open()).toEqual(["fiber"]);
+    expect(fiber?.getAttribute("aria-expanded")).toBe("true");
+    expect(opened).toEqual([]);
+    act(() => vitaminC?.click());
+    expect(open()).toEqual(["vitaminC"]);
+    const detail = container.querySelector('[data-detail="vitaminC"]')!;
+    expect(detail.textContent).toContain("Reached · 117%");
+    expect(detail.textContent).toContain("Logged amount105 mg");
+    expect(detail.textContent).toContain("90 mg");
+    act(() => detail.querySelector("button")!.click());
+    expect(opened).toEqual(["vitaminC"]);
+    act(() => vitaminC?.click());
+    expect(open()).toEqual([]);
     act(() => root.unmount());
     container.remove();
   });
