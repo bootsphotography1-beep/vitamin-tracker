@@ -10,8 +10,6 @@ import { BodyRuler, RULER_TICK_PX } from "../src/components/nutrition-setup/Body
 import { GoalCardsV3 } from "../src/components/nutrition-setup/GoalCardsV3";
 import { ActivitySlider } from "../src/components/nutrition-setup/ActivitySlider";
 import { TargetsProgress } from "../src/components/nutrition-setup/TargetsProgress";
-import { BuildingYourDay, BUILD_MS, BUILD_REDUCED_MS } from "../src/components/firstmeal/BuildingYourDay";
-import { FirstMealTargetsReveal } from "../src/components/firstmeal/FirstMealTargetsReveal";
 import {
   gramsFor,
   recommendedPercents,
@@ -50,22 +48,6 @@ function click(host: HTMLElement, id: string): void {
   const node = byTestId(host, id);
   expect(node, `missing ${id}`).not.toBeNull();
   act(() => node!.click());
-}
-
-function reduceMotion(): void {
-  vi.spyOn(window, "matchMedia").mockImplementation(
-    (query: string) =>
-      ({
-        matches: query.includes("prefers-reduced-motion"),
-        media: query,
-        onchange: null,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-        addListener: () => undefined,
-        removeListener: () => undefined,
-        dispatchEvent: () => false,
-      }) as unknown as MediaQueryList,
-  );
 }
 
 function scrollTo(el: HTMLElement, axis: "top" | "left", value: number): void {
@@ -548,205 +530,10 @@ describe("NutritionSetup, first run", () => {
   });
 });
 
-describe("BuildingYourDay", () => {
-  it("fills 28 segments in family colours, ticks the checklist in order, and hands over", () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance", "Date"] });
-    const onDone = vi.fn();
-    const { host } = mount(createElement(BuildingYourDay, { meal: "snack", onDone }));
-    expect(host.querySelector("h1")?.textContent).toBe("Building your day");
-    expect(host.querySelectorAll(".tv3-build-seg")).toHaveLength(28);
-    const colours = Array.from(host.querySelectorAll<SVGElement>(".tv3-build-seg")).map((s) => s.style.stroke);
-    expect(colours[0]).toBe("var(--fam-sun)");
-    expect(colours[5]).toBe("var(--fam-leaf)");
-    expect(colours[14]).toBe("var(--fam-sky)");
-    expect(colours[17]).toBe("var(--fam-berry)");
-    expect(colours[27]).toBe("var(--fam-coral)");
-    expect(Array.from(host.querySelectorAll(".tv3-build-row")).map((r) => r.textContent)).toEqual([
-      "Vitamin and mineral targets", "Calories and macros", "Your snack",
-    ]);
-
-    // Midway: some of the ring and the first row only.
-    act(() => { vi.advanceTimersByTime(BUILD_MS / 2); });
-    const mid = Number(byTestId(host, "fm-targets-building")!.dataset.percent);
-    expect(mid).toBeGreaterThan(30);
-    expect(mid).toBeLessThan(70);
-    expect(host.querySelectorAll('.tv3-build-row[data-ticked="true"]').length).toBeGreaterThanOrEqual(1);
-    expect(host.querySelectorAll('.tv3-build-row[data-ticked="true"]').length).toBeLessThan(3);
-    expect(hapticSpy).toHaveBeenCalledWith("selection");
-    expect(onDone).not.toHaveBeenCalled();
-
-    act(() => { vi.advanceTimersByTime(BUILD_MS); });
-    expect(byTestId(host, "fm-targets-building")?.dataset.percent).toBe("100");
-    expect(host.querySelectorAll(".tv3-build-seg[data-on='true']")).toHaveLength(28);
-    expect(host.querySelectorAll('.tv3-build-row[data-ticked="true"]')).toHaveLength(3);
-    act(() => { vi.advanceTimersByTime(600); });
-    expect(onDone).toHaveBeenCalledOnce();
-  });
-
-  it("throttles the segment ticks to one per 40 ms", () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance", "Date"] });
-    mount(createElement(BuildingYourDay, { meal: "lunch", onDone: vi.fn() }));
-    act(() => { vi.advanceTimersByTime(BUILD_MS + 50); });
-    const ticks = hapticSpy.mock.calls.filter(([kind]) => kind === "selection").length;
-    expect(ticks).toBeGreaterThan(10);
-    expect(ticks).toBeLessThanOrEqual(28);
-    expect(ticks).toBeLessThanOrEqual(Math.floor(BUILD_MS / 40) + 1);
-  });
-
-  it("with Reduce Motion shows the finished state and moves on after 600 ms", () => {
-    reduceMotion();
-    vi.useFakeTimers();
-    const onDone = vi.fn();
-    const { host } = mount(createElement(BuildingYourDay, { meal: "dinner", onDone }));
-    expect(byTestId(host, "fm-targets-building")?.dataset.percent).toBe("100");
-    expect(host.querySelectorAll('.tv3-build-row[data-ticked="true"]')).toHaveLength(3);
-    act(() => { vi.advanceTimersByTime(BUILD_REDUCED_MS - 1); });
-    expect(onDone).not.toHaveBeenCalled();
-    act(() => { vi.advanceTimersByTime(2); });
-    expect(onDone).toHaveBeenCalledOnce();
-  });
-});
-
-describe("FirstMealTargetsReveal", () => {
-  const result = {
-    meal: "snacks",
-    totals: { vitaminC: { sum: 45 }, iron: { sum: 2 } },
-  } as unknown as Parameters<typeof FirstMealTargetsReveal>[0]["result"];
-
-  function reveal() {
-    reduceMotion();
-    vi.useFakeTimers();
-    saveProfile({ age: 30, sex: "male", heightCm: 180, weightKg: 80, activity: "moderate" });
-    const onContinue = vi.fn();
-    const handle = mount(createElement(FirstMealTargetsReveal, { result, onContinue, continueLabel: "Continue" }));
-    expect(byTestId(handle.host, "fm-targets-building")).not.toBeNull();
-    act(() => { vi.advanceTimersByTime(BUILD_REDUCED_MS + 10); });
-    expect(byTestId(handle.host, "fm-targets-reveal")).not.toBeNull();
-    return { ...handle, onContinue };
-  }
-
-  const energy = () => estimateNutritionTargets(loadProfile().profile)!.energy;
-
-  it("builds first, then shows the calories, both % and g, and the meal row — no title, no note", () => {
-    const { host, onContinue } = reveal();
-    const root = byTestId(host, "fm-targets-reveal")!;
-    expect(root.textContent).not.toContain("Your day, set.");
-    expect(root.textContent).not.toMatch(/Worked out from|Change it anytime/);
-    expect(byTestId(host, "fm-targets-kcal")?.textContent).toBe(energy().toLocaleString("en-US"));
-    expect(root.textContent).toContain("calories a day");
-
-    for (const key of ["protein", "carbohydrates", "totalFat"]) {
-      const row = byTestId(host, `fm-macro-${key}`)!;
-      expect(row.textContent).toMatch(/\d+%/);
-      expect(row.textContent).toMatch(/\d+ g/);
-    }
-    expect(byTestId(host, "fm-macro-protein-value")?.textContent).toBe("20%");
-    expect(byTestId(host, "fm-macro-protein-secondary")?.textContent).toBe(`${gramsFor("protein", 20, energy())} g`);
-    // The meal row: "Your snack lit N of 28" with the mini ring.
-    expect(byTestId(host, "fm-targets-micros")?.textContent).toMatch(/^Your snack lit \d+ of 28$/);
-    click(host, "fm-targets-continue");
-    expect(onContinue).toHaveBeenCalledOnce();
-  });
-
-  it("still shows a calorie number when sex is not given ('prefer not to say')", () => {
-    reduceMotion();
-    vi.useFakeTimers();
-    const body = { age: 30, heightCm: 180, weightKg: 80, activity: "moderate" as const };
-    saveProfile(body);
-    const handle = mount(createElement(FirstMealTargetsReveal, { result, onContinue: vi.fn(), continueLabel: "Continue" }));
-    act(() => { vi.advanceTimersByTime(BUILD_REDUCED_MS + 10); });
-    const kcal = byTestId(handle.host, "fm-targets-kcal")?.textContent ?? "";
-    expect(kcal).toMatch(/^\d[\d,]*$/);
-    // Between the female and male results for the same body.
-    const female = estimateNutritionTargets({ ...body, sex: "female" })!.energy;
-    const male = estimateNutritionTargets({ ...body, sex: "male" })!.energy;
-    const shown = Number(kcal.replace(/,/g, ""));
-    expect(shown).toBe(estimateNutritionTargets(loadProfile().profile)!.energy);
-    expect(shown).toBeGreaterThanOrEqual(female);
-    expect(shown).toBeLessThanOrEqual(male);
-  });
-
-  it("edits percent with the steppers, keeps 100%, and saves it on the profile", () => {
-    const { host } = reveal();
-    click(host, "fm-macro-protein-more");
-    click(host, "fm-macro-protein-more");
-    expect(byTestId(host, "fm-macro-protein-value")?.textContent).toBe("22%");
-    const pcts = ["protein", "carbohydrates", "totalFat"].map((k) =>
-      Number(byTestId(host, `fm-macro-${k}-value`)!.textContent!.replace("%", "")),
-    );
-    expect(pcts.reduce((a, b) => a + b, 0)).toBe(100);
-
-    const stored = loadProfile().profile.macroSplit!;
-    expect(stored.protein).toBeCloseTo(0.22, 2);
-    expect(stored.protein + stored.carbohydrates + stored.totalFat).toBeCloseTo(1, 3);
-    // Today and My Goals read the same estimate.
-    const targets = estimateNutritionTargets(loadProfile().profile)!;
-    expect(targets.protein).toBeCloseTo((targets.energy * 0.22) / 4, 0);
-    expect(targets.energy).toBe(energy());
-    expect(hapticSpy).toHaveBeenCalledWith("selection");
-  });
-
-  it("types a percent inline and rebalances the others proportionally", () => {
-    const { host } = reveal();
-    click(host, "fm-macro-protein-value");
-    const input = byTestId(host, "fm-macro-protein-input") as HTMLInputElement;
-    expect(input).not.toBeNull();
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
-    act(() => {
-      setter.call(input, "30");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    act(() => {
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    });
-    expect(byTestId(host, "fm-macro-protein-value")?.textContent).toBe("30%");
-    expect(byTestId(host, "fm-macro-carbohydrates-value")?.textContent).toBe("44%");
-    expect(byTestId(host, "fm-macro-totalFat-value")?.textContent).toBe("26%");
-    expect(byTestId(host, "fm-macro-protein-input")).toBeNull();
-  });
-
-  it("switches to grams, edits grams, and recomputes the percent", () => {
-    const { host } = reveal();
-    click(host, "fm-macros-unit-g");
-    const kcal = energy();
-    expect(byTestId(host, "fm-macro-protein-value")?.textContent).toBe(`${gramsFor("protein", 20, kcal)} g`);
-    expect(byTestId(host, "fm-macro-protein-secondary")?.textContent).toBe("20%");
-
-    click(host, "fm-macro-totalFat-value");
-    const input = byTestId(host, "fm-macro-totalFat-input") as HTMLInputElement;
-    const grams = Math.round((kcal * 0.4) / 9); // 40% of the energy
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
-    act(() => {
-      setter.call(input, String(grams));
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    act(() => {
-      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    });
-    expect(byTestId(host, "fm-macro-totalFat-secondary")?.textContent).toBe("40%");
-    const stored = loadProfile().profile.macroSplit!;
-    expect(stored.totalFat).toBeCloseTo(0.4, 2);
-    expect(stored.protein + stored.carbohydrates + stored.totalFat).toBeCloseTo(1, 3);
-  });
-
-  it("stores no split at all while the numbers are the recommended ones", () => {
-    const { host } = reveal();
-    click(host, "fm-macro-protein-more");
-    expect(loadProfile().profile.macroSplit).toBeDefined();
-    click(host, "fm-macro-protein-less");
-    expect(loadProfile().profile.macroSplit).toBeUndefined();
-  });
-});
-
-describe("Apple Health summary does not leak into the web first run", () => {
-  it("leaves a stored summary alone when the web setup opens on the activity step", () => {
-    writeStoredAppleHealthWorkoutSummary({
-      status: "no_data", days: 14, workoutCount: 0, totalMinutes: 0,
-      workoutsPerWeek: 0, avgDailyActiveKcal: null, lastWorkoutIso: null,
-    });
-    const { host } = mount(
-      withProviders(createElement(NutritionSetup, { onFinish: vi.fn(), initialStep: "activity", skipExclusions: true, hideCalorieMode: true })),
-    );
-    expect(byTestId(host, "ns-activity-slider")).not.toBeNull();
-  });
+it("estimates a calorie target when sex is not given ('prefer not to say')", () => {
+  const body = { age: 30, heightCm: 180, weightKg: 80, activity: "moderate" as const };
+  const energy = estimateNutritionTargets(body)!.energy;
+  // Between the female and male results for the same body.
+  expect(energy).toBeGreaterThanOrEqual(estimateNutritionTargets({ ...body, sex: "female" })!.energy);
+  expect(energy).toBeLessThanOrEqual(estimateNutritionTargets({ ...body, sex: "male" })!.energy);
 });

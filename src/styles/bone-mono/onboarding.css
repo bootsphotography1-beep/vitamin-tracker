@@ -15,7 +15,7 @@
 :root[data-skin="bone-mono"] .fm-overlay:focus { outline: none; }
 
 :root[data-skin="bone-mono"] :is(.fm-overlay, .pw-sheet) :is(
-  .fm-title, .fm-food-title, .fm-result-title, .fm-targets-title, .fm2-title, .fm2-journey-title,
+  .fm-title, .fm-food-title, .fm-result-title, .fm2-title, .fm2-journey-title,
   .ns-title, .pw-f-h, .pw-claimed-h, .fm-result-kcal, .fmr-value, .wnr-num
 ) {
   font-family: var(--font);
@@ -76,7 +76,7 @@
 
 :root[data-skin="bone-mono"] .fm-overlay :is(
   .fm-card, .fm-card.fm-card-soft, .fm-food-list, .fm-more-card, .fm-search-pill,
-  .fm-keep-card, .fm-resume, .fm-result-stage, .fm-targets-micros,
+  .fm-keep-card, .fm-resume, .fm-result-stage,
   .ns-suggestion, .ns-target-preview, .ns-health-card, .ns-mike-bubble,
   .ns-track-only-note, .ns-pace-orb, .ns-wheel, .ns-pace-summary
 ),
@@ -283,58 +283,6 @@
 
 :root[data-skin="bone-mono"] .fm-overlay .fm-result-line strong { color: var(--mike-accent-text); }
 
-/* The plan lands in the same inverted treatment as Today's calorie card. */
-:root[data-skin="bone-mono"] .fm-targets .fm-targets-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  justify-items: start;
-  gap: 4px 10px;
-  width: 100%;
-  padding: 18px 20px 16px;
-  margin-top: 14px;
-  border: 1px solid var(--mike-rule);
-  border-radius: 24px;
-  background: var(--mike-hero);
-  color: var(--mike-hero-ink);
-  text-align: start;
-  animation: bm-target-invert 360ms var(--bm-ease-out) both;
-}
-
-:root[data-skin="bone-mono"] .fm-targets :is(.fm-targets-kcal, .fm-targets-kcal-label, .fm-targets-macros) { margin: 0; }
-:root[data-skin="bone-mono"] .fm-targets .fm-targets-kcal {
-  font: 600 clamp(36px, 12vw, 54px)/1.06 var(--font);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-  color: inherit;
-}
-:root[data-skin="bone-mono"] .fm-targets .fm-targets-kcal-label,
-:root[data-skin="bone-mono"] .fm-targets .fm-targets-macros {
-  color: var(--mike-hero-sub);
-  animation: bm-target-details 360ms var(--bm-ease-out) both;
-}
-:root[data-skin="bone-mono"] .fm-targets .fm-targets-kcal-label { margin-top: 3px; font-size: 14px; }
-:root[data-skin="bone-mono"] .fm-targets .fm-targets-macros { grid-column: 1 / -1; font-size: 13px; }
-:root[data-skin="bone-mono"] .fm-targets-arc { width: clamp(72px, 26vw, 102px); }
-:root[data-skin="bone-mono"] .fm-targets-arc path { stroke: currentColor; vector-effect: non-scaling-stroke; }
-:root[data-skin="bone-mono"] .fm-targets-arc path:first-child { opacity: 0.14; }
-:root[data-skin="bone-mono"] .fm-targets .fm-targets-micros {
-  width: 100%;
-  max-width: none;
-  padding: 12px 14px;
-  text-align: start;
-}
-
-@keyframes bm-target-invert {
-  from { background: var(--mike-surface); color: var(--mike-ink); }
-  to { background: var(--mike-hero); color: var(--mike-hero-ink); }
-}
-
-@keyframes bm-target-details {
-  from { color: var(--mike-ink-2); opacity: 0; }
-  to { color: var(--mike-hero-sub); opacity: 1; }
-}
-
 :root[data-skin="bone-mono"] .fm2-journey {
   --fm2-journey-night: var(--mike-sunken);
   --fm2-journey-on-night: var(--mike-ink);
@@ -435,8 +383,8 @@
     animation-delay: calc(var(--bm-i, var(--pw-stagger-i, 0)) * var(--bm-stagger));
   }
 
-  :root[data-skin="bone-mono"] .fm-overlay :is(.fm-inner > .fm-reveal, .ns-form > .ns-field, .fm-targets-note) { --bm-i: 1; }
-  :root[data-skin="bone-mono"] .fm-overlay :is(.fm-reveal-next, .ns-form > .ns-field ~ .ns-field, .fm-targets-micros) { --bm-i: 2; }
+  :root[data-skin="bone-mono"] .fm-overlay :is(.fm-inner > .fm-reveal, .ns-form > .ns-field) { --bm-i: 1; }
+  :root[data-skin="bone-mono"] .fm-overlay :is(.fm-reveal-next, .ns-form > .ns-field ~ .ns-field) { --bm-i: 2; }
   :root[data-skin="bone-mono"] .fm-overlay :is(.fm-actions, .ns-actions, .fm2-actions) { --bm-i: 3; }
 }
 
@@ -456,8 +404,6 @@
   :root[data-skin="bone-mono"] .mike-dropdown-menu[id^="ns-"] .mike-dropdown-option::before { transition: none; }
 
   :root[data-skin="bone-mono"] .fm-overlay :is(
-    .fm-targets .fm-targets-hero, .fm-targets .fm-targets-kcal-label,
-    .fm-targets .fm-targets-macros,
     .fm-option-selected > svg:last-child path, .ns-choice-card.is-selected .ns-choice-check path
   ),
   :root[data-skin="bone-mono"] .mike-dropdown-menu[id^="ns-"] :is(.mike-dropdown-check.is-visible, .mike-dropdown-box.is-checked) path { animation: none; }

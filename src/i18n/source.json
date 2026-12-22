@@ -126,8 +126,8 @@
       "part": "core",
       "refs": [
         "components/CustomMealSheet.tsx:605",
-        "components/DiaryScreen.tsx:1264",
-        "components/DiaryScreen.tsx:901"
+        "components/DiaryScreen.tsx:1262",
+        "components/DiaryScreen.tsx:900"
       ]
     },
     "+{count} micros · per serving": {
@@ -738,7 +738,7 @@
     "Add another food": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:410"
+        "components/firstmeal/FirstMealAddFood.tsx:415"
       ]
     },
     "Add at least one food to this meal.": {
@@ -781,7 +781,7 @@
     "Add custom meal…": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1051"
+        "components/DiaryScreen.tsx:1049"
       ]
     },
     "Add details": {
@@ -836,7 +836,7 @@
     "Add food to {label}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:932"
+        "components/DiaryScreen.tsx:931"
       ]
     },
     "Add how much is in one unit to count it.": {
@@ -953,9 +953,9 @@
     "Add your foods": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:274",
-        "components/firstmeal/FirstMealFlow.tsx:59",
-        "components/firstmeal/FirstMealFlow.tsx:68"
+        "components/firstmeal/FirstMealAddFood.tsx:279",
+        "components/firstmeal/FirstMealFlow.tsx:58",
+        "components/firstmeal/FirstMealFlow.tsx:67"
       ]
     },
     "Add your name": {
@@ -1515,7 +1515,7 @@
     "Anything in a package": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:326"
+        "components/firstmeal/FirstMealAddFood.tsx:331"
       ]
     },
     "App": {
@@ -1571,7 +1571,7 @@
     "Apple Health keeps your activity up to date.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:493"
+        "components/firstmeal/FirstMealFlow.tsx:485"
       ]
     },
     "Apple Health linked": {
@@ -2923,13 +2923,6 @@
         "lib/nutritionTargets.ts:65"
       ]
     },
-    "Building your day": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/BuildingYourDay.tsx:129",
-        "components/firstmeal/BuildingYourDay.tsx:97"
-      ]
-    },
     "Bulgarian split squat": {
       "part": "core",
       "refs": [
@@ -3075,7 +3068,6 @@
       "part": "core",
       "refs": [
         "components/PortionScreen.tsx:820",
-        "components/firstmeal/BuildingYourDay.tsx:89",
         "components/nutrition-setup/dailyTargetsModel.ts:205"
       ]
     },
@@ -3219,7 +3211,7 @@
         "components/MacroColumns.tsx:10",
         "components/MealDetail.tsx:97"
       ],
-      "more": 19
+      "more": 18
     },
     "Carbs are your body's quickest fuel. Whole grains, fruit and beans bring fiber and vitamins along with them.": {
       "part": "core",
@@ -3278,7 +3270,7 @@
     "Change meal": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:449",
+        "components/firstmeal/FirstMealAddFood.tsx:454",
         "components/firstmeal/FirstMealReview.tsx:263"
       ]
     },
@@ -3684,7 +3676,7 @@
       "refs": [
         "components/firstmeal/FirstMealChooseMeal.tsx:53",
         "components/firstmeal/FirstMealConfirm.tsx:27",
-        "components/firstmeal/FirstMealFlow.tsx:58"
+        "components/firstmeal/FirstMealFlow.tsx:57"
       ],
       "more": 1
     },
@@ -3977,7 +3969,7 @@
     "Clear {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1068"
+        "components/DiaryScreen.tsx:1066"
       ]
     },
     "Cleared {meal}": {
@@ -4322,7 +4314,7 @@
     "Common foods": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:344"
+        "components/firstmeal/FirstMealAddFood.tsx:349"
       ]
     },
     "Compact stainless steel · 1 g / 0.1 oz / ml with one-tap Tare": {
@@ -4442,7 +4434,7 @@
     "Connect your AI": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:110"
+        "components/firstmeal/FirstMealFlow.tsx:108"
       ]
     },
     "Connect your AI (MCP)": {
@@ -4554,9 +4546,9 @@
       "refs": [
         "components/DeleteAccountSheet.tsx:324",
         "components/firstmeal/FirstMealConnectAgent.tsx:131",
-        "components/firstmeal/FirstMealFlow.tsx:811"
+        "components/firstmeal/FirstMealNameStep.tsx:148"
       ],
-      "more": 15
+      "more": 14
     },
     "Continue alternating legs with each step while maintaining an upright torso and steady rhythm.": {
       "part": "content",
@@ -4782,7 +4774,7 @@
     "Copy from another day…": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1035"
+        "components/DiaryScreen.tsx:1033"
       ]
     },
     "Copy items to {meal}": {
@@ -4864,7 +4856,7 @@
     "Couldn't remove the food. Try again.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:121"
+        "components/firstmeal/FirstMealAddFood.tsx:126"
       ]
     },
     "Couldn't save this weight. Try again.": {
@@ -4991,7 +4983,7 @@
     "Couldn’t finish setup. Try again.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:515"
+        "components/firstmeal/FirstMealFlow.tsx:507"
       ]
     },
     "Couldn’t identify the food. Add it below or retake the photo.": {
@@ -5290,8 +5282,8 @@
       "part": "core",
       "refs": [
         "components/SigninScreen.tsx:378",
-        "components/firstmeal/FirstMealFlow.tsx:213",
-        "components/firstmeal/FirstMealFlow.tsx:71"
+        "components/firstmeal/FirstMealFlow.tsx:209",
+        "components/firstmeal/FirstMealFlow.tsx:70"
       ]
     },
     "Create your free account to lock it in": {
@@ -5511,8 +5503,8 @@
       "part": "core",
       "refs": [
         "components/CustomMealSheet.tsx:439",
-        "components/DiaryScreen.tsx:1254",
-        "components/DiaryScreen.tsx:1262"
+        "components/DiaryScreen.tsx:1252",
+        "components/DiaryScreen.tsx:1260"
       ],
       "more": 2
     },
@@ -6205,7 +6197,7 @@
     "Discard draft": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:453",
+        "components/firstmeal/FirstMealAddFood.tsx:458",
         "components/firstmeal/FirstMealReview.tsx:274"
       ]
     },
@@ -6235,12 +6227,6 @@
       "part": "core",
       "refs": [
         "components/firstmeal/ResumeCard.tsx:47"
-      ]
-    },
-    "Dismiss suggestion": {
-      "part": "core",
-      "refs": [
-        "components/train/Nutrition.tsx:69"
       ]
     },
     "Dismiss suggestion: {food}": {
@@ -6664,7 +6650,7 @@
     "Drop here": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:979"
+        "components/DiaryScreen.tsx:977"
       ]
     },
     "Drop set": {
@@ -6842,7 +6828,7 @@
       "part": "core",
       "refs": [
         "components/ChartsDetailPages.tsx:135",
-        "components/DiaryScreen.tsx:561",
+        "components/DiaryScreen.tsx:560",
         "components/MikeChatPage.tsx:182"
       ],
       "more": 4
@@ -6850,7 +6836,7 @@
     "Edit Today": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:702",
+        "components/DiaryScreen.tsx:701",
         "components/today/TodayEditBar.tsx:43"
       ]
     },
@@ -6888,12 +6874,6 @@
       "part": "core",
       "refs": [
         "components/train/PhotoNutrition.tsx:37"
-      ]
-    },
-    "Edit macros as": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealTargetsReveal.tsx:183"
       ]
     },
     "Edit meal title": {
@@ -6954,7 +6934,7 @@
     "Edit {name}": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:376",
+        "components/firstmeal/FirstMealAddFood.tsx:381",
         "components/firstmeal/FirstMealReview.tsx:157"
       ]
     },
@@ -7648,7 +7628,7 @@
         "components/MacroColumns.tsx:11",
         "components/MealIdeasSection.tsx:258"
       ],
-      "more": 18
+      "more": 17
     },
     "Fat carries vitamins A, D, E and K and keeps meals satisfying. Nuts, olive oil, fish and avocado are good everyday sources.": {
       "part": "core",
@@ -7880,7 +7860,7 @@
     "First meal progress": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:692",
+        "components/firstmeal/FirstMealFlow.tsx:687",
         "components/firstmeal/MealStepProgress.tsx:7"
       ]
     },
@@ -10795,12 +10775,6 @@
         "components/train/MealReviewScreen.tsx:84"
       ]
     },
-    "Less {macro}": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealTargetsReveal.tsx:226"
-      ]
-    },
     "Let the bar rise until your forearms return near horizontal.": {
       "part": "content",
       "refs": [
@@ -10846,7 +10820,7 @@
     "Let’s set you up": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:733"
+        "components/firstmeal/FirstMealFlow.tsx:728"
       ]
     },
     "Library": {
@@ -11069,7 +11043,7 @@
     "Lit {lit} of 28": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:279"
+        "components/firstmeal/FirstMealAddFood.tsx:284"
       ]
     },
     "Lit {lit} of 28 vitamins and minerals": {
@@ -11433,7 +11407,7 @@
     "Log your first meal — {description}": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:675"
+        "components/firstmeal/FirstMealFlow.tsx:670"
       ]
     },
     "Log your next meal to make it {count} in a row": {
@@ -12509,13 +12483,13 @@
     "Meal saved": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:70"
+        "components/firstmeal/FirstMealFlow.tsx:69"
       ]
     },
     "Meal step {step} of {total}": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:687"
+        "components/firstmeal/FirstMealFlow.tsx:682"
       ]
     },
     "Meal sync": {
@@ -12553,7 +12527,7 @@
     "Meals": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:619",
+        "components/DiaryScreen.tsx:618",
         "components/MealsScreen.tsx:165",
         "components/PreferencesScreen.tsx:463"
       ],
@@ -13200,12 +13174,6 @@
         "components/AiConsentSheet.tsx:27"
       ]
     },
-    "Mike’s pick": {
-      "part": "core",
-      "refs": [
-        "components/train/Nutrition.tsx:68"
-      ]
-    },
     "Mike’s pick · New for you": {
       "part": "core",
       "refs": [
@@ -13387,13 +13355,7 @@
     "More options for {label}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:919"
-      ]
-    },
-    "More {macro}": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealTargetsReveal.tsx:261"
+        "components/DiaryScreen.tsx:918"
       ]
     },
     "Morning!": {
@@ -14324,7 +14286,7 @@
     "Not a snack? Change meal": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:447"
+        "components/firstmeal/FirstMealAddFood.tsx:452"
       ]
     },
     "Not available": {
@@ -14413,7 +14375,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:566",
-        "components/DiaryScreen.tsx:901"
+        "components/DiaryScreen.tsx:900"
       ]
     },
     "Not logged yet.": {
@@ -14515,7 +14477,7 @@
     "Not {meal}? Change meal": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:448"
+        "components/firstmeal/FirstMealAddFood.tsx:453"
       ]
     },
     "Note": {
@@ -14683,7 +14645,7 @@
     "Nutrient notifications": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:113"
+        "components/firstmeal/FirstMealFlow.tsx:110"
       ]
     },
     "Nutrient nudges": {
@@ -14803,13 +14765,13 @@
     "Nutrition profile saved": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:780"
+        "components/firstmeal/FirstMealFlow.tsx:783"
       ]
     },
     "Nutrition setup": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:215"
+        "components/firstmeal/FirstMealFlow.tsx:211"
       ]
     },
     "Nuts, seeds, beans, whole grains, and leafy greens.": {
@@ -16429,7 +16391,7 @@
         "components/MacroColumns.tsx:9",
         "components/MealDetail.tsx:96"
       ],
-      "more": 23
+      "more": 22
     },
     "Protein (total nitrogen × 6.25).": {
       "part": "content",
@@ -16464,7 +16426,7 @@
     "Protein ran under your target on {count, plural, one {# day} other {# days}} this week. Try adding protein to your next meal.": {
       "part": "core",
       "refs": [
-        "components/train/Nutrition.tsx:33"
+        "components/train/Nutrition.tsx:29"
       ]
     },
     "Protein share": {
@@ -17369,7 +17331,7 @@
     "Remove": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:391"
+        "components/firstmeal/FirstMealAddFood.tsx:396"
       ]
     },
     "Remove exercise": {
@@ -17425,7 +17387,7 @@
       "part": "core",
       "refs": [
         "components/CustomMealSheet.tsx:546",
-        "components/firstmeal/FirstMealAddFood.tsx:387",
+        "components/firstmeal/FirstMealAddFood.tsx:392",
         "components/v7/FavoriteTile.tsx:10"
       ],
       "more": 1
@@ -17475,7 +17437,7 @@
     "Repeat yesterday’s {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1016"
+        "components/DiaryScreen.tsx:1014"
       ]
     },
     "Repeating {meal} from {date}": {
@@ -17916,7 +17878,7 @@
       "refs": [
         "components/SyncStatus.tsx:423",
         "components/SyncStatus.tsx:432",
-        "components/firstmeal/FirstMealAddFood.tsx:274"
+        "components/firstmeal/FirstMealAddFood.tsx:279"
       ],
       "more": 2
     },
@@ -17936,7 +17898,7 @@
     "Review meal": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:432",
+        "components/firstmeal/FirstMealAddFood.tsx:437",
         "components/train/LocalLog.tsx:322",
         "components/train/LocalLog.tsx:416"
       ],
@@ -17958,7 +17920,7 @@
     "Review your meal": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:69"
+        "components/firstmeal/FirstMealFlow.tsx:68"
       ]
     },
     "Review your {meal}": {
@@ -18259,7 +18221,7 @@
     "Save {meal}": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:422"
+        "components/firstmeal/FirstMealAddFood.tsx:427"
       ]
     },
     "Save {percent}%": {
@@ -18512,7 +18474,7 @@
     "Search for a food": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:303"
+        "components/firstmeal/FirstMealAddFood.tsx:308"
       ]
     },
     "Search ingredient": {
@@ -20663,7 +20625,7 @@
     "Start with one food": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:345"
+        "components/firstmeal/FirstMealAddFood.tsx:350"
       ]
     },
     "Start with the bar resting on your front delts, forearms vertical, and glutes squeezed tight.": {
@@ -20824,7 +20786,7 @@
     "Step {step} of {total}: {label}": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:695",
+        "components/firstmeal/FirstMealFlow.tsx:690",
         "components/firstmeal/FirstMealNameStep.tsx:103",
         "components/firstmeal/MealStepProgress.tsx:8"
       ]
@@ -21107,12 +21069,6 @@
       "part": "core",
       "refs": [
         "components/AgentWorkouts.tsx:38"
-      ]
-    },
-    "Suggestion hidden": {
-      "part": "core",
-      "refs": [
-        "components/train/Nutrition.tsx:71"
       ]
     },
     "Suitcase carry": {
@@ -21589,7 +21545,7 @@
     "Tap + next to any meal to add food.": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:740"
+        "components/DiaryScreen.tsx:739"
       ]
     },
     "Tap a muscle to compare this week and month.": {
@@ -22659,7 +22615,7 @@
       "refs": [
         "App.tsx:1144",
         "App.tsx:1168",
-        "components/DiaryScreen.tsx:544"
+        "components/DiaryScreen.tsx:543"
       ],
       "more": 7
     },
@@ -22989,7 +22945,7 @@
     "Try Quick Log?": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:333"
+        "components/firstmeal/FirstMealAddFood.tsx:338"
       ]
     },
     "Try a different name or enter the label from your package.": {
@@ -23181,7 +23137,7 @@
     "Type or say what you ate": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:334"
+        "components/firstmeal/FirstMealAddFood.tsx:339"
       ]
     },
     "Type or say what you ate…": {
@@ -23709,7 +23665,7 @@
     "View logged {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:610"
+        "components/DiaryScreen.tsx:609"
       ]
     },
     "View pass": {
@@ -23990,12 +23946,6 @@
       "part": "core",
       "refs": [
         "lib/supplementSuggestions.ts:190"
-      ]
-    },
-    "Vitamin and mineral targets": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/BuildingYourDay.tsx:89"
       ]
     },
     "Vitamin boost": {
@@ -24440,7 +24390,7 @@
     "Welcome": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:66"
+        "components/firstmeal/FirstMealFlow.tsx:65"
       ]
     },
     "Welcome back, {name}.": {
@@ -24572,8 +24522,8 @@
     "What's in your {meal}?": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealAddFood.tsx:185",
-        "components/firstmeal/FirstMealAddFood.tsx:282"
+        "components/firstmeal/FirstMealAddFood.tsx:190",
+        "components/firstmeal/FirstMealAddFood.tsx:287"
       ]
     },
     "What's on your mind?": {
@@ -25014,7 +24964,7 @@
     "You can log a meal whenever you’re ready.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:390"
+        "components/firstmeal/FirstMealFlow.tsx:382"
       ]
     },
     "You can still add or edit food.": {
@@ -25098,7 +25048,7 @@
     "You logged well under your energy target most of this week. Review your meals before adding weight.": {
       "part": "core",
       "refs": [
-        "components/train/Nutrition.tsx:34"
+        "components/train/Nutrition.tsx:30"
       ]
     },
     "You review before saving to Train": {
@@ -25259,7 +25209,7 @@
     "Your daily calorie goal is set.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:485"
+        "components/firstmeal/FirstMealFlow.tsx:477"
       ]
     },
     "Your daily calorie goal is {energy} kcal, the number you set yourself. I use it as it is, and it stays the same when your weight or activity changes.": {
@@ -25286,16 +25236,10 @@
         "lib/mikeChat.ts:323"
       ]
     },
-    "Your daily targets": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealTargetsReveal.tsx:171"
-      ]
-    },
     "Your daily targets are tuned to you.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:486"
+        "components/firstmeal/FirstMealFlow.tsx:478"
       ]
     },
     "Your data": {
@@ -25308,18 +25252,6 @@
       "part": "core",
       "refs": [
         "components/onboarding/OnboardingProgress.tsx:11"
-      ]
-    },
-    "Your day, set": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:112"
-      ]
-    },
-    "Your day, set.": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealTargetsReveal.tsx:280"
       ]
     },
     "Your diary is stored here until the first sync finishes.": {
@@ -25409,7 +25341,7 @@
     "Your first name": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:109",
+        "components/firstmeal/FirstMealFlow.tsx:107",
         "components/firstmeal/FirstMealNameStep.tsx:103"
       ]
     },
@@ -25440,7 +25372,7 @@
     "Your journey starts now": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:111"
+        "components/firstmeal/FirstMealFlow.tsx:109"
       ]
     },
     "Your journey starts now, {name}.": {
@@ -25476,7 +25408,7 @@
     "Your meal couldn't be saved. Your foods are still here.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:658",
+        "components/firstmeal/FirstMealFlow.tsx:653",
         "components/firstmeal/FirstMealReview.tsx:111"
       ]
     },
@@ -25721,21 +25653,13 @@
     "Your {meal}": {
       "part": "core",
       "refs": [
-        "components/firstmeal/BuildingYourDay.tsx:89",
-        "components/firstmeal/FirstMealAddFood.tsx:282"
+        "components/firstmeal/FirstMealAddFood.tsx:287"
       ]
     },
     "Your {meal} is already in your diary.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:480"
-      ]
-    },
-    "Your {meal} lit {lit} of 28": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealTargetsReveal.tsx:291",
-        "components/firstmeal/FirstMealTargetsReveal.tsx:293"
+        "components/firstmeal/FirstMealFlow.tsx:472"
       ]
     },
     "Your {parts} preferences": {
@@ -26021,12 +25945,6 @@
       ],
       "context": "calories"
     },
-    "calories a day": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealTargetsReveal.tsx:178"
-      ]
-    },
     "calories per day": {
       "part": "core",
       "refs": [
@@ -26281,7 +26199,6 @@
       "part": "core",
       "refs": [
         "components/PortionScreen.tsx:649",
-        "components/firstmeal/FirstMealTargetsReveal.tsx:237",
         "components/nutrition-setup/DailyTargetsScreen.tsx:426"
       ]
     },
@@ -26510,7 +26427,6 @@
     "meal": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealTargetsReveal.tsx:60",
         "lib/mikeRecipeAssistant.ts:1844"
       ]
     },
@@ -26679,7 +26595,6 @@
     "percent": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealTargetsReveal.tsx:237",
         "components/nutrition-setup/DailyTargetsScreen.tsx:426"
       ]
     },
@@ -27032,7 +26947,7 @@
     "via {agent}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1263"
+        "components/DiaryScreen.tsx:1261"
       ]
     },
     "vitamin A": {
@@ -27443,7 +27358,7 @@
     "{count, plural, one {# item} other {# items}} · {kcal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1018"
+        "components/DiaryScreen.tsx:1016"
       ]
     },
     "{count, plural, one {# lift} other {# lifts}}": {
@@ -27685,12 +27600,6 @@
       "part": "core",
       "refs": [
         "components/SleepLandscape.tsx:398"
-      ]
-    },
-    "{count} calories a day": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealTargetsReveal.tsx:177"
       ]
     },
     "{count} custom · {plan} · {day} today": {
@@ -27963,7 +27872,7 @@
     "{description}. {count, plural, one {# food} other {# foods}} in your draft for {date}.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:682"
+        "components/firstmeal/FirstMealFlow.tsx:677"
       ]
     },
     "{done} of 3 done. Each one fills the ring.": {
@@ -28481,7 +28390,7 @@
     "{label} options": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:995"
+        "components/DiaryScreen.tsx:993"
       ]
     },
     "{label} per serving": {
@@ -28761,12 +28670,6 @@
         "components/nutrition-setup/dailyTargetsModel.ts:136"
       ]
     },
-    "{macro} in {unit}": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealTargetsReveal.tsx:237"
-      ]
-    },
     "{macro} is {points} {direction} your target split": {
       "part": "core",
       "refs": [
@@ -28783,12 +28686,6 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/DailyTargetsScreen.tsx:426"
-      ]
-    },
-    "{macro} {value}, edit": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealTargetsReveal.tsx:248"
       ]
     },
     "{meal} check-in coming up": {
@@ -29076,13 +28973,13 @@
     "{name}, logged at {time}, via {agent}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1186"
+        "components/DiaryScreen.tsx:1184"
       ]
     },
     "{name}, logged at {time}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1188"
+        "components/DiaryScreen.tsx:1186"
       ]
     },
     "{name}, part {chapter} of 4": {
@@ -29100,7 +28997,7 @@
     "{name}, via {agent}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1190"
+        "components/DiaryScreen.tsx:1188"
       ]
     },
     "{name}, {dose}, logged at {time}. Edit": {
@@ -29124,7 +29021,7 @@
     "{name}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1191"
+        "components/DiaryScreen.tsx:1189"
       ]
     },
     "{name}, {serving}: {kcal} kcal, protein {protein} g, carbs {carbs} g, fat {fat} g.": {
@@ -29503,7 +29400,7 @@
     "{step} — {screen} confirmation": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealFlow.tsx:221"
+        "components/firstmeal/FirstMealFlow.tsx:217"
       ]
     },
     "{summary} + {count} more · {minutes} min": {

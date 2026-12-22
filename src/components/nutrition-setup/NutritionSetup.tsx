@@ -94,7 +94,7 @@ export interface NutritionSetupProps {
   skipExclusions?: boolean;
   /** First run: leave the Automatic/Manual calorie choice out of the goal
    *  step (it stays Automatic; My Goals can change it), and the running
-   *  calorie estimate too, since "Your day, set." reveals it next. */
+   *  calorie estimate too: Today shows the target once setup is done. */
   hideCalorieMode?: boolean;
 }
 

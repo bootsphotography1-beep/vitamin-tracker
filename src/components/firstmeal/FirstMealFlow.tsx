@@ -38,7 +38,6 @@ import { readCustomizationSnapshot, writeJourneySeen } from "./mikeCustomization
 import type { NutritionSetupStep } from "../nutrition-setup/NutritionSetup";
 import "../../styles/first-run.css";
 import { mealSlotForNow } from "./quickPicks";
-import { FirstMealTargetsReveal } from "./FirstMealTargetsReveal";
 import { FirstMealKeepCard } from "./FirstMealKeepCard";
 import { FirstMealConnectAgent } from "./FirstMealConnectAgent";
 import { agentMcpBaseUrl } from "../../lib/agentGrants";
@@ -100,7 +99,6 @@ type FirstMealScreen =
   | "nutrition"
   | "account"
   | "connect-agent"
-  | "targets"
   | "notifications"
   | "journey";
 
@@ -109,7 +107,6 @@ const SCREEN_DESCRIPTION: Record<string, string> = {
   name: msg("Your first name"),
   "connect-agent": msg("Connect your AI"),
   journey: msg("Your journey starts now"),
-  targets: msg("Your day, set"),
   notifications: msg("Nutrient notifications"),
 };
 
@@ -117,7 +114,6 @@ const SCREEN_DESCRIPTION: Record<string, string> = {
  *  back and Forward really goes forward. */
 const SCREEN_RANK: Record<string, number> = {
   name: 0.1,
-  targets: 4.6,
   notifications: 4.8,
   "connect-agent": 5.5,
   journey: 6,
@@ -163,9 +159,9 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   const auth = useAuth();
   const premium = usePremiumOptional();
   const nudges = useNutrientNudgesOptional();
-  const [alertOrigin, setAlertOrigin] = useState<"targets" | "none">("none");
+  /** Where Back from the alerts step goes: the goal question, or the saved meal. */
+  const [alertOrigin, setAlertOrigin] = useState<"nutrition" | "none">("none");
   const [alertsAnswered, setAlertsAnswered] = useState(false);
-  const [returnToTargets, setReturnToTargets] = useState(false);
   const customization = useMikeCustomizationOptional();
   /** The app's Reduce Motion answer (the same hook the splash, the welcome and
    *  the shell read). The overlay mirrors it as `data-motion` so the step
@@ -276,11 +272,9 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
         ? "onboarding_name"
         : screen === "journey"
           ? "onboarding_journey_starts"
-          : screen === "targets"
-            ? "onboarding_targets_reveal"
-            : screen === "connect-agent"
-              ? "onboarding_connect_agent"
-              : null;
+          : screen === "connect-agent"
+            ? "onboarding_connect_agent"
+            : null;
   useOverlayScreen(overlayScreenName);
 
   useEffect(() => {
@@ -312,8 +306,6 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
           ? "name"
           : screen === "journey"
               ? "journey_starts"
-              : screen === "targets"
-                ? "targets_reveal"
               : screen === "connect-agent"
                 ? "connect_agent"
               : screen !== "none"
@@ -467,7 +459,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
 
   /** The journey moment belongs to the first run only: never on a replay
    *  opened from You, and never twice. */
-  // The meal-first run ends on "Your day, set." (or Today): the journey
+  // The meal-first run ends on the account (or Today): the journey
   // moment is no longer a step of its own. Kept wired for older drafts.
   const shouldShowJourney = false && !fromYou && !journeySeen;
 
@@ -613,15 +605,18 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
     setScreen("account");
   };
 
-  const leaveTargets = (origin: "targets" | "none") => {
+  /** The targets questions are answered ("nutrition") or skipped ("none"):
+   *  offer alerts once, else finish into the account or Today. */
+  const leaveTargets = (origin: "nutrition" | "none", hasProfileNow: boolean) => {
     const offer = !fromApp && saved && !alertsAnswered && nudges && !nudges.effectiveEnabled &&
       (nudges.access === "not-determined" || nudges.access === "on");
     transitionOnboarding("forward", () => {
+      setProfileSaved(hasProfileNow);
       if (offer) {
         setAlertOrigin(origin);
         setScreen("notifications");
       } else {
-        finishAfterTargets(origin === "targets" || hasTargetsProfile);
+        finishAfterTargets(hasProfileNow);
       }
     }, "journey", { toToday: !offer && auth.status === "authenticated" });
   };
@@ -762,67 +757,50 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
               if (!fromApp && api.step === "choose-meal") api.begin();
               setScreen("none");
             })}
-            onFinish={(didSaveProfile) => transitionOnboarding("forward", () => {
-              const savedTargetsProfile =
-                didSaveProfile && Object.keys(loadProfile().profile).some((key) => key !== "firstName");
-              setProfileSaved(savedTargetsProfile);
-              if (fromApp) {
-                // Replaying Personalize Nutrition from the Profile/You tab
-                // finishes cleanly back on the Diary instead of looping to the
-                // start of the walkthrough.
-                const outcome = api.defer();
-                if (!outcome.ok) {
-                  setExitError(outcome.error ?? null);
+            onFinish={(didSaveProfile) => {
+              // First run, meal already logged: targets were the last question.
+              if (!fromApp && saved) {
+                // Read the stored profile: the setup's own "saved" flag can lag
+                // when it finishes on the same tap that saved the last step.
+                leaveTargets("nutrition", hasSavedProfileFields());
+                return;
+              }
+              transitionOnboarding("forward", () => {
+                const savedTargetsProfile =
+                  didSaveProfile && Object.keys(loadProfile().profile).some((key) => key !== "firstName");
+                setProfileSaved(savedTargetsProfile);
+                if (fromApp) {
+                  // Replaying Personalize Nutrition from the Profile/You tab
+                  // finishes cleanly back on the Diary instead of looping to the
+                  // start of the walkthrough.
+                  const outcome = api.defer();
+                  if (!outcome.ok) {
+                    setExitError(outcome.error ?? null);
+                    return;
+                  }
+                  setScreen("none");
+                  if (savedTargetsProfile) {
+                    dispatch({ type: "toast", toast: { kind: "success", message: t("Nutrition profile saved") } });
+                  }
+                  dispatch({ type: "navigate", view: "diary" });
                   return;
                 }
                 setScreen("none");
-                if (savedTargetsProfile) {
-                  dispatch({ type: "toast", toast: { kind: "success", message: t("Nutrition profile saved") } });
-                }
-                dispatch({ type: "navigate", view: "diary" });
-                return;
-              }
-              // First run, meal already logged: targets were the last question,
-              // so finish into the account (or straight through when signed in).
-              if (api.result()) {
-                // Read the stored profile: the setup's own "saved" flag can lag
-                // when it finishes on the same tap that saved the last step.
-                const hasProfileNow = Object.keys(loadProfile().profile).some((key) => key !== "firstName");
-                setProfileSaved(hasProfileNow);
-                // Anything saved: show the person their day before moving on.
-                if (hasProfileNow) {
-                  setExitError(null);
-                  setScreen("targets");
-                  return;
-                }
-                finishAfterTargets(false);
-                return;
-              }
-              setScreen("none");
-              // First run: setup flows straight into the gentle meal lead-in.
-              const outcome = api.chooseMealScreen();
-              if (!outcome.ok) setExitError(outcome.error ?? null);
-            })}
-          />
-        ) : screen === "targets" ? (
-          <FirstMealTargetsReveal
-            result={api.result()}
-            alreadyBuilt={returnToTargets}
-            continueLabel={t("Continue")}
-            onContinue={() => {
-              trackEvent("onboarding_step_completed", { step: "targets_reveal", skipped: false });
-              leaveTargets("targets");
+                // First run: setup flows straight into the gentle meal lead-in.
+                const outcome = api.chooseMealScreen();
+                if (!outcome.ok) setExitError(outcome.error ?? null);
+              });
             }}
           />
         ) : screen === "notifications" && saved ? (
           <FirstRunNotifications result={saved}
             onBack={() => transitionOnboarding("back", () => {
-              setReturnToTargets(alertOrigin === "targets");
+              if (alertOrigin === "nutrition") setNutritionStep("goal");
               setScreen(alertOrigin);
             })}
             onDone={() => transitionOnboarding("forward", () => {
               setAlertsAnswered(true);
-              finishAfterTargets(alertOrigin === "targets" || hasTargetsProfile);
+              finishAfterTargets(hasTargetsProfile);
             }, "journey", { toToday: auth.status === "authenticated" })}
           />
         ) : screen === "connect-agent" ? (
@@ -911,14 +889,13 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
               onSetTargets={() => {
                 trackEvent("onboarding_step_completed", { step: "result", skipped: false });
                 transitionOnboarding("forward", () => {
-                  setReturnToTargets(false);
                   setNutritionStep("profile");
                   setScreen("nutrition");
                 });
               }}
               onSkipTargets={() => {
                 trackEvent("onboarding_step_completed", { step: "result", skipped: true });
-                leaveTargets("none");
+                leaveTargets("none", hasTargetsProfile);
               }}
             />
           )

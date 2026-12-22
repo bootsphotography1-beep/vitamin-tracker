@@ -66,13 +66,18 @@ export function FirstMealAddFood({ api, onExit, onChangeMeal, onDiscard, onRevie
   const [direction, setDirection] = useState<"forward" | "back">();
   const [query, setQuery] = useState("");
   const [quick, setQuick] = useState(false);
-  // Quick Log is Premium-only (quick_log gate, Fin 2026-12-20): opening it asks the gate first.
-  // While paywall_enabled is off, non-Premium people see the calm founding-members note inline.
+  // Everyone gets Quick Log during first-run setup (Fin, 2026-12-21). Outside it, including this
+  // walkthrough replayed from You, Quick Log stays Premium-only and opening it asks the gate first.
+  const firstRun = !!onSave;
   const gateQuickLog = useQuickLogGate();
   const [quickNotice, setQuickNotice] = useState<string | null>(null);
   const toggleQuick = () => {
     if (quick) {
       setQuick(false);
+      return;
+    }
+    if (firstRun) {
+      setQuick(true);
       return;
     }
     setQuickNotice(null);

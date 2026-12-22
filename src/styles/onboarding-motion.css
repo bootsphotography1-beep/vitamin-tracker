@@ -67,7 +67,6 @@
     html[data-onb-vt="food"] .fm-journey .fm-food-view,
     html[data-onb-today] .mike-today,
     html[data-onb-vt="setup"] .fm-overlay.fm-journey .ns-step-content,
-    html[data-onb-vt="targets"] .tv3-targets-step,
     html[data-onb-vt="intro"] :is(.v7-intro-step, .fm-overlay.fm-journey .fm-step-host) {
       view-transition-name: onb-step;
     }
@@ -90,9 +89,9 @@
       --onb-time: .85;
     }
 
-    /* Setup and targets keep the same header mounted, outside the changing
+    /* Setup keeps the same header mounted, outside the changing
        content. Leave it live so linked and manual progress never crossfade. */
-    html[data-onb-vt]:not([data-onb-vt="setup"], [data-onb-vt="targets"]) .fm-journey [data-onb-header] { view-transition-name: onb-header; }
+    html[data-onb-vt]:not([data-onb-vt="setup"]) .fm-journey [data-onb-header] { view-transition-name: onb-header; }
     html[data-onb-vt]:not([data-onb-lift]) .fm-journey [data-onb-cta]:not([hidden] *) { view-transition-name: onb-cta; }
     html[data-onb-vt] .fm-journey [data-onb-ring],
     html[data-onb-today] .mike-today .mike-score-stage { view-transition-name: onb-ring; }

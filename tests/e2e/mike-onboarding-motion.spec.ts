@@ -77,7 +77,8 @@ for (const link of [true, false]) {
       await page.emulateMedia({ reducedMotion: "no-preference" });
     }
     await id("ns-goal-continue").click();
-    await expect(id("fm-targets-kcal")).toBeVisible();
+    // Goal is the last question: the alerts offer follows it, with no reveal in between.
+    await expect(id("fm-notifications").getByRole("progressbar")).toHaveAttribute("data-chapter", "4");
     expect(await requests()).toBe(link ? 1 : 0);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:nutrition-profile:v1") ?? "{}"));
     expect(saved.activitySource).toBe(link ? "sync" : "manual");
@@ -85,18 +86,8 @@ for (const link of [true, false]) {
 }
 
 test("the welcome opens the meal step and Back preserves a draft", async ({ page }) => {
-  // Quick Log requires a founder or Pro entitlement, including during setup.
+  // A guest with no plan: everyone gets Quick Log during setup.
   await page.route(/^https?:\/\/(?!localhost:)/, route => route.abort());
-  await page.addInitScript(() => {
-    const user = { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: "tester@example.invalid" };
-    localStorage.setItem("mike:auth-session:v1", JSON.stringify({
-      accessToken: "local-test", refreshToken: "local-test", expiresAt: Date.now() + 3600000, user,
-    }));
-    localStorage.setItem("mike:entitlements:v1", JSON.stringify({
-      userId: user.id, fetchedAt: Date.now(),
-      rows: [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }],
-    }));
-  });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Welcome to Mike" })).toBeVisible();
   await page.getByTestId("fm-get-started").click();
@@ -182,19 +173,14 @@ test("the first meal and targets reuse the ring and advance through the remainin
     await expect(root(page)).not.toHaveAttribute("data-onb-vt");
     await page.getByTestId(button).click();
   }
-  await expect(page.getByTestId("fm-targets-building")).toBeVisible();
-  await expect(page.getByTestId("fm-targets-reveal")).toBeVisible();
-  await expect.poll(ringMoves).toBeGreaterThanOrEqual(2);
-  await expect(page.locator(".tv3-targets-root [data-chapter='3']")).toBeVisible();
-  await page.getByTestId("fm-targets-continue").click();
   const alerts = page.getByTestId("fm-notifications");
   await expect(alerts).toContainText("toward your targets based on the meals you log");
   await settled(page);
   await alerts.getByRole("button", { name: "Back" }).click();
-  await expect(page.getByTestId("fm-targets-reveal")).toBeVisible();
-  await expect(page.getByTestId("fm-targets-building")).toHaveCount(0);
+  await expect(page.getByTestId("ns-goal-cards")).toBeVisible();
+  await expect(page.getByTestId("ns-progress")).toHaveAttribute("data-chapter", "3");
   await settled(page);
-  await page.getByTestId("fm-targets-continue").click();
+  await page.getByTestId("ns-goal-continue").click();
   await page.getByTestId("fm-notifications-skip").click();
   expect(await enabled(page)).toBe(false);
   expect(await page.evaluate(() => sessionStorage.getItem("alerts-asked"))).toBeNull();

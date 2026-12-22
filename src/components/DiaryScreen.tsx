@@ -1,4 +1,3 @@
-import { CoachPick } from "./train/Nutrition";
 import { loggedAmountOf, formatRowAmount } from "../lib/loggedAmount";
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
@@ -939,7 +938,6 @@ export function MealGroup({
           </button>
         ) : null}
       </div>
-      {isDefaultMealId(meal) && (!folded || isEmpty) && <CoachPick meal={meal} date={activeDate}/>}
       <div
         id={listId}
         className="mike-meal-collapse"

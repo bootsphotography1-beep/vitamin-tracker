@@ -290,12 +290,11 @@ p.mike-get-started-item { margin: 0; }
   .fm-glyph-pick:active { transform: none; }
 }
 
-/* ---------- Result, reveal, account, Make it yours: editorial (round 3) ----------
+/* ---------- Result, account, Make it yours: editorial (round 3) ----------
    No cards. Type and the ring sit straight on the page. Serif for the
    headline and the hero number, sans for the facts. */
 
-.fm-result-editorial,
-.fm-targets {
+.fm-result-editorial {
   align-items: center;
   text-align: center;
 }
@@ -319,8 +318,7 @@ p.mike-get-started-item { margin: 0; }
 
 .fm-result-kicker { margin-top: 14px; }
 
-.fm-result-title,
-.fm-targets-title {
+.fm-result-title {
   margin: 6px 0 0;
   font-family: var(--font-display);
   font-size: clamp(2rem, 9vw, 2.4rem);
@@ -355,72 +353,6 @@ p.mike-get-started-item { margin: 0; }
   line-height: 24px;
   color: var(--mike-accent-text);
 }
-
-.fm-targets-hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: 22px;
-}
-
-.fm-targets-kcal {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 84px;
-  line-height: 88px;
-  font-weight: 400;
-  letter-spacing: -0.03em;
-  color: var(--mike-text);
-  font-variant-numeric: tabular-nums;
-}
-
-.fm-targets-kcal-label {
-  margin: 0;
-  font-size: 15px;
-  line-height: 20px;
-  font-weight: 600;
-  color: var(--mike-text-2);
-}
-
-.fm-targets-macros {
-  margin: 14px 0 0;
-  font-size: 15px;
-  line-height: 21px;
-  color: var(--mike-text);
-}
-
-.fm-targets-note {
-  max-width: 19rem;
-  margin: 18px auto 0;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--mike-text-2);
-}
-
-.fm-targets-micros {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  max-width: 20rem;
-  margin: 26px auto 0;
-  text-align: left;
-}
-
-.fm-targets-micros p {
-  margin: 0;
-  font-size: 15px;
-  line-height: 21px;
-  color: var(--mike-text);
-}
-
-/* Dark mode: the card is near-black, so the unlit track is lifted off it. The
-   lit segments keep their full family colour against that lighter track, so
-   the lit count reads at a glance (the pale segments stay pale on purpose). */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .fm-targets-micros .fmr { --fmr-track: rgba(241, 243, 244, 0.26); }
-}
-
-:root[data-theme="dark"] .fm-targets-micros .fmr { --fmr-track: rgba(241, 243, 244, 0.26); }
 
 .fm-keep-card {
   display: flex;
@@ -482,11 +414,6 @@ p.mike-get-started-item { margin: 0; }
   font-weight: 500;
   color: var(--mike-text-2);
   text-decoration: none;
-}
-
-.fm-targets-actions {
-  width: 100%;
-  margin-top: 32px;
 }
 
 /* The step header as a true three-column row, so the hairline sits in the

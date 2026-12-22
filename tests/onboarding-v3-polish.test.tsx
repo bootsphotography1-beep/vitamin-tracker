@@ -182,15 +182,9 @@ describe("welcome food badges in dark mode", () => {
   });
 });
 
-describe("recipe detail focus and the targets mini ring", () => {
+describe("recipe detail focus", () => {
   it("the programmatic focus on open shows no ring; keyboard focus keeps the normal ring", () => {
     const rule = declarations("src/styles/mike-chat.css", ".mc-icon-btn[data-programmatic-focus]:focus-visible");
     expect(rule).toMatch(/outline:\s*none/);
-  });
-
-  it("the dark mini ring lifts its unlit track and pale segments", () => {
-    const css = readFileSync(join(process.cwd(), "src/styles/first-meal-ring.css"), "utf8");
-    expect(css).toMatch(/@media \(prefers-color-scheme: dark\)[\s\S]*?\.fm-targets-micros \.fmr \{ --fmr-track: rgba\(241, 243, 244, 0\.26\)/);
-    expect(css).toMatch(/:root\[data-theme="dark"\] \.fm-targets-micros \.fmr \{ --fmr-track: rgba\(241, 243, 244, 0\.26\)/);
   });
 });
