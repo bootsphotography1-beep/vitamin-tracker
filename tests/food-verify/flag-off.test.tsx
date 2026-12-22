@@ -242,26 +242,25 @@ describe("flag off: custom foods and custom meals still work locally", () => {
     const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}") as PersistedState;
     expect(stored.customFoods?.map((f) => f.id)).toContain(OATS.id);
 
-    click(host.querySelector('[data-testid="search-filter-trigger"]'));
-    click([...host.querySelectorAll('[role="menuitemradio"]')].find((t) => t.textContent === "Custom foods") ?? null);
-    const labels = [...host.querySelectorAll(".mike-vrow-label")].map((el) => el.textContent);
-    expect(labels).toContain("Custom food");
+    click(host.querySelector('[data-testid="search-tab-custom"]'));
+    const subs = [...host.querySelectorAll(".orb-result-sub")].map((el) => el.textContent ?? "");
+    expect(subs.some((s) => s.includes("Custom food"))).toBe(true);
     expect(host.querySelector('[data-testid="verification-chip"]')).toBeNull();
   });
 
-  it("the Custom meals tab lists custom meals with the Custom meal label and filters by query", () => {
+  it("the Custom tab lists custom foods and meals with their labels and filters by query", () => {
     seedState([OATS, BOWL]);
     const host = mount(createElement(Providers, null, createElement(SearchScreen), createElement(Probe)));
-    click(host.querySelector('[data-testid="search-filter-trigger"]'));
-    const tabs = [...host.querySelectorAll('[role="menuitemradio"]')];
-    expect(tabs.map((t) => t.textContent)).toEqual(["All foods", "My favorites", "Custom foods", "Custom meals"]);
-    click(tabs.find((t) => t.textContent === "Custom meals") ?? null);
-    const names = [...host.querySelectorAll(".food-row.search-result .food-name")].map((el) => el.textContent);
-    expect(names).toEqual(["Chicken rice bowl"]);
-    expect([...host.querySelectorAll(".mike-vrow-label")].map((el) => el.textContent)).toEqual(["Custom meal"]);
+    const tabs = [...host.querySelectorAll('[data-testid="search-tabs"] [role="tab"]')];
+    expect(tabs.map((t) => t.textContent)).toEqual(["All", "Favorites", "Custom"]);
+    click(host.querySelector('[data-testid="search-tab-custom"]'));
+    const names = [...host.querySelectorAll(".food-row.search-result .orb-result-name-head")].map((el) => el.textContent);
+    expect(names).toEqual(expect.arrayContaining(["Overnight oats", "Chicken rice bowl"]));
+    const mealSub = host.querySelector('[data-result-row="quick-bowl"] .orb-result-sub')?.textContent ?? "";
+    expect(mealSub).toContain("Custom meal");
     expect(host.querySelector('[data-testid="verification-chip"]')).toBeNull();
 
     changeInput(host.querySelector<HTMLInputElement>("#food-search")!, "zzzz");
-    expect(host.querySelector('[data-testid="custom-meals-empty"]')?.textContent).toContain("No custom meals match this search.");
+    expect(host.querySelector('[data-testid="search-empty"]')?.textContent).toContain("No foods match this search.");
   });
 });

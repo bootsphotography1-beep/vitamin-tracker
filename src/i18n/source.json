@@ -569,8 +569,8 @@
     "Account": {
       "part": "core",
       "refs": [
-        "App.tsx:1136",
-        "App.tsx:1160",
+        "App.tsx:1131",
+        "App.tsx:1155",
         "components/AccountScreen.tsx:106"
       ],
       "more": 1
@@ -696,7 +696,7 @@
     "Add a food from its nutrition label and it shows up here.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:977"
+        "components/SearchScreen.tsx:1136"
       ]
     },
     "Add a food to log this meal.": {
@@ -815,7 +815,7 @@
     "Add food": {
       "part": "core",
       "refs": [
-        "App.tsx:1119",
+        "App.tsx:1114",
         "components/AddFoodSheet.tsx:743",
         "components/PackageScan.tsx:165"
       ],
@@ -905,6 +905,13 @@
       "part": "core",
       "refs": [
         "components/MealIdeasSection.tsx:593"
+      ]
+    },
+    "Add to {meal}": {
+      "part": "core",
+      "refs": [
+        "components/SearchScreen.tsx:768",
+        "components/orbit/OrbitDetail.tsx:305"
       ]
     },
     "Add to {meal} · {kcal} kcal": {
@@ -1201,12 +1208,6 @@
         "components/train/Exercises.tsx:435"
       ]
     },
-    "All foods": {
-      "part": "core",
-      "refs": [
-        "components/SearchFilterMenu.tsx:9"
-      ]
-    },
     "All free": {
       "part": "core",
       "refs": [
@@ -1229,6 +1230,12 @@
       "part": "core",
       "refs": [
         "components/train/Exercises.tsx:422"
+      ]
+    },
+    "All results": {
+      "part": "core",
+      "refs": [
+        "components/SearchScreen.tsx:949"
       ]
     },
     "All sets done": {
@@ -1387,8 +1394,9 @@
       "refs": [
         "components/CustomFoodScreen.tsx:258",
         "components/GramsAmountInput.tsx:38",
-        "components/v7/AmountCard.tsx:73"
-      ]
+        "components/orbit/OrbitDetail.tsx:328"
+      ],
+      "more": 1
     },
     "Amount (g)": {
       "part": "core",
@@ -2108,6 +2116,7 @@
       "part": "core",
       "refs": [
         "components/PortionScreen.tsx:721",
+        "components/orbit/OrbitDetail.tsx:314",
         "components/supplements/LogSupplementSheet.tsx:522"
       ]
     },
@@ -2268,7 +2277,7 @@
     "Barcode not recognized": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:477"
+        "components/SearchScreen.tsx:558"
       ]
     },
     "Barcode number": {
@@ -3087,7 +3096,8 @@
       "part": "core",
       "refs": [
         "components/PortionScreen.tsx:820",
-        "components/firstmeal/BuildingYourDay.tsx:89"
+        "components/firstmeal/BuildingYourDay.tsx:89",
+        "components/orbit/OrbitDetail.tsx:388"
       ]
     },
     "Calories are shown per serving.": {
@@ -3230,7 +3240,7 @@
         "components/MacroColumns.tsx:10",
         "components/MealDetail.tsx:97"
       ],
-      "more": 19
+      "more": 21
     },
     "Carbs are your body's quickest fuel. Whole grains, fruit and beans bring fiber and vitamins along with them.": {
       "part": "core",
@@ -3401,7 +3411,7 @@
     "Check your connection and try again, or enter the label from your package.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:933"
+        "components/SearchScreen.tsx:1092"
       ]
     },
     "Check your email to confirm your address, then sign in.": {
@@ -3975,7 +3985,7 @@
     "Clear search": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:704",
+        "components/SearchScreen.tsx:830",
         "components/train/Exercises.tsx:418"
       ]
     },
@@ -4011,7 +4021,7 @@
         "components/CopyMealSheet.tsx:207",
         "components/CustomFoodScreen.tsx:171"
       ],
-      "more": 31
+      "more": 33
     },
     "Close Mike chat": {
       "part": "core",
@@ -4538,14 +4548,16 @@
     "Contains {items}": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:792"
+        "components/PortionScreen.tsx:792",
+        "components/orbit/OrbitDetail.tsx:324"
       ]
     },
     "Contains {list}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1090",
-        "components/SearchScreen.tsx:844"
+        "components/SearchScreen.tsx:1002",
+        "components/SearchScreen.tsx:1249",
+        "components/orbit/OrbitResultRow.tsx:105"
       ]
     },
     "Continue": {
@@ -4838,7 +4850,8 @@
     "Correct package values": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:783"
+        "components/PortionScreen.tsx:783",
+        "components/orbit/OrbitDetail.tsx:457"
       ]
     },
     "Could not read that backup file.": {
@@ -5032,7 +5045,7 @@
     "Couldn’t reach the online food databases.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:932"
+        "components/SearchScreen.tsx:1091"
       ]
     },
     "Couldn’t reach the photo check. Here are quick matches instead.": {
@@ -5272,17 +5285,18 @@
     "Create custom food": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1007",
-        "components/SearchScreen.tsx:770",
-        "components/SearchScreen.tsx:943"
+        "components/SearchScreen.tsx:1102",
+        "components/SearchScreen.tsx:1152",
+        "components/SearchScreen.tsx:1166"
       ],
-      "more": 1
+      "more": 2
     },
     "Create custom meal": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1007",
-        "components/SearchScreen.tsx:968"
+        "components/SearchScreen.tsx:1127",
+        "components/SearchScreen.tsx:1166",
+        "components/SearchScreen.tsx:750"
       ]
     },
     "Create your account": {
@@ -5352,6 +5366,12 @@
       "part": "content",
       "refs": [
         "lib/train/catalog.ts:1085"
+      ]
+    },
+    "Cups": {
+      "part": "core",
+      "refs": [
+        "components/orbit/foodLabels.ts:24"
       ]
     },
     "Cups & spoons": {
@@ -5461,16 +5481,16 @@
     "Custom food": {
       "part": "core",
       "refs": [
-        "App.tsx:1121",
+        "App.tsx:1116",
         "components/AppShell.tsx:644",
         "components/CustomFoodScreen.tsx:180"
       ],
-      "more": 2
+      "more": 3
     },
     "Custom food deleted": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:452"
+        "components/SearchScreen.tsx:533"
       ]
     },
     "Custom food saved": {
@@ -5494,9 +5514,8 @@
     "Custom foods": {
       "part": "core",
       "refs": [
-        "components/SearchFilterMenu.tsx:11",
-        "components/SearchScreen.tsx:774",
-        "components/SearchScreen.tsx:800"
+        "components/SearchScreen.tsx:913",
+        "components/SearchScreen.tsx:939"
       ]
     },
     "Custom foods go through verification before they’re added to our public database.": {
@@ -5512,20 +5531,19 @@
         "components/DiaryScreen.tsx:1252",
         "components/DiaryScreen.tsx:1260"
       ],
-      "more": 2
+      "more": 3
     },
     "Custom meal deleted": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:452"
+        "components/SearchScreen.tsx:533"
       ]
     },
     "Custom meals": {
       "part": "core",
       "refs": [
-        "components/SearchFilterMenu.tsx:12",
-        "components/SearchScreen.tsx:774",
-        "components/SearchScreen.tsx:800"
+        "components/SearchScreen.tsx:913",
+        "components/SearchScreen.tsx:939"
       ]
     },
     "Custom split": {
@@ -5688,6 +5706,12 @@
         "components/nutrition-setup/DailyTargetsScreen.tsx:239"
       ]
     },
+    "Daily targets with this food": {
+      "part": "core",
+      "refs": [
+        "components/orbit/OrbitDetail.tsx:424"
+      ]
+    },
     "Daily targets: protein {protein} g, carbs {carbs} g, fat {fat} g": {
       "part": "core",
       "refs": [
@@ -5756,9 +5780,10 @@
       "part": "core",
       "refs": [
         "components/WeightLogPicker.tsx:213",
-        "components/v7/WhenControl.tsx:236",
-        "components/v7/WhenControl.tsx:237"
-      ]
+        "components/orbit/OrbitDetail.tsx:373",
+        "components/v7/WhenControl.tsx:236"
+      ],
+      "more": 1
     },
     "Day A": {
       "part": "core",
@@ -5933,20 +5958,23 @@
     "Delete custom food {name}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1128"
+        "components/SearchScreen.tsx:1287",
+        "components/orbit/OrbitResultRow.tsx:151"
       ]
     },
     "Delete custom meal {name}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1128"
+        "components/SearchScreen.tsx:1287",
+        "components/orbit/OrbitResultRow.tsx:150"
       ]
     },
     "Delete entry": {
       "part": "core",
       "refs": [
         "components/PortionScreen.tsx:806",
-        "components/PortionScreen.tsx:843"
+        "components/PortionScreen.tsx:843",
+        "components/orbit/OrbitDetail.tsx:462"
       ]
     },
     "Delete plan": {
@@ -6003,7 +6031,8 @@
       "part": "core",
       "refs": [
         "components/PortionScreen.tsx:808",
-        "components/PortionScreen.tsx:845"
+        "components/PortionScreen.tsx:845",
+        "components/orbit/OrbitDetail.tsx:463"
       ]
     },
     "Deleting your account": {
@@ -6868,7 +6897,9 @@
     "Edit entry": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:726"
+        "components/AddFoodSheet.tsx:743",
+        "components/PortionScreen.tsx:726",
+        "components/orbit/OrbitDetail.tsx:312"
       ]
     },
     "Edit ingredients and portions": {
@@ -7641,7 +7672,7 @@
         "components/MacroColumns.tsx:11",
         "components/MealIdeasSection.tsx:258"
       ],
-      "more": 18
+      "more": 20
     },
     "Fat carries vitamins A, D, E and K and keeps meals satisfying. Nuts, olive oil, fish and avocado are good everyday sources.": {
       "part": "core",
@@ -7966,6 +7997,12 @@
         "lib/train/exerciseMedia.ts:994"
       ]
     },
+    "Fluid ounces": {
+      "part": "core",
+      "refs": [
+        "components/orbit/foodLabels.ts:21"
+      ]
+    },
     "Fluoridated drinking water, tea, and foods prepared with fluoridated water.": {
       "part": "content",
       "refs": [
@@ -8050,7 +8087,7 @@
     "Food amounts shown per 100 g.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1026"
+        "components/SearchScreen.tsx:1185"
       ]
     },
     "Food and supplement timing": {
@@ -8059,23 +8096,12 @@
         "components/MealIdeaScreen.tsx:155"
       ]
     },
-    "Food catalogue": {
-      "part": "core",
-      "refs": [
-        "components/SearchFilterMenu.tsx:82"
-      ]
-    },
-    "Food catalogue: {label}": {
-      "part": "core",
-      "refs": [
-        "components/SearchFilterMenu.tsx:63"
-      ]
-    },
     "Food details": {
       "part": "core",
       "refs": [
         "components/PackageScan.tsx:623",
-        "components/PortionScreen.tsx:726"
+        "components/PortionScreen.tsx:726",
+        "components/orbit/OrbitDetail.tsx:312"
       ]
     },
     "Food diary": {
@@ -8117,7 +8143,7 @@
     "Food results": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:800"
+        "components/SearchScreen.tsx:939"
       ]
     },
     "Food scale": {
@@ -8135,7 +8161,8 @@
     "Food search results": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:773"
+        "components/SearchScreen.tsx:912",
+        "components/orbit/OrbitSearchTabs.tsx:59"
       ]
     },
     "Food sources": {
@@ -8203,6 +8230,12 @@
       "part": "core",
       "refs": [
         "components/QuickLogScreen.tsx:321"
+      ]
+    },
+    "Foods you made": {
+      "part": "core",
+      "refs": [
+        "components/SearchScreen.tsx:955"
       ]
     },
     "For anything about the allergy itself, a doctor is the right person.": {
@@ -8277,7 +8310,8 @@
       "part": "core",
       "refs": [
         "components/PortionScreen.tsx:705",
-        "components/PortionScreen.tsx:735"
+        "components/PortionScreen.tsx:735",
+        "components/orbit/OrbitDetail.tsx:389"
       ]
     },
     "Forearms": {
@@ -8528,7 +8562,7 @@
     "Full catalog · Foods matching your exclusions are marked.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:785"
+        "components/SearchScreen.tsx:924"
       ]
     },
     "Full guide in Help": {
@@ -8559,7 +8593,8 @@
       "part": "core",
       "refs": [
         "components/PortionScreen.tsx:964",
-        "components/PortionScreen.tsx:966"
+        "components/PortionScreen.tsx:966",
+        "components/orbit/OrbitDetail.tsx:446"
       ]
     },
     "Full setup steps": {
@@ -8662,6 +8697,12 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/DailyTargetsScreen.tsx:117"
+      ]
+    },
+    "Generic": {
+      "part": "core",
+      "refs": [
+        "components/orbit/foodLabels.ts:13"
       ]
     },
     "Gentle pace": {
@@ -8881,6 +8922,12 @@
       "part": "core",
       "refs": [
         "lib/mikeChat.ts:560"
+      ]
+    },
+    "Grams": {
+      "part": "core",
+      "refs": [
+        "components/orbit/foodLabels.ts:17"
       ]
     },
     "Grams come from your calorie goal: 4 kcal per gram of protein and carbs, 9 per gram of fat.": {
@@ -9167,8 +9214,8 @@
     "Help": {
       "part": "core",
       "refs": [
-        "App.tsx:1142",
-        "App.tsx:1166",
+        "App.tsx:1137",
+        "App.tsx:1161",
         "components/PreferencesScreen.tsx:566"
       ],
       "more": 1
@@ -9290,13 +9337,13 @@
     "Hide {list}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:794"
+        "components/SearchScreen.tsx:933"
       ]
     },
     "Hiding foods with {list}.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:784"
+        "components/SearchScreen.tsx:923"
       ]
     },
     "High in {nutrient} · {pct}%": {
@@ -11098,7 +11145,7 @@
     "Loading foods…": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:918"
+        "components/SearchScreen.tsx:1077"
       ]
     },
     "Loading plans": {
@@ -11349,8 +11396,8 @@
     "Log to {meal} · {date}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:650",
-        "components/SearchScreen.tsx:671"
+        "components/SearchScreen.tsx:776",
+        "components/SearchScreen.tsx:797"
       ]
     },
     "Log up to 100 sets at a time.": {
@@ -11414,7 +11461,7 @@
     "Log your first meal — Welcome": {
       "part": "core",
       "refs": [
-        "main.tsx:175"
+        "main.tsx:176"
       ]
     },
     "Log your first meal — {description}": {
@@ -12419,9 +12466,9 @@
       "refs": [
         "components/PortionScreen.tsx:904",
         "components/PortionScreen.tsx:909",
-        "components/SearchScreen.tsx:1177"
+        "components/SearchScreen.tsx:1339"
       ],
-      "more": 5
+      "more": 6
     },
     "Meal and time": {
       "part": "core",
@@ -12444,8 +12491,8 @@
     "Meal idea": {
       "part": "core",
       "refs": [
-        "App.tsx:1140",
-        "App.tsx:1164"
+        "App.tsx:1135",
+        "App.tsx:1159"
       ]
     },
     "Meal ideas are paused. You can still tell me what you ate to add it to your diary.": {
@@ -12526,7 +12573,7 @@
     "Meal: {meal}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1162",
+        "components/SearchScreen.tsx:1324",
         "components/v7/WhenControl.tsx:337"
       ]
     },
@@ -12557,6 +12604,12 @@
       "refs": [
         "components/TrackingStreaks.tsx:381",
         "components/TrackingStreaks.tsx:452"
+      ]
+    },
+    "Meals you made": {
+      "part": "core",
+      "refs": [
+        "components/SearchScreen.tsx:956"
       ]
     },
     "Measurement system": {
@@ -13218,6 +13271,12 @@
         "data/micronutrientEducation.ts:139"
       ]
     },
+    "Milliliters": {
+      "part": "core",
+      "refs": [
+        "components/orbit/foodLabels.ts:20"
+      ]
+    },
     "Mineral": {
       "part": "core",
       "refs": [
@@ -13336,7 +13395,7 @@
     "More": {
       "part": "core",
       "refs": [
-        "App.tsx:1156",
+        "App.tsx:1151",
         "components/PortionScreen.tsx:1057",
         "components/train/MealReviewScreen.tsx:87"
       ]
@@ -13495,12 +13554,6 @@
         "components/train/WeeklyStats.tsx:245"
       ]
     },
-    "My favorites": {
-      "part": "core",
-      "refs": [
-        "components/SearchFilterMenu.tsx:10"
-      ]
-    },
     "My meal": {
       "part": "core",
       "refs": [
@@ -13641,8 +13694,9 @@
       "refs": [
         "components/DateNav.tsx:106",
         "components/GlucoseCharts.tsx:520",
-        "components/v7/WhenControl.tsx:242"
-      ]
+        "components/orbit/OrbitDetail.tsx:377"
+      ],
+      "more": 1
     },
     "Next night": {
       "part": "core",
@@ -13805,19 +13859,19 @@
     "No custom foods yet": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:976"
+        "components/SearchScreen.tsx:1135"
       ]
     },
     "No custom meals match this search.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:960"
+        "components/SearchScreen.tsx:1119"
       ]
     },
     "No custom meals yet": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:960"
+        "components/SearchScreen.tsx:1119"
       ]
     },
     "No custom plans yet": {
@@ -13890,13 +13944,13 @@
     "No favorites match this search.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:955"
+        "components/SearchScreen.tsx:1114"
       ]
     },
     "No favorites yet": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:951"
+        "components/SearchScreen.tsx:1110"
       ]
     },
     "No finished workout to summarise yet.": {
@@ -13956,7 +14010,7 @@
     "No foods match this search.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:981"
+        "components/SearchScreen.tsx:1140"
       ]
     },
     "No foods yet": {
@@ -14369,7 +14423,8 @@
     "Not found": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:372"
+        "components/PortionScreen.tsx:372",
+        "components/orbit/OrbitDetail.tsx:100"
       ]
     },
     "Not logged": {
@@ -14615,6 +14670,12 @@
         "lib/packageScan.ts:23"
       ]
     },
+    "Now, {time}": {
+      "part": "core",
+      "refs": [
+        "components/orbit/OrbitDetail.tsx:362"
+      ]
+    },
     "Nudge settings": {
       "part": "core",
       "refs": [
@@ -14845,6 +14906,12 @@
       "part": "core",
       "refs": [
         "components/SyncStatus.tsx:316"
+      ]
+    },
+    "Often at {meal}": {
+      "part": "core",
+      "refs": [
+        "components/SearchScreen.tsx:948"
       ]
     },
     "Often included in a balanced B-complex; ask your clinician about dosing if you could become pregnant.": {
@@ -15262,6 +15329,12 @@
       "part": "core",
       "refs": [
         "components/SigninScreen.tsx:195"
+      ]
+    },
+    "Ounces": {
+      "part": "core",
+      "refs": [
+        "components/orbit/foodLabels.ts:18"
       ]
     },
     "Over the last 7 days, none of your tracked vitamins and minerals ran low.": {
@@ -15899,7 +15972,7 @@
     "Portion": {
       "part": "core",
       "refs": [
-        "App.tsx:1120"
+        "App.tsx:1115"
       ]
     },
     "Portion for {name}": {
@@ -15972,6 +16045,7 @@
     "Pounds": {
       "part": "core",
       "refs": [
+        "components/orbit/foodLabels.ts:19",
         "components/train/UnitSwitch.tsx:32"
       ]
     },
@@ -16313,8 +16387,9 @@
       "refs": [
         "components/DateNav.tsx:95",
         "components/GlucoseCharts.tsx:513",
-        "components/v7/WhenControl.tsx:238"
-      ]
+        "components/orbit/OrbitDetail.tsx:375"
+      ],
+      "more": 1
     },
     "Previous night": {
       "part": "core",
@@ -16401,7 +16476,7 @@
         "components/MacroColumns.tsx:9",
         "components/MealDetail.tsx:96"
       ],
-      "more": 23
+      "more": 25
     },
     "Protein (total nitrogen × 6.25).": {
       "part": "content",
@@ -17206,7 +17281,7 @@
     "Recent": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:774",
+        "components/SearchScreen.tsx:913",
         "components/train/Exercises.tsx:433"
       ]
     },
@@ -17220,7 +17295,7 @@
     "Recent · {amount}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:897"
+        "components/SearchScreen.tsx:1056"
       ]
     },
     "Recipe": {
@@ -17789,13 +17864,13 @@
     "Results": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:774"
+        "components/SearchScreen.tsx:913"
       ]
     },
     "Results for {amount}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:800"
+        "components/SearchScreen.tsx:939"
       ]
     },
     "Resume workout": {
@@ -18178,9 +18253,9 @@
       "refs": [
         "components/CustomMealSheet.tsx:753",
         "components/PortionScreen.tsx:590",
-        "components/supplements/LogSupplementSheet.tsx:743"
+        "components/orbit/OrbitDetail.tsx:305"
       ],
-      "more": 1
+      "more": 2
     },
     "Save custom food": {
       "part": "core",
@@ -18307,13 +18382,13 @@
     "Saved portion · {amount}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:901"
+        "components/SearchScreen.tsx:1060"
       ]
     },
     "Saved portions": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:774"
+        "components/SearchScreen.tsx:913"
       ]
     },
     "Saved reminder settings were unreadable.": {
@@ -18388,9 +18463,9 @@
       "refs": [
         "components/AppShell.tsx:638",
         "components/BarcodeScan.tsx:441",
-        "components/SearchScreen.tsx:716"
+        "components/SearchScreen.tsx:842"
       ],
-      "more": 2
+      "more": 3
     },
     "Scan for wearables": {
       "part": "core",
@@ -18486,8 +18561,8 @@
       "part": "core",
       "refs": [
         "components/BarcodeScan.tsx:498",
-        "components/SearchScreen.tsx:678",
-        "components/SearchScreen.tsx:689"
+        "components/SearchScreen.tsx:804",
+        "components/SearchScreen.tsx:815"
       ]
     },
     "Search foods…": {
@@ -18524,7 +18599,7 @@
     "Searching more foods…": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:906"
+        "components/SearchScreen.tsx:1065"
       ]
     },
     "Searching online recipes for {query}{goal}…": {
@@ -18536,7 +18611,7 @@
     "Searching…": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:928"
+        "components/SearchScreen.tsx:1087"
       ]
     },
     "Season chicken with garlic, paprika, salt, and pepper; roast or pan-sear until juicy and golden.": {
@@ -18721,7 +18796,8 @@
     "Serving size": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:258"
+        "components/CustomFoodScreen.tsx:258",
+        "components/orbit/OrbitDetail.tsx:355"
       ]
     },
     "Serving unit": {
@@ -19228,7 +19304,7 @@
     "Show all": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:794"
+        "components/SearchScreen.tsx:933"
       ]
     },
     "Show all reported micronutrients ({count} more)": {
@@ -19288,7 +19364,7 @@
     "Showing the first {shown} of {total} matches. Keep typing to narrow it down.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:912"
+        "components/SearchScreen.tsx:1071"
       ]
     },
     "Shows when there is something to show": {
@@ -19306,8 +19382,8 @@
     "Sign in": {
       "part": "core",
       "refs": [
-        "App.tsx:1134",
-        "App.tsx:1162",
+        "App.tsx:1129",
+        "App.tsx:1157",
         "components/SigninScreen.tsx:378"
       ],
       "more": 4
@@ -20707,9 +20783,9 @@
     "Stats": {
       "part": "core",
       "refs": [
-        "App.tsx:1124",
-        "App.tsx:1128",
-        "App.tsx:1152"
+        "App.tsx:1119",
+        "App.tsx:1123",
+        "App.tsx:1147"
       ]
     },
     "Steady": {
@@ -21491,6 +21567,12 @@
         "data/micronutrientEducation.ts:350"
       ]
     },
+    "Tablespoons": {
+      "part": "core",
+      "refs": [
+        "components/orbit/foodLabels.ts:23"
+      ]
+    },
     "Take a deep breath into your belly, brace your core tightly, and keep your chest tall.": {
       "part": "content",
       "refs": [
@@ -21606,7 +21688,7 @@
     "Tap the star on any food and it shows up here.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:952"
+        "components/SearchScreen.tsx:1111"
       ]
     },
     "Tap to log": {
@@ -21670,6 +21752,12 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/DailyTargetsScreen.tsx:105"
+      ]
+    },
+    "Teaspoons": {
+      "part": "core",
+      "refs": [
+        "components/orbit/foodLabels.ts:22"
       ]
     },
     "Technically it is a cold soup if you squint: a milk broth with crunchy croutons. For your log it just matters that the bowl and the milk both count. Tell me how big the bowl was and I will log it.": {
@@ -22028,7 +22116,7 @@
     "The food catalogue couldn’t open.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:918"
+        "components/SearchScreen.tsx:1077"
       ]
     },
     "The food you type or say to log it (the words, never the audio), and the hour of the day": {
@@ -22326,7 +22414,8 @@
     "This food is no longer available.": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:382"
+        "components/PortionScreen.tsx:382",
+        "components/orbit/OrbitDetail.tsx:102"
       ]
     },
     "This goal stays the same when your weight or activity changes.": {
@@ -22570,6 +22659,7 @@
       "part": "core",
       "refs": [
         "components/WeightLogScreen.tsx:253",
+        "components/orbit/OrbitDetail.tsx:365",
         "components/v7/WhenControl.tsx:249"
       ]
     },
@@ -22603,6 +22693,12 @@
       "refs": [
         "components/v7/WhenControl.tsx:122",
         "components/v7/WhenControl.tsx:150"
+      ]
+    },
+    "Timestamp": {
+      "part": "core",
+      "refs": [
+        "components/orbit/OrbitDetail.tsx:359"
       ]
     },
     "To change access later, open the Health app, then Profile, Apps, Mike.": {
@@ -22650,8 +22746,8 @@
     "Today": {
       "part": "core",
       "refs": [
-        "App.tsx:1144",
-        "App.tsx:1168",
+        "App.tsx:1139",
+        "App.tsx:1163",
         "components/DiaryScreen.tsx:543"
       ],
       "more": 7
@@ -22703,6 +22799,12 @@
       "part": "core",
       "refs": [
         "components/nudges/GapsSheet.tsx:126"
+      ]
+    },
+    "Today’s targets with this food": {
+      "part": "core",
+      "refs": [
+        "components/orbit/OrbitDetail.tsx:424"
       ]
     },
     "Too long to share.": {
@@ -22877,8 +22979,8 @@
     "Train": {
       "part": "core",
       "refs": [
-        "App.tsx:1130",
-        "App.tsx:1154",
+        "App.tsx:1125",
+        "App.tsx:1149",
         "components/navItems.ts:19"
       ],
       "more": 7
@@ -22988,7 +23090,7 @@
     "Try a different name or enter the label from your package.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:983"
+        "components/SearchScreen.tsx:1142"
       ]
     },
     "Try a food and amount, like one banana.": {
@@ -23994,8 +24096,8 @@
     "Vitamin guide": {
       "part": "core",
       "refs": [
-        "App.tsx:1138",
-        "App.tsx:1158",
+        "App.tsx:1133",
+        "App.tsx:1153",
         "components/EducationScreen.tsx:21"
       ],
       "more": 1
@@ -24081,7 +24183,8 @@
     "Volume estimate uses water weight (~1 g/ml) for this food — use g, oz, or a package serving for exact weight.": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:891"
+        "components/PortionScreen.tsx:891",
+        "components/orbit/OrbitDetail.tsx:358"
       ]
     },
     "Volume is weight × reps for one set or the total across your working sets for that exercise.": {
@@ -24882,7 +24985,7 @@
     "Would you like to add food?": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:478"
+        "components/SearchScreen.tsx:559"
       ]
     },
     "Wrap up your log and see what you recorded.": {
@@ -25394,6 +25497,12 @@
       "part": "core",
       "refs": [
         "components/reference/ReferenceSettings.tsx:182"
+      ]
+    },
+    "Your favorites": {
+      "part": "core",
+      "refs": [
+        "components/SearchScreen.tsx:952"
       ]
     },
     "Your first name": {
@@ -26206,7 +26315,8 @@
     "for {amount}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:817"
+        "components/SearchScreen.tsx:975",
+        "components/orbit/OrbitResultRow.tsx:131"
       ]
     },
     "forearms": {
@@ -26630,7 +26740,7 @@
     "per 100 g": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:817"
+        "components/SearchScreen.tsx:975"
       ]
     },
     "per month": {
@@ -26643,8 +26753,8 @@
       "part": "core",
       "refs": [
         "components/LabelEntryControls.tsx:29",
-        "components/SearchScreen.tsx:817",
-        "components/SearchScreen.tsx:871"
+        "components/SearchScreen.tsx:1029",
+        "components/SearchScreen.tsx:975"
       ]
     },
     "per year": {
@@ -26669,8 +26779,8 @@
     "per 100 g": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:858",
-        "components/SearchScreen.tsx:873"
+        "components/SearchScreen.tsx:1016",
+        "components/SearchScreen.tsx:1031"
       ]
     },
     "potassium": {
@@ -27974,10 +28084,34 @@
         "components/today/TodayWidgets.tsx:124"
       ]
     },
+    "{eaten} kcal on {day}": {
+      "part": "core",
+      "refs": [
+        "components/orbit/OrbitDetail.tsx:276"
+      ]
+    },
+    "{eaten} kcal today": {
+      "part": "core",
+      "refs": [
+        "components/orbit/OrbitDetail.tsx:276"
+      ]
+    },
     "{eaten} of {target} kcal eaten": {
       "part": "core",
       "refs": [
         "components/today/TodayWidgets.tsx:124"
+      ]
+    },
+    "{eaten} of {target} kcal on {day}": {
+      "part": "core",
+      "refs": [
+        "components/orbit/OrbitDetail.tsx:275"
+      ]
+    },
+    "{eaten} of {target} kcal today": {
+      "part": "core",
+      "refs": [
+        "components/orbit/OrbitDetail.tsx:275"
       ]
     },
     "{elapsed}  ·  {done} of {total} sets": {
@@ -29133,19 +29267,25 @@
     "{number} × {unit}": {
       "part": "core",
       "refs": [
-        "lib/loggedAmount.ts:138"
+        "lib/loggedAmount.ts:143"
       ]
     },
     "{number} cups": {
       "part": "core",
       "refs": [
-        "lib/loggedAmount.ts:136"
+        "lib/loggedAmount.ts:141"
       ]
     },
     "{number} {unit}": {
       "part": "core",
       "refs": [
-        "lib/loggedAmount.ts:140"
+        "lib/loggedAmount.ts:145"
+      ]
+    },
+    "{nutrient}, {percent}% of the daily target": {
+      "part": "core",
+      "refs": [
+        "components/orbit/OrbitDetail.tsx:436"
       ]
     },
     "{n} reps": {

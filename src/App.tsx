@@ -12,7 +12,6 @@ import { MikeCustomizationProvider } from "./state/MikeCustomizationContext";
 import {
   AppHeader,
   BottomNav,
-  RouteFooterContext,
   TabPanel,
   activeNavId,
   clearTabScroll,
@@ -412,10 +411,6 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   useWipeMikeChatOnLeave(state.view);
   // The main scroller.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
-  // The allocated route footer (Save changes on edited entries) is a real flex
-  // child of the phone shell, between the scroller and the dock. New-food adds
-  // live inside the full-screen slide-up AddFoodSheet with its own footer.
-  const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
   const reduced = useReducedMotion();
   const [showSwipeHint, setShowSwipeHint] = useState(() => {
     try {
@@ -434,15 +429,25 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     if (logMotionId) scrollTodayToTop(scroller);
   }, [logMotionId, scroller]);
 
+  /* Once the page has moved, the scroller takes the cards' gutter and corners under the header (scroll-chrome.css).
+   * Written to the node, not to state, so scrolling renders nothing. */
+  useEffect(() => {
+    if (!scroller) return;
+    const update = () => {
+      const under = String(scroller.scrollTop > 6);
+      if (scroller.dataset.scrolledUnder !== under) scroller.dataset.scrolledUnder = under;
+    };
+    update();
+    scroller.addEventListener("scroll", update, { passive: true });
+    return () => scroller.removeEventListener("scroll", update);
+  }, [scroller]);
+
   const tabIndex = ALL_PRIMARY_TABS.indexOf(state.view);
   const isAddFoodSheetOpen =
     state.search.open ||
     state.customOpen ||
-    (state.portion != null && !state.portion.entryId);
-  const isEditingPortion = state.portion != null && Boolean(state.portion.entryId);
-  const baseRoute = isEditingPortion
-    ? "portion"
-    : state.nutrientDetail ?? state.view;
+    state.portion != null;
+  const baseRoute = state.nutrientDetail ?? state.view;
   const route = state.search.open ? "search"
     : state.portion ? "portion"
     : state.customOpen ? "custom"
@@ -453,7 +458,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   const blend = useRef<RouteBlend>(null);
   const dockWrapRef = useRef<HTMLDivElement>(null);
   const dockSearchInput = useRef<HTMLInputElement>(null);
-  const previous = useRef({ route: baseRoute, tabIndex, view: state.view, isPushed: isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0 });
+  const previous = useRef({ route: baseRoute, tabIndex, view: state.view, isPushed: Boolean(state.nutrientDetail) || tabIndex < 0 });
   const prevMikeChatOpen = useRef(state.mikeChatOpen);
   useEffect(() => {
     if (prevMikeChatOpen.current && !state.mikeChatOpen) {
@@ -506,15 +511,11 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     };
   }, [suspended]);
 
-  const isPushedSubpage = !isAddFoodSheetOpen && (isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0);
+  const isPushedSubpage = !isAddFoodSheetOpen && (Boolean(state.nutrientDetail) || tabIndex < 0);
   // Editing Today (dock swapped for Add widget / Done): a sideways widget drag must not change tabs.
   const swipeEnabled = !suspended && !dockSwapped && !isAddFoodSheetOpen && !state.mikeChatOpen && !isPushedSubpage && baseRoute === state.view && tabIndex >= 0;
 
   const popSubpage = useCallback(() => {
-    if (isEditingPortion) {
-      dispatch({ type: "closePortion" });
-      return;
-    }
     if (state.nutrientDetail) {
       dispatch({ type: "closeNutrient" });
       return;
@@ -543,7 +544,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     ) {
       dispatch({ type: "navigate", view: "preferences" });
     }
-  }, [dispatch, isEditingPortion, state.nutrientDetail, state.view, state.dailyPlanOrigin]);
+  }, [dispatch, state.nutrientDetail, state.view, state.dailyPlanOrigin]);
 
   // Let React yield to the next touch while preparing a heavy neighboring
   // screen. Dismissal stays synchronous so a stale peek cannot cover a commit.
@@ -597,12 +598,12 @@ function MobileApp({ suspended }: { suspended: boolean }) {
 
   const presentRoute = useCallback(() => {
     const from = previous.current;
-    const nowPushed = isEditingPortion || Boolean(state.nutrientDetail) || tabIndex < 0;
+    const nowPushed = Boolean(state.nutrientDetail) || tabIndex < 0;
     previous.current = { route: baseRoute, tabIndex, view: state.view, isPushed: nowPushed };
     if (from.view !== state.view) restoreTabScroll(state.view);
     if (from.route === baseRoute) return;
     window.scrollTo(0, 0);
-    if (scroller && (isEditingPortion || state.nutrientDetail)) scroller.scrollTop = 0;
+    if (scroller && state.nutrientDetail) scroller.scrollTop = 0;
 
     const release = swipeRelease.current;
     swipeRelease.current = undefined;
@@ -616,7 +617,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     const pop = from.isPushed && (!nowPushed || baseRoute === "dailyPlan" || baseRoute === "rhythm");
     const direction = tabSwitch ? (tabIndex > from.tabIndex ? 1 : -1) : (pop ? -1 : 1);
     blend.current?.play(direction, release);
-  }, [baseRoute, isEditingPortion, reduced, scroller, state.nutrientDetail, state.view, tabIndex]);
+  }, [baseRoute, reduced, scroller, state.nutrientDetail, state.view, tabIndex]);
 
   // P1: the on-screen keyboard must never translate the root or hide the
   // in-app top. The shell is position:fixed, so the document itself cannot
@@ -960,7 +961,6 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   const behindSheetInert = isAddFoodSheetOpen ? { inert: "" } : {};
 
   return (
-    <RouteFooterContext.Provider value={footerEl}>
     <div
       className="phone-shell"
       data-route={route}
@@ -1027,17 +1027,12 @@ function MobileApp({ suspended }: { suspended: boolean }) {
       {/* Log Supplement (phone only): one sheet, opened from the + menu, Today's Supplements group and Quick Log. */}
       <LogSupplementHost />
       <footer className="phone-bottom" data-dock-hidden={dockHidden ? "true" : undefined} data-dock-swapped={dockSwapped ? "true" : undefined} {...behindSheetInert}>
-        {/* Allocated route footer for editing an existing diary entry. */}
-        {isEditingPortion ? (
-          <div className="phone-route-footer" ref={setFooterEl} data-testid="phone-route-footer" />
-        ) : null}
         <div ref={dockWrapRef} className="mike-dock-spring-wrap">
           <BottomNav onNavigate={navigateTab} onAdd={openDockAdd} />
         </div>
       </footer>
       {streaksOn ? <TrackingStreaks popupOnly suppressAutomaticPopup={suspended || route !== "diary" || state.mikeChatOpen} /> : null}
     </div>
-    </RouteFooterContext.Provider>
   );
 }
 
@@ -1186,7 +1181,6 @@ function PrimaryTabView({ view }: { view: View }) {
 /** Underlying phone content beneath the full-screen AddFoodSheet modal. */
 const MobileBaseContent = memo(function MobileBaseContent() {
   const { state } = useAppState();
-  if (state.portion && state.portion.entryId) return <PortionScreen />;
   switch (state.view) {
     case "nutrients":
       return <NutrientsScreen />;

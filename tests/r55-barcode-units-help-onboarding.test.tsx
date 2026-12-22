@@ -71,14 +71,14 @@ describe("R55 · Symbol-only barcode trigger & unified X close buttons (zero Can
   it("renders SearchScreen with an icon-only barcode button and an X close button instead of Cancel", () => {
     const mounted = mount(withProviders(createElement(SearchScreen)));
     try {
-      // Phone search: the Inspicado header icon button closes it; the barcode button sits inside the empty search field.
-      const closeBtn = mounted.host.querySelector<HTMLButtonElement>('button.ins-icon-btn[aria-label="Close"]');
+      // Phone search (Orbit): the header X closes it; the barcode button sits beside the field, always visible.
+      const closeBtn = mounted.host.querySelector<HTMLButtonElement>('button.orb-close-btn[aria-label="Close"]');
       expect(closeBtn).not.toBeNull();
       expect(closeBtn?.querySelector("svg")).not.toBeNull();
       expect(closeBtn?.textContent?.trim()).toBe("");
       expect(mounted.host.textContent).not.toContain("Cancel");
 
-      const barcodeBtn = mounted.host.querySelector<HTMLButtonElement>('button.ins-barcode-in-field[aria-label="Scan barcode"]');
+      const barcodeBtn = mounted.host.querySelector<HTMLButtonElement>('button.orb-barcode-btn[aria-label="Scan barcode"]');
       expect(barcodeBtn).not.toBeNull();
       expect(barcodeBtn?.querySelector("svg")).not.toBeNull();
       expect(barcodeBtn?.textContent?.trim()).toBe("");

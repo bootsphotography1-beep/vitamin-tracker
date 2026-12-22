@@ -87,11 +87,10 @@ function renderSearch() {
   );
 }
 
-function pickTab(host: HTMLElement, label: string) {
-  click(host.querySelector('[data-testid="search-filter-trigger"]'));
-  click([...host.querySelectorAll('[role="menuitemradio"]')].find((el) => el.textContent === label));
+function pickTab(host: HTMLElement, id: "all" | "favorites" | "custom") {
+  click(host.querySelector(`[data-testid="search-tab-${id}"]`));
 }
-const rowNames = (host: HTMLElement) => [...host.querySelectorAll(".food-row.search-result .food-name")].map((el) => el.textContent);
+const rowNames = (host: HTMLElement) => [...host.querySelectorAll(".food-row.search-result .food-name, .food-row.search-result .orb-result-name-head")].map((el) => el.textContent);
 const undoButton = () => [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Undo");
 
 beforeEach(() => {
@@ -112,20 +111,20 @@ afterEach(() => {
 });
 
 describe("Custom foods: delete with Undo", () => {
-  it("shows a labelled delete button on Custom foods rows only, never on All foods", () => {
+  it("shows a labelled delete button on Custom tab rows only, never on All", () => {
     seed([OATS]);
     const host = renderSearch();
-    pickTab(host, "Custom foods");
+    pickTab(host, "custom");
     const del = host.querySelector('[data-testid="custom-food-delete"]');
     expect(del?.getAttribute("aria-label")).toBe("Delete custom food Overnight oats");
-    pickTab(host, "All foods");
+    pickTab(host, "all");
     expect(host.querySelector('[data-testid="custom-food-delete"]')).toBeNull();
   });
 
   it("deletes in one tap with no confirm, says Custom food deleted, and Undo restores the exact record", async () => {
     seed([OATS]);
     const host = renderSearch();
-    pickTab(host, "Custom foods");
+    pickTab(host, "custom");
     const confirmSpy = vi.spyOn(window, "confirm");
     click(host.querySelector('[data-testid="custom-food-delete"]'));
     await flush();
@@ -145,7 +144,7 @@ describe("Custom foods: delete with Undo", () => {
   it("a custom meal says Custom meal deleted", async () => {
     seed([BOWL]);
     const host = renderSearch();
-    pickTab(host, "Custom meals");
+    pickTab(host, "custom");
     const del = host.querySelector('[data-testid="custom-food-delete"]');
     expect(del?.getAttribute("aria-label")).toBe("Delete custom meal Chicken rice bowl");
     click(del);
@@ -158,7 +157,7 @@ describe("Custom foods: delete with Undo", () => {
     const entry: DiaryEntry = { id: "e1", date: "2026-12-16", foodId: OATS.id, grams: 240, name: OATS.name, meal: "breakfast", addedAt: 5 };
     seed([OATS], [entry]);
     const host = renderSearch();
-    pickTab(host, "Custom foods");
+    pickTab(host, "custom");
     click(host.querySelector('[data-testid="custom-food-delete"]'));
     await flush();
     expect(latest?.customFoods.find((f) => f.id === OATS.id)?.archived).toBe(true);

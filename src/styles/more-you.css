@@ -909,9 +909,3 @@ button.mo-row:disabled {
 
 /* Figma: toggles end 16 pt in from the card edge (x 316-362 on a 354 card at x 24). */
 .mo-row .mo-toggle { margin-right: 2px; }
-
-/* Scrolled content melts away under the top bar instead of ending on a hard line. */
-.mike-refresh-surface > .scroll-viewport:has(.mo-page) {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 26px), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 26px), transparent 100%);
-}

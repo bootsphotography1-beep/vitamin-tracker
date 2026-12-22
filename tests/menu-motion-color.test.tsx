@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MikeSelect } from "../src/components/ui/MikeSelect";
-import { SearchFilterMenu } from "../src/components/SearchFilterMenu";
+import { SearchScreen } from "../src/components/SearchScreen";
+import { AuthProvider } from "../src/state/AuthContext";
+import { AppStateProvider } from "../src/state/AppStateContext";
 import { usePresence } from "../src/components/motion/usePresence";
 import { EXIT_GHOST_MS, playExitGhost, useExitGhost } from "../src/components/motion/exitGhost";
 import { finishExits } from "./helpers/finishExits";
@@ -81,7 +83,7 @@ describe("menu presence: in through a starting pose, out through a closing pose"
   });
 });
 
-describe("MikeSelect and the Log food filter use the shared menu motion", () => {
+describe("MikeSelect and the meal menu use the shared menu motion", () => {
   it("MikeSelect's listbox scales from the trigger and leaves through closing", () => {
     mount(createElement(MikeSelect, { value: "g", testId: "unit", ariaLabel: "Unit", onChange: () => undefined,
       options: [{ value: "g", label: "g" }, { value: "oz", label: "oz" }] }));
@@ -98,9 +100,12 @@ describe("MikeSelect and the Log food filter use the shared menu motion", () => 
     expect(document.querySelector('[data-testid="unit-listbox"]')).toBeNull();
   });
 
-  it("the filter popover and its scrim fade out together", () => {
-    mount(createElement(SearchFilterMenu, { value: "all", onChange: () => undefined }));
-    click(document.querySelector('[data-testid="search-filter-trigger"]'));
+  it("the meal menu popover and its scrim fade out together", () => {
+    // The Log food filter dropdown is gone (Orbit tabs); the meal menu keeps the same
+    // search-filter-popover / search-filter-scrim shared motion, so it carries this contract.
+    window.localStorage.clear();
+    mount(createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(SearchScreen))));
+    click(document.querySelector('[data-testid="search-meal-trigger"]'));
     const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
     const scrim = document.querySelector<HTMLElement>(".search-filter-scrim")!;
     expect(menu.classList.contains("mike-pop")).toBe(true);
