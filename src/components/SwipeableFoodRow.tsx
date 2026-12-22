@@ -100,6 +100,7 @@ export function SwipeableFoodRow({
   const reduced = useReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
   const fgRef = useRef<HTMLDivElement>(null);
+  const trayRef = useRef<HTMLDivElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const [dragging, setDragging] = useState(false);
   const [settling, setSettling] = useState(false);
@@ -186,13 +187,20 @@ export function SwipeableFoodRow({
   };
   useEffect(() => stopRevealSettle, []);
 
+  /** Move the food, and show the tray only where the food has moved away. On Today the food has no fill of its own
+   *  (its meal card shows through), so an unclipped tray would sit behind the calories. Both settle on the same curve. */
+  const moveRow = (offsetPx: number) => {
+    const x = Math.round(offsetPx * 10) / 10;
+    if (fgRef.current) fgRef.current.style.transform = `translate3d(${x}px, 0, 0)`;
+    if (trayRef.current) trayRef.current.style.clipPath = `inset(0 0 0 calc(100% - ${Math.abs(x)}px))`;
+  };
+
   // Sync visual transform whenever `isOpen` changes externally (e.g., another row opens)
   useEffect(() => {
     if (dragging || removing) return;
-    const fg = fgRef.current;
-    if (!fg) return;
+    if (!fgRef.current) return;
     setSettling(true);
-    fg.style.transform = `translate3d(${isOpen ? -REVEAL_WIDTH : 0}px, 0, 0)`;
+    moveRow(isOpen ? -REVEAL_WIDTH : 0);
     settleReveal(isOpen ? -REVEAL_WIDTH : 0);
     const timer = window.setTimeout(() => setSettling(false), 300);
     return () => window.clearTimeout(timer);
@@ -304,9 +312,7 @@ export function SwipeableFoodRow({
     }
     g.currentX = clamped;
 
-    if (fgRef.current) {
-      fgRef.current.style.transform = `translate3d(${clamped.toFixed(1)}px, 0, 0)`;
-    }
+    moveRow(clamped);
     paintReveal(clamped);
 
     const ready = Math.abs(clamped) >= rowWidth * FULL_DELETE_RATIO;
@@ -340,9 +346,7 @@ export function SwipeableFoodRow({
     commitReadyRef.current = false;
     setCommitReady(false);
     setSettling(true);
-    if (fgRef.current) {
-      fgRef.current.style.transform = `translate3d(${shouldOpen ? -REVEAL_WIDTH : 0}px, 0, 0)`;
-    }
+    moveRow(shouldOpen ? -REVEAL_WIDTH : 0);
     settleReveal(shouldOpen ? -REVEAL_WIDTH : 0);
     onOpenChange(shouldOpen);
     window.setTimeout(() => setSettling(false), 300);
@@ -378,7 +382,7 @@ export function SwipeableFoodRow({
           onTouchEnd={finishGesture}
           onTouchCancel={finishGesture}
         >
-          <div className="mike-food-swipe-tray" aria-hidden={!isOpen}>
+          <div ref={trayRef} className="mike-food-swipe-tray" aria-hidden={!isOpen}>
             <button
               type="button"
               ref={deleteRef}

@@ -443,3 +443,29 @@ test("with reducedMotion 'reduce', the ring arcs, star and row report no running
 
   expect(errors).toEqual([]);
 });
+
+test("dark mode: a food has no surface of its own, so the meal card shows through; mid-swipe the red tray stays off the food", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await seed(page);
+  const row = page.getByTestId("diary-swipe-row-halo-b1");
+  await row.scrollIntoViewIfNeeded();
+  const surfaces = await row.evaluate((el) => [el, el.querySelector(".mike-food-swipe-fg")!, el.querySelector(".mike-food-row")!].map((n) => {
+    const style = getComputedStyle(n);
+    return [style.backgroundColor, style.backgroundImage, style.boxShadow];
+  }));
+  expect(surfaces).toEqual(Array(3).fill(["rgba(0, 0, 0, 0)", "none", "none"]));
+
+  const box = (await row.boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  const y = box.y + box.height / 2;
+  await touchStart(cdp, box.x + box.width - 60, y);
+  for (const dx of [15, 30, 50]) await touchMove(cdp, box.x + box.width - 60 - dx, y);
+  // The tray is cut where the food's right edge is.
+  const edges = await row.evaluate((el) => {
+    const uncovered = /calc\(100% - ([\d.]+)px\)/.exec((el.querySelector(".mike-food-swipe-tray") as HTMLElement).style.clipPath);
+    return { uncovered: Number(uncovered?.[1]), moved: el.getBoundingClientRect().right - el.querySelector(".mike-food-swipe-fg")!.getBoundingClientRect().right };
+  });
+  expect(edges.moved).toBeGreaterThan(20);
+  expect(Math.abs(edges.uncovered - edges.moved)).toBeLessThan(1);
+  await touchEnd(cdp);
+});
