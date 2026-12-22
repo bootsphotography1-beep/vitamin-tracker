@@ -106,7 +106,9 @@ export const OrbitResultRow = memo(function OrbitResultRow({
           ) : null}
           {food.custom && !food.customMeal ? <CustomFoodRowChip foodId={food.id} /> : null}
           <span className="orb-result-sub">
-            {amountText} · {shortSource(food)}
+            {amountText}
+            {/* On the Custom tab the heading already says it. */}
+            <span className={onDelete ? "sr-only" : undefined}> · {shortSource(food)}</span>
           </span>
           {food.custom ? null : (
             <span className="sr-only" data-testid="search-result-source">{searchSourceLabel(food)}</span>

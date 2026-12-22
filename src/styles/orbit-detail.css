@@ -107,6 +107,8 @@ button.orbd-choice:active { opacity: 0.6; }
 .orbd-kcal-unit { display: block; margin-top: 2px; color: var(--orb-ink-2); font-size: 13px; line-height: 16px; }
 .orbd .orbd-day-line { margin-top: 8px; color: var(--orb-ink-2); font-size: 13px; line-height: 18px; }
 .orbd-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 16px 0 26px; text-align: start; }
+/* A long label takes a second line; the three bars stay level. */
+.orbd-macros > * { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
 .orbd-macros p { color: var(--orb-ink-2); font-size: 13px; line-height: 24px; }
 .orbd-macros b { color: var(--orb-ink); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; }
 .orbd-macros [data-macro="protein"] { --orbd-hue: var(--orb-protein); }
