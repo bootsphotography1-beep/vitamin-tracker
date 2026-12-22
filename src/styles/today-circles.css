@@ -1,0 +1,83 @@
+/*
+ * SCAFFOLD, dev only: Today's logged foods as macro circles, three versions for Fin to pick from (2026-12-22).
+ * Loaded with TodayCircleRow.tsx, which only a dev build with ?todayRows=v1|v2|v3 imports.
+ * Rings and their colours come from orbit.css; the figures use the readable macro text colours of food-columns.css.
+ */
+@import "./orbit.css";
+@import "./food-columns.css";
+
+.tc {
+  --tc-sans: var(--v7-sans, "Inter", -apple-system, system-ui, sans-serif);
+  position: relative; display: grid; align-items: center; padding: 12px 0;
+  color: var(--orb-ink); font: 400 13px/17px var(--tc-sans); letter-spacing: -0.1px;
+}
+.tc :is(.tc-ring-kcal, .tc-grams, .tc-trio, .tc-legend, .tc-kcal) { font-variant-numeric: tabular-nums; }
+/* Everything drawn lets the tap through to the row, apart from the ring and the star. */
+.tc > * { position: relative; pointer-events: none; }
+.tc > :is(.tc-hit, .tc-ring-button, .tc-trio, .tc-star) { pointer-events: auto; }
+:root:root:root:root .mike-today .tc > .tc-hit {
+  position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 12px; background: none;
+}
+.tc button { -webkit-tap-highlight-color: transparent; cursor: pointer; }
+.tc button:focus-visible { outline: 2px solid var(--orb-ink); outline-offset: -2px; }
+.tc > .sr-only { position: absolute; }
+
+/* ---- Shared parts ---- */
+.tc-icon { display: block; }
+.tc-text { display: grid; gap: 3px; min-width: 0; }
+.tc-name { display: block; color: var(--orb-ink-2); font-size: 16px; line-height: 20px; letter-spacing: -0.2px; overflow-wrap: anywhere; }
+.tc-name .food-name-head { color: var(--orb-ink); font-weight: 600; }
+.tc-sub { display: flex; flex-wrap: wrap; color: var(--orb-ink-2); }
+.tc-sub > :not(:first-child)::before { content: "·"; margin-inline: 5px; color: var(--orb-ink-2); font-weight: 400; }
+.tc-micros { color: var(--orb-ink); font-weight: 600; }
+:root:root:root:root .mike-today .tc .tc-star > .food-star { position: relative; display: grid; justify-items: end; width: 28px; height: 44px; margin: 0; }
+.tc-star > .food-star::after { content: ""; position: absolute; inset-block: 0; inset-inline: -8px 0; }
+.tc-star > .food-star svg { width: 20px; height: 20px; }
+.tc .is-protein { color: var(--food-protein-text); }
+.tc .is-carbs { color: var(--food-carbs-text); }
+.tc .is-fat { color: var(--food-fat-text); }
+
+/* The rings draw themselves once, on Mike's S-curve. */
+.tc .orb-arc { animation: tc-draw 640ms var(--orb-ease) backwards; }
+@keyframes tc-draw { from { stroke-dasharray: 0 200; } }
+
+/* ---- V1 Orbit: the search ring, calories inside, grams on tap ---- */
+.tc-v1 { grid-template-columns: 44px minmax(0, 1fr) 48px 28px; column-gap: 12px; }
+.tc-v1 .tc-star { grid-area: 1 / 4; margin-inline-start: -4px; }
+.tc-ring-button { display: block; width: 48px; height: 48px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; transition: transform 240ms var(--orb-ease); }
+.tc-ring-button:active { transform: scale(0.94); }
+.tc-ring-kcal { font: 600 14px/18px var(--tc-sans); letter-spacing: -0.3px; }
+.tc-unfold { grid-area: 2 / 2 / auto / -1; display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 360ms var(--orb-ease), opacity 360ms var(--orb-ease); }
+.tc-unfold[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+.tc-unfold > span { min-height: 0; overflow: hidden; }
+.tc-grams { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; padding-top: 10px; }
+.tc-grams > span { display: flex; align-items: baseline; gap: 4px; }
+.tc-grams b { font-size: 15px; line-height: 20px; font-weight: 600; }
+.tc-grams small { color: var(--orb-ink-2); font-size: 13px; }
+
+/* ---- V2 Trio: a ring per macro, on the column grid the names already use ---- */
+.tc-v2 { grid-template-columns: 44px minmax(0, 1fr) 28px; column-gap: 12px; align-items: start; }
+.tc-v2 .tc-star { grid-area: 1 / 3; height: 32px; margin-top: -12px; }
+.tc-trio, .mike-meal-rows:has(.tc-v2) .food-cols-head .food-cols { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 44px); column-gap: 20px; }
+.tc-trio { grid-area: 2 / 2 / auto / -1; text-align: start; align-items: center; justify-items: center; margin: 9px 0 0; padding: 0; border: 0; border-radius: 22px; background: none; color: inherit; font: inherit; }
+.mike-meal-rows:has(.tc-v2) .food-cols-head .food-col { overflow: visible; }
+.mike-meal-rows:has(.tc-v2) .food-cols-head .food-col:not(:first-child) { justify-self: center; }
+.tc-trio-kcal { justify-self: start; font: 700 18px/22px var(--tc-sans); letter-spacing: -0.3px; }
+.tc-trio-value { font: 600 13px/16px var(--tc-sans); letter-spacing: -0.3px; }
+.tc-trio-value small { font-size: 11px; font-weight: 500; }
+.tc-swap { display: grid; }
+.tc-swap > span { grid-area: 1 / 1; transition: opacity 240ms var(--orb-ease), transform 240ms var(--orb-ease); }
+.tc-swap[data-second="false"] > :last-child { opacity: 0; transform: translateY(4px); }
+.tc-swap[data-second="true"] > :first-child { opacity: 0; transform: translateY(-4px); }
+
+/* ---- V3 Halo: the ring frames the food itself ---- */
+.tc-v3 { grid-template-columns: 56px minmax(0, 1fr) auto 28px; column-gap: 12px; }
+.tc-v3 .tc-star { margin-inline-start: -6px; }
+.tc-halo { display: block; height: 56px; }
+.tc-legend { display: flex; flex-wrap: wrap; column-gap: 10px; font-weight: 600; }
+.tc-kcal { display: grid; justify-items: end; font: 700 18px/21px var(--tc-sans); letter-spacing: -0.3px; }
+.tc-kcal small { color: var(--orb-ink-2); font: 400 12px/15px var(--tc-sans); letter-spacing: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tc *, .tc *::after { animation: none !important; transition: none !important; }
+}

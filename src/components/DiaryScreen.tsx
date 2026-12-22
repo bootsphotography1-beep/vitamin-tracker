@@ -1,5 +1,5 @@
 import { loggedAmountOf, formatRowAmount } from "../lib/loggedAmount";
-import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, lazy, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
 import { createPortal } from "react-dom";
 import { useDiaryMeals } from "../state/useDiaryMeals";
@@ -68,6 +68,7 @@ import { ResumeCard } from "./firstmeal/ResumeCard";
 import { DayCompletion } from "./DayCompletion";
 import { Icon } from "./ui/Icon";
 import { FavouriteStar } from "./ui/FoodRowIcon";
+import { circleRowVariant } from "./today/circles/variant";
 import { FoodTile } from "./v7/FoodTile";
 import { ShadowFoodRows, ShadowFoodsUnassigned } from "./ShadowFoods";
 import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
@@ -1126,6 +1127,9 @@ function MealSubtotal({ value, meal, duration }: { value: string; meal: MealId; 
   );
 }
 
+/** Scaffold (2026-12-22): the macro-circle rows Fin is choosing between. Dev builds only, behind ?todayRows=v1|v2|v3. */
+const TodayCircleRow = import.meta.env.DEV ? lazy(() => import("./today/circles/TodayCircleRow")) : null;
+
 function FoodList({
   entries,
   tabHidden,
@@ -1146,6 +1150,7 @@ function FoodList({
   const justLoggedId = useContext(JustLoggedContext);
   const landedRows = useContext(LandedRowsContext);
   const restoredRows = useContext(RestoredRowsContext);
+  const circles = circleRowVariant();
   const drag = useDiaryMealDrag();
   const visibleMealIds = useDiaryMeals().visible.map((meal) => meal.id);
   const [openRowId, setOpenRowId] = useState<string | null>(null);
@@ -1171,7 +1176,7 @@ function FoodList({
   ) : null;
   return (
     <div className={`mike-meal-rows${clearing ? " is-clearing" : ""}`}>
-      <MacroColumnHead closing={clearing} entering={headEntering} />
+      {circles === "v1" || circles === "v3" ? null : <MacroColumnHead closing={clearing} entering={headEntering} />}
       {rows.map(({ entry: e, food, rawCustom, kcal, micros }, i) => {
         const isQuick = Boolean(rawCustom?.quickMacro);
         const energyLabel = kcal == null ? "—" : `${formatNumber(kcal, "kcal")}`;
@@ -1187,6 +1192,14 @@ function FoodList({
             : agent
               ? t("{name}, via {agent}, {portion}", { name: e.name, agent, portion: portionText(e) })
               : t("{name}, {portion}", { name: e.name, portion: portionText(e) });
+        const rowRef = (node: HTMLButtonElement | null) => {
+          if (drag && !tabHidden) node?.setAttribute("aria-actions", diaryMoveActionIds(actionsId, e.meal, visibleMealIds));
+          else node?.removeAttribute("aria-actions");
+        };
+        const openRow = () => {
+          if (isQuick && rawCustom && onEditQuick) onEditQuick(e, rawCustom);
+          else onEdit(e);
+        };
         return (
           <Fragment key={e.id}>
           {gap?.slot === i ? targetGap : null}
@@ -1221,6 +1234,24 @@ function FoodList({
                 });
               }}
             >
+              {circles && TodayCircleRow ? (
+                <Suspense fallback={null}>
+                  <TodayCircleRow
+                    variant={circles}
+                    entry={e}
+                    label={rowLabel}
+                    amount={isQuick ? t("Custom meal") : portionText(e)}
+                    kcal={kcal}
+                    per100g={food?.per100g}
+                    micros={micros}
+                    agent={agent}
+                    customMeal={isQuick}
+                    tabHidden={tabHidden}
+                    rowRef={rowRef}
+                    onOpen={openRow}
+                  />
+                </Suspense>
+              ) : (
               <div className="mike-food-row-wrap has-cols">
               <button
                 type="button"
@@ -1228,17 +1259,8 @@ function FoodList({
                 tabIndex={tabHidden ? -1 : undefined}
                 aria-label={rowLabel}
                 aria-describedby={energyId}
-                ref={(node) => {
-                  if (drag && !tabHidden) node?.setAttribute("aria-actions", diaryMoveActionIds(actionsId, e.meal, visibleMealIds));
-                  else node?.removeAttribute("aria-actions");
-                }}
-                onClick={() => {
-                  if (isQuick && rawCustom && onEditQuick) {
-                    onEditQuick(e, rawCustom);
-                  } else {
-                    onEdit(e);
-                  }
-                }}
+                ref={rowRef}
+                onClick={openRow}
               >
                 <FoodTile className="mike-food-thumb" id={e.foodId} name={e.name} size={44} radius={13} customMeal={isQuick} />
                 <span className="mike-food-identity">
@@ -1267,6 +1289,7 @@ function FoodList({
               </button>
               <FavouriteStar foodId={e.foodId} name={e.name} qualifier={e.qualifier} />
               </div>
+              )}
             </SwipeableFoodRow>
             <DiaryMoveActions entry={e} id={actionsId} hidden={tabHidden} />
           </div>
