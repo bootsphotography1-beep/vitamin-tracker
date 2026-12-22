@@ -1277,13 +1277,13 @@
     "Allow Bluetooth": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:157"
+        "components/train/WearableConnect.tsx:166"
       ]
     },
     "Allow Bluetooth access on your iPhone to find nearby wearables.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:164"
+        "components/train/WearableConnect.tsx:173"
       ]
     },
     "Allow Bluetooth for Mike in Settings.": {
@@ -1301,7 +1301,7 @@
     "Allow heart rate access for automatic set logging.": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:82"
+        "components/train/useHeartRate.ts:101"
       ]
     },
     "Allow notifications for Mike in your browser’s site settings.": {
@@ -1481,7 +1481,7 @@
     "Another app connected to your band can hide it. Close that app, or turn its heart rate sharing off and back on.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:226"
+        "components/train/WearableConnect.tsx:235"
       ]
     },
     "Another device changed some of these first, so your version is kept here, not sent. Your edit replaced a version from another device for the rest; that version is kept here too.": {
@@ -1646,7 +1646,7 @@
     "Apple Health unavailable": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:327"
+        "components/train/useHeartRate.ts:346"
       ]
     },
     "Apple Health will set your activity level": {
@@ -1694,13 +1694,13 @@
     "Apple Watch is unavailable.": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:90"
+        "components/train/useHeartRate.ts:109"
       ]
     },
     "Apple Watch unavailable": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:327"
+        "components/train/useHeartRate.ts:346"
       ]
     },
     "Apple didn’t confirm, so your account wasn’t deleted.": {
@@ -2631,7 +2631,7 @@
     "Bluetooth unavailable": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:158"
+        "components/train/WearableConnect.tsx:167"
       ]
     },
     "Bluetooth wearable": {
@@ -2644,8 +2644,8 @@
     "Bluetooth wearables": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:197",
-        "components/train/WearableConnect.tsx:200"
+        "components/train/WearableConnect.tsx:206",
+        "components/train/WearableConnect.tsx:209"
       ]
     },
     "Bluetooth wearables need the iPhone app.": {
@@ -3205,7 +3205,7 @@
     "Cancel scan": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:168"
+        "components/train/WearableConnect.tsx:177"
       ]
     },
     "Carbohydrate": {
@@ -3387,7 +3387,7 @@
     "Check Mike on Apple Watch": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:344"
+        "components/train/useHeartRate.ts:363"
       ]
     },
     "Check device storage and try again.": {
@@ -3472,13 +3472,13 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/AppleHealthPanel.tsx:431",
-        "components/train/useHeartRate.ts:79"
+        "components/train/useHeartRate.ts:98"
       ]
     },
     "Checking Bluetooth…": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:164"
+        "components/train/WearableConnect.tsx:173"
       ]
     },
     "Checking barcode…": {
@@ -3760,7 +3760,7 @@
     "Choose an exercise during a Mike workout to detect sets. Check your reps and weight.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:156"
+        "components/train/WearableConnect.tsx:165"
       ]
     },
     "Choose an image containing a barcode, or enter the printed digits.": {
@@ -3839,7 +3839,7 @@
     "Choose the device broadcasting your heart rate.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:161"
+        "components/train/WearableConnect.tsx:170"
       ]
     },
     "Choose the type": {
@@ -4075,7 +4075,7 @@
     "Close wearable setup": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:201"
+        "components/train/WearableConnect.tsx:210"
       ]
     },
     "Close-grip bench press": {
@@ -4399,7 +4399,7 @@
       "refs": [
         "components/ConnectedAgentsScreen.tsx:135",
         "components/train/HealthWorkouts.tsx:45",
-        "components/train/WearableConnect.tsx:214"
+        "components/train/WearableConnect.tsx:223"
       ]
     },
     "Connect Apple Health": {
@@ -4426,13 +4426,13 @@
     "Connect a Bluetooth wearable": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:193"
+        "components/train/WearableConnect.tsx:202"
       ]
     },
     "Connect a wearable in Train": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:327"
+        "components/train/useHeartRate.ts:346"
       ]
     },
     "Connect an agent": {
@@ -4445,7 +4445,7 @@
     "Connect via Bluetooth": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:193"
+        "components/train/WearableConnect.tsx:202"
       ]
     },
     "Connect your AI": {
@@ -4471,7 +4471,7 @@
       "refs": [
         "components/more/AppleHealthSettings.tsx:152",
         "components/more/moreModel.ts:91",
-        "components/train/WearableConnect.tsx:181"
+        "components/train/WearableConnect.tsx:190"
       ]
     },
     "Connected agents": {
@@ -4491,7 +4491,7 @@
     "Connected · Live set detection": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:193"
+        "components/train/WearableConnect.tsx:202"
       ]
     },
     "Connected · last active {when}": {
@@ -4536,13 +4536,13 @@
       "refs": [
         "components/ChartsBodyCards.tsx:226",
         "components/nutrition-setup/AppleHealthPanel.tsx:336",
-        "components/train/WearableConnect.tsx:160"
+        "components/train/WearableConnect.tsx:169"
       ]
     },
     "Connection interrupted": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:159"
+        "components/train/WearableConnect.tsx:168"
       ]
     },
     "Contains {items}": {
@@ -5131,7 +5131,7 @@
     "Couldn’t request access. Check Apple Health settings.": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:107"
+        "components/train/useHeartRate.ts:126"
       ]
     },
     "Couldn’t restore purchases. Try again.": {
@@ -6241,7 +6241,7 @@
     "Disconnect": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:232"
+        "components/train/WearableConnect.tsx:241"
       ]
     },
     "Dismiss": {
@@ -6319,7 +6319,7 @@
     "Don’t see yours?": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:222"
+        "components/train/WearableConnect.tsx:231"
       ]
     },
     "Dose": {
@@ -7958,7 +7958,7 @@
     "Fitbit Air: in the Google Health app, open your Fitbit Air and set Share heart rate to Always visible.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:225"
+        "components/train/WearableConnect.tsx:234"
       ]
     },
     "Fix results": {
@@ -9100,7 +9100,7 @@
       "part": "core",
       "refs": [
         "components/train/TrainSettings.tsx:128",
-        "components/train/WearableConnect.tsx:213"
+        "components/train/WearableConnect.tsx:222"
       ]
     },
     "Heart rate during sleep needs an Apple Watch worn to bed.": {
@@ -9118,19 +9118,19 @@
     "Heart rate live": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:359"
+        "components/train/useHeartRate.ts:378"
       ]
     },
     "Heart rate monitor": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:213"
+        "components/train/WearableConnect.tsx:222"
       ]
     },
     "Heart rate sharing may be off": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:213"
+        "components/train/WearableConnect.tsx:222"
       ]
     },
     "Heart rate source": {
@@ -9142,7 +9142,7 @@
     "Heart rate unavailable": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:344"
+        "components/train/useHeartRate.ts:363"
       ]
     },
     "Heart rate × stage": {
@@ -10129,7 +10129,7 @@
     "Install Mike on your paired Apple Watch. Starting a workout opens Mike on your watch for live readings.": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:89"
+        "components/train/useHeartRate.ts:108"
       ]
     },
     "Instruction text fallback": {
@@ -10320,7 +10320,7 @@
     "Keep the band charged and close to this iPhone.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:227"
+        "components/train/WearableConnect.tsx:236"
       ]
     },
     "Keep the meal name under 60 characters.": {
@@ -10338,7 +10338,8 @@
     "Keep the wearable close and check that heart rate broadcasting is on.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:159"
+        "components/train/WearableConnect.tsx:159",
+        "components/train/WearableConnect.tsx:168"
       ]
     },
     "Keep this screen open. This can take a few seconds.": {
@@ -10440,13 +10441,13 @@
     "Keep your wearable nearby and turn on heart rate broadcasting.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:163"
+        "components/train/WearableConnect.tsx:172"
       ]
     },
     "Keep your wearable nearby while Mike connects to heart rate.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:160"
+        "components/train/WearableConnect.tsx:169"
       ]
     },
     "Keep your wearable nearby.": {
@@ -11115,7 +11116,7 @@
     "Live Apple Health readings are unavailable.": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:76"
+        "components/train/useHeartRate.ts:95"
       ]
     },
     "Liver, eggs, dairy, carrots, sweet potatoes, and dark leafy greens.": {
@@ -11583,7 +11584,7 @@
     "Looking for wearables…": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:163",
+        "components/train/WearableConnect.tsx:172",
         "components/train/useHeartRate.ts:18"
       ]
     },
@@ -12338,7 +12339,7 @@
     "Manage Bluetooth wearable": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:193"
+        "components/train/WearableConnect.tsx:202"
       ]
     },
     "Manage in App Store": {
@@ -12356,7 +12357,7 @@
     "Manage wearable": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:181"
+        "components/train/WearableConnect.tsx:190"
       ]
     },
     "Manage your subscription in Settings › Apple Account › Subscriptions.": {
@@ -12831,7 +12832,7 @@
     "Mike can use your live heart rate to mark sets as you train. You enter reps and weight.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:192"
+        "components/train/WearableConnect.tsx:201"
       ]
     },
     "Mike can use your workouts and active energy to estimate your daily calorie needs.": {
@@ -13602,7 +13603,7 @@
     "Nearby wearables": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:161"
+        "components/train/WearableConnect.tsx:170"
       ]
     },
     "Negative tare for jars": {
@@ -14037,6 +14038,12 @@
         "components/GlucoseCharts.tsx:287"
       ]
     },
+    "No heart rate from your wearable": {
+      "part": "core",
+      "refs": [
+        "components/train/useHeartRate.ts:31"
+      ]
+    },
     "No heart rate recorded for this night.": {
       "part": "core",
       "refs": [
@@ -14234,7 +14241,7 @@
     "No wearables found": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:162"
+        "components/train/WearableConnect.tsx:171"
       ]
     },
     "No weigh-ins logged yet.": {
@@ -15152,7 +15159,7 @@
     "Open iPhone Settings → Privacy & Security → Bluetooth and turn on access for Mike.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:157"
+        "components/train/WearableConnect.tsx:166"
       ]
     },
     "Open recipe": {
@@ -17611,7 +17618,7 @@
     "Requesting access…": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:99"
+        "components/train/useHeartRate.ts:118"
       ]
     },
     "Required": {
@@ -18455,7 +18462,7 @@
       "part": "core",
       "refs": [
         "components/BarcodeScan.tsx:533",
-        "components/train/WearableConnect.tsx:168"
+        "components/train/WearableConnect.tsx:177"
       ]
     },
     "Scan barcode": {
@@ -18470,7 +18477,7 @@
     "Scan for wearables": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:181"
+        "components/train/WearableConnect.tsx:190"
       ]
     },
     "Scatter toasted sunflower seeds over the avocado for savory crunch.": {
@@ -19143,7 +19150,7 @@
     "Set {number} auto-logged": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:178"
+        "components/train/useHeartRate.ts:197"
       ]
     },
     "Sets and reps stay in Mike. Your Apple Health workout won’t change.": {
@@ -23177,25 +23184,27 @@
     "Turn on Bluetooth in iPhone Settings, then try again.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:158"
+        "components/train/WearableConnect.tsx:167"
       ]
     },
     "Turn on HR Broadcast for your WHOOP in the WHOOP app (Device settings), then try again.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:149"
+        "components/train/WearableConnect.tsx:149",
+        "components/train/WearableConnect.tsx:156"
       ]
     },
     "Turn on Share heart rate (Always visible) for your Fitbit Air in the Google Health app, then try again.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:151"
+        "components/train/WearableConnect.tsx:151",
+        "components/train/WearableConnect.tsx:158"
       ]
     },
     "Turn on heart rate broadcasting and try again. On WHOOP, look for HR Broadcast.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:162"
+        "components/train/WearableConnect.tsx:171"
       ]
     },
     "Turn on notifications in iOS Settings to get your daily reminder.": {
@@ -23712,7 +23721,7 @@
     "Using another wearable?": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:190"
+        "components/train/WearableConnect.tsx:199"
       ]
     },
     "Using the recommended {kcal} kcal": {
@@ -24196,7 +24205,7 @@
     "WHOOP: in the WHOOP app, open Device settings and turn on HR Broadcast.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:224"
+        "components/train/WearableConnect.tsx:233"
       ]
     },
     "Wait until your forearms nearly touch your hips before hinging into the next backswing.": {
@@ -24208,7 +24217,7 @@
     "Waiting for Apple Watch": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:338"
+        "components/train/useHeartRate.ts:357"
       ]
     },
     "Waiting for Apple…": {
@@ -24221,7 +24230,7 @@
       "part": "core",
       "refs": [
         "components/train/useHeartRate.ts:25",
-        "components/train/useHeartRate.ts:338"
+        "components/train/useHeartRate.ts:357"
       ]
     },
     "Walk": {
@@ -24269,7 +24278,7 @@
     "Want hands-free set logging?": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:191"
+        "components/train/WearableConnect.tsx:200"
       ]
     },
     "Warm black beans with chili powder, cumin, and a squeeze of lime for 3 minutes.": {
@@ -25851,7 +25860,7 @@
     "You’re connected": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:154"
+        "components/train/WearableConnect.tsx:163"
       ]
     },
     "You’re in track-only mode, so I don’t set a calorie target. I’ll keep tracking what you log.": {
@@ -27856,7 +27865,7 @@
     "{count} sets auto-logged": {
       "part": "core",
       "refs": [
-        "components/train/useHeartRate.ts:179"
+        "components/train/useHeartRate.ts:198"
       ]
     },
     "{count} this week": {
@@ -29085,7 +29094,7 @@
     "{name} is a scale, not a heart rate wearable, so it can’t pair with Mike directly. Weight can reach Mike through Apple Health if the scale’s own app shares it there.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:218"
+        "components/train/WearableConnect.tsx:227"
       ]
     },
     "{name} is no longer available, so nothing was logged.": {
@@ -29097,7 +29106,7 @@
     "{name} is ready. Choose an exercise during a Mike workout to detect sets. Check your reps and weight.": {
       "part": "core",
       "refs": [
-        "components/train/WearableConnect.tsx:155"
+        "components/train/WearableConnect.tsx:164"
       ]
     },
     "{name} options": {

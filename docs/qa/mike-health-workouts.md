@@ -42,6 +42,15 @@ The [Train footer and scanner](../../src/components/train/WearableConnect.tsx) a
 3. Enable HR Broadcast on WHOOP or use a compatible monitor. Check that the pulse animation accompanies scanning, device names update without duplicate rows and a device only shows as connected after subscribing. Test reduced motion and a long device name.
 4. Start a Mike workout, choose an exercise, and compare set detections and undo with actual work and rest. Test canceling a different pairing attempt while using Apple Health or Apple Watch. Verify disconnect, reconnect and a workout continuing after the sheet closes.
 
+### Fitbit
+
+Mike reads a Fitbit over standard Bluetooth heart rate only. There is no Fitbit or Google Health account link, so no OAuth scope, token or server is involved, and a Fitbit that syncs to its own app is not yet sharing with Mike.
+
+1. In Google Health, open the band and turn on **Share heart rate** and **Always visible**. On a Charge 6, start sharing from the band and accept its prompt. Close other apps that use the band.
+2. Pair in Mike, start a workout and confirm **Heart rate live** within a few seconds. Leave it for five minutes and confirm it does not fall back to **Waiting for heart rate**.
+3. Turn sharing off. Within about 20 seconds Mike stops claiming live detection: it shows **No heart rate from your wearable** or **Connecting to wearable…**. Turn sharing on and confirm readings return without pairing again.
+4. Do three sets with full rests and compare the detected sets. Note the model and roughly how often the band sends readings; a band slower than one reading every 12 seconds shows a live rate but cannot detect sets.
+
 ### Locked phone and connection drops
 
 For a Bluetooth monitor, native code detects sets in the foreground and background, so there is one detector to test. [HeartStrapEngine.swift](../../native/ios/App/App/HeartStrapEngine.swift) keeps the connection, [WorkoutSetRecorder.swift](../../native/ios/App/App/WorkoutSetRecorder.swift) stores detected sets until Train has merged them, and [HeartRateDetector.swift](../../native/ios/App/App/HeartRateDetector.swift) must match [heartRateDetector.ts](../../src/lib/train/heartRateDetector.ts). After changing either detector, run `node scripts/heart-rate-vectors.mjs`, the Vitest suite and, on a Mac, `native/ios/HeartRateTests/run.sh`. Workouts are still started and finished by hand. Apple Watch and Apple Health detection still needs Mike in the foreground.

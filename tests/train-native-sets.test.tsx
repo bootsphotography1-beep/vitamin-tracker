@@ -380,4 +380,22 @@ describe("native strap set logging", () => {
     expect(strap.setKeepAwake).toHaveBeenCalledTimes(2);
     expect(strap.setKeepAwake).toHaveBeenLastCalledWith({ on: false });
   });
+
+  it("tells the lifter when the connected strap sends no heart rate", async () => {
+    await renderNative({ draft: makeDraft() });
+    await act(async () => { document.querySelector<HTMLElement>(".tr-bubble-main")!.click(); });
+    const header = () => document.querySelector(".tr-header")?.textContent;
+    vi.useFakeTimers();
+    try {
+      await act(async () => strap.emit("status", { state: "disconnected", id: "strap-1" }));
+      await act(async () => strap.emit("status", { state: "connected", id: "strap-1" }));
+      expect(header()).toContain("Waiting for heart rate");
+      await act(async () => { vi.advanceTimersByTime(21_000); });
+      expect(header()).toContain("No heart rate from your wearable");
+      await act(async () => strap.emit("heartRate", { t: Date.now(), bpm: 72 }));
+      expect(header()).toContain("Heart rate live");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -25,6 +25,11 @@ const strapMessages: Record<Status["state"], string> = {
   waiting: msg("Waiting for heart rate"),
 };
 
+/** A strap can be linked and still send nothing: heart rate sharing is off in
+ * its app, or another app holds it. After this long, say so. */
+const SILENT_AFTER_MS = 20_000;
+export const noReadings = msg("No heart rate from your wearable");
+
 export function useStrap(config: Source, onDrop?: () => void, connect = true) {
   const strap = config?.source === "strap" ? heartRatePlugins().strap : undefined;
   const id = config?.strapId;
@@ -57,7 +62,21 @@ export function useStrap(config: Source, onDrop?: () => void, connect = true) {
     const release = connect && id && acquireStrap(strap, id, failed);
     return () => { current = false; live.current = { state: "idle" }; onDrop?.(); remove(); if (release) release(); };
   }, [config?.source, strap, id, onDrop, connect]);
-  return { strap, status, report, live };
+  const linked = !!id && statusLinked(status, id);
+  const [silent, setSilent] = useState(false);
+  useEffect(() => {
+    setSilent(false);
+    if (!strap || !linked) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const wait = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setSilent(true), SILENT_AFTER_MS);
+    };
+    wait();
+    const remove = listen(strap, "heartRate", () => { setSilent(false); wait(); }, () => {});
+    return () => { clearTimeout(timer); remove(); };
+  }, [strap, id, linked]);
+  return { strap, status, report, live, silent };
 }
 
 export function useHeartRateSettings(config: Source) {
@@ -135,7 +154,7 @@ export function useWorkoutHeartRate(
     acceptAfter.current = Date.now();
     detector.current?.cancelEffort();
   }, []);
-  const { strap, status, live } = useStrap(config, onStrapDrop);
+  const { strap, status, live, silent } = useStrap(config, onStrapDrop);
   const [message, setMessage] = useState("");
   const [access, refresh] = useState(0);
   const undo = useUndoToastOptional();
@@ -414,6 +433,7 @@ export function useWorkoutHeartRate(
     };
   }, [source, id, draftId, strap, access, setData]);
 
-  const raw = source === "strap" && id && status.state !== "connected" ? strapMessages[status.state] : message;
+  const raw = source === "strap" && id && status.state !== "connected" ? strapMessages[status.state]
+    : source === "strap" && silent ? noReadings : message;
   return raw ? t(raw) : "";
 }

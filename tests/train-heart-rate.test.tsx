@@ -488,9 +488,11 @@ describe("Train heart rate", () => {
     await render({ source: "strap", strapId: "id1" }, true);
     expect(strap.connect).toHaveBeenCalledOnce();
     act(() => strap.emit("status", { state: "connected", id: "id1", name: "Chest strap" }));
+    // The workout holds two (its readings and the silent-strap watch), settings one.
+    expect(strap.count("heartRate")).toBe(3);
     await click(document.querySelector(".tr-detail-back"));
     expect(strap.disconnect).not.toHaveBeenCalled();
-    expect(strap.count("heartRate")).toBe(1);
+    expect(strap.count("heartRate")).toBe(2);
     spike(strap);
     await click(document.querySelector(".tr-bubble-main"));
     expect(readTraining().draft?.lifts[0].rows[0].done).toBeTruthy();
