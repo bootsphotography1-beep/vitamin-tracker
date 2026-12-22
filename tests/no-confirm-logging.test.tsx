@@ -80,9 +80,12 @@ describe("logging asks no questions", () => {
       // The amount is typed between − and +, beside its unit.
       expect(app.container.querySelector('[data-testid="portion-amount-input"]')).not.toBeNull();
       expect(app.container.querySelector('[data-testid="portion-unit-select"]')).not.toBeNull();
-      // An existing entry shows no vitamins / full nutrition sections.
-      expect(app.container.querySelector('[data-testid="portion-micros-toggle"]')).toBeNull();
-      expect(app.container.querySelector('[data-testid="portion-full-nutrition-toggle"]')).toBeNull();
+      expect(app.container.querySelector(".ins-micro-row")).toBeTruthy();
+      const full = app.container.querySelector('[data-testid="portion-full-nutrition-toggle"]')!;
+      expect(full.getAttribute("aria-expanded")).toBe("true");
+      expect(app.container.querySelector(".ins-full-body")?.textContent).toContain("Total fat");
+      click(full);
+      expect(full.getAttribute("aria-expanded")).toBe("false");
       expect(app.container.querySelector('[data-testid="portion-summary-caption"]')?.textContent).toMatch(/^For 80\sg$/);
       expect(app.container.querySelector('[data-testid="ql-micros"]')).toBeNull();
       expect(app.container.querySelector(".v7-when-pill")).toBeNull();

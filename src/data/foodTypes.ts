@@ -2,7 +2,10 @@ import type { NutrientId } from "./nutrients";
 import type { LabelRegion } from "../lib/labelRegion";
 
 /** Nutrient amounts per 100 g. Missing values are `null` (unknown), never 0. */
-export type NutrientRecord = Partial<Record<NutrientId, number>>;
+export type NutrientRecord = Partial<Record<NutrientId, number>> & {
+  /** Energy calculation metadata only. Not a tracked nutrient or a daily target. */
+  polyols?: number;
+};
 
 export interface Serving {
   label: string;

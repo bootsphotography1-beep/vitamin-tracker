@@ -1,3 +1,4 @@
+import { foodEnergy } from "../../foodEnergy.ts";
 import type { SourceRecord, SubmittedFood } from "../types.ts";
 import { canonicalizeGtin } from "../normalize.ts";
 import { cached, requestJson, stableHash } from "./shared.ts";
@@ -25,16 +26,23 @@ const NUTRIENTS: Record<string, string> = {
 export function mapUsdaRecord(raw: FdcItem): SourceRecord | null {
   if (!Number.isInteger(raw.fdcId) || !raw.fdcId || !raw.description?.trim()) return null;
   const per100g: Record<string, number> = {};
+  let energyKj: number | undefined;
   for (const nutrient of raw.foodNutrients ?? []) {
     const key = nutrient.nutrientNumber ? NUTRIENTS[nutrient.nutrientNumber] : undefined;
-    if (!key || typeof nutrient.value !== "number" || !Number.isFinite(nutrient.value) || nutrient.value < 0) continue;
+    if (typeof nutrient.value !== "number" || !Number.isFinite(nutrient.value) || nutrient.value < 0) continue;
     const unit = (nutrient.unitName ?? "").toUpperCase();
-    if (key === "energy" && unit === "KJ") continue;
+    if (nutrient.nutrientNumber === "268" || (key === "energy" && unit === "KJ")) {
+      energyKj = nutrient.value;
+      continue;
+    }
+    if (!key) continue;
     let value = nutrient.value;
     if (key === "vitaminD" && unit === "IU") value /= 40;
     if (key === "energy" && per100g.energy !== undefined && nutrient.nutrientNumber !== "208") continue;
     per100g[key] = value;
   }
+  const kcal = foodEnergy({ ...per100g, energyKj }, raw.description);
+  if (kcal !== undefined) per100g.energy = kcal;
   const servingGrams = raw.servingSizeUnit?.toLowerCase() === "g" && typeof raw.servingSize === "number" && raw.servingSize > 0
     ? raw.servingSize : 100;
   return {

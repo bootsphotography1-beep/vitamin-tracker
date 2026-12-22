@@ -76,7 +76,7 @@
     "% daily value": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:946",
+        "components/PortionScreen.tsx:934",
         "components/v7/MicroList.tsx:14"
       ]
     },
@@ -1381,8 +1381,8 @@
     "Amount (g)": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:706",
-        "components/PortionScreen.tsx:853"
+        "components/PortionScreen.tsx:709",
+        "components/PortionScreen.tsx:843"
       ]
     },
     "Amount ({unit})": {
@@ -2095,7 +2095,7 @@
     "Back to search": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:721",
+        "components/PortionScreen.tsx:724",
         "components/supplements/LogSupplementSheet.tsx:522"
       ]
     },
@@ -3074,7 +3074,7 @@
     "Calories and macros": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:820",
+        "components/PortionScreen.tsx:823",
         "components/firstmeal/BuildingYourDay.tsx:89"
       ]
     },
@@ -4526,7 +4526,7 @@
     "Contains {items}": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:792"
+        "components/PortionScreen.tsx:795"
       ]
     },
     "Contains {list}": {
@@ -4826,7 +4826,7 @@
     "Correct package values": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:783"
+        "components/PortionScreen.tsx:786"
       ]
     },
     "Could not read that backup file.": {
@@ -5933,8 +5933,8 @@
     "Delete entry": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:806",
-        "components/PortionScreen.tsx:843"
+        "components/PortionScreen.tsx:809",
+        "components/PortionScreen.tsx:973"
       ]
     },
     "Delete plan": {
@@ -5990,8 +5990,8 @@
     "Deletes right away. Undo shows on Today for a few seconds.": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:808",
-        "components/PortionScreen.tsx:845"
+        "components/PortionScreen.tsx:811",
+        "components/PortionScreen.tsx:975"
       ]
     },
     "Deleting your account": {
@@ -6856,7 +6856,7 @@
     "Edit entry": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:726"
+        "components/PortionScreen.tsx:729"
       ]
     },
     "Edit ingredients and portions": {
@@ -6936,7 +6936,7 @@
     "Editing {date}": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:796"
+        "components/PortionScreen.tsx:799"
       ]
     },
     "Eggs": {
@@ -8057,7 +8057,7 @@
       "part": "core",
       "refs": [
         "components/PackageScan.tsx:623",
-        "components/PortionScreen.tsx:726"
+        "components/PortionScreen.tsx:729"
       ]
     },
     "Food diary": {
@@ -8258,8 +8258,8 @@
     "For {amount}": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:705",
-        "components/PortionScreen.tsx:735"
+        "components/PortionScreen.tsx:708",
+        "components/PortionScreen.tsx:738"
       ]
     },
     "Forearms": {
@@ -8540,8 +8540,8 @@
     "Full nutrition": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:964",
-        "components/PortionScreen.tsx:966"
+        "components/PortionScreen.tsx:952",
+        "components/PortionScreen.tsx:954"
       ]
     },
     "Full setup steps": {
@@ -9682,7 +9682,7 @@
     "How to measure this": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:878"
+        "components/PortionScreen.tsx:868"
       ]
     },
     "How to use a food scale": {
@@ -11488,7 +11488,7 @@
     "Logged to {meal} · {when}": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:832"
+        "components/PortionScreen.tsx:835"
       ]
     },
     "Logged {name}": {
@@ -12405,8 +12405,8 @@
     "Meal": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:904",
-        "components/PortionScreen.tsx:909",
+        "components/PortionScreen.tsx:894",
+        "components/PortionScreen.tsx:899",
         "components/SearchScreen.tsx:1177"
       ],
       "more": 5
@@ -14159,7 +14159,7 @@
     "No vitamins or minerals reported for this amount.": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:961"
+        "components/PortionScreen.tsx:949"
       ]
     },
     "No wearables found": {
@@ -15630,7 +15630,7 @@
     "Photo of {name}": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:745"
+        "components/PortionScreen.tsx:748"
       ]
     },
     "Pick a split for your macro targets.": {
@@ -18667,19 +18667,19 @@
       "part": "core",
       "refs": [
         "components/PackageScan.tsx:626",
-        "components/PortionScreen.tsx:654"
+        "components/PortionScreen.tsx:657"
       ]
     },
     "Serving Size": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:870"
+        "components/PortionScreen.tsx:860"
       ]
     },
     "Serving Size: {unit}": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:884"
+        "components/PortionScreen.tsx:874"
       ]
     },
     "Serving amount": {
@@ -19862,7 +19862,7 @@
       "refs": [
         "components/firstmeal/firstMealFormat.ts:12",
         "lib/mealDisplay.ts:11",
-        "lib/nutrition.ts:53"
+        "lib/nutrition.ts:56"
       ]
     },
     "Snap your hips powerfully forward and squeeze your glutes and abs to project the kettlebell forward up to roughly chest height with straight arms.": {
@@ -21884,7 +21884,7 @@
     "That works out to {rounded} kcal per 100 g, which is not possible. Check the serving amount and unit, and the calories.": {
       "part": "core",
       "refs": [
-        "lib/nutritionPlausibility.ts:54"
+        "lib/nutritionPlausibility.ts:10"
       ]
     },
     "That's part of Premium, which is included for founding members.": {
@@ -21956,7 +21956,7 @@
     "The calories do not match the protein, carbs and fat ({rounded} kcal per 100 g). Check the serving amount and the numbers.": {
       "part": "core",
       "refs": [
-        "lib/nutritionPlausibility.ts:55"
+        "lib/nutritionPlausibility.ts:11"
       ]
     },
     "The custom food is not readable yet.": {
@@ -22540,7 +22540,7 @@
     "Time logged": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:923"
+        "components/PortionScreen.tsx:913"
       ]
     },
     "Time of day": {
@@ -23988,8 +23988,8 @@
     "Vitamins and minerals": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:943",
-        "components/PortionScreen.tsx:945"
+        "components/PortionScreen.tsx:931",
+        "components/PortionScreen.tsx:933"
       ]
     },
     "Vitamins and minerals for this portion": {
@@ -24037,7 +24037,7 @@
     "Volume": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:656",
+        "components/PortionScreen.tsx:659",
         "components/train/PastLifts.tsx:617",
         "components/train/TrainScreen.tsx:193"
       ]
@@ -24045,7 +24045,7 @@
     "Volume estimate uses water weight (~1 g/ml) for this food — use g, oz, or a package serving for exact weight.": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:891"
+        "components/PortionScreen.tsx:881"
       ]
     },
     "Volume is weight × reps for one set or the total across your working sets for that exercise.": {
@@ -25833,47 +25833,47 @@
     "barcode lookup URL is invalid": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:545"
+        "lib/barcodeLookup.ts:552"
       ]
     },
     "barcode lookup cancelled": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:493"
+        "lib/barcodeLookup.ts:500"
       ]
     },
     "barcode lookup could not be reached": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:470",
-        "lib/barcodeLookup.ts:535",
-        "lib/barcodeLookup.ts:537"
+        "lib/barcodeLookup.ts:477",
+        "lib/barcodeLookup.ts:542",
+        "lib/barcodeLookup.ts:544"
       ],
       "more": 1
     },
     "barcode lookup is temporarily unavailable": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:578"
+        "lib/barcodeLookup.ts:585"
       ]
     },
     "barcode lookup is unavailable offline": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:446"
+        "lib/barcodeLookup.ts:453"
       ]
     },
     "barcode lookup returned an unexpected response": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:588",
-        "lib/barcodeLookup.ts:606"
+        "lib/barcodeLookup.ts:595",
+        "lib/barcodeLookup.ts:613"
       ]
     },
     "barcode lookup returned an unreadable response": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:585"
+        "lib/barcodeLookup.ts:592"
       ]
     },
     "bell peppers, citrus, strawberries, kiwi, broccoli": {
@@ -26183,7 +26183,7 @@
     "g (grams)": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:628"
+        "components/PortionScreen.tsx:631"
       ]
     },
     "g avg": {
@@ -26213,7 +26213,7 @@
     "grams": {
       "part": "core",
       "refs": [
-        "components/PortionScreen.tsx:649",
+        "components/PortionScreen.tsx:652",
         "components/firstmeal/FirstMealTargetsReveal.tsx:242",
         "components/nutrition-setup/DailyTargetsScreen.tsx:436"
       ]
@@ -26492,9 +26492,9 @@
     "no product matched this barcode": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:408",
-        "lib/barcodeLookup.ts:533",
-        "lib/barcodeLookup.ts:592"
+        "lib/barcodeLookup.ts:415",
+        "lib/barcodeLookup.ts:540",
+        "lib/barcodeLookup.ts:599"
       ],
       "more": 1
     },
@@ -26876,7 +26876,7 @@
     "the barcode was rejected": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:567"
+        "lib/barcodeLookup.ts:574"
       ]
     },
     "the prior period": {

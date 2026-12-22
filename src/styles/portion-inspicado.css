@@ -99,7 +99,7 @@
 }
 .ins-dock-amount .ins-dock-step {
   display: grid; place-items: center; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 22px;
-  background: var(--ins-bg); color: var(--ins-ink); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: opacity 160ms ease;
+  background: var(--ins-bg); color: var(--ins-ink); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: opacity 160ms cubic-bezier(0.65, 0, 0.35, 1);
 }
 .ins-dock-step:active:not(:disabled) { opacity: 0.6; }
 .ins-dock-step:disabled { opacity: 0.4; cursor: default; }
@@ -156,7 +156,26 @@
 .phone-route-footer .ins-dock .ins-dock-meal .v7-dropdown.v7-dropdown { --ins-dock-below: 304px; }
 .phone-shell[data-route="portion"] .phone-route-footer:has(.ins-dock) .portion-commit-lane.portion-commit-lane { width: 100%; max-width: none; margin: 0; padding: 0; }
 .phone-shell[data-route="portion"] .phone-route-footer:has(.ins-dock) .btn.btn-dominant { width: 100%; max-width: none; height: 56px; min-height: 56px; border-radius: 28px; font-size: 17px; }
-.food-detail .ins-detail-body .v7-portion-delete { margin-top: 16px; }
+.food-detail .ins-detail-sections .v7-portion-delete { margin: 16px 0 24px; }
+
+/* Keep the content mounted so both opening and closing follow the same curve. */
+.ins-disclosure .ins-reveal { display: grid; grid-template-rows: 1fr; }
+.ins-disclosure .ins-reveal > div { min-height: 0; overflow: hidden; }
+.ins-disclosure .ins-reveal[aria-hidden="true"] { grid-template-rows: 0fr; opacity: 0; }
+.ins-disclosure-note[aria-hidden="true"] { opacity: 0; }
+.ins-disclosure-head[aria-expanded="true"] svg { transform: rotate(180deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .ins-disclosure .ins-reveal {
+    transition: grid-template-rows 280ms cubic-bezier(0.65, 0, 0.35, 1), opacity 280ms cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  .ins-disclosure-head svg { transition: transform 280ms cubic-bezier(0.65, 0, 0.35, 1); }
+  .ins-disclosure-note { transition: opacity 280ms cubic-bezier(0.65, 0, 0.35, 1); }
+  .ins-dock .v7-amount-value { transition: box-shadow 160ms cubic-bezier(0.65, 0, 0.35, 1); }
+  .ins-detail-top button, .ins-detail-sections button, .ins-dock button, .phone-route-footer:has(.ins-dock) .btn {
+    transition: opacity 160ms cubic-bezier(0.65, 0, 0.35, 1), background-color 160ms cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  .ins-detail-top button:active, .ins-detail-sections button:active, .ins-dock button:active { opacity: 0.65; }
+}
 
 /* The page scrolls clear of the bar. */
 .food-detail:has(> .ins-detail-top) { padding-bottom: 0; }

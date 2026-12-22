@@ -1,4 +1,5 @@
-import { mapOffProduct, type OffItem } from "../../supabase/functions/off-barcode/off";
+import { fillFoodEnergy, foodEnergy } from "../../supabase/functions/_shared/foodEnergy";
+import { mapOffProduct, offEnergy, type OffItem } from "../../supabase/functions/off-barcode/off";
 import { webRoutingAvailable } from "./webRoutes";
 import { isLabelRegion } from "./labelRegion";
 import type { ExclusionTag, Food, FoodDataset, NutrientRecord, Serving } from "../data/foodTypes";
@@ -28,7 +29,7 @@ const USDA_SEARCH_EDGE_FUNCTION = "usda-search";
 const OFF_SAL_SEARCH_URL = "https://search.openfoodfacts.org/search";
 const OFF_PRODUCT_URL = "https://world.openfoodfacts.org/api/v2/product";
 const OFF_SEARCH_URL = "https://world.openfoodfacts.org/cgi/search.pl";
-const SESSION_CACHE_PREFIX = "mike:online-food-search:v2:";
+const SESSION_CACHE_PREFIX = "mike:online-food-search:v3:";
 const MAX_CACHE_ENTRIES = 60;
 
 interface CapacitorHttpResponse {
@@ -429,19 +430,27 @@ export function mapFdcSearchItem(raw: FdcSearchFood): Food | null {
   }
 
   const per100g: NutrientRecord = {};
+  let energyKj: number | undefined;
   for (const n of fdcNutrientsOf(raw)) {
     if (typeof n.value !== "number" || !Number.isFinite(n.value) || n.value < 0) continue;
     const key = n.nutrientNumber ? FDC_NUTRIENT_NUMBER_MAP[String(n.nutrientNumber)] : undefined;
+    if (String(n.nutrientNumber) === "268" || (key === "energy" && n.unitName?.toUpperCase() === "KJ")) {
+      energyKj = n.value;
+      continue;
+    }
     if (!key) continue;
     const unit = (n.unitName ?? "").toUpperCase();
-    // Skip kJ energy rows — we track kcal (number 208) only.
-    if (key === "energy" && unit === "KJ") continue;
     // Vitamin D in IU → mcg (1 mcg = 40 IU).
     let val = n.value;
     if (key === "vitaminD" && unit === "IU") val = val / 40;
     // Only fill energy once (preferring 208 over Atwater 957/958).
     if (key === "energy" && per100g.energy !== undefined && String(n.nutrientNumber) !== "208") continue;
     per100g[key] = roundNutrient(val);
+  }
+
+  if (per100g.energy == null) {
+    const kcal = foodEnergy({ ...per100g, energyKj }, displayName, raw.ingredients);
+    if (kcal !== undefined) per100g.energy = roundNutrient(kcal);
   }
 
   // Require at least energy or one macronutrient so hollow records never pollute results.
@@ -546,24 +555,10 @@ export function mapOpenFoodFactsItem(raw: OffProduct): Food | null {
   servings.push({ label: "100 g", grams: 100 });
 
   const per100g: NutrientRecord = {};
-  const kcalDirect = readNum(nut, "energy-kcal_100g");
-  const kjDirect = readNum(nut, "energy-kj_100g");
-  const energy100g = readNum(nut, "energy_100g");
-  const energyUnit = typeof nut["energy_unit"] === "string" ? nut["energy_unit"].trim().toLowerCase() : "";
-  let kcal = kcalDirect;
-  if (kcal === undefined && kjDirect !== undefined) {
-    kcal = kjDirect / 4.184;
-  }
-  if (kcal === undefined && energy100g !== undefined) {
-    kcal = energyUnit === "kcal" ? energy100g : energy100g / 4.184;
-  }
-  if (kcal === undefined && primaryServing && primaryServing.grams >= 5) {
-    const kcalServing = readNum(nut, "energy-kcal_serving");
-    if (kcalServing !== undefined) {
-      kcal = (kcalServing / primaryServing.grams) * 100;
-    }
-  }
+  const kcal = offEnergy(nut, primaryServing && primaryServing.grams >= 5 ? primaryServing.grams : undefined);
   if (kcal !== undefined) per100g.energy = roundNutrient(kcal);
+  const polyols = readNum(nut, "polyols_100g");
+  if (polyols !== undefined) per100g.polyols = polyols;
   const protein = readNum(nut, "proteins_100g");
   if (protein !== undefined) per100g.protein = roundNutrient(protein);
   const fat = readNum(nut, "fat_100g");
@@ -586,6 +581,7 @@ export function mapOpenFoodFactsItem(raw: OffProduct): Food | null {
   if (vitCG !== undefined) per100g.vitaminC = roundNutrient(vitCG * 1000);
   const vitDG = readNum(nut, "vitamin-d_100g");
   if (vitDG !== undefined) per100g.vitaminD = roundNutrient(vitDG * 1_000_000);
+  fillFoodEnergy(per100g, displayName, raw.ingredients_text);
 
   if (
     per100g.energy === undefined &&
@@ -1081,10 +1077,14 @@ export function mapMobileProduct(item: OffItem, scan: ProductBarcode): Food | nu
     || typeof item.name !== "string" || !item.name.trim() || !item.per100g) return null;
   const per100g: NutrientRecord = {};
   for (const [key, value] of Object.entries(item.per100g)) {
-    if (Object.hasOwn(NUTRIENT_MAP, key) && typeof value === "number" && Number.isFinite(value) && value >= 0) per100g[key as NutrientId] = value;
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) continue;
+    if (key === "polyols" || key === "sugarAlcohols" || key === "sugarAlcohol") per100g.polyols = value;
+    else if (Object.hasOwn(NUTRIENT_MAP, key)) per100g[key as NutrientId] = value;
   }
   const brand = typeof item.brand === "string" ? cleanBrandText(item.brand) : undefined;
   const name = joinBrandAndTitle(brand, cleanBrandText(item.name));
+  const energy = foodEnergy(item.per100g, name, item.ingredients);
+  if (energy !== undefined) per100g.energy = energy;
   if (item.dose && (!item.supplement || !item.dose.values || typeof item.dose.label !== "string" ||
     !Object.entries(item.dose.values).every(([key, value]) => Object.hasOwn(NUTRIENT_MAP, key) && Number.isFinite(value) && value >= 0))) return null;
   if ((!Object.keys(per100g).length && !item.dose) ||

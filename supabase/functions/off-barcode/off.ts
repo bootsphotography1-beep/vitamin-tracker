@@ -1,3 +1,5 @@
+import { MAX_KCAL_PER_100G_ONLINE } from "../_shared/energyPlausibility.ts";
+import { fillFoodEnergy } from "../_shared/foodEnergy.ts";
 import { normalizeCode } from "../_shared/gtin.ts";
 
 export type LabelRegion = "US" | "CA" | "EU" | "AU";
@@ -22,6 +24,34 @@ const text = (v: unknown, max = 180) => typeof v === "string" ? v.replaceAll("\0
 function number(v: unknown) {
   if (typeof v === "string" && /^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(v.trim())) v = Number(v);
   return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined;
+}
+
+/** Validate each source before selecting it. OFF sometimes has impossible kcal
+ * alongside correct kJ. Generic normalized energy_100g and energy_serving are kJ. */
+export function offEnergy(n: Record<string, unknown>, size?: number): number | undefined {
+  // When a bad kcal unit also produced a bad kJ field, reject gross
+  // contradictions before persisting them (e.g. 454 kcal for 6 g of fibre).
+  const protein = number(n.proteins_100g);
+  const fat = number(n.fat_100g);
+  const carbs = number(n.carbohydrates_100g);
+  const invalidKcal = (number(n["energy-kcal_100g"]) ?? 0) > MAX_KCAL_PER_100G_ONLINE;
+  function usable(kcal: number) {
+    if (kcal > MAX_KCAL_PER_100G_ONLINE) return false;
+    if (!invalidKcal || protein == null || fat == null || carbs == null) return true;
+    const gross = 4 * (protein + carbs) + 9 * fat;
+    return kcal <= gross * 1.6 + 60 && kcal >= (4 * protein + 9 * fat) * 0.65;
+  }
+  for (const field of ["energy-kcal", "energy-kj", "energy"]) {
+    const divisor = field === "energy-kcal" ? 1 : 4.184;
+    const value = number(n[field + "_100g"]);
+    if (value !== undefined && usable(value / divisor)) return value / divisor;
+    const serving = number(n[field + "_serving"]);
+    if (size && Number.isFinite(size) && size > 0 && serving !== undefined) {
+      const scaled = serving * 100 / size / divisor;
+      if (usable(scaled)) return scaled;
+    }
+  }
+  return undefined;
 }
 
 const european = new Set("united-kingdom ireland france germany italy spain portugal netherlands belgium luxembourg austria switzerland denmark sweden finland norway poland czech-republic slovakia slovenia greece croatia hungary romania bulgaria malta cyprus latvia lithuania estonia european-union".split(" "));
@@ -100,11 +130,11 @@ export function mapOffProduct(raw: unknown, gtin14: string): OffItem | null {
     return serving === undefined ? undefined : serving * 100 / size;
   }
   function add(key: string, v: number | undefined, factor = 1) {
-    if (v === undefined || !Number.isFinite(v) || v > (key === "energy" ? 1000 : 100)) return;
+    if (v === undefined || !Number.isFinite(v) || v > (key === "energy" ? MAX_KCAL_PER_100G_ONLINE : 100)) return;
     per100g[key] = Number((v * factor).toPrecision(8));
   }
-  const kj = read("energy-kj") ?? read("energy");
-  add("energy", read("energy-kcal") ?? (kj === undefined ? undefined : kj / 4.184));
+  add("energy", offEnergy(n, size));
+  add("polyols", read("polyols"));
   for (const [field, [key, factor]] of massEntries) add(key, read(field), factor);
   if (per100g.sodium === undefined) add("sodium", read("salt"), 400);
   // A raw, unnormalised vitamin D value may be expressed in IU. A/E need
@@ -118,6 +148,7 @@ export function mapOffProduct(raw: unknown, gtin14: string): OffItem | null {
   if ((region === "EU" || region === "AU") && per100g.carbohydrates !== undefined && per100g.fiber !== undefined) {
     per100g.carbohydrates = Number((per100g.carbohydrates + per100g.fiber).toPrecision(8));
   }
+  fillFoodEnergy(per100g, name, text(raw.ingredients_text, 2000));
   if (![per100g.energy, per100g.protein, per100g.totalFat, per100g.carbohydrates].some(v => v !== undefined)
       && !dose && !(supplement && Object.values(per100g).some(v => v > 0))) return null;
   return {

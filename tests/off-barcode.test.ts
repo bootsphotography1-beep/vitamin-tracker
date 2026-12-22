@@ -73,6 +73,22 @@ describe("international barcode identity", () => {
 });
 
 describe("OFF product and cache", () => {
+  it("uses the good kJ field before caching Kirkland's broken kcal field and repairs old cache hits", async () => {
+    const product = { code: "0096619053988", product_name: "organic coconut water", serving_size: "330 ml",
+      nutriments: { "energy-kcal_100g": 5000, "energy-kcal_serving": 16500, "energy-kj_100g": 66.98,
+        carbohydrates_100g: 3.94, proteins_100g: 0, fat_100g: 0, fiber_100g: 0, potassium_100g: 0.1697 } };
+    const w = fixture(async () => response({ status: 1, product }));
+    const hit = await w.scan(product.code);
+    expect(hit.foods[0].per100g.energy).toBeCloseTo(66.98 / 4.184, 5);
+    const key = "00096619053988";
+    const stored = w.cache.get(key) as { product: { per100g: Record<string, number> } };
+    expect(stored.product.per100g.energy).toBe(hit.foods[0].per100g.energy);
+    delete stored.product.per100g.energy;
+    const old = await w.scan(product.code);
+    expect(old.cached).toBe(true);
+    expect(old.foods[0].per100g).toMatchObject({ energy: 15.76, potassium: 169.7 });
+  });
+
   it("tries other valid spellings, caches only the hit and retains the original source and serving", async () => {
     const w = fixture(async path => path.endsWith("/628110454447.json") ? response({ status: 1, product: beans }) : response({}, 404));
     const result = await w.scan("628110454447");

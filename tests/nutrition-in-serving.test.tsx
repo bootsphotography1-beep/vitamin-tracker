@@ -89,7 +89,7 @@ describe("NutritionInServing on the food detail screen", () => {
     const c = render(createElement(AppStateProvider, null, createElement(Harness, { desktop })));
     if (!desktop) {
       // On the phone the card sits inside the "Full nutrition" disclosure, closed by default.
-      expect(c.querySelector('[data-testid="nutrition-in-serving"]')).toBeNull();
+      expect(c.querySelector('[data-testid="nutrition-in-serving"]')?.closest('[aria-hidden="true"]')).toBeTruthy();
       const toggle = c.querySelector<HTMLButtonElement>('[data-testid="portion-full-nutrition-toggle"]')!;
       act(() => { toggle.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
     }

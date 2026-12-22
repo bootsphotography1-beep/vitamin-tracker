@@ -8,6 +8,8 @@
 /* GTIN                                                                        */
 /* -------------------------------------------------------------------------- */
 
+import { foodEnergy } from "../_shared/foodEnergy.ts";
+
 export { normalizeCode, isValidGtinDigits, searchSpellings, createRateLimiter, type NormalizedCode, type RateLimiter } from "../_shared/gtin.ts";
 
 /** A USDA record belongs to this code only when its own GTIN is the same trade item (14-digit equality). */
@@ -114,7 +116,7 @@ export function slimFdcItem(raw: unknown): SlimFdcItem | null {
 /** USDA nutrient numbers that make a record usable in the app: energy (208, Atwater 957 and 958), protein,
  *  fat and carbohydrate. The app's mapper drops a record with none of them, so a cached item without one
  *  would be a "hit" that shows nothing. */
-const MACRO_NUMBERS: ReadonlySet<string> = new Set(["208", "957", "958", "203", "204", "205"]);
+const MACRO_NUMBERS: ReadonlySet<string> = new Set(["208", "957", "958", "268", "203", "204", "205"]);
 
 /** Does this item carry at least one macronutrient value the app can show? */
 export function hasUsableNutrients(item: SlimFdcItem): boolean {
@@ -212,17 +214,26 @@ const MAPPED_NUMBERS: ReadonlySet<string> = new Set([
 
 /**
  * Shape B: the compact item the bulk import also writes (`n`: USDA number -> value, ingredients and household
- * serving text kept). Applies what the app's mapper would apply, so the app result is the same: a kJ energy row
- * is dropped, vitamin D in IU becomes mcg, and the last value for a repeated number wins. Null when the item has
+ * serving text kept). Use kJ or macros only if kcal is missing. Vitamin D in IU becomes mcg, and the last value for a repeated number wins. Null when the item has
  * no nutrient the app can show. `foodMeasures` are not kept (the bulk import has none either).
  */
 export function compactItem(item: SlimFdcItem): Record<string, unknown> | null {
   const n: Record<string, number> = {};
+  let energyKj: number | undefined;
   for (const nut of item.foodNutrients) {
-    if (!MAPPED_NUMBERS.has(nut.nutrientNumber) || !Number.isFinite(nut.value) || nut.value < 0) continue;
+    if (!Number.isFinite(nut.value) || nut.value < 0) continue;
     const unit = (nut.unitName ?? "").toUpperCase();
-    if (ENERGY_NUMBERS.has(nut.nutrientNumber) && unit === "KJ") continue;
+    if (nut.nutrientNumber === "268" || (ENERGY_NUMBERS.has(nut.nutrientNumber) && unit === "KJ")) {
+      energyKj = nut.value;
+      continue;
+    }
+    if (!MAPPED_NUMBERS.has(nut.nutrientNumber)) continue;
     n[nut.nutrientNumber] = nut.nutrientNumber === "328" && unit === "IU" ? nut.value / 40 : nut.value;
+  }
+  if (![...ENERGY_NUMBERS].some(key => n[key] !== undefined)) {
+    const kcal = foodEnergy({ energyKj, protein: n["203"], carbohydrates: n["205"], totalFat: n["204"], fiber: n["291"] },
+      item.description, item.ingredients);
+    if (kcal !== undefined) n["208"] = kcal;
   }
   if (!Object.keys(n).some((k) => MACRO_NUMBERS.has(k))) return null;
   const { foodNutrients: _drop, foodMeasures: _drop2, ...rest } = item;
