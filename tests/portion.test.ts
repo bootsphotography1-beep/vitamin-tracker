@@ -353,7 +353,7 @@ describe("phone vitamins and minerals disclosure", () => {
     try {
       const toggle = app.container.querySelector<HTMLButtonElement>('[data-testid="portion-full-nutrition-toggle"]');
       expect(toggle?.getAttribute("aria-expanded")).toBe("false");
-      expect(app.container.querySelector(".ins-full-body")).toBeNull();
+      expect(app.container.querySelector(".ins-full-body")?.closest('[aria-hidden="true"]')).toBeTruthy();
       act(() => { toggle!.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
       expect(toggle!.getAttribute("aria-expanded")).toBe("true");
       expect(app.container.querySelector(".ins-full-body")).not.toBeNull();

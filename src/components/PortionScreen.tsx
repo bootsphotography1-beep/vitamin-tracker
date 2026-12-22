@@ -306,9 +306,9 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const initialTimeInput = existing ? timestampToTimeInput(existing.addedAt) : (state.quickLog.open ? (state.quickLog.time ?? "") : "");
   const [timeInput, setTimeInput] = useState(initialTimeInput);
   const [savedKey, setSavedKey] = useState<string | null>(null);
-  const [microsOpen, setMicrosOpen] = useDisclosureState<boolean>("portion-micros", true);
+  const [microsOpen, setMicrosOpen] = useDisclosureState<boolean>(existing ? "edit-micros" : "portion-micros", true);
   const [showAllMicros, setShowAllMicros] = useDisclosureState<boolean>("portion-micros-all", false);
-  const [fullOpen, setFullOpen] = useDisclosureState<boolean>("portion-full-nutrition", false);
+  const [fullOpen, setFullOpen] = useDisclosureState<boolean>(existing ? "edit-full-nutrition" : "portion-full-nutrition", Boolean(existing));
   const [measureGuideOpen, setMeasureGuideOpen] = useState(false);
 
   /* The calorie block is the hero. Once it scrolls out of view, a solid
@@ -606,6 +606,9 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     { slug: "carbohydrates", label: t("Carbs"), grams: error ? null : scaled.carbohydrates },
     { slug: "total-fat", label: t("Fat"), grams: error ? null : scaled.totalFat },
   ];
+  const labelNutrients = food.labelRegion || food.gtinUpc || food.supplement
+    ? food.per100g.energy == null ? scaleFood(food, 100) : food.per100g
+    : undefined;
   const phoneMicros = v7Phone && !error ? microShares(food, grams) : [];
 
   const commitHost = draftFooterHost ?? footerTarget;
@@ -832,19 +835,6 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
                 {t("Logged to {meal} · {when}", { meal: displayMealName(diaryMeals.nameOf(meal)), when: whenLabel(date, timeInput) })}
               </p>
             ) : null}
-            {existing ? (
-              <div className="v7-portion-delete">
-                <button
-                  type="button"
-                  className="v7-delete-entry"
-                  data-testid="portion-remove-entry"
-                  onClick={() => dispatch({ type: "removeEntry", entryId: existing.id })}
-                >
-                  {t("Delete entry")}
-                </button>
-                <p className="v7-delete-note" data-testid="portion-delete-note">{t("Deletes right away. Undo shows on Today for a few seconds.")}</p>
-              </div>
-            ) : null}
           </div>
         ) : (
         <>
@@ -937,17 +927,15 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       </div>
 
       {v7Phone ? (
-        // Edit entry (Figma I) ends at Delete entry: no micros list and no nutrition table below it.
-        existing ? null : (
           <div className="v7 ins-detail-sections">
             <section className="ins-disclosure" aria-label={t("Vitamins and minerals")}>
               <button type="button" className="ins-disclosure-head" aria-expanded={microsOpen} data-testid="portion-micros-toggle" onClick={() => setMicrosOpen(!microsOpen)}>
                 <span>{t("Vitamins and minerals")}</span>
-                {microsOpen && phoneMicros.length > 0 ? <span className="ins-disclosure-note">{t("% daily value")}</span> : null}
-                <Icon name={microsOpen ? "chevronUp" : "chevronDown"} size={20} />
+                {phoneMicros.length > 0 ? <span className="ins-disclosure-note" aria-hidden={!microsOpen}>{t("% daily value")}</span> : null}
+                <Icon name="chevronDown" size={20} />
               </button>
-              {microsOpen ? (
-                phoneMicros.length > 0 ? (
+              <div className="ins-reveal" aria-hidden={!microsOpen}><div>
+                {phoneMicros.length > 0 ? (
                   <ul className="ins-micro-list" data-testid="portion-micros-list">
                     {phoneMicros.slice(0, SHOWN_MICROS).map((row) => (
                       <li key={row.id} className="ins-micro-row">
@@ -958,24 +946,36 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
                       </li>
                     ))}
                   </ul>
-                ) : <p className="ins-micro-empty">{t("No vitamins or minerals reported for this amount.")}</p>
-              ) : null}
+                ) : <p className="ins-micro-empty">{t("No vitamins or minerals reported for this amount.")}</p>}
+              </div></div>
             </section>
             <section className="ins-disclosure" aria-label={t("Full nutrition")}>
               <button type="button" className="ins-disclosure-head is-full" aria-expanded={fullOpen} data-testid="portion-full-nutrition-toggle" onClick={() => setFullOpen(!fullOpen)}>
                 <span>{t("Full nutrition")}</span>
-                <Icon name={fullOpen ? "chevronUp" : "chevronDown"} size={20} />
+                <Icon name="chevronDown" size={20} />
               </button>
-              {fullOpen ? (
+              <div className="ins-reveal" aria-hidden={!fullOpen}><div>
                 <div className="ins-full-body">
-                  <NutritionInServing scaled={error ? {} : scaled} per100g={food.labelRegion || food.gtinUpc || food.supplement ? food.per100g : undefined} region={food.labelRegion} supplement={food.supplement} />
+                  <NutritionInServing scaled={error ? {} : scaled} per100g={labelNutrients} region={food.labelRegion} supplement={food.supplement} />
                   {phoneMicros.length > SHOWN_MICROS ? <PortionMicros rows={phoneMicros.slice(SHOWN_MICROS)} /> : null}
                 </div>
-              ) : null}
+              </div></div>
             </section>
             <FoodSourceLine food={food} plain />
+            {existing ? (
+              <div className="v7-portion-delete">
+                <button
+                  type="button"
+                  className="v7-delete-entry"
+                  data-testid="portion-remove-entry"
+                  onClick={() => dispatch({ type: "removeEntry", entryId: existing.id })}
+                >
+                  {t("Delete entry")}
+                </button>
+                <p className="v7-delete-note" data-testid="portion-delete-note">{t("Deletes right away. Undo shows on Today for a few seconds.")}</p>
+              </div>
+            ) : null}
           </div>
-        )
       ) : (
       <>
       {/* 4 · Calories, the calorie split and macros: the hero of the screen. */}

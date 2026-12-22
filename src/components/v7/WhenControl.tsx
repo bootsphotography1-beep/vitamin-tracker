@@ -50,7 +50,7 @@ export function WhenControl({
   const sheetRef = useRef<HTMLDivElement>(null);
 
   // React removes this overlay in one commit; a copy plays the exit (motion/exitGhost.ts).
-  const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".v7-when-sheet" });
+  const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".v7-when-sheet", easing: "cubic-bezier(0.65, 0, 0.35, 1)" });
   const titleId = useId();
   const diaryMeals = useDiaryMeals();
   const options = diaryMeals.visible.map((meal) => ({ id: meal.id, label: displayMealName(diaryMeals.nameOf(meal.id)) }));

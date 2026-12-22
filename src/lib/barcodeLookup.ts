@@ -2,6 +2,7 @@
 // Open Food Facts. Desktop keeps the existing catalogue and proxy paths.
 // UPC-E is expanded before lookup. Every database must return the exact GTIN.
 
+import { foodEnergy } from "../../supabase/functions/_shared/foodEnergy";
 import { isLabelRegion } from "./labelRegion";
 import { webRoutingAvailable } from "./webRoutes";
 import type { Food } from "../data/foodTypes";
@@ -62,10 +63,16 @@ export function sanitizeBarcodeFood(value: unknown): Food | null {
   const per100g: Food["per100g"] = {};
   if (raw.per100g && typeof raw.per100g === "object" && !Array.isArray(raw.per100g)) {
     for (const [key, amount] of Object.entries(raw.per100g as Record<string, unknown>)) {
-      if (!VALID_NUTRIENT_KEYS.has(key)) continue;
+      if (!VALID_NUTRIENT_KEYS.has(key) && key !== "polyols" && key !== "sugarAlcohols" && key !== "sugarAlcohol") continue;
       if (typeof amount === "number" && Number.isFinite(amount) && amount >= 0) {
-        per100g[key as keyof Food["per100g"]] = amount;
+        if (key === "sugarAlcohols" || key === "sugarAlcohol") per100g.polyols = amount;
+        else per100g[key as keyof Food["per100g"]] = amount;
       }
+    }
+    if (per100g.energy == null || raw.dataset === "openfoodfacts") {
+      const energy = foodEnergy(raw.per100g as Record<string, unknown>, raw.name,
+        typeof raw.ingredients === "string" ? raw.ingredients : undefined);
+      if (energy !== undefined) per100g.energy = energy;
     }
   }
 

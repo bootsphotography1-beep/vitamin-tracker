@@ -1,3 +1,5 @@
+import { MAX_KCAL_PER_100G_ONLINE } from "./nutritionPlausibility";
+import { fillFoodEnergy } from "../../supabase/functions/_shared/foodEnergy";
 import { useMemo } from "react";
 import type { CustomFood, DiaryEntry } from "../lib/storage";
 import { getCatalogFood } from "../data/catalogAccess";
@@ -8,7 +10,7 @@ import { netCarbsOf } from "./netCarbs";
 import { getSupplementFood } from "./supplements/foods";
 
 /** Turn a custom food into a Food with per-100g values derived from the
- *  per-serving label amounts. Blank label values stay unknown (null). */
+ *  per-serving label amounts. Estimate energy on the resolved copy only. */
 export function customToFood(c: CustomFood): Food {
   const per100: Food["per100g"] = {};
   for (const [key, value] of Object.entries(c.perServing)) {
@@ -16,6 +18,10 @@ export function customToFood(c: CustomFood): Food {
       per100[key as keyof Food["per100g"]] = (value / c.servingGrams) * 100;
     }
   }
+  // Sync's hidden snap- foods can contain a legacy invalid OFF kcal value.
+  // Only repair the display copy, leaving user-entered amounts and the snapshot intact.
+  if (c.id.startsWith("snap-") && per100.energy != null && per100.energy > MAX_KCAL_PER_100G_ONLINE) delete per100.energy;
+  fillFoodEnergy(per100, c.name);
   // Net carbs is always derived from the carbs and fiber the person entered, so an old food gains it too.
   const net = netCarbsOf(per100.carbohydrates, per100.fiber);
   if (net !== null) per100.netCarbs = net;

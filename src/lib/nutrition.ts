@@ -1,16 +1,19 @@
+import { foodEnergy } from "../../supabase/functions/_shared/foodEnergy";
 import { t } from "../i18n";
 import type { Food } from "../data/foodTypes";
 import { NUTRIENTS, NUTRIENT_MAP, type NutrientId, type Unit } from "../data/nutrients";
 import { isValidKey } from "./dates";
 
 /** Scale a food's per-100g nutrients to an arbitrary gram amount.
- *  Unknown nutrients stay null; known values scale linearly.
+ *  Estimate missing energy before scaling. Other unknown nutrients stay null.
  *  Non-finite or non-positive grams yield all-unknown (never a partial guess). */
-export function scaleFood(food: Pick<Food, "per100g">, grams: number): Record<NutrientId, number | null> {
+export function scaleFood(food: Pick<Food, "per100g"> & Partial<Pick<Food, "name" | "ingredients">>, grams: number): Record<NutrientId, number | null> {
   const out = {} as Record<NutrientId, number | null>;
   const valid = Number.isFinite(grams) && grams > 0;
   for (const n of NUTRIENTS) {
-    const v = food.per100g[n.id];
+    const reported = food.per100g[n.id];
+    const v = n.id === "energy" && (reported == null || !Number.isFinite(reported) || reported < 0)
+      ? foodEnergy(food.per100g, food.name, food.ingredients) : reported;
     out[n.id] = valid && typeof v === "number" ? round(v * (grams / 100), 2) : null;
   }
   return out;

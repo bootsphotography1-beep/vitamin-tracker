@@ -377,7 +377,7 @@ describe("live lookups write compact rows", () => {
 
   it("never writes a row without usable nutrients", () => {
     expect(compactCacheItem({ ...liveItem, foodNutrients: [{ nutrientNumber: "301", value: 5 }] } as never)).toBeNull();
-    expect(compactCacheItem({ ...liveItem, foodNutrients: [{ nutrientNumber: "208", value: 900, unitName: "kJ" }] } as never)).toBeNull();
+    expect(compactCacheItem({ ...liveItem, foodNutrients: [{ nutrientNumber: "208", value: 900, unitName: "kJ" }] } as never)?.n).toEqual({ "208": 900 / 4.184 });
     expect(() => cacheRowFor("00016000275287", [{ ...liveItem, foodNutrients: [] } as never], NOW)).toThrow();
   });
 
