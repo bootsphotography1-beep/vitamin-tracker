@@ -10,6 +10,8 @@ import { haptic } from "../../lib/haptics";
 import { setVisibleInterval } from "../../lib/visibleInterval";
 import { byId, canComplete, clock, completeSet, finishDraft, heartRateTarget, needsSetDetails, withRowHint, jump, newLift, newRow, plans, restInput, type Draft, type Lift, type Row } from "../../lib/train/workout";
 import { nextTarget, trend } from "../../lib/train/progress";
+import { reorderWorkout, workoutGroups } from "../../lib/train/workoutOrder";
+import { useOrderMotion, WorkoutOrder } from "./WorkoutOrder";
 import type { Exercise, ExerciseSlot, WeightUnit, WorkoutSession } from "../../lib/train/types";
 import { acceptHint, countedSets, hintForNewRow, hintFromSets, lastSets, withHints } from "../../lib/train/suggestions";
 import { restCue, restProgress, secondsLeft, startRest } from "../../lib/train/rest";
@@ -30,7 +32,7 @@ import "./polish.css";
 import "./heartRate.css";
 
 type Panel = { type: "rest" | "set"; lift: Lift; row: Row } |
-  { type: "notes" | "detail" | "actions" | "swap" | "pain" | "target"; lift: Lift } | { type: "add" };
+  { type: "notes" | "detail" | "actions" | "swap" | "pain" | "target"; lift: Lift } | { type: "add" | "order" };
 
 /** Slot for an exercise added mid-workout: three planned sets at 90s rest. */
 function addedSlot(exerciseId: string): ExerciseSlot {
@@ -205,8 +207,10 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const leaveTimer = useRef<number | undefined>(undefined);
   const finishingRef = useRef(false);
   const scroll = useRef<HTMLDivElement>(null);
+  const groups = workoutGroups(d.lifts);
   const open = page === "logger";
   const reduce = useReducedMotion();
+  const captureOrder = useOrderMotion(reduce);
   // Today edit mode hides the floating bar so it never collides with the edit
   // bar or hint; it slides out and comes back when editing ends.
   const editingToday = useTodayEditing();
@@ -580,6 +584,16 @@ export function Workout({ draft: d }: { draft: Draft }) {
         <button className="tr-primary" onClick={finish}>{t("Finish")}</button>
       </div>
       <div className="tr-logger-unitrow">
+        <InlineReveal>{groups.length > 1 &&
+          <button className="tr-accent tr-order-open" type="button" aria-haspopup="dialog"
+            aria-label={t("Reorder exercises")} onClick={() => { setSwiped(""); openPanel({ type: "order" }); }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/>
+            </svg>
+            {t("Reorder")}
+          </button>}
+        </InlineReveal>
         <UnitSwitch value={d.unit} onChange={switchUnit} label={t("Weight unit")} />
       </div>
       <div className="tr-scroll" ref={scroll}>
@@ -681,7 +695,11 @@ export function Workout({ draft: d }: { draft: Draft }) {
           <Icon name="timer" size={16}/>{restEndedFor ? t("Rest is up") : <Odometer value={clock(left)}/>}</button>
       </div>}
     </div>
-    <Sheet open={!!panel} close={close} label={t("Workout options")}>
+    <Sheet open={!!panel} close={close} label={panel?.type === "order" ? t("Reorder exercises") : t("Workout options")}>
+      {panel?.type === "order" && <WorkoutOrder groups={groups} close={close} onMove={(id, target) => {
+        if (scroll.current) captureOrder(scroll.current.querySelectorAll<HTMLElement>(":scope > .tr-collapse"));
+        save(draft => reorderWorkout(draft, id, target));
+      }}/>}
       {panel?.type === "rest" && selected && (() => {
         const row = selected.rows.find(r => r.id === panel.row.id) ?? panel.row;
         return <RestCountdown key={row.id} lift={selected} row={row}

@@ -96,7 +96,7 @@ export function draftFromSession(session: WorkoutSession, name: string, unit: We
     lifts: session.exercises.filter(e => e.sets.length && names.has(e.exerciseId)).map(e => {
       const rest = 90;
       const slot: ExerciseSlot = {
-        id: e.slotId ?? uid(), exerciseId: e.exerciseId, role: "secondary", sets: e.sets.length,
+        id: e.slotId ?? uid(), exerciseId: e.exerciseId, supersetId: e.supersetId, role: "secondary", sets: e.sets.length,
         reps: { min: 6, max: 12 }, targetRir: 2, restSeconds: rest, progression: "double",
       };
       const lift: Lift = { id: uid(), slot, rows: e.sets.map(s => ({ id: uid(), kind: s.kind, weight: "", reps: "", rest })) };

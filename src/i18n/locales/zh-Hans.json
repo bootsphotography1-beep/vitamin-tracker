@@ -2230,6 +2230,8 @@
   "Rename meal": "重命名餐食",
   "Rename {name}": "重命名 {name}",
   "Reopen day": "重新打开这一天",
+  "Reorder": "调整顺序",
+  "Reorder exercises": "调整动作顺序",
   "Reorder {name}": "调整 {name} 顺序",
   "Repeat yesterday’s {meal}": "重复昨天的{meal}",
   "Repeating {meal} from {date}": "正在重复 {date} 的{meal}",

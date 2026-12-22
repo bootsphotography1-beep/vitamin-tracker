@@ -2230,6 +2230,8 @@
   "Rename meal": "खाने का नाम बदलें",
   "Rename {name}": "{name} का नाम बदलें",
   "Reopen day": "दिन फिर से खोलें",
+  "Reorder": "क्रम बदलें",
+  "Reorder exercises": "व्यायामों का क्रम बदलें",
   "Reorder {name}": "{name} का क्रम बदलें",
   "Repeat yesterday’s {meal}": "कल का {meal} दोहराएं",
   "Repeating {meal} from {date}": "{date} का {meal} दोहराया जा रहा है",

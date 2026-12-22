@@ -117,6 +117,76 @@ describe("workout logger", () => {
     localStorage.clear();
   });
 
+  it("only offers reordering when there is another exercise to move past", () => {
+    seed();
+    const view = renderLogger();
+    try {
+      openLogger();
+      expect(byLabel("Reorder exercises")).toBeNull();
+    } finally { view.unmount(); }
+  });
+
+  it("moves from the sheet, keeps keyboard focus and persists each move before Done", () => {
+    const draft = seed(90);
+    const other = newLift("push-up");
+    draft.lifts.push(other);
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      act(() => byLabel("Reorder exercises")!.click());
+      const down = byLabel("Move down, Barbell bench press")!;
+      expect(byLabel("Move up, Barbell bench press")!.getAttribute("aria-disabled")).toBe("true");
+      act(() => down.click());
+      expect(document.activeElement).toBe(down);
+      expect(down.getAttribute("aria-disabled")).toBe("true");
+      expect(document.querySelector(".tr-sheet [role=status]")!.textContent).toContain("position 2 of 2");
+      const stored = () => JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft as Draft;
+      expect(stored().lifts[0].id).toBe(other.id);
+      expect(stored().timer).toEqual(draft.timer);
+      expect(document.querySelector(".tr-logger .tr-title")!.textContent).toBe("Push-up");
+      act(() => byLabel("Move up, Barbell bench press")!.click());
+      expect(stored().lifts[0].id).toBe(draft.lifts[0].id);
+    } finally { view.unmount(); }
+  });
+
+  it("previews touch drags without saving a cancelled move, then commits a drop", () => {
+    const draft = seed(90);
+    const other = newLift("push-up");
+    draft.lifts.push(other);
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      act(() => byLabel("Reorder exercises")!.click());
+      const list = document.querySelector<HTMLElement>(".tr-order-list")!;
+      // happy-dom has no layout or native pointer capture.
+      Object.defineProperty(list, "scrollHeight", { value: 140 });
+      list.querySelectorAll("li").forEach((li, i) => {
+        Object.defineProperties(li, { offsetTop: { value: i * 70 }, offsetHeight: { value: 70 } });
+      });
+      const grip = list.querySelector<HTMLElement>(".tr-order-grip")!;
+      grip.setPointerCapture = () => {};
+      const send = (type: string, clientY: number) => act(() => {
+        grip.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "touch", isPrimary: true,
+          pointerId: 3, button: 0, clientY }));
+      });
+      const stored = () => JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft as Draft;
+      send("pointerdown", 35);
+      send("pointermove", 105);
+      expect(grip.closest("li")!.style.transform).toBe("translateY(70px)");
+      expect(stored().lifts[0].id).toBe(draft.lifts[0].id);
+      send("pointercancel", 105);
+      expect(grip.closest("li")!.style.transform).toBe("");
+      expect(stored().lifts[0].id).toBe(draft.lifts[0].id);
+      send("pointerdown", 35);
+      send("pointermove", 105);
+      send("pointerup", 105);
+      expect(stored().lifts.map(l => l.id)).toEqual([other.id, draft.lifts[0].id]);
+      expect(stored().timer).toEqual(draft.timer);
+    } finally { view.unmount(); }
+  });
+
   it("shows hints as grey placeholders, does not count them, and has no Last time column or Discard button in the logger", () => {
     seed();
     const view = renderLogger();

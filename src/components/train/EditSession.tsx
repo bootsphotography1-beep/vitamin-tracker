@@ -38,6 +38,7 @@ interface DraftExercise {
   key: string;
   exerciseId: string;
   slotId?: string;
+  supersetId?: string;
   swappedFrom?: string;
   note?: string;
   sets: DraftSet[];
@@ -54,6 +55,7 @@ function toDraft(session: WorkoutSession, displayUnit: WeightUnit): DraftExercis
     key: nextDraftKey(),
     exerciseId: exercise.exerciseId,
     slotId: exercise.slotId,
+    supersetId: exercise.supersetId,
     swappedFrom: exercise.swappedFrom,
     note: exercise.note,
     sets: exercise.sets.map(set => ({
@@ -262,6 +264,7 @@ export function EditSessionPage() {
         .map(ex => ({
           exerciseId: ex.exerciseId,
           slotId: ex.slotId,
+          supersetId: ex.supersetId,
           swappedFrom: ex.swappedFrom,
           note: ex.note,
           sets: ex.sets.filter(s => !leaving.has(s.id)).map((s): LoggedSet => {

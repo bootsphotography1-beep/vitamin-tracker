@@ -2230,6 +2230,8 @@
   "Rename meal": "食事の名前を変更",
   "Rename {name}": "{name}の名前を変更",
   "Reopen day": "日を再度開く",
+  "Reorder": "並べ替え",
+  "Reorder exercises": "種目を並べ替え",
   "Reorder {name}": "{name}の順序を変更",
   "Repeat yesterday’s {meal}": "昨日の{meal}を繰り返す",
   "Repeating {meal} from {date}": "{date}の{meal}を繰り返しています",

@@ -2230,6 +2230,8 @@
   "Rename meal": "Renommer le repas",
   "Rename {name}": "Renommer {name}",
   "Reopen day": "Rouvrir le jour",
+  "Reorder": "Réorganiser",
+  "Reorder exercises": "Réorganiser les exercices",
   "Reorder {name}": "Réorganiser {name}",
   "Repeat yesterday’s {meal}": "Répéter le {meal} d’hier",
   "Repeating {meal} from {date}": "Répétition de {meal} du {date}",

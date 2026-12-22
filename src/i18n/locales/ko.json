@@ -2230,6 +2230,8 @@
   "Rename meal": "식사 이름 바꾸기",
   "Rename {name}": "{name} 이름 바꾸기",
   "Reopen day": "날짜 다시 열기",
+  "Reorder": "순서 변경",
+  "Reorder exercises": "운동 순서 변경",
   "Reorder {name}": "{name} 순서 변경",
   "Repeat yesterday’s {meal}": "어제의 {meal} 반복",
   "Repeating {meal} from {date}": "{date}의 {meal} 반복 중",

@@ -2,8 +2,39 @@
    train.css via Workout.tsx; scoped under .tr / .tr-logger so it wins there. */
 
 /* Unit switch row under the logger header. */
-.tr-logger-unitrow { display: flex; justify-content: flex-end; padding: 4px var(--tr-gutter, 16px) 0; }
-.tr-logger-unitrow .tr-unitswitch { width: 140px; flex: none; }
+.tr-logger-unitrow { display: flex; align-items: center; gap: 8px; padding: 4px 0 12px; }
+.tr-logger-unitrow .tr-unitswitch { width: 140px; flex: none; margin-left: auto; }
+.tr-logger-unitrow .mike-inline-reveal { min-width: 0; }
+.tr .tr-order-open { font-size: 15px; text-align: left; overflow-wrap: anywhere; padding: 0 3px; }
+.tr .tr-order-open:focus-visible { outline-offset: -2px; }
+.tr-order-head { margin-bottom: 12px; }
+.tr-order-head button { flex: none; }
+.tr-order-list {
+  position: relative; list-style: none; padding: 0; margin: 0;
+  max-height: min(65dvh, calc(var(--vv-visible, 100dvh) - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 180px));
+  overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-width: none;
+}
+.tr-order-list li { position: relative; padding: 4px 0; }
+.tr-order-row {
+  display: flex; align-items: center; min-height: 60px; padding-right: 4px;
+  border-radius: 16px; background: var(--tr-card);
+  transition: background-color 200ms cubic-bezier(.65,0,.35,1);
+}
+.tr-order-grip {
+  display: grid; place-items: center; align-self: stretch; flex: 0 0 44px; color: var(--tr-muted);
+  touch-action: none; cursor: grab; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+}
+.tr-order-list li[data-lifted] { z-index: 1; }
+.tr-order-list li[data-lifted] .tr-order-row { background: var(--tr-tint); }
+.tr-order-list li[data-lifted] .tr-order-grip { cursor: grabbing; color: var(--tr-green); }
+.tr-order-names { flex: 1; min-width: 0; padding: 8px 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.tr-order-names > div { display: flex; align-items: center; gap: 8px; }
+.tr-order-names > div + div { margin-top: 6px; }
+.tr-order-row button { flex: 0 0 44px; border-radius: 12px; color: var(--tr-green); }
+.tr-order-row button[aria-disabled=true] { color: var(--tr-muted); opacity: .4; cursor: default; }
+@media (prefers-reduced-motion: no-preference) {
+  .tr-order-list[data-dragging] li:not([data-lifted]) { transition: transform 240ms cubic-bezier(.65,0,.35,1); }
+}
 
 /* Set rows: Set · Weight · Reps · Rest · ✓ (no "Last time" column). */
 .tr.tr-logger .tr-set {

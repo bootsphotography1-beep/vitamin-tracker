@@ -64,6 +64,8 @@ export interface Draft {
   id: string; name: string; programId?: string; dayId?: string; start: number; unit: WeightUnit;
   lifts: Lift[]; timer?: { id: string; endAt: number; seconds: number };
   activeLiftId?: string;
+  /** An otherwise empty program draft has been intentionally rearranged. */
+  reordered?: boolean;
   /** Ids of detected sets already merged into this draft. Never applied twice,
    *  even after Undo; acknowledged to the native detector via the snapshot. */
   mergedSets?: string[];
@@ -85,7 +87,7 @@ export interface Training {
 }
 /** True when the person has entered or completed anything in a workout draft. */
 export function hasLoggedDraftWork(draft: Draft): boolean {
-  return draft.lifts.some(
+  return draft.reordered === true || draft.lifts.some(
     (l) => Boolean(l.added || l.note?.trim()) || l.rows.some((r) => Boolean(r.done || r.weight.trim() || r.reps.trim())),
   );
 }
@@ -343,7 +345,7 @@ export function finishDraft(d: Draft): WorkoutSession | null {
   const now = new Date().toISOString();
   return { id: d.id, programId: d.programId, dayId: d.dayId, name: d.name, customPlanId: d.customPlanId, date: todayKey(), startedAt: new Date(d.start).toISOString(),
     endedAt: now, updatedAt: now, editVersion: 1, deletedAt: null, deload: false,
-    exercises: d.lifts.map(l => ({ exerciseId: l.slot.exerciseId, slotId: l.slot.id, note: l.note,
+    exercises: d.lifts.map(l => ({ exerciseId: l.slot.exerciseId, slotId: l.slot.id, supersetId: l.slot.supersetId, note: l.note,
       sets: l.rows.map(r => ({ id: r.id, kind: r.kind, reps: +r.reps, pain: r.pain,
         load: +r.weight ? { amount: +r.weight, unit: r.unit ?? d.unit } : null, completedAt: r.done! })) })) };
 }
