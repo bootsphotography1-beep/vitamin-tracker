@@ -142,7 +142,7 @@ export function formatLoggedAmount(logged: LoggedAmount): string {
   if (isServingLabelUnit(unit) && labelHasLeadingCount(unit)) {
     return Math.abs(amount - 1) < 1e-9 ? unit : t("{number} × {unit}", { number, unit });
   }
-  return t("{number} {unit}", { number, unit });
+  return t("{number} {unit}", { number, unit: unitSymbol(unit) });
 }
 
 /** Shorthand: the display amount of a stored row (legacy rows read as grams). */

@@ -4,7 +4,7 @@ import { useAppState } from "../state/AppStateContext";
 import { haptic } from "../lib/haptics";
 import { RouteFooterContext } from "./AppShell";
 import { SearchScreen } from "./SearchScreen";
-import { PortionScreen } from "./PortionScreen";
+import { OrbitDetail } from "./orbit/OrbitDetail";
 import { DeferredScreen } from "./DeferredScreen";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { createSheetSwipe, snapshotSheet, type SheetSwipe, type SheetSwipeMode } from "./motion/sheetSwipeBack";
@@ -87,7 +87,7 @@ export interface AddFoodSheetProps {
 
 /**
  * Full-screen iOS-style slide-up modal sheet for Add food (`+`), Search,
- * Barcode scan, Custom food, and new-entry Portion.
+ * Barcode scan, Custom food, and the food detail (a new food, or a logged one opened to edit).
  *
  * - Rises smoothly from the bottom over the dock with a subtle spring overshoot.
  * - A modal dialog (`role="dialog"`, `aria-modal`): focus moves into it on open,
@@ -133,7 +133,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
 
   const subRoute: SheetSubRoute = state.search.open
     ? "search"
-    : state.portion && !state.portion.entryId
+    : state.portion
       ? "portion"
       : "custom";
 
@@ -413,7 +413,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
   const dismissSheet = () => {
     if (state.search.open) {
       dispatch({ type: "closeSearch" });
-    } else if (state.portion && !state.portion.entryId) {
+    } else if (state.portion) {
       dispatch({ type: "closePortion" });
     } else if (state.customOpen) {
       dispatch({ type: "closeCustom" });
@@ -711,8 +711,8 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
   const activeContent = open ? (
     state.search.open ? (
       <SearchScreen inputRef={searchInputRef} />
-    ) : state.portion && !state.portion.entryId ? (
-      <PortionScreen />
+    ) : state.portion ? (
+      <OrbitDetail />
     ) : state.customOpen ? (
       <CustomFoodScreen mobile />
     ) : null
@@ -740,7 +740,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
         data-exit={isExiting && exitKind === "log" ? "log" : undefined}
         role="dialog"
         aria-modal="true"
-        aria-label={t("Add food")}
+        aria-label={visibleRoute === "portion" && state.portion?.entryId ? t("Edit entry") : t("Add food")}
         tabIndex={-1}
         style={{ outline: "none" }}
         aria-hidden={isExiting || undefined}

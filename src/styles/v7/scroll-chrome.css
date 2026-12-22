@@ -1,0 +1,46 @@
+/*
+ * Scroll chrome B, "Clean header" (Fin's pick, 2026-12-22). No gradient at the top: the page ends on the header's edge.
+ * At rest that edge is square and full width; once the page has moved, the scroller draws in to the cards' own gutter and
+ * takes their corners, so content slides under one crisp shape. At the bottom the page runs on behind a solid dock and
+ * fades out over the last stretch.
+ */
+.mike-refresh-surface > .scroll-viewport {
+  --page-fade: calc(82px + var(--safe-bottom, 0px));
+  /* An S-curve in stops: a straight fade shows a visible start line. */
+  --page-mask: linear-gradient(to bottom, #000 calc(100% - var(--page-fade)), rgba(0, 0, 0, 0.93) calc(100% - var(--page-fade) * 0.84), rgba(0, 0, 0, 0.74) calc(100% - var(--page-fade) * 0.68), rgba(0, 0, 0, 0.5) calc(100% - var(--page-fade) * 0.52), rgba(0, 0, 0, 0.26) calc(100% - var(--page-fade) * 0.36), rgba(0, 0, 0, 0.07) calc(100% - var(--page-fade) * 0.2), transparent calc(100% - 4px));
+  -webkit-mask-image: var(--page-mask);
+  mask-image: var(--page-mask);
+  -webkit-clip-path: inset(0px 0px 0px 0px round 0px 0px 0px 0px);
+  clip-path: inset(0px 0px 0px 0px round 0px 0px 0px 0px);
+  transition: clip-path 300ms cubic-bezier(0.65, 0, 0.35, 1), -webkit-clip-path 300ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+/* A sideways tab swipe needs the whole width, so the shape opens again while it moves. */
+.mike-refresh-surface > .scroll-viewport[data-scrolled-under="true"]:not(:has([data-tab-swipe-active])) {
+  -webkit-clip-path: inset(0px 18px 0px 18px round 24px 24px 0px 0px);
+  clip-path: inset(0px 18px 0px 18px round 24px 24px 0px 0px);
+}
+
+/* The dock floats over the page. Only its buttons take touches: the strip around them belongs to the page. */
+.phone-shell > .phone-bottom {
+  position: absolute; inset-inline: 0; bottom: 0; overflow: visible; background: transparent; pointer-events: none;
+}
+.phone-shell > .phone-bottom :is(.mike-dock-spring-wrap, .ms-tabbar) { pointer-events: none; }
+.phone-shell:not([data-sheet-open="true"], [data-mike-chat-open="true"]) > .phone-bottom:not([data-dock-swapped="true"]) .ms-tabbar > * { pointer-events: auto; }
+.mike-refresh-surface > .scroll-viewport { scroll-padding-block: 8px calc(92px + var(--safe-bottom, 0px)); }
+.mike-refresh-surface > .scroll-viewport .page-content { padding-bottom: calc(116px + var(--safe-bottom, 0px)); }
+html[data-mike-large-text] .mike-refresh-surface > .scroll-viewport .page-content { padding-bottom: calc(172px + var(--safe-bottom, 0px)); }
+
+/* Solid: text scrolls behind these now, and must never show through. */
+:root:root:root:root:root[data-skin="bone-mono"] .phone-bottom nav.bottom-nav.ms-dock {
+  background-color: var(--dock-solid, var(--mike-surface)); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root:root:root:root:root[data-skin="bone-mono"] .phone-bottom .ms-tabbar .ms-add-button {
+  background-color: var(--mike-cta); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.phone-bottom :is(.bottom-nav.ms-dock, .ms-add-button)::before { display: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --dock-solid: #232220; } }
+:root[data-theme="dark"] { --dock-solid: #232220; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-refresh-surface > .scroll-viewport { transition: none; }
+}

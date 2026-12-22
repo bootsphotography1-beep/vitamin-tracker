@@ -166,16 +166,9 @@ body::after {
   background: transparent;
 }
 
-/* Content used to fade into an opaque canvas strip above the dock. The strip would hide the glows,
-   so the scroller itself fades out under the dock and in under the header instead (a static mask:
-   it does not change while scrolling). */
+/* The scroller itself fades out behind the dock (v7/scroll-chrome.css); no opaque strip above the dock. */
 .phone-bottom::before {
   display: none;
-}
-
-.mike-refresh-surface > .scroll-viewport {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 6px, #000 calc(100% - 26px), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 6px, #000 calc(100% - 26px), transparent 100%);
 }
 
 /* The Add food sheet is a full-screen opaque sheet (no backdrop blur on purpose: it slides every
