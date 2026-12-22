@@ -145,6 +145,7 @@ describe("orbit detail: starting amount", () => {
     expect(m.input().value).toBe("100");
     expect(m.unitSymbol()).toBe("mL");
     expect(m.unitRow().textContent).toContain("Milliliters");
+    expect(m.kcal()).toBe("44 kcal");
   });
 
   it("a food logged before opens at the last logged amount and unit, never reset to 100 g, and saves them", () => {

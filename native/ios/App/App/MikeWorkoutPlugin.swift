@@ -191,7 +191,9 @@ enum MikeWorkoutActivity {
 /// switch on. Behind the lock screen the notification plays the same file.
 enum MikeRestChime {
     static let fileName = "rest-chime.wav"
-    private static let queue = DispatchQueue(label: "com.bootsphotography.Mike.rest-chime")
+    // Speech configures the same session on main. Serialize the ownership
+    // checks and category changes with dictation start and teardown.
+    private static let queue = DispatchQueue.main
     private static var player: AVAudioPlayer?
 
     static func play(completion: @escaping (Bool) -> Void) {

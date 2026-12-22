@@ -284,6 +284,7 @@ describe("rest step buttons", () => {
   });
 
   it("−15 with under 15 s left ends the rest: timer gone, 'Rest is up' shown", () => {
+    const cap = installCapacitor();
     const draft = makeDraft(2, 90);
     // Seed a timer with only 10 s left.
     const rowId = draft.lifts[0].rows[0].id;
@@ -307,6 +308,7 @@ describe("rest step buttons", () => {
       const bar = document.querySelector("[data-testid='workout-rest-bar']");
       expect(bar, "rest bar should still be visible").toBeTruthy();
       expect(bar!.textContent).toContain("Rest is up");
+      expect(cap.playRestChime).toHaveBeenCalledTimes(1);
     } finally { view.unmount(); }
   });
 });

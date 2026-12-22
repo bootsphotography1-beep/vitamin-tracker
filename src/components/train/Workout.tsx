@@ -15,7 +15,7 @@ import { useOrderMotion, WorkoutOrder } from "./WorkoutOrder";
 import type { Exercise, ExerciseSlot, WorkoutSession } from "../../lib/train/types";
 import { acceptHint, countedSets, hintForNewRow, hintFromSets, lastSets, withHints } from "../../lib/train/suggestions";
 import { adjustRest, REST_STEP, restProgress, secondsLeft, startRest } from "../../lib/train/rest";
-import { preloadRestSounds, restStarted } from "../../lib/train/restSound";
+import { playRestCue, preloadRestSounds, restStarted } from "../../lib/train/restSound";
 import { unitLabel } from "../../lib/train/units";
 import { Coach, Sheet } from "./shared";
 import { useTraining } from "./TrainingContext";
@@ -557,8 +557,12 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const adjust = (delta: number) => {
     if (!timer) return;
     const at = Date.now();
-    haptic("light");
-    if (!adjustRest(timer, delta, at)) setRestEndedFor(timer.id);
+    if (!adjustRest(timer, delta, at)) {
+      setRestEndedFor(timer.id);
+      // Shortening to zero removes the timer before the cue hook can see
+      // zero. A naturally expired rest is already handled by that hook.
+      if (timer.endAt > at) playRestCue("bell", restSound);
+    } else haptic("light");
     save(draft => draft.timer?.id === timer.id ? { ...draft, timer: adjustRest(draft.timer, delta, at) } : draft);
     tick(at);
   };

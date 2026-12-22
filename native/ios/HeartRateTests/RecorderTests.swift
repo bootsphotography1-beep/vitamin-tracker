@@ -452,6 +452,19 @@ func runRecorderTests() -> Int {
         let slowPassed = (0..<10).filter { slow.accept(at: 1_000 + Double($0) * 12_000) }.count
         check("a slow band is not starved (\(slowPassed)/10)", slowPassed == 9)
 
+        // Both traits can occur together. A duplicate must not reset the
+        // slow cadence, or every reading after the first gets discarded.
+        var slowPairs = HeartRateReadingGate()
+        var delivered = 0
+        for second in 0..<10 {
+            let t = 1_000 + Double(second) * 12_000
+            if slowPairs.accept(at: t) { delivered += 1 }
+            check("a slow duplicate is filtered", !slowPairs.accept(at: t + 40))
+        }
+        check("slow pairs resume after the first gap", delivered == 9)
+        check("a third packet is filtered", !slowPairs.accept(at: 109_080))
+        check("a burst resets slow cadence", !slowPairs.accept(at: 121_000))
+
         // A band that sends each reading twice, 40 ms apart: one of each pair.
         var paired = HeartRateReadingGate()
         var pairedPassed = 0

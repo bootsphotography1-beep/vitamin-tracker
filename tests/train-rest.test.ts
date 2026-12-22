@@ -131,10 +131,17 @@ describe("adjustRest", () => {
     const far = { id: "r", endAt: now + 3_599_000, seconds: 3599 };
     const result = adjustRest(far, REST_STEP, now)!;
     expect(result.endAt).toBe(now + 3_599_000);
+    expect(result.seconds).toBe(3599);
     expect(result.endAt - now).toBeLessThanOrEqual(3_599_000);
     // Even a huge delta clamps to the same ceiling.
     const huge = adjustRest(timer, 100_000, now)!;
     expect(huge.endAt).toBe(now + 3_599_000);
+  });
+
+  it("preserves elapsed time when only part of a step fits and never revives an expired rest", () => {
+    const capped = adjustRest({ ...timer, seconds: 3599, endAt: now + 3_596_000 }, REST_STEP, now)!;
+    expect(capped.endAt - capped.seconds * 1000).toBe(now - 3000);
+    expect(adjustRest({ ...timer, endAt: now - 1 }, REST_STEP, now)).toBeUndefined();
   });
 
   it("seconds is never less than the time actually left", () => {

@@ -2,6 +2,7 @@ import { memo } from "react";
 import type { Food } from "../../data/foodTypes";
 import { rememberBarcodeFood } from "../../lib/barcodeLookup";
 import { formatLoggedAmount } from "../../lib/loggedAmount";
+import { scaleFood } from "../../lib/nutrition";
 import { foodNameParts } from "../../lib/foodTitle";
 import type { StartingAmount } from "../../lib/startingAmount";
 import { useT } from "../../i18n";
@@ -46,19 +47,8 @@ export const OrbitResultRow = memo(function OrbitResultRow({
   getCatalogFood: (id: string) => Food | undefined;
 }) {
   const t = useT();
-  const factor = start.grams / 100;
-  const energy = typeof food.per100g.energy === "number" && Number.isFinite(food.per100g.energy)
-    ? (food.per100g.energy * factor)
-    : null;
-  const protein = typeof food.per100g.protein === "number" && Number.isFinite(food.per100g.protein)
-    ? food.per100g.protein * factor
-    : null;
-  const carbs = typeof food.per100g.carbohydrates === "number" && Number.isFinite(food.per100g.carbohydrates)
-    ? food.per100g.carbohydrates * factor
-    : null;
-  const fat = typeof food.per100g.totalFat === "number" && Number.isFinite(food.per100g.totalFat)
-    ? food.per100g.totalFat * factor
-    : null;
+  // Use the editor's calorie recovery and rounding for the same portion.
+  const { energy, protein, carbohydrates: carbs, totalFat: fat } = scaleFood(food, start.grams);
   const name = foodNameParts(food);
   const amountText = formatLoggedAmount(start);
 

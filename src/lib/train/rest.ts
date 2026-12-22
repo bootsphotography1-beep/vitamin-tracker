@@ -3,8 +3,8 @@
  * audio cues and the end haptic are testable without a clock.
  *
  * Cues: a soft tick at 3, 2 and 1 seconds left, then a bell when rest is up.
- * Sound follows Train settings › Rest timer sound and the ambient audio
- * session in sfx.ts (mixes with music, quiet on the silent switch). The end
+ * Sound follows Train settings › Rest timer sound. On iOS the foreground
+ * chime ducks music and plays even with the silent switch on. The end
  * haptic always plays (Reduce Motion aside).
  */
 export type RestCue = "tick" | "bell";
@@ -53,7 +53,11 @@ const REST_MAX = 3599;
  * changes; the row keeps its planned length.
  */
 export function adjustRest(timer: RestTimer, delta: number, now: number): RestTimer | undefined {
+  if (timer.endAt <= now) return undefined;
   const endAt = Math.min(now + REST_MAX * 1000, timer.endAt + delta * 1000);
   if (endAt <= now) return undefined;
-  return { ...timer, endAt, seconds: Math.max(secondsLeft(endAt, now), timer.seconds + delta) };
+  // At the ceiling only part of the step fits. Keep the original start time
+  // for the progress ring and Live Activity, even across repeated taps.
+  const moved = (endAt - timer.endAt) / 1000;
+  return { ...timer, endAt, seconds: Math.max(secondsLeft(endAt, now), timer.seconds + moved) };
 }

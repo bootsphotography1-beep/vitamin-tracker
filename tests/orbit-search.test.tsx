@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { SearchScreen } from "../src/components/SearchScreen";
+import { OrbitResultRow } from "../src/components/orbit/OrbitResultRow";
+import { FOOD_MAP } from "../src/data/foods";
 import { defaultState, STORAGE_KEY, type CustomFood, type DiaryEntry, type PersistedState } from "../src/lib/storage";
 import { FAVOURITES_KEY } from "../src/lib/foodFavourites";
 
@@ -207,6 +209,15 @@ describe("Orbit groups and headings", () => {
 });
 
 describe("Orbit row kcal is for the row's starting amount", () => {
+  it("recovers missing calories for the displayed portion just like the phone editor", () => {
+    const food = { ...FOOD_MAP[BANANA]!, per100g: { protein: 2, carbohydrates: 12, fiber: 2, totalFat: 1 } };
+    const host = render({}, <OrbitResultRow food={{ ...food, id: "cached" }}
+      start={{ amount: 150, grams: 150, unit: "g", from: "logged" }}
+      usual={null} exclusions={[]} focusFirst={false} getCatalogFood={() => undefined} />);
+    // 57 kcal per 100 g, scaled to 150 g and rounded to the nearest kcal.
+    expect(kcal(host, "cached")).toMatch(/^86\b/);
+  });
+
   it("never logged solid: 100 g, so kcal is the per-100 g energy", () => {
     seed();
     const host = render();
@@ -218,7 +229,8 @@ describe("Orbit row kcal is for the row's starting amount", () => {
     seed();
     const host = render();
     expect(sub(host, MILK)).toMatch(/^100\s*mL\b/);
-    expect(kcal(host, MILK)).toMatch(/^43\b/);
+    // The editor and diary round 43.4952 to 43.50 before formatting whole kcal.
+    expect(kcal(host, MILK)).toMatch(/^44\b/);
   });
 
   it("last logged as 5.5 oz: the ring is for 5.5 oz, not 100 g", () => {

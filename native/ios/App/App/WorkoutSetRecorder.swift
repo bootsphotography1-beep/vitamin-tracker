@@ -43,9 +43,10 @@ struct HeartRateReadingGate {
     private var lastAccepted: Double?
     private var rejectUntil = 0.0
     private var flushEnd = 0.0
-    /// The previous packet also followed a long gap and nothing came right
-    /// after it, so long gaps are this band's cadence.
+    /// The previous reading also followed a long gap. A band may send one
+    /// duplicate per reading, even at a slow cadence.
     private var slowCadence = false
+    private var mayBeDuplicate = false
 
     init() {}
 
@@ -58,6 +59,7 @@ struct HeartRateReadingGate {
         if let lastT {
             let gap = now - lastT
             if gap > Self.longGap {
+                mayBeDuplicate = true
                 if !slowCadence {
                     // A backlog may be flushing: reject until it goes quiet.
                     slowCadence = true
@@ -66,7 +68,10 @@ struct HeartRateReadingGate {
                     return false
                 }
             } else {
-                slowCadence = false
+                // Still reject the duplicate below. A third packet is a
+                // burst, so the next long gap must open a fresh flush window.
+                if !mayBeDuplicate || gap >= Self.tooClose { slowCadence = false }
+                mayBeDuplicate = false
                 if now < rejectUntil {
                     if gap < Self.tooClose { rejectUntil = min(now + Self.quiet, flushEnd) }
                     return false
