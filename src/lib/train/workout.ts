@@ -10,6 +10,7 @@ import { startRest } from "./rest";
 import type { DetectedSet } from "./heartRateStream";
 import { acceptHint, hintFromSets, lastSets, withHints } from "./suggestions";
 import type { CustomPlan } from "./plans";
+import type { LoadingPreferences } from "./plateCalculator";
 
 export const byId = new Map(exercises.map(e => [e.id, e]));
 export const equipment = [...new Set(exercises.flatMap(e => e.equipment))];
@@ -85,6 +86,9 @@ export interface Training {
   plans: CustomPlan[];
   /** Exercises the person added from the picker. Ids start with "custom-"; no media. */
   customExercises?: Exercise[];
+  /** Device-local choices. Like settings, these are outside workoutSync.localItems. */
+  loadingByExercise?: Record<string, LoadingPreferences>;
+  quickSwapBySlot?: Record<string, string>;
   /** Storage schema marker: 1 means Start workout opens blank (drops stale pre-156 untouched program drafts). */
   blankStartVersion?: number;
 }
