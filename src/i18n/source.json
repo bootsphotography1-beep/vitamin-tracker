@@ -723,6 +723,12 @@
         "components/train/LocalLog.tsx:330"
       ]
     },
+    "Add a remote MCP server and paste your Mike link": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:71"
+      ]
+    },
     "Add all ingredients": {
       "part": "core",
       "refs": [
@@ -931,6 +937,12 @@
       "refs": [
         "components/today/AddWidgetSheet.tsx:93",
         "components/today/TodayEditBar.tsx:59"
+      ]
+    },
+    "Add your Mike link to the AI you use, then sign in.": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:243"
       ]
     },
     "Add your age, height, weight and activity level and Mike can put a number on it.": {
@@ -1362,6 +1374,12 @@
       "part": "core",
       "refs": [
         "components/train/LocalLog.tsx:400"
+      ]
+    },
+    "Already use Claude, ChatGPT, Grok or another AI? Connect it to Mike and it can keep your diary for you.": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:208"
       ]
     },
     "Also erase the data saved here": {
@@ -1878,6 +1896,12 @@
       "part": "core",
       "refs": [
         "components/train/CoachChat.tsx:199"
+      ]
+    },
+    "Ask what to eat to reach your targets": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:27"
       ]
     },
     "Asleep": {
@@ -3658,6 +3682,24 @@
         "components/PackageScan.tsx:645"
       ]
     },
+    "Choose Add custom connector and paste your Mike link": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:44"
+      ]
+    },
+    "Choose Create app and paste your Mike link": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:53"
+      ]
+    },
+    "Choose Custom and paste your Mike link": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:62"
+      ]
+    },
     "Choose a date": {
       "part": "core",
       "refs": [
@@ -4442,6 +4484,12 @@
         "components/QuickLogScreen.tsx:156"
       ]
     },
+    "Connect my AI agent": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:233"
+      ]
+    },
     "Connect via Bluetooth": {
       "part": "core",
       "refs": [
@@ -4458,6 +4506,12 @@
       "part": "core",
       "refs": [
         "lib/premiumOffer.ts:42"
+      ]
+    },
+    "Connect your AI agent": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:206"
       ]
     },
     "Connect your AI over MCP to read nutrition, log meals or suggest workouts. You choose the permissions.": {
@@ -4564,7 +4618,7 @@
       "part": "core",
       "refs": [
         "components/DeleteAccountSheet.tsx:324",
-        "components/firstmeal/FirstMealConnectAgent.tsx:131",
+        "components/firstmeal/FirstMealConnectAgent.tsx:344",
         "components/firstmeal/FirstMealFlow.tsx:829"
       ],
       "more": 15
@@ -4755,7 +4809,7 @@
     "Copied": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealConnectAgent.tsx:102"
+        "components/firstmeal/FirstMealConnectAgent.tsx:262"
       ]
     },
     "Copper": {
@@ -4805,19 +4859,13 @@
     "Copy link": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealConnectAgent.tsx:102"
+        "components/firstmeal/FirstMealConnectAgent.tsx:262"
       ]
     },
     "Copy to {meal}": {
       "part": "core",
       "refs": [
         "components/CopyMealSheet.tsx:206"
-      ]
-    },
-    "Copy your Mike link": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealConnectAgent.tsx:78"
       ]
     },
     "Copy {label}": {
@@ -4967,7 +5015,7 @@
     "Couldn’t copy. Press and hold the link to copy it.": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealConnectAgent.tsx:107"
+        "components/firstmeal/FirstMealConnectAgent.tsx:270"
       ]
     },
     "Couldn’t create your backup file right now. Try again.": {
@@ -6836,6 +6884,12 @@
         "components/charts/TrendChart.tsx:440"
       ]
     },
+    "Easiest on a computer. Your link stays in Profile › Connected agents.": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:335"
+      ]
+    },
     "Easy ideas": {
       "part": "core",
       "refs": [
@@ -8597,12 +8651,6 @@
         "components/orbit/OrbitDetail.tsx:446"
       ]
     },
-    "Full setup steps": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealConnectAgent.tsx:119"
-      ]
-    },
     "Functional strength": {
       "part": "core",
       "refs": [
@@ -8736,6 +8784,12 @@
         "components/nudges/NudgeExplainerSheet.tsx:9"
       ]
     },
+    "Get coaching on your day": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:27"
+      ]
+    },
     "Get started": {
       "part": "core",
       "refs": [
@@ -8827,6 +8881,12 @@
       "part": "core",
       "refs": [
         "components/DataExportPanel.tsx:387"
+      ]
+    },
+    "Go to grok.com/connectors and choose New Connector": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:61"
       ]
     },
     "Goal": {
@@ -9730,6 +9790,12 @@
         "components/train/Workout.tsx:785"
       ]
     },
+    "How to connect": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:242"
+      ]
+    },
     "How to do it": {
       "part": "core",
       "refs": [
@@ -9969,12 +10035,6 @@
       "part": "core",
       "refs": [
         "lib/supplementSuggestions.ts:191"
-      ]
-    },
-    "In Claude or ChatGPT, add it as a connector": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealConnectAgent.tsx:79"
       ]
     },
     "In bed": {
@@ -11284,12 +11344,6 @@
         "components/PreferencesScreen.tsx:572"
       ]
     },
-    "Log food from your own AI": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealConnectAgent.tsx:71"
-      ]
-    },
     "Log food in 2 or more meals on 4 of the last 7 days. You have {count} of 4 so far.": {
       "part": "core",
       "refs": [
@@ -11344,6 +11398,12 @@
       "refs": [
         "components/MealIdeasSection.tsx:418",
         "lib/quickLog.ts:505"
+      ]
+    },
+    "Log meals from a photo": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:25"
       ]
     },
     "Log my breakfast": {
@@ -12875,6 +12935,12 @@
       "part": "core",
       "refs": [
         "lib/foodVerification/status.ts:101"
+      ]
+    },
+    "Mike connects over MCP, a standard way to link AI apps. It uses the AI you already have, at no extra cost.": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:223"
       ]
     },
     "Mike converts g, oz, lb, ml, tsp, tbsp, and cups automatically.": {
@@ -14476,6 +14542,12 @@
         "components/nutrition-setup/FirstRunHealth.tsx:58"
       ]
     },
+    "Not right now": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:236"
+      ]
+    },
     "Not set": {
       "part": "core",
       "refs": [
@@ -14954,6 +15026,18 @@
         "lib/glp1Copy.ts:92"
       ]
     },
+    "On chatgpt.com, open Settings, Apps, Advanced settings and turn on Developer mode (not on every plan)": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:52"
+      ]
+    },
+    "On claude.ai, open Settings, then Connectors": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:43"
+      ]
+    },
     "On its way. Lock your iPhone now.": {
       "part": "core",
       "refs": [
@@ -15174,6 +15258,18 @@
         "components/MikeChatPage.tsx:415"
       ]
     },
+    "Open setup guide": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:332"
+      ]
+    },
+    "Open the connector or MCP settings in your AI app": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:70"
+      ]
+    },
     "Open your arms in wide arcs until your upper arms are roughly level with your torso.": {
       "part": "content",
       "refs": [
@@ -15310,9 +15406,10 @@
       "part": "core",
       "refs": [
         "components/PackageScan.tsx:478",
-        "components/nutrition-setup/GenderSwitch.tsx:11",
-        "components/nutrition-setup/NutritionSetup.tsx:111"
-      ]
+        "components/firstmeal/FirstMealConnectAgent.tsx:68",
+        "components/nutrition-setup/GenderSwitch.tsx:11"
+      ],
+      "more": 1
     },
     "Other meal": {
       "part": "core",
@@ -17009,6 +17106,12 @@
         "data/measuringGuides.ts:64"
       ]
     },
+    "Quick-log in a chat": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:26"
+      ]
+    },
     "Quiet hours": {
       "part": "core",
       "refs": [
@@ -17190,6 +17293,12 @@
       "part": "core",
       "refs": [
         "components/ConnectedAgentsScreen.tsx:69"
+      ]
+    },
+    "Read your nutrition and workouts": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:28"
       ]
     },
     "Reading": {
@@ -18451,6 +18560,12 @@
       ],
       "more": 1
     },
+    "Say what you ate in your own words": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:26"
+      ]
+    },
     "Scan a barcode": {
       "part": "core",
       "refs": [
@@ -18744,6 +18859,12 @@
         "components/train/CoachChat.tsx:228"
       ]
     },
+    "Send a meal photo and say “Log this to Mike”": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:33"
+      ]
+    },
     "Send a test notification": {
       "part": "core",
       "refs": [
@@ -18754,6 +18875,12 @@
       "part": "core",
       "refs": [
         "components/nudges/NotificationSettings.tsx:32"
+      ]
+    },
+    "Send your AI a picture of your plate": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:25"
       ]
     },
     "Send your hips back with softly bent knees until your torso nears parallel with a neutral spine.": {
@@ -19429,7 +19556,7 @@
     "Sign in to Mike when asked": {
       "part": "core",
       "refs": [
-        "components/firstmeal/FirstMealConnectAgent.tsx:80"
+        "components/firstmeal/FirstMealConnectAgent.tsx:32"
       ]
     },
     "Sign in to back up your diary": {
@@ -21773,12 +21900,6 @@
         "lib/mikeChat.ts:597"
       ]
     },
-    "Tell Claude or ChatGPT what you ate. It logs the meal to Mike for you.": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealConnectAgent.tsx:74"
-      ]
-    },
     "Tell Mike what you ate, or ask a question…": {
       "part": "core",
       "refs": [
@@ -22794,6 +22915,12 @@
       "part": "core",
       "refs": [
         "components/ChartsRingCards.tsx:160"
+      ]
+    },
+    "Today’s food, plus any workout you share": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:28"
       ]
     },
     "Today’s logged amounts are low for {nutrients} so far.": {
@@ -25263,10 +25390,22 @@
         "components/MealIdeasSection.tsx:563"
       ]
     },
+    "Your AI app": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:282"
+      ]
+    },
     "Your Apple Health weigh-ins show up here too.": {
       "part": "core",
       "refs": [
         "components/more/YouScreen.tsx:163"
+      ]
+    },
+    "Your Mike link": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:246"
       ]
     },
     "Your account and its synced data were deleted.": {

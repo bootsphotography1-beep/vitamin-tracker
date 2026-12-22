@@ -1,151 +1,253 @@
-/* First run: "Log food from your own AI" (the page after the account step).
-   Built from the v3 onboarding classes (.fm-inner, .fm-title, .fm-body, .fm-actions); this
-   file only adds the layout of the link row, the numbered steps and the guide link. Colours
-   are the app's --mike-* tokens, so light and dark mode follow the app theme. */
+/* First run: "Connect your AI agent", the optional step after the account.
+   Two panels, a choice and how to connect. Built from the onboarding classes (.fm-inner, .fm-title,
+   .fm-body, .fm-actions) and the app's --mike-* tokens, so light and dark follow the app theme.
+   Everything that moves inside the step uses one S-curve and is off under Reduce Motion. */
 
 .fm-connect-agent {
+  --fmca-ease: cubic-bezier(0.65, 0, 0.35, 1);
   min-height: calc(var(--vv-visible, 100dvh) - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 46px);
   min-width: 0;
   width: 100%;
-  padding-top: 18px;
-  gap: 20px;
+  gap: 16px;
   box-sizing: border-box;
-  overflow-wrap: anywhere;
 }
+
+.fmca-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.fmca-panel > * { flex-shrink: 0; }
 
 .fm-connect-agent .fm-connect-agent-title {
-  margin: 6px 0 0;
-  font-family: var(--font-display);
-  font-size: clamp(2rem, 9vw, 2.4rem);
-  font-weight: 400;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
-  text-wrap: balance;
-}
-
-.fm-connect-agent .fm-connect-agent-body {
   margin: 0;
-  font-size: 16px;
-  line-height: 22px;
-  color: var(--mike-text-2);
+  font-size: clamp(2rem, 9vw, 2.25rem);
+  line-height: 1.12;
+  outline: none;
+}
+.fm-connect-agent .fm-connect-agent-body {
+  margin: -8px 0 0;
+  font: 400 16px/1.45 var(--font-ui);
+  color: var(--mike-ink-2);
   text-wrap: pretty;
 }
 
+/* ---------- header: Back slides in beside the bar on the second panel ---------- */
+
+.fm-connect-agent .fm-top { gap: 0; }
+.fmca-back {
+  display: block;
+  flex: none;
+  width: 0;
+  opacity: 0;
+  visibility: hidden;
+  overflow: hidden;
+}
+.fmca-back[data-shown="true"] { width: 56px; opacity: 1; visibility: visible; }
+
+/* ---------- choice ---------- */
+
+.fmca-pair { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.fmca-tile {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: var(--mike-surface);
+}
+.fmca-agent { grid-auto-flow: column; place-content: center; gap: 7px; background: var(--mike-cta); }
+.fmca-agent i { width: 9px; height: 9px; border-radius: 50%; background: var(--mike-on-cta); }
+.fmca-link { display: flex; gap: 6px; }
+.fmca-link i { width: 5px; height: 5px; border-radius: 50%; background: var(--mike-ink-3); }
+
+.fmca-features { display: grid; gap: 16px; margin: 4px 0 0; padding: 0; list-style: none; }
+.fmca-features li { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.fmca-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--fam-leaf-soft);
+  color: var(--fam-leaf);
+}
+.fmca-features li:nth-child(2) .fmca-icon { background: var(--fam-sun-soft); color: var(--fam-sun); }
+.fmca-features li:nth-child(3) .fmca-icon { background: var(--fam-coral-soft); color: var(--fam-coral); }
+.fmca-features li:nth-child(4) .fmca-icon { background: var(--fam-sky-soft); color: var(--fam-sky); }
+.fmca-text { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.fmca-text strong { font: 600 16px/22px var(--font-ui); color: var(--mike-ink); }
+.fmca-text span { font: 400 14px/20px var(--font-ui); color: var(--mike-ink-2); }
+
+/* ---------- how to connect ---------- */
+
+.fmca-card { display: grid; padding: 16px; border-radius: 20px; background: var(--mike-surface); }
+.fmca-label { font: 500 14px/20px var(--font-ui); color: var(--mike-ink-2); }
+.fm-connect-agent .fm-connect-agent-link {
+  margin-top: 2px;
+  color: var(--mike-ink);
+  font: 500 15px/22px var(--font-ui);
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+  -webkit-touch-callout: default;
+}
+:root:root .fm-overlay .fm-connect-agent .fm-connect-agent-copy {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 12px;
+  border: 0;
+  background: var(--mike-canvas);
+  color: var(--mike-ink);
+}
+.fmca-host { white-space: nowrap; }
+.fmca-swap { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+
+.fmca-fold { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+.fmca-fold[data-open="true"] { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+.fmca-fold > div { min-height: 0; overflow: hidden; }
+.fm-connect-agent .fm-connect-agent-error { margin: 0; padding-top: 10px; font-size: 14px; line-height: 20px; }
+
+.fmca-guide { display: grid; gap: 16px; }
+.fmca-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--mike-surface);
+}
+.fmca-thumb {
+  position: absolute;
+  inset-block: 4px;
+  inset-inline-start: 4px;
+  width: calc((100% - 8px) / 4);
+  border-radius: 12px;
+  background: var(--mike-cta);
+  transform: translateX(calc(var(--fmca-tab) * 100%));
+}
+.fmca-tabs [role="tab"] {
+  position: relative;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--mike-ink-2);
+  font: 600 14px/20px var(--font-ui);
+  cursor: pointer;
+}
+.fmca-tabs [aria-selected="true"] { color: var(--mike-on-cta); }
+
+.fmca-steps { display: grid; }
+.fmca-steps > div { grid-area: 1 / 1; opacity: 0; visibility: hidden; }
+.fmca-steps > [data-active="true"] { opacity: 1; visibility: visible; }
 .fm-connect-agent-steps {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
   counter-reset: fm-connect-step;
 }
-
 .fm-connect-agent-steps li {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   min-width: 0;
   counter-increment: fm-connect-step;
-  font-size: 16px;
-  line-height: 22px;
-  color: var(--mike-text);
+  color: var(--mike-ink);
+  font: 400 15px/22px var(--font-ui);
+  overflow-wrap: anywhere;
 }
-
 .fm-connect-agent-steps li::before {
-  display: inline-grid;
-  flex: 0 0 auto;
+  display: grid;
+  flex: none;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
+  margin-top: -1px;
   border-radius: 50%;
-  background: var(--mike-selection);
-  color: var(--mike-selection-ink);
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  background: var(--fam-leaf-soft);
+  color: var(--fam-leaf);
+  font: 600 13px/1 var(--font-num);
   content: counter(fm-connect-step);
 }
 
-.fm-connect-agent-link-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-}
+/* ---------- actions ---------- */
 
-.fm-connect-agent .fm-connect-agent-link {
-  flex: 1 1 0;
-  min-width: 0;
-  height: 44px;
-  margin: 0;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 14px;
-  background: var(--mike-surface);
-  color: var(--mike-text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 16px; /* 16px stops iOS zooming the page when the field is tapped */
-  line-height: 22px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow: hidden;
-  user-select: text;
-  -webkit-user-select: text;
+.fm-connect-agent .fm-connect-agent-actions { margin-top: auto; padding-top: 4px; }
+.fmca-note {
+  margin: 0 0 8px;
+  color: var(--mike-ink-2);
+  font: 400 14px/1.45 var(--font-ui);
+  text-align: center;
+  text-wrap: balance;
 }
-
-.fm-connect-agent .fm-connect-agent-copy {
-  flex: 0 0 auto;
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: 14px;
-  background: var(--mike-cta);
-  color: var(--mike-on-cta);
-  font-size: 15px;
-  line-height: 20px;
-  white-space: nowrap;
-}
-
-.fm-connect-agent .fm-connect-agent-copy[data-copied="true"] {
-  background: var(--mike-surface);
-  color: var(--mike-text);
-}
-
-.fm-connect-agent[data-motion="animated"] .fm-connect-agent-copy {
-  transition: transform 120ms var(--mike-ease), background-color 160ms ease, color 160ms ease;
-}
-
-.fm-connect-agent[data-motion="still"] .fm-connect-agent-copy {
-  transition: none;
-}
-
-.fm-connect-agent[data-copy="failed"] .fm-connect-agent-link {
-  user-select: text;
-  -webkit-user-select: text;
-}
-
-.fm-connect-agent .fm-connect-agent-error {
-  margin: -8px 0 0;
-  font-size: 14px;
-  line-height: 20px;
-  overflow-wrap: anywhere;
-}
-
-.fm-connect-agent .fm-connect-agent-guide {
-  align-self: flex-start;
+.fm-connect-agent .text-link {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0;
-  color: var(--mike-text);
-  font-size: 15px;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-position: from-font;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  color: var(--mike-ink);
+  font: 600 15px/1.4 var(--font-ui);
+}
+.fm-connect-agent .fm-connect-agent-guide { align-self: center; min-height: 44px; }
+
+@media (max-width: 350px) {
+  .fmca-tabs [role="tab"] { font-size: 13px; }
 }
 
-.fm-connect-agent .fm-connect-agent-actions {
-  margin-top: auto;
-  padding-top: 24px;
+/* ---------- motion ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .fm-connect-agent[data-motion="animated"] .fmca-back { transition: width 320ms var(--fmca-ease), opacity 240ms var(--fmca-ease), visibility 320ms; }
+
+  .fm-connect-agent[data-motion="animated"] .fmca-panel[data-phase="out"] { animation: fmca-out 180ms var(--fmca-ease) both; }
+  .fm-connect-agent[data-motion="animated"] .fmca-panel[data-phase="in"] > * {
+    animation: fmca-in 340ms calc(var(--i, 0) * 45ms) var(--fmca-ease) backwards;
+  }
+  .fm-connect-agent[data-motion="animated"] .fmca-panel > :nth-child(2) { --i: 1; }
+  .fm-connect-agent[data-motion="animated"] .fmca-panel > :nth-child(3) { --i: 2; }
+  .fm-connect-agent[data-motion="animated"] .fmca-panel > :nth-child(4) { --i: 3; }
+  .fm-connect-agent[data-motion="animated"] .fmca-panel > :nth-child(5) { --i: 4; }
+
+  /* The two tiles are joined once, as the choice arrives. */
+  .fm-connect-agent[data-motion="animated"] .fmca-link i { animation: fmca-dot 320ms calc(260ms + var(--d, 0) * 90ms) var(--fmca-ease) backwards; }
+  .fm-connect-agent[data-motion="animated"] .fmca-link i:nth-child(2) { --d: 1; }
+  .fm-connect-agent[data-motion="animated"] .fmca-link i:nth-child(3) { --d: 2; }
+
+  .fm-connect-agent[data-motion="animated"] .fmca-swap { animation: fmca-swap 220ms var(--fmca-ease) backwards; }
+  .fm-connect-agent[data-motion="animated"] .fmca-fold {
+    transition: grid-template-rows 280ms var(--fmca-ease), opacity 280ms var(--fmca-ease), visibility 280ms;
+  }
+  .fm-connect-agent[data-motion="animated"] .fmca-thumb { transition: transform 320ms var(--fmca-ease); }
+  .fm-connect-agent[data-motion="animated"] .fmca-tabs [role="tab"] { transition: color 320ms var(--fmca-ease); }
+  .fm-connect-agent[data-motion="animated"] .fmca-steps > div { transition: opacity 140ms var(--fmca-ease), visibility 140ms; }
+  .fm-connect-agent[data-motion="animated"] .fmca-steps > [data-active="true"] { transition: opacity 240ms 120ms var(--fmca-ease), visibility 0s 120ms; }
+
+  /* The shared onboarding title and button motion, on this step's curve. */
+  .fm-overlay.fm-journey:not([data-screen="journey"]) [data-enter="true"][data-direction] .fm-connect-agent[data-motion="animated"] .fm-title.fm-connect-agent-title {
+    animation-timing-function: var(--fmca-ease);
+  }
+  .fm-overlay.fm-journey .fm-step-host .fm-connect-agent[data-motion="animated"] :is(.mike-button, .text-link):not(:disabled) {
+    transition: transform 200ms var(--fmca-ease), opacity 200ms var(--fmca-ease), background-color 200ms var(--fmca-ease);
+  }
+  .fm-connect-agent[data-motion="animated"] .fmca-tabs [role="tab"]:active { opacity: .7; }
 }
+
+/* Reduce Motion keeps only a short fade between the two panels, like every other onboarding step. */
+@media (prefers-reduced-motion: reduce) {
+  .fm-connect-agent .fmca-panel[data-phase="in"] { animation: fmca-fade 140ms var(--fmca-ease) backwards !important; }
+}
+
+@keyframes fmca-out { to { opacity: 0; transform: translate3d(0, -6px, 0); } }
+@keyframes fmca-in { from { opacity: 0; transform: translate3d(0, 14px, 0); } }
+@keyframes fmca-dot { from { opacity: 0; transform: scale(0); } }
+@keyframes fmca-swap { from { opacity: 0; transform: translate3d(0, 4px, 0); } }
+@keyframes fmca-fade { from { opacity: 0; } }
