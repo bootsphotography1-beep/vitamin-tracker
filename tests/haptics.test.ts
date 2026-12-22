@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../src/components/ui/Button";
-import { haptic, installGlobalTapHaptics, markHapticFired, type HapticKind } from "../src/lib/haptics";
+import { createHapticTicker, haptic, HAPTIC_TICK_MIN_GAP_MS, installGlobalTapHaptics, markHapticFired, type HapticKind } from "../src/lib/haptics";
 import { cue, resetSfxForTests } from "../src/lib/sfx";
 
 type Plugin = {
@@ -442,5 +442,81 @@ describe("installGlobalTapHaptics()", () => {
     expect(plugin.impact).toHaveBeenCalledTimes(1);
     // Re-install so the afterEach uninstall has a live target.
     uninstall = installGlobalTapHaptics();
+  });
+});
+
+describe("createHapticTicker()", () => {
+  let plugin: Plugin;
+  let clockBase = 1_900_000_000_000;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    clockBase += 1_000_000;
+    vi.setSystemTime(clockBase);
+    plugin = makePlugin();
+    stubWindow({ plugin });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("fires the first tick at once, as a selection tick by default", () => {
+    const ticker = createHapticTicker();
+    expect(ticker.tick()).toBe(true);
+    expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
+    expect(plugin.impact).not.toHaveBeenCalled();
+  });
+
+  it("rate-limits ticks to one per gap, then fires again", () => {
+    const ticker = createHapticTicker();
+    expect(ticker.tick()).toBe(true);
+    // Inside the gap: nothing, however many moves the gesture reports.
+    vi.advanceTimersByTime(HAPTIC_TICK_MIN_GAP_MS - 1);
+    expect(ticker.tick()).toBe(false);
+    expect(ticker.tick()).toBe(false);
+    expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
+    // At the gap: the next move ticks.
+    vi.advanceTimersByTime(1);
+    expect(ticker.tick()).toBe(true);
+    expect(plugin.selectionChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes a custom kind and gap", () => {
+    const ticker = createHapticTicker(100);
+    expect(ticker.tick("light")).toBe(true);
+    expect(plugin.impact).toHaveBeenCalledWith({ style: "LIGHT" });
+    vi.advanceTimersByTime(99);
+    expect(ticker.tick("light")).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(ticker.tick("light")).toBe(true);
+    expect(plugin.impact).toHaveBeenCalledTimes(2);
+  });
+
+  it("reset() lets the next gesture's first move tick at once", () => {
+    const ticker = createHapticTicker();
+    expect(ticker.tick()).toBe(true);
+    ticker.reset();
+    expect(ticker.tick()).toBe(true);
+    expect(plugin.selectionChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it("fires nothing under prefers-reduced-motion", () => {
+    vi.unstubAllGlobals();
+    stubWindow({ plugin, reducedMotion: true });
+    const ticker = createHapticTicker();
+    expect(ticker.tick()).toBe(false);
+    vi.advanceTimersByTime(1000);
+    expect(ticker.tick()).toBe(false);
+    expect(plugin.selectionChanged).not.toHaveBeenCalled();
+    expect(plugin.impact).not.toHaveBeenCalled();
+  });
+
+  it("is a safe no-op without the plugin", () => {
+    vi.unstubAllGlobals();
+    stubWindow({ plugin: null });
+    const ticker = createHapticTicker();
+    expect(() => ticker.tick()).not.toThrow();
   });
 });

@@ -2,6 +2,9 @@
 .tr-history.tr-page { padding-inline: var(--tr-gutter); animation: tr-in 240ms var(--tr-ease); }
 .tr-hist-head { padding-top: 2px; margin-bottom: 6px; }
 .tr-hist-headrow { display: flex; align-items: center; justify-content: space-between; }
+.tr-hist-headrow-actions { display: flex; align-items: center; gap: 8px; }
+.tr-hist-edit-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--tr-field); font-size: 15px; font-weight: 600; color: var(--tr-ink); }
+.tr-hist-edit-btn:active { scale: .96; }
 .tr-hist-back { min-height: 44px; justify-content: flex-start; gap: 2px; padding: 0 8px 0 0; margin-left: -4px; font-size: 16px; font-weight: 600; color: var(--tr-ink); }
 .tr-hist-back:active { scale: .96; }
 .tr-history h1 { font-size: 30px; }

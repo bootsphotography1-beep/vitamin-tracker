@@ -480,6 +480,34 @@ export function estimateNutritionTargets(
  *  personal goal. Shown only when no personalized estimate can be made. */
 export const GENERAL_REFERENCE_KCAL = 2000;
 
+/** What each activity level recommends for this profile, in kcal per day.
+ *
+ *  Every number comes from `estimateNutritionTargets` itself — the same goal,
+ *  pace, floors and rounding — with only the activity level swapped, so this
+ *  is never a second formula. A manual calorie goal is ignored: the
+ *  recommendation is what the estimate would say, not the person's own
+ *  number. Null when the profile cannot produce an honest estimate (age,
+ *  height or weight missing or out of range, unusable sex) or the goal is
+ *  track-only. These are general suggestions, never a medical assessment,
+ *  and a cut never falls under the published floors. */
+export function recommendedCaloriesByActivity(
+  profile: NutritionProfile,
+): Record<ActivityLevel, number> | null {
+  if (profile.goal === "track-only") return null;
+  // Drop the manual goal and the stored activity: the recommendation is the
+  // automatic estimate for each level, whatever the person typed themselves.
+  const base: NutritionProfile = { ...profile };
+  delete base.calorieMode;
+  delete base.manualCalories;
+  const recommended = {} as Record<ActivityLevel, number>;
+  for (const option of ACTIVITY_OPTIONS) {
+    const targets = estimateNutritionTargets({ ...base, activity: option.id });
+    if (!targets) return null;
+    recommended[option.id] = targets.energy;
+  }
+  return recommended;
+}
+
 /** Where an energy figure came from: a personalized estimate, the person's
  *  own manual goal, the general population reference, or nowhere (track-only). */
 export type EnergyBasis = "personalized" | "manual" | "reference" | "none";

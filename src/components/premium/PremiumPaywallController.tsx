@@ -33,6 +33,7 @@ import {
   OFFLINE_CLAIM_SAVED_MESSAGE,
 } from "../../lib/premiumClaim";
 import { shouldShowSessionPaywall, useAuthenticatedSessions } from "../../lib/sessionPaywall";
+import { setVisibleInterval } from "../../lib/visibleInterval";
 import {
   PremiumPaywallContext,
   type PremiumPaywallContextValue,
@@ -265,15 +266,21 @@ export function PremiumPaywallProvider({
   }, [mode, resolvedVariant, accountVariant, activeTrigger]);
 
   // Keep countdown-based Today banner visibility accurate across midnight/deadline.
+  // The tick rests while the page is hidden, runs once on return, and only
+  // re-renders when the countdown actually changed (a same-minute tick is
+  // equal-meaning and must not re-render the tree).
   const [, setClockTick] = useState(0);
   useEffect(() => {
     if (nowOverride !== undefined) return undefined;
     const parts = formatOfferCountdown();
     if (parts.isExpired) return undefined;
-    const id = window.setInterval(() => {
+    let last = JSON.stringify(parts);
+    return setVisibleInterval(() => {
+      const next = JSON.stringify(formatOfferCountdown());
+      if (next === last) return;
+      last = next;
       setClockTick((t) => t + 1);
     }, 60_000);
-    return () => window.clearInterval(id);
   }, [nowOverride]);
 
   const showTodayBanner = !premium?.isPremium && shouldShowTodayPremiumBanner({

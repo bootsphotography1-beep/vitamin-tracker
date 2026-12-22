@@ -10,9 +10,10 @@ import {
   planFromSession,
   planMinutes,
   planSummary,
+  programToCustomPlan,
   type CustomPlan,
 } from "../src/lib/train/plans";
-import type { LoggedSet, WorkoutSession } from "../src/lib/train/types";
+import type { LoggedSet, Program, WorkoutSession } from "../src/lib/train/types";
 
 const NOW = new Date("2026-12-14T09:00:00.000Z");
 let seq = 0;
@@ -262,7 +263,7 @@ describe("planFromSession", () => {
     ]);
   });
 
-  it("sets logged in another unit than the first load get an empty weight but keep reps", () => {
+  it("sets logged in another unit than the first load are converted, not blanked", () => {
     const s = makeSession([
       {
         exerciseId: "barbell-back-squat",
@@ -271,9 +272,10 @@ describe("planFromSession", () => {
     ]);
     const plan = planFromSession(s, "Mixed", "lb", NOW);
     expect(plan.unit).toBe("kg");
+    // 220 lb converts to kg: roundHalf(220 * 0.45359237) = roundHalf(99.79) = 100
     expect(plan.exercises[0].sets.map((x) => [x.weight, x.reps])).toEqual([
       ["100", "5"],
-      ["", "5"],
+      ["100", "5"],
     ]);
   });
 
@@ -282,5 +284,54 @@ describe("planFromSession", () => {
     const plan = planFromSession(s, "Bodyweight", "lb", NOW);
     expect(plan.unit).toBe("lb");
     expect(plan.exercises[0].sets.map((x) => [x.weight, x.reps])).toEqual([["", "12"]]);
+  });
+});
+
+describe("programToCustomPlan", () => {
+  const program: Program = {
+    id: "full-body",
+    name: "Full body",
+    summary: "Three days a week",
+    goal: "muscle",
+    level: "beginner",
+    daysPerWeek: 3,
+    sessionMinutes: 45,
+    equipment: ["barbell"],
+    days: [
+      {
+        id: "day-a",
+        name: "Full body A",
+        slots: [
+          { id: "slot-1", exerciseId: "barbell-back-squat", role: "main", sets: 3, reps: { min: 5, max: 8 }, targetRir: 2, restSeconds: 120, progression: "double" },
+          { id: "slot-2", exerciseId: "push-up", role: "secondary", sets: 2, reps: { min: 8, max: 12 }, targetRir: 1, restSeconds: 60, progression: "double" },
+        ],
+      },
+      { id: "day-b", name: "Full body B", slots: [] },
+    ],
+  };
+
+  it("builds a CustomPlan from the shown day with empty weights and slot set counts", () => {
+    const plan = programToCustomPlan(program, 0, "kg", NOW);
+    expect(plan.unit).toBe("kg");
+    expect(plan.name).toContain("Full body A");
+    expect(plan.exercises).toHaveLength(2);
+    expect(plan.exercises[0].exerciseId).toBe("barbell-back-squat");
+    expect(plan.exercises[0].sets).toHaveLength(3);
+    expect(plan.exercises[0].sets.every(s => s.weight === "" && s.reps === "5" && s.rest === 120)).toBe(true);
+    expect(plan.exercises[1].exerciseId).toBe("push-up");
+    expect(plan.exercises[1].sets).toHaveLength(2);
+    expect(plan.exercises[1].sets.every(s => s.rest === 60)).toBe(true);
+    expect(plan.createdAt).toBe(NOW.toISOString());
+  });
+
+  it("falls back to day 0 when the index is out of range", () => {
+    const plan = programToCustomPlan(program, 99, "lb", NOW);
+    expect(plan.unit).toBe("lb");
+    expect(plan.exercises).toHaveLength(2);
+  });
+
+  it("produces a saveable plan (name + at least one set)", () => {
+    const plan = programToCustomPlan(program, 0, "kg", NOW);
+    expect(canSavePlan(plan)).toBe(true);
   });
 });

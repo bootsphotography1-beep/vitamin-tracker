@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useT } from "../../i18n";
+import { intlLocale, useT } from "../../i18n";
+import { REGION_CODES, regionDisplayName } from "../../lib/region";
 import { Icon } from "../ui/Icon";
 import { MoCard, MoRow } from "./MoreUi";
 import "../../styles/more-you.css";
@@ -364,6 +365,76 @@ export function MoMultiChoiceSheet<T extends string>({ title, options, values, o
         {note ? <p className="mo-footnote">{note}</p> : null}
       </div>
       <button type="button" className="mo-cta" data-testid="mo-sheet-save" onClick={() => onSave(chosen)}>{t("Save")}</button>
+    </MoSheet>
+  );
+}
+
+/** The app region: "Automatic" first, then a searchable list of every
+ *  country, the current one checked. Built on MoSheet, so it slides in,
+ *  closes on Escape or the scrim, and honours reduced motion like every
+ *  other sheet. Country names come from Intl.DisplayNames in the app
+ *  language. */
+export function MoRegionSheet({ title, value, detected, note, onChoose, onClose, testId }: {
+  title: string;
+  /** The current choice: null means Automatic, else an ISO alpha-2 code. */
+  value: string | null;
+  /** The detected region code ("" when the device gives none). */
+  detected: string;
+  note?: ReactNode;
+  onChoose: (code: string | null) => void;
+  onClose: () => void;
+  testId?: string;
+}) {
+  const t = useT();
+  const [query, setQuery] = useState("");
+  const tag = intlLocale();
+  const automaticLabel = detected
+    ? t("Automatic (Detected: {name})", { name: regionDisplayName(detected, tag) })
+    : t("Automatic");
+  // Named and sorted once per language, not on every keystroke.
+  const all = useMemo(() => {
+    const collator = new Intl.Collator(tag);
+    return REGION_CODES
+      .map((code) => ({ code, name: regionDisplayName(code, tag) }))
+      .sort((a, b) => collator.compare(a.name, b.name));
+  }, [tag]);
+  // "Aland" finds "Åland Islands".
+  const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const q = plain(query.trim());
+  const countries = q === "" ? all : all.filter((entry) => plain(entry.name).includes(q) || entry.code.toLowerCase() === q);
+  return (
+    <MoSheet title={title} onClose={onClose} testId={testId}>
+      <div className="mo-field mo-region-search">
+        <input
+          type="text"
+          value={query}
+          placeholder={t("Search countries")}
+          aria-label={t("Search countries")}
+          autoComplete="off"
+          data-testid="mo-region-search"
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </div>
+      <div className="mo-choice-list">
+        <MoCard>
+          <MoRow
+            title={automaticLabel}
+            checked={value === null}
+            testId="mo-region-auto"
+            onClick={() => onChoose(null)}
+          />
+          {countries.map((entry) => (
+            <MoRow
+              key={entry.code}
+              title={entry.name}
+              checked={value === entry.code}
+              testId={`mo-region-${entry.code}`}
+              onClick={() => onChoose(entry.code)}
+            />
+          ))}
+        </MoCard>
+      </div>
+      {note ? <p className="mo-footnote">{note}</p> : null}
     </MoSheet>
   );
 }

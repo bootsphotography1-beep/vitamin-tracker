@@ -109,6 +109,9 @@ describe("widget layout persistence", () => {
     expect(shown.indexOf("meals")).toBeLessThan(shown.indexOf("week"));
     expect(shown.indexOf("week")).toBeLessThan(shown.indexOf("summary"));
     expect(shown).not.toContain("daySummary");
+    // Glucose used to show by default; it now waits to be added.
+    expect(shown).not.toContain("glucose");
+    expect(isModuleVisible(layout, "glucose")).toBe(false);
     // The old editor only hid sections on Today, so nothing outside Today goes.
     expect(layout.removed).toEqual([]);
   });
@@ -182,9 +185,12 @@ describe("remove, hide across the app, add back", () => {
     expect(isModuleVisible(neither, "micros")).toBe(false);
   });
 
-  it("a widget that is off by default hides nothing until the person removes it", () => {
+  it("glucose is opt-in on Today and in Trends", () => {
     expect(DEFAULT_WIDGET_LAYOUT.hidden).toContain("glucose");
-    expect(isModuleVisible(DEFAULT_WIDGET_LAYOUT, "glucose")).toBe(true);
+    expect(isModuleVisible(DEFAULT_WIDGET_LAYOUT, "glucose")).toBe(false);
+    const added = saveWidgetLayout(addWidget(DEFAULT_WIDGET_LAYOUT, "glucose"));
+    expect(visibleWidgets(loadWidgetLayout())).toContain("glucose");
+    expect(isModuleVisible(added, "glucose")).toBe(true);
     const removedAfterAdding = removeWidget(addWidget(DEFAULT_WIDGET_LAYOUT, "glucose"), "glucose");
     expect(isModuleVisible(removedAfterAdding, "glucose")).toBe(false);
   });

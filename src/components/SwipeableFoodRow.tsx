@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type TouchEvent, type TransitionEvent } from "react";
 import { Icon } from "./ui/Icon";
 import { useReducedMotion } from "./motion/useReducedMotion";
+import { haptic } from "../lib/haptics";
 import { useT } from "../i18n";
 
 export interface SwipeableFoodRowProps {
@@ -310,8 +311,10 @@ export function SwipeableFoodRow({
 
     const ready = Math.abs(clamped) >= rowWidth * FULL_DELETE_RATIO;
     if (ready !== commitReadyRef.current) {
+      // One tick each way over the commit threshold, not per frame of drag.
       commitReadyRef.current = ready;
       setCommitReady(ready);
+      haptic("selection");
     }
   };
 

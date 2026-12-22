@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useT } from "../i18n";
+import { intlLocale, useT } from "../i18n";
 import { Icon } from "./ui/Icon";
 import { useAppState } from "../state/AppStateContext";
 import { useAuth } from "../state/AuthContext";
@@ -10,6 +10,10 @@ import { useSyncStatus } from "../state/SyncContext";
 import { syncProblem } from "./SyncStatus";
 import { DailyTargetsScreen } from "./nutrition-setup/DailyTargetsScreen";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
+import { appRegion, detectedRegion, regionDisplayName, regionOverride, setRegionOverride, useAppRegion } from "../lib/region";
+import { followedUnitForRegionChange } from "../lib/train/units";
+import { DEFAULT_INCREMENTS } from "../lib/coach/rules";
+import { useTrainingOptional } from "./train/TrainingContext";
 import {
   APPLE_HEALTH_ENABLED_EVENT,
   APPLE_HEALTH_ENABLED_KEY,
@@ -53,7 +57,7 @@ import { useRemindersOptional } from "../state/ReminderContext";
 import { effectiveReminderTime, loadOpenHours } from "../lib/dailyReminder";
 import { selectDiaryTargets } from "./diaryNutrientPreviewModel";
 import { MoAvatar, MoCard, MoPageHead, MoReveal, MoRow, MoSection, MoToggleRow } from "./more/MoreUi";
-import { MoChoiceSheet } from "./more/MoSheets";
+import { MoChoiceSheet, MoRegionSheet } from "./more/MoSheets";
 import { YouScreen } from "./more/YouScreen";
 import { LanguageSettings, LanguageSettingsRow } from "./language/LanguageSettings";
 import { AppleHealthSettings } from "./more/AppleHealthSettings";
@@ -99,7 +103,8 @@ export function PreferencesScreen() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showMeals, setShowMeals] = useState(false);
   const [showLanguage, setShowLanguage] = useState(false);
-  const [sheet, setSheet] = useState<"cutoff" | "reminderTime" | null>(null);
+  const [sheet, setSheet] = useState<"cutoff" | "reminderTime" | "region" | null>(null);
+  const training = useTrainingOptional();
   const mealCount = useDiaryMeals().visible.length;
   const nudges = useNutrientNudgesOptional();
   const glp1Profile = useGlp1Profile();
@@ -349,6 +354,29 @@ export function PreferencesScreen() {
     return choices;
   }, [reminderTime, t]);
 
+  /** Choose the app region. Train's unit is stored at first run with no record
+   *  of being explicit, so while it still equals the OLD region's default it
+   *  moves to the NEW region's default (with its default increments); any
+   *  other stored unit is treated as the person's own choice and kept. Logged
+   *  sets are never converted. Body weight/height units that were never saved
+   *  follow the region on their own (loadUnitSystem reads the override). */
+  const chooseRegion = (code: string | null) => {
+    const before = appRegion();
+    setRegionOverride(code);
+    const after = appRegion();
+    if (training) {
+      const nextUnit = followedUnitForRegionChange(training.data.settings.unit, before, after);
+      if (nextUnit) {
+        training.setData((data) => ({
+          ...data,
+          settings: { ...data.settings, unit: nextUnit, increments: DEFAULT_INCREMENTS[nextUnit] },
+        }));
+      }
+    }
+    haptic("selection");
+    setSheet(null);
+  };
+
   return (
     <div ref={stackRef} className="mo-stack" style={{ display: "contents" }}>
     <SlideStackView viewKey={subKey} isChild={subKey !== "root"} onBack={closeSub}>
@@ -487,6 +515,7 @@ export function PreferencesScreen() {
                 onClick={() => setSheet("cutoff")}
               />
               <LanguageSettingsRow onOpen={() => setShowLanguage(true)} />
+              <RegionRow onOpen={() => setSheet("region")} />
               <SoundEffectsRow />
             </MoCard>
           </MoSection>
@@ -586,6 +615,17 @@ export function PreferencesScreen() {
               }}
             />
           ) : null}
+          {sheet === "region" ? (
+            <MoRegionSheet
+              title={t("Region")}
+              testId="pref-region-sheet"
+              value={regionOverride()}
+              detected={detectedRegion()}
+              note={t("Sets the nutrition label format and the default units. Mike never uses your location.")}
+              onChoose={chooseRegion}
+              onClose={() => setSheet(null)}
+            />
+          ) : null}
         </div>
       )}
     </SlideStackView>
@@ -595,6 +635,27 @@ export function PreferencesScreen() {
 
 function MoArrow() {
   return <Icon name="arrow" size={20} />;
+}
+
+/** The app region row (Settings › App): the effective region's localized
+ *  country name, and "Automatic" while no override is set. Opens the region
+ *  sheet. */
+function RegionRow({ onOpen }: { onOpen: () => void }) {
+  const t = useT();
+  const region = useAppRegion();
+  const override = regionOverride();
+  const value = region ? regionDisplayName(region, intlLocale()) : t("Automatic");
+  return (
+    <MoRow
+      icon="globe"
+      title={t("Region")}
+      detail={override ? undefined : t("Automatic")}
+      value={value}
+      arrow
+      testId="open-region"
+      onClick={onOpen}
+    />
+  );
 }
 
 /** Mike's sound effects, on or off. The haptics stay either way: they are

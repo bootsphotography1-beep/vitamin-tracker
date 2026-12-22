@@ -45,12 +45,12 @@ for (const premium of [false, true]) {
         }
       });
     });
-    await page.locator(".tw-head-coach").click();
-    await close("Today", "diary");
-    await expect(page.locator("body")).toHaveAttribute("data-saw-exit", "true");
+    // Coach opens from Train only: Today's header carries no Coach button.
+    await expect(page.getByTestId("today-screen").getByRole("button", { name: "Coach", exact: true })).toHaveCount(0);
     await page.getByTestId("nav-tab-recommendations").click();
     await page.locator(".tr-avatar").click();
     await close("Train", "recommendations");
+    await expect(page.locator("body")).toHaveAttribute("data-saw-exit", "true");
     for (const [route, label] of [["recommendations", "Train"], ["nutrients", "Trends"], ["diary", "Today"]]) {
       await page.getByTestId("nav-tab-" + route).click();
       await plus.click();
@@ -94,11 +94,11 @@ for (const premium of [false, true]) {
     expect(drag.dx).toBeCloseTo(-190, 0);
     expect(drag.advance).toBeGreaterThan(0);
     await expect(shell).toHaveAttribute("data-route", "nutrients");
-    await page.getByTestId("nav-tab-diary").click();
+    await page.getByTestId("nav-tab-recommendations").click();
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.locator(".tw-head-coach").click();
+    await page.locator(".tr-avatar").click();
     await expect(dialog).toHaveCSS("animation-name", "tr-fade");
     await dialog.locator(".tr-back").click();
-    await expect(shell).toHaveAttribute("data-route", "diary");
+    await expect(shell).toHaveAttribute("data-route", "recommendations");
   });
 }

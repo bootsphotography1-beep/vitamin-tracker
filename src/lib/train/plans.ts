@@ -1,5 +1,6 @@
 import { t } from "../../i18n";
-import type { ExerciseSlot, WeightUnit, WorkoutSession } from "./types";
+import type { ExerciseSlot, Program, WeightUnit, WorkoutSession } from "./types";
+import { convert, roundHalf } from "./units";
 import { byId, type Draft, type Lift } from "./workout";
 import { withHints } from "./suggestions";
 
@@ -104,15 +105,38 @@ export function draftFromSession(session: WorkoutSession, name: string, unit: We
   };
 }
 
-/** "Save as custom plan" from a past session: its exercises, sets and typed values, in the unit they were logged in. */
+/** "Save as custom plan" from a past session: its exercises, sets and typed values.
+ *  Weights logged in the other unit are converted (convert + roundHalf) into the
+ *  plan's unit instead of being blanked, so no set loses its load. */
 export function planFromSession(session: WorkoutSession, name: string, fallbackUnit: WeightUnit, now = new Date()): CustomPlan {
   const first = session.exercises.flatMap(e => e.sets).find(s => s.load)?.load?.unit ?? fallbackUnit;
   const plan = newPlan(first, now);
   plan.name = name;
   plan.exercises = session.exercises.filter(e => e.sets.length).map(e => ({
     id: uid(), exerciseId: e.exerciseId,
-    sets: e.sets.filter(s => s.kind !== "warmup").map(s => newPlanSet(90,
-      s.load && s.load.unit === first ? String(s.load.amount) : "", s.reps > 0 ? String(s.reps) : "")),
+    sets: e.sets.filter(s => s.kind !== "warmup").map(s => {
+      if (!s.load || !(s.load.amount > 0)) return newPlanSet(90, "", s.reps > 0 ? String(s.reps) : "");
+      const amount = s.load.unit === first
+        ? s.load.amount
+        : roundHalf(convert(s.load.amount, s.load.unit, first));
+      return newPlanSet(90, String(amount), s.reps > 0 ? String(s.reps) : "");
+    }),
   })).filter(e => e.sets.length);
+  return plan;
+}
+
+/** "Edit a copy" of a library program day: a CustomPlan built from the shown
+ *  day's slots, with empty weights, the slot's set count and its lowest rep target as
+ *  typed reps. Pure; the caller saves it and opens the plan editor. */
+export function programToCustomPlan(program: Program, dayIndex: number, unit: WeightUnit, now = new Date()): CustomPlan {
+  const day = program.days[dayIndex] ?? program.days[0];
+  const plan = newPlan(unit, now);
+  plan.name = day ? `${t(program.name)} · ${t(day.name)}` : t(program.name);
+  plan.exercises = (day?.slots ?? []).map(slot => ({
+    id: uid(),
+    exerciseId: slot.exerciseId,
+    sets: Array.from({ length: slot.sets }, () => newPlanSet(slot.restSeconds, "",
+      String(slot.reps.min))),
+  }));
   return plan;
 }

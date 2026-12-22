@@ -4,7 +4,7 @@ import type { NutrientId } from "../data/nutrients";
 import { NUTRIENT_MAP } from "../data/nutrients";
 import { formatAmount, formatAmountWithUnit, EM_DASH } from "./macroTotalsModel";
 import {
-  deviceLabelRegion,
+  appLabelRegion,
   kcalToKj,
   sodiumMgToSaltG,
   availableCarbsG,
@@ -178,7 +178,7 @@ export function NutritionInServing({ scaled, per100g, region, supplement }: Nutr
   const t = useT();
   const locale = useLocale();
   const headingId = useId();
-  const resolvedRegion = region ?? deviceLabelRegion();
+  const resolvedRegion = region ?? appLabelRegion();
 
   // Compact legacy card: no per100g means no regional label.
   if (per100g == null) {

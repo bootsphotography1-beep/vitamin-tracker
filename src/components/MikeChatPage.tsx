@@ -698,6 +698,10 @@ export function MikeChatPage() {
       const cards = mealIdeasEnabled() ? reply.suggestions.filter((suggestion) =>
         suggestionPassesPreferences(suggestion, current.preferences.diet, current.preferences.exclusions)) : [];
       addMikeReply(date, reply.reply, line.id, cards);
+      // The answer landing is the outcome of the send: one light tick, only
+      // while the person can see it (a reply that arrives behind the lock
+      // screen stays silent).
+      if (typeof document === "undefined" || !document.hidden) haptic("light");
     };
     try {
       const kind = classifyNoteLine(text, {
@@ -782,6 +786,7 @@ export function MikeChatPage() {
     } catch (error) {
       if (!live() || (error instanceof DOMException && error.name === "AbortError")) return;
       addMikeReply(date, t("I couldn't finish that reply. Try again."), line.id);
+      if (typeof document === "undefined" || !document.hidden) haptic("warning");
     } finally {
       // Only this send may clear the composer state. After a reset abortRef is
       // null (or belongs to a newer send), so busy/thought of the new thread

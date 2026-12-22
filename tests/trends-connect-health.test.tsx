@@ -7,6 +7,7 @@ import { ReminderProvider } from "../src/state/ReminderContext";
 import { NutrientsScreen } from "../src/components/NutrientsScreen";
 import { todayKey } from "../src/lib/dates";
 import { saveGlucoseUnit } from "../src/lib/glucose";
+import { addWidget, DEFAULT_WIDGET_LAYOUT, resetWidgetLayout, saveWidgetLayout } from "../src/lib/todayWidgets";
 import { saveUnitSystem } from "../src/components/nutrition-setup/units";
 
 /* The Connect Apple Health card at the end of Trends (owner request 2026-12-12):
@@ -73,6 +74,7 @@ const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20
 
 beforeEach(() => {
   window.localStorage.clear();
+  resetWidgetLayout();
   saveUnitSystem("metric");
   saveGlucoseUnit("mg/dL");
   lastToast = null;
@@ -87,6 +89,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Glucose is opt-in: adding the widget shows it on Today and in Trends. */
+const optInToGlucose = () => saveWidgetLayout(addWidget(DEFAULT_WIDGET_LAYOUT, "glucose"));
+
 const connectCard = (host: Element) => host.querySelector<HTMLButtonElement>('[data-testid="charts-connect-health"]');
 const sleepCard = (host: Element) => host.querySelector('[data-testid="charts-card-sleep"]')!;
 const weightCard = (host: Element) => host.querySelector('[data-testid="charts-card-weight"]')!;
@@ -94,6 +99,7 @@ const glucoseCard = (host: Element) => host.querySelector('[data-testid="charts-
 
 describe("Trends: Connect Apple Health card", () => {
   it("renders at the end, below Glucose, when not connected", () => {
+    optInToGlucose();
     const host = mountTrends();
     const card = connectCard(host)!;
     expect(card).not.toBeNull();
@@ -111,7 +117,21 @@ describe("Trends: Connect Apple Health card", () => {
     expect(connectCard(host)).toBeNull();
   });
 
+  it("hides Glucose and never reads it until the person adds it", async () => {
+    window.localStorage.setItem("bloom:apple-health-enabled:v1", "true");
+    const host = mountTrends();
+    await settle();
+    expect(glucoseCard(host)).toBeNull();
+    expect(plugin.bloodGlucoseSamples).not.toHaveBeenCalled();
+    expect(plugin.bloodGlucoseDaily).not.toHaveBeenCalled();
+    act(() => { optInToGlucose(); });
+    await settle();
+    expect(glucoseCard(host)).not.toBeNull();
+    expect(plugin.bloodGlucoseSamples).toHaveBeenCalled();
+  });
+
   it("loads sleep, weight and glucose in the open Trends screen after authorization", async () => {
+    optInToGlucose();
     const host = mountTrends();
     await settle();
     expect(plugin.bodyWeightHistory).not.toHaveBeenCalled();

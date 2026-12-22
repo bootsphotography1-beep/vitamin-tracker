@@ -13,6 +13,7 @@ import {
   type PaywallVariant,
   type PremiumBenefit,
 } from "../../lib/premiumOffer";
+import { setVisibleInterval } from "../../lib/visibleInterval";
 import "../../styles/premium-paywall.css";
 import { useExitGhost, useMergedRefs } from "../motion/exitGhost";
 import { useT } from "../../i18n";
@@ -54,10 +55,10 @@ export function useOfferCountdown(nowOverride?: number | Date): CountdownParts {
       return undefined;
     }
     setCountdown(formatOfferCountdown());
-    const id = window.setInterval(() => {
+    // The countdown rests while the page is hidden and reads once on return.
+    return setVisibleInterval(() => {
       setCountdown(formatOfferCountdown());
     }, 1000);
-    return () => window.clearInterval(id);
   }, [nowOverride]);
 
   return countdown;

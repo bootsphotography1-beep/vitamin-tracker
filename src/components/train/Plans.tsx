@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Keyb
 import { t, useT } from "../../i18n";
 import { PillTabs } from "./PillTabs";
 import { haptic } from "../../lib/haptics";
-import { canSavePlan, draftFromPlan, move, newPlan, newPlanExercise, newPlanSet, planSummary, type CustomPlan, type PlanExercise } from "../../lib/train/plans";
-import type { Program } from "../../lib/train/types";
+import { canSavePlan, draftFromPlan, move, newPlan, newPlanExercise, newPlanSet, planSummary, programToCustomPlan, type CustomPlan, type PlanExercise } from "../../lib/train/plans";
+import type { Program, WeightUnit } from "../../lib/train/types";
 import { unitLabel } from "../../lib/train/units";
 import { byId, clock, groups, plans as programPlans, restInput, startHintedDraft } from "../../lib/train/workout";
 import { useUndoToast } from "../motion/UndoToast";
@@ -13,6 +13,8 @@ import { ExercisePicker } from "./Exercises";
 import { ExerciseThumb } from "./ExerciseThumb";
 import { useTrainNav } from "./nav";
 import { Sheet } from "./shared";
+import { UnitSwitch } from "./UnitSwitch";
+import { createWeightSwitcher } from "./unitSwitchModel";
 import { useTraining } from "./TrainingContext";
 import "./plans.css";
 
@@ -85,6 +87,14 @@ export function PlansPage() {
     const draft = startHintedDraft(data.settings.unit, data.sessions, program, index);
     setData(old => old.draft ? old : { ...old, draft, planId: program.id, day: index });
     show("logger");
+  };
+
+  const editProgramCopy = (program: Program, index: number) => {
+    haptic("selection");
+    const copy = programToCustomPlan(program, index, data.settings.unit);
+    setData(old => ({ ...old, plans: [...old.plans, copy] }));
+    setPreview(undefined);
+    push({ name: "plan", id: copy.id });
   };
 
   const duplicatePlan = (plan: CustomPlan) => {
@@ -225,6 +235,9 @@ export function PlansPage() {
         <button type="button" className="tr-primary" onClick={() => startProgram(preview, day)}>
           {data.draft ? t("Resume workout") : t("Start this program")}
         </button>
+        <button type="button" className="tr-secondary tr-plan-edit-copy" onClick={() => editProgramCopy(preview, day)}>
+          <Icon name="edit" size={16} /> {t("Edit a copy")}
+        </button>
       </>}
     </Sheet>
   </div>;
@@ -271,6 +284,7 @@ export function PlanEditorPage() {
   const missing = !!id && !existing;
 
   const [plan, setPlan] = useState<CustomPlan>(() => existing ? clonePlan(existing) : newPlan(data.settings.unit));
+  const [switchWeight] = useState(createWeightSwitcher);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [openNotes, setOpenNotes] = useState<Record<string, boolean>>({});
@@ -286,6 +300,12 @@ export function PlanEditorPage() {
   const cardRefs = useRef(new Map<string, HTMLElement>());
 
   const applyDrag = (next: DragState | null) => { dragRef.current = next; setDrag(next); };
+
+  const inUnit = (ex: PlanExercise, from: WeightUnit, to: WeightUnit): PlanExercise => ({
+    ...ex, sets: ex.sets.map(s => ({ ...s, weight: switchWeight(s.id, { weight: s.weight, unit: from }, to) })),
+  });
+  const switchUnit = (to: WeightUnit) =>
+    setPlan(p => ({ ...p, unit: to, exercises: p.exercises.map(ex => inUnit(ex, p.unit, to)) }));
 
   const updateExercise = useCallback((exerciseId: string, fn: (e: PlanExercise) => PlanExercise) => {
     setPlan(p => ({ ...p, exercises: p.exercises.map(e => e.id === exerciseId ? fn(e) : e) }));
@@ -321,6 +341,7 @@ export function PlanEditorPage() {
 
   const removeExercise = (exercise: PlanExercise, index: number) => {
     const wasExpanded = !!expandedIds[exercise.id];
+    const unitThen = plan.unit;
     setPlan(p => ({ ...p, exercises: p.exercises.filter(e => e.id !== exercise.id) }));
     setExpandedIds(s => { const next = { ...s }; delete next[exercise.id]; return next; });
     editorToast.current = true;
@@ -331,7 +352,7 @@ export function PlanEditorPage() {
         if (wasExpanded) setExpandedIds(s => ({ ...s, [exercise.id]: true }));
         setPlan(p => {
           const exercises = [...p.exercises];
-          exercises.splice(Math.min(Math.max(index, 0), exercises.length), 0, exercise);
+          exercises.splice(Math.min(Math.max(index, 0), exercises.length), 0, inUnit(exercise, unitThen, p.unit));
           return { ...p, exercises };
         });
       },
@@ -463,6 +484,10 @@ export function PlanEditorPage() {
         value={plan.name} onChange={e => setPlan(p => ({ ...p, name: e.target.value }))} />
       <input className="tr-plan-name-input" aria-label={t("Plan notes")} placeholder={t("Notes (optional)")}
         value={plan.note ?? ""} onChange={e => setPlan(p => ({ ...p, note: e.target.value }))} />
+      <div className="tr-plan-unitrow">
+        <span>{t("Weight unit")}</span>
+        <UnitSwitch value={plan.unit} onChange={switchUnit} label={t("Weight unit")} />
+      </div>
 
       {!plan.exercises.length ? (
         <section className="tr-card tr-plan-first">

@@ -14,6 +14,7 @@
 import type { AppleHealthGlucoseDay, AppleHealthGlucoseSample } from "./appleHealth";
 import type { DiaryEntry } from "./storage";
 import type { MealId } from "./diaryMeals";
+import { regionOverride } from "./region";
 import { t } from "../i18n";
 
 export type GlucoseUnit = "mg/dL" | "mmol/L";
@@ -51,7 +52,10 @@ function localeRegion(): string | null {
   }
 }
 
-export function defaultGlucoseUnit(region: string | null = localeRegion()): GlucoseUnit {
+/** The default display unit: the manual region override when one is set,
+ *  otherwise exactly the device locale detection as before. A stored unit
+ *  (loadGlucoseUnit) always wins over both. */
+export function defaultGlucoseUnit(region: string | null = regionOverride() ?? localeRegion()): GlucoseUnit {
   return region && MMOL_REGIONS.has(region.toUpperCase()) ? "mmol/L" : "mg/dL";
 }
 

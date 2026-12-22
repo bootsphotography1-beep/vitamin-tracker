@@ -68,6 +68,13 @@
 .tr-wear-copy h3 { font-size: 21px; letter-spacing: -.04em; font-weight: 720; }
 .tr-wear-copy small { max-width: 295px; margin: 6px auto 0; text-wrap: pretty; }
 .tr-wear .mike-inline-reveal { transition-timing-function: var(--tr-ease); }
+/* The "Don't see yours?" helper reveals on its own, slightly slower ease. */
+.tr-wear-help-reveal .mike-inline-reveal { transition-timing-function: cubic-bezier(.65, 0, .35, 1); }
+.tr-wear-help { margin-top: 10px; padding: 12px 14px; border-radius: 18px; background: var(--tr-card); text-align: left; }
+.tr-wear-help h4 { font-size: 14px; font-weight: 700; letter-spacing: -.02em; }
+.tr-wear-help ul { margin: 7px 0 0; padding-left: 17px; display: grid; gap: 5px; }
+.tr-wear-help li { font-size: 13px; color: var(--tr-muted); text-wrap: pretty; }
+.tr-wear-scale { display: block; margin-top: 10px; color: var(--tr-muted); font-size: 13px; text-wrap: pretty; }
 .tr-wear .tr-hr-devices { display: grid; gap: 8px; margin-top: 8px; }
 .tr-wear .tr-hr-device {
   width: 100%; min-height: 62px; padding: 10px 12px; gap: 10px; border-radius: 18px;

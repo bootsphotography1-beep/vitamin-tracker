@@ -216,4 +216,63 @@ describe("Edit workout", () => {
       expect(stored?.editVersion).toBe(original.editVersion);
     } finally { view.unmount(); }
   });
+
+  it("an untouched pre-existing zero-rep set does not block unrelated edits and survives save", async () => {
+    const session = poundsSession();
+    // Add a legacy set stored with reps 0.
+    session.exercises[0]!.sets.push({
+      id: "set-legacy-zero",
+      kind: "working",
+      load: { amount: 150, unit: "lb" },
+      reps: 0,
+      completedAt: "2026-12-13T10:30:00.000Z",
+    });
+    const view = renderPage(dataWith([session]), EditSessionPage, { name: "edit-session", id: "s-edit" });
+    try {
+      await flush();
+      // Edit a different set: the zero-rep set must not block Save.
+      typeInto(inputByLabel(view.host, "Weight for Leg press set 1"), "215");
+      expect(buttonByText(view.host, "Save changes").disabled).toBe(false);
+
+      act(() => { buttonByText(view.host, "Save changes").click(); });
+      await flush();
+
+      const stored = view.data().sessions.find(s => s.id === "s-edit");
+      // The edited set saved, and the untouched zero-rep set survived.
+      expect(stored?.exercises[0]!.sets[0]).toMatchObject({ reps: 6, load: { amount: 215, unit: "lb" } });
+      const legacy = stored?.exercises[0]!.sets.find(s => s.id === "set-legacy-zero");
+      expect(legacy).toMatchObject({ reps: 0, load: { amount: 150, unit: "lb" } });
+    } finally { view.unmount(); }
+  });
+
+  it("a zero-rep set the person typed in does block Save", async () => {
+    const view = renderPage(dataWith([poundsSession()]), EditSessionPage, { name: "edit-session", id: "s-edit" });
+    try {
+      await flush();
+      // Clear the reps on set 1 (type then delete).
+      const reps = inputByLabel(view.host, "Reps for Leg press set 1");
+      typeInto(reps, "");
+      expect(buttonByText(view.host, "Save changes").disabled).toBe(true);
+      expect(view.host.textContent).toContain("Enter reps for each set");
+    } finally { view.unmount(); }
+  });
+
+  it("editing the workout name and note saves them", async () => {
+    const view = renderPage(dataWith([poundsSession()]), EditSessionPage, { name: "edit-session", id: "s-edit" });
+    try {
+      await flush();
+      const nameInput = inputByLabel(view.host, "Workout name");
+      typeInto(nameInput, "Leg day");
+      const noteInput = inputByLabel(view.host, "Notes (optional)");
+      typeInto(noteInput, "Felt strong");
+      expect(buttonByText(view.host, "Save changes").disabled).toBe(false);
+
+      act(() => { buttonByText(view.host, "Save changes").click(); });
+      await flush();
+
+      const stored = view.data().sessions.find(s => s.id === "s-edit");
+      expect(stored?.name).toBe("Leg day");
+      expect(stored?.note).toBe("Felt strong");
+    } finally { view.unmount(); }
+  });
 });

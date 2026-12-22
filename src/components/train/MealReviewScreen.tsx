@@ -6,6 +6,7 @@ import { haptic } from "../../lib/haptics";
 import { mealEntries, rememberTypedMeal, validGrams, type MealReview, type Portion } from "../../lib/localMeal";
 import { whenLabel, type LogWhen } from "../../lib/logWhen";
 import { scaleFood } from "../../lib/nutrition";
+import { setVisibleInterval } from "../../lib/visibleInterval";
 import { useAppState } from "../../state/AppStateContext";
 import { useDiaryMeals } from "../../state/useDiaryMeals";
 import { NutrientDetails } from "../MealDetail";
@@ -119,10 +120,18 @@ export function MealReviewScreen({ initialMeal, source, onBack, onLogged, stale,
   const [expanded, setExpanded] = useState(false);
   const [whenOverride, setWhenOverride] = useState<Partial<LogWhen>>({});
   const [now, setNow] = useState(() => new Date());
+  // The inferred meal slot follows the clock; the tick rests while the page is
+  // hidden, runs once on return, and only moves the clock when the minute did
+  // (the slot inference is minute-granular, so a same-minute tick changes
+  // nothing and must not re-render).
   useEffect(() => {
     if (photo || whenOverride.meal) return;
-    const tick = window.setInterval(() => setNow(new Date()), 60_000);
-    return () => window.clearInterval(tick);
+    return setVisibleInterval(() => {
+      setNow((prev) => {
+        const next = new Date();
+        return Math.floor(next.getTime() / 60_000) === Math.floor(prev.getTime() / 60_000) ? prev : next;
+      });
+    }, 60_000);
   }, [photo, whenOverride.meal]);
   const when: LogWhen = { date: today, time: "", meal: photo ? initialMeal.meal
     : inferMealSlotFromText(initialMeal.typed ?? "", now, meals.config), ...whenOverride };

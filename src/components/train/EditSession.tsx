@@ -15,10 +15,12 @@ import { Sheet } from "./shared";
 import { healthMetrics } from "./HealthWorkouts";
 import { sessionName } from "./PastLifts";
 import { useTrainNav } from "./nav";
+import { UnitSwitch } from "./UnitSwitch";
+import { createWeightSwitcher } from "./unitSwitchModel";
 import { useTraining } from "./TrainingContext";
 import "./edit.css";
 
-/** A set being edited: weight/reps as typed strings, kept in the unit it was logged in. */
+/** A set being edited: weight/reps as typed strings, shown in the picked unit. */
 interface DraftSet {
   id: string;
   kind: LoggedSet["kind"];
@@ -31,6 +33,9 @@ interface DraftSet {
 }
 
 interface DraftExercise {
+  /** Unique within this editing session; exerciseId alone is not (a session
+   *  can list the same exercise twice). */
+  key: string;
   exerciseId: string;
   slotId?: string;
   swappedFrom?: string;
@@ -38,8 +43,15 @@ interface DraftExercise {
   sets: DraftSet[];
 }
 
+let draftKeySeq = 0;
+function nextDraftKey(): string {
+  draftKeySeq += 1;
+  return "dx-" + draftKeySeq;
+}
+
 function toDraft(session: WorkoutSession, displayUnit: WeightUnit): DraftExercise[] {
   return session.exercises.map(exercise => ({
+    key: nextDraftKey(),
     exerciseId: exercise.exerciseId,
     slotId: exercise.slotId,
     swappedFrom: exercise.swappedFrom,
@@ -74,8 +86,22 @@ export function EditSessionPage() {
   const session = saved ?? row?.session;
   const [picking, setPicking] = useState(false);
 
-  const [draft, setDraft] = useState<DraftExercise[]>(() => (session ? toDraft(session, unit) : []));
   const [initial] = useState<DraftExercise[]>(() => (session ? toDraft(session, unit) : []));
+  const [draft, setDraft] = useState<DraftExercise[]>(initial);
+  /** The unit the switch starts in: the first logged load's unit, so the
+   *  switch reflects what the sets actually show, else the settings unit. */
+  const [displayUnit, setDisplayUnit] = useState<WeightUnit>(() => {
+    if (!session) return unit;
+    return session.exercises.flatMap(e => e.sets).find(s => s.load)?.load?.unit ?? unit;
+  });
+  /** Ids of sets the person explicitly typed in (weight or reps). New sets count
+   *  as touched. Unit switches alone never mark a set touched. */
+  const [switchWeight] = useState(createWeightSwitcher);
+  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
+  const [nameDraft, setNameDraft] = useState(() => (session ? sessionName(session, data.plans) : ""));
+  const [initialName] = useState(() => (session ? sessionName(session, data.plans) : ""));
+  const [noteDraft, setNoteDraft] = useState(() => session?.note ?? "");
+  const [initialNote] = useState(() => session?.note ?? "");
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
   const [entering, setEntering] = useState<ReadonlySet<string>>(new Set());
   const leaveTimers = useRef(new Map<string, number>());
@@ -88,8 +114,10 @@ export function EditSessionPage() {
 
   const changed = useMemo(() => {
     const live = draft.map(ex => ({ ...ex, sets: ex.sets.filter(s => !leaving.has(s.id)) }));
-    return JSON.stringify(live) !== JSON.stringify(initial);
-  }, [draft, initial, leaving]);
+    return JSON.stringify(live) !== JSON.stringify(initial)
+      || nameDraft !== initialName
+      || noteDraft !== initialNote;
+  }, [draft, initial, leaving, nameDraft, initialName, noteDraft, initialNote]);
 
   if (!session || session.deletedAt || !session.endedAt) {
     return <div className="tr tr-page tr-edit">
@@ -102,17 +130,24 @@ export function EditSessionPage() {
     </div>;
   }
 
-  const name = sessionName(session, data.plans);
+  const name = nameDraft.trim() || sessionName(session, data.plans);
+  const nameChanged = nameDraft.trim() !== initialName.trim();
+  const noteChanged = noteDraft.trim() !== initialNote.trim();
   const addExercises = (ids: string[]) => {
     const additions = ids.map(exerciseId => ({
       exerciseId,
-      set: { id: newSetId(), kind: "working" as const, weight: "", reps: "", unit, completedAt: session.endedAt! },
+      set: { id: newSetId(), kind: "working" as const, weight: "", reps: "", unit: displayUnit, completedAt: session.endedAt! },
     }));
+    setTouched(old => {
+      const next = new Set(old);
+      for (const { set } of additions) next.add(set.id);
+      return next;
+    });
     setDraft(old => {
       const next = [...old];
       for (const { exerciseId, set } of additions) {
         const index = next.findIndex(ex => ex.exerciseId === exerciseId);
-        if (index < 0) next.push({ exerciseId, sets: [set] });
+        if (index < 0) next.push({ key: nextDraftKey(), exerciseId, sets: [set] });
         else next[index] = { ...next[index], sets: [...next[index].sets, set] };
       }
       return next;
@@ -120,26 +155,43 @@ export function EditSessionPage() {
     setPicking(false);
   };
   const activeSets = draft.flatMap(ex => ex.sets).filter(set => !leaving.has(set.id));
-  const missingReps = activeSets.some(set => !Number(set.reps));
 
-  const updateSet = (exerciseId: string, setId: string, patch: Partial<DraftSet>) => {
-    setDraft(d => d.map(ex => ex.exerciseId !== exerciseId ? ex : {
+  /** A set blocks Save only when the person typed in it (or it is new) and it
+   *  has no reps. A pre-existing set stored with 0 reps that was never touched
+   *  never blocks unrelated edits and is preserved on save. */
+  const missingReps = activeSets.some(set => !Number(set.reps) && touched.has(set.id));
+  /** Pre-existing untouched sets stored with 0 reps: kept on save, not dropped. */
+  const preservedSetIds = new Set(activeSets.filter(set => !Number(set.reps) && !touched.has(set.id)).map(set => set.id));
+
+  const updateSet = (exerciseKey: string, setId: string, patch: Partial<DraftSet>) => {
+    if (patch.weight !== undefined || patch.reps !== undefined) {
+      setTouched(old => old.has(setId) ? old : new Set(old).add(setId));
+    }
+    setDraft(d => d.map(ex => ex.key !== exerciseKey ? ex : {
       ...ex,
       sets: ex.sets.map(s => s.id === setId ? { ...s, ...patch } : s),
     }));
   };
 
-  const commitLeave = (exerciseId: string, setId: string) => {
+  const switchUnit = (to: WeightUnit) => {
+    setDisplayUnit(to);
+    setDraft(d => d.map(ex => ({
+      ...ex,
+      sets: ex.sets.map(s => ({ ...s, weight: switchWeight(s.id, s, to), unit: to })),
+    })));
+  };
+
+  const commitLeave = (exerciseKey: string, setId: string) => {
     leaveTimers.current.delete(setId);
     setLeaving(old => { const next = new Set(old); next.delete(setId); return next; });
-    setDraft(d => d.map(ex => ex.exerciseId !== exerciseId ? ex : {
+    setDraft(d => d.map(ex => ex.key !== exerciseKey ? ex : {
       ...ex, sets: ex.sets.filter(s => s.id !== setId),
     }));
   };
 
   const deleteSet = (exercise: DraftExercise, set: DraftSet, index: number) => {
     haptic("warning");
-    const exerciseId = exercise.exerciseId;
+    const exerciseKey = exercise.key;
     const restore = () => {
       haptic("light");
       const timer = leaveTimers.current.get(set.id);
@@ -150,7 +202,7 @@ export function EditSessionPage() {
         return;
       }
       setDraft(d => d.map(ex => {
-        if (ex.exerciseId !== exerciseId || ex.sets.some(s => s.id === set.id)) return ex;
+        if (ex.key !== exerciseKey || ex.sets.some(s => s.id === set.id)) return ex;
         const sets = [...ex.sets];
         sets.splice(Math.min(index, sets.length), 0, set);
         return { ...ex, sets };
@@ -161,13 +213,13 @@ export function EditSessionPage() {
       onUndo: restore,
     });
     if (reduced) {
-      setDraft(d => d.map(ex => ex.exerciseId !== exerciseId ? ex : {
+      setDraft(d => d.map(ex => ex.key !== exerciseKey ? ex : {
         ...ex, sets: ex.sets.filter(s => s.id !== set.id),
       }));
       return;
     }
     setLeaving(old => new Set(old).add(set.id));
-    const timer = window.setTimeout(() => commitLeave(exerciseId, set.id), 190);
+    const timer = window.setTimeout(() => commitLeave(exerciseKey, set.id), 190);
     leaveTimers.current.set(set.id, timer);
   };
 
@@ -188,11 +240,12 @@ export function EditSessionPage() {
       id: newSetId(),
       kind: "working",
       weight: "",
-      unit,
+      unit: displayUnit,
       reps: "",
       completedAt: session.endedAt ?? session.startedAt,
     };
-    setDraft(d => d.map(ex => ex.exerciseId !== exercise.exerciseId ? ex : {
+    setTouched(old => new Set(old).add(next.id));
+    setDraft(d => d.map(ex => ex.key !== exercise.key ? ex : {
       ...ex, sets: [...ex.sets, next],
     }));
     setEntering(old => new Set(old).add(next.id));
@@ -204,7 +257,7 @@ export function EditSessionPage() {
   };
 
   const save = () => {
-    const detach = !!saved && !!row && id.startsWith("health:") && !activeSets.length;
+    const detach = !!saved && !!row && id.startsWith("health:") && !activeSets.length && !nameChanged && !noteChanged;
     const exercises: SessionExercise[] = draft
         .map(ex => ({
           exerciseId: ex.exerciseId,
@@ -223,13 +276,19 @@ export function EditSessionPage() {
               ...(s.pain ? { pain: true } : {}),
             };
           })}));
-    const edited: WorkoutSession = { ...session, exercises };
+    const edited: WorkoutSession = {
+      ...session,
+      exercises,
+      // The field shows a translated or plan-derived name; store it only once it is really edited.
+      ...(nameChanged ? { name: nameDraft.trim() || undefined } : {}),
+      ...(noteChanged ? { note: noteDraft.trim() || undefined } : {}),
+    };
     haptic("success");
     setData(d => {
       if (detach) return { ...d, sessions: d.sessions.filter(s => s.id !== id) };
       // A Health-only row becomes a local lift only on explicit save.
       const base = d.sessions.some(s => s.id === id) ? d.sessions : [...d.sessions, session];
-      return { ...d, sessions: replaceSession(base, edited) };
+      return { ...d, sessions: replaceSession(base, edited, new Date().toISOString(), preservedSetIds) };
     });
     back();
     showUndoToast({
@@ -255,10 +314,20 @@ export function EditSessionPage() {
       {row && <small>{t("Sets and reps stay in Mike. Your Apple Health workout won’t change.")}</small>}
     </header>
     <div className="tr-scroll">
-      {draft.map((exercise, exerciseIndex) => {
+      <div className="tr-edit-meta">
+        <input className="tr-edit-name-input" aria-label={t("Workout name")} placeholder={t("Workout name")}
+          value={nameDraft} onChange={e => setNameDraft(e.target.value)} />
+        <input className="tr-edit-name-input" aria-label={t("Notes (optional)")} placeholder={t("Notes (optional)")}
+          value={noteDraft} onChange={e => setNoteDraft(e.target.value)} />
+        <div className="tr-edit-unitrow">
+          <span>{t("Weight unit")}</span>
+          <UnitSwitch value={displayUnit} onChange={switchUnit} label={t("Weight unit")} />
+        </div>
+      </div>
+      {draft.map(exercise => {
         const catalogEx = byId.get(exercise.exerciseId);
         const exName = catalogEx ? t(catalogEx.name) : t("Exercise");
-        return <section key={exercise.exerciseId + exerciseIndex} className="tr-card tr-edit-card">
+        return <section key={exercise.key} className="tr-card tr-edit-card">
           <div className="tr-edit-exhead">
             <ExerciseThumb exerciseId={exercise.exerciseId} size={34} />
             <span className="tr-edit-exname">{exName}</span>
@@ -278,16 +347,17 @@ export function EditSessionPage() {
                     <input aria-label={t("Weight for {exercise} set {index}", { exercise: exName, index: displayIndex })} inputMode="decimal"
                       value={set.weight} placeholder="—"
                       disabled={isLeaving}
-                      onChange={e => updateSet(exercise.exerciseId, set.id, {
-                        weight: /^\d{0,4}([.,]\d{0,2})?$/.test(e.target.value) ? e.target.value.replace(",", ".") : set.weight,
-                      })} />
+                      onChange={e => {
+                        const weight = /^\d{0,4}([.,]\d{0,2})?$/.test(e.target.value) ? e.target.value.replace(",", ".") : set.weight;
+                        updateSet(exercise.key, set.id, { weight });
+                      }} />
                     <span>{unitLabel(set.unit)}</span>
                   </label>
                   <label className="tr-edit-field">
                     <input aria-label={t("Reps for {exercise} set {index}", { exercise: exName, index: displayIndex })} inputMode="numeric"
                       value={set.reps} placeholder="0"
                       disabled={isLeaving}
-                      onChange={e => updateSet(exercise.exerciseId, set.id, {
+                      onChange={e => updateSet(exercise.key, set.id, {
                         reps: e.target.value.replace(/\D/g, "").slice(0, 3),
                       })} />
                   </label>
@@ -315,7 +385,7 @@ export function EditSessionPage() {
     </Sheet>
     <footer className="tr-edit-sticky">
       {missingReps && <small role="status">{t("Enter reps for each set or remove the empty row.")}</small>}
-      <button type="button" className="tr-primary" disabled={!changed || missingReps || (!saved && !activeSets.length)} onClick={save}>
+      <button type="button" className="tr-primary" disabled={!changed || missingReps || (!saved && !activeSets.length && !nameChanged && !noteChanged)} onClick={save}>
         {t("Save changes")}
       </button>
     </footer>

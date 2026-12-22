@@ -234,4 +234,42 @@ describe("workout logger", () => {
       expect(byLabel("Cable chest fly reps 1")).toBeTruthy();
     } finally { view.unmount(); }
   });
+
+  it("switching lbs/kg converts typed, accepted and hinted weights, and returns exactly", () => {
+    seed();
+    const view = renderLogger();
+    try {
+      openLogger();
+      typeInto(byLabel<HTMLInputElement>("Barbell bench press weight 1")!, "31");
+      act(() => byLabel("Pounds")!.click());
+      expect(byLabel<HTMLInputElement>("Barbell bench press weight 1")!.value).toBe("68.5");
+      expect(byLabel<HTMLInputElement>("Barbell bench press weight 2")!.placeholder).toBe("61.5");
+      // Accept the hint while in lbs: that row must follow the next switch too.
+      act(() => byLabel("Complete set 2")!.click());
+      expect(byLabel<HTMLInputElement>("Barbell bench press weight 2")!.value).toBe("61.5");
+      act(() => byLabel("Kilograms")!.click());
+      expect(byLabel<HTMLInputElement>("Barbell bench press weight 1")!.value).toBe("31");
+      expect(byLabel<HTMLInputElement>("Barbell bench press weight 2")!.value).toBe("28");
+      const draft = (JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!) as Training).draft!;
+      expect(draft.unit).toBe("kg");
+      expect(draft.lifts[0].rows.every(r => r.unit === undefined || r.unit === "kg")).toBe(true);
+    } finally { view.unmount(); }
+  });
+
+  it("undoing a set removal after a unit switch restores it in the new unit", () => {
+    seed();
+    const view = renderLogger();
+    try {
+      openLogger();
+      typeInto(byLabel<HTMLInputElement>("Barbell bench press weight 1")!, "100");
+      act(() => byLabel("Delete set 1")!.click());
+      act(() => byLabel("Pounds")!.click());
+      act(() => document.querySelector<HTMLButtonElement>('[data-testid="undo-toast-action"]')!.click());
+      const draft = (JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!) as Training).draft!;
+      expect(draft.unit).toBe("lb");
+      expect(draft.lifts[0].rows).toHaveLength(2);
+      expect(draft.lifts[0].rows[0].weight).toBe("220.5");
+      expect(draft.lifts[0].rows[0].unit ?? draft.unit).toBe("lb");
+    } finally { view.unmount(); }
+  });
 });

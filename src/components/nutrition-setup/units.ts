@@ -1,4 +1,6 @@
 import { round } from "../../lib/nutrition";
+import { regionOverride } from "../../lib/region";
+import { POUND_REGIONS } from "../../lib/train/units";
 
 export type UnitSystem = "imperial" | "metric";
 
@@ -6,6 +8,16 @@ const UNIT_STORAGE_KEY = "mike:unit-system:v1";
 export const CM_PER_INCH = 2.54;
 export const KG_PER_LB = 0.45359237;
 
+/** The unit system a country defaults to: imperial for the US, Liberia and
+ *  Myanmar (the same pound regions Train uses), metric everywhere else. */
+export function unitSystemForRegion(country: string): UnitSystem {
+  return POUND_REGIONS.has(country.toUpperCase()) ? "imperial" : "metric";
+}
+
+/** The stored choice when the person made one; otherwise the region override's
+ *  default when an override is set, and "imperial" with no override — exactly
+ *  the historical default, so nothing changes for anyone who never opens
+ *  Settings › Region. A body unit that was never saved follows the region. */
 export function loadUnitSystem(): UnitSystem {
   try {
     const raw = window.localStorage.getItem(UNIT_STORAGE_KEY);
@@ -13,7 +25,8 @@ export function loadUnitSystem(): UnitSystem {
   } catch {
     // Storage unavailable
   }
-  return "imperial";
+  const override = regionOverride();
+  return override ? unitSystemForRegion(override) : "imperial";
 }
 
 export function saveUnitSystem(units: UnitSystem): void {

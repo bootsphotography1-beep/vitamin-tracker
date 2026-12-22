@@ -4,7 +4,7 @@ import { useAppState } from "../../state/AppStateContext";
 import { useAuth } from "../../state/AuthContext";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { selectDiaryTargets } from "../diaryNutrientPreviewModel";
-import { ACTIVITY_OPTIONS, type ActivityLevel, type WeightGoal } from "../../lib/nutritionTargets";
+import { ACTIVITY_OPTIONS, recommendedCaloriesByActivity, type ActivityLevel, type WeightGoal } from "../../lib/nutritionTargets";
 import type { NutritionProfile } from "../../lib/nutrientReference";
 import type { DietPattern, ExclusionTag } from "../../data/foodTypes";
 import { loadManualWeightLog, mergeWeightSeries, saveManualWeightEntry, weighInReadingInRange, BODY_METRICS_EVENT, type MergedWeightPoint } from "../../lib/bodyMetrics";
@@ -97,6 +97,9 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
 
   const trackOnly = profile.goal === "track-only";
   const kcal = trackOnly ? null : selectDiaryTargets(profile, profileTargets).energy;
+  // Each activity level's estimated kcal, shown as the option detail in the
+  // Activity sheet. Null when the body details cannot produce an estimate.
+  const activityCalories = recommendedCaloriesByActivity(profile);
   const weightKg = latest?.kg ?? profile.weightKg ?? null;
   const weightDetail = latest?.source === "health" ? weightSourceDetail(latest) : null;
 
@@ -306,7 +309,11 @@ export function YouScreen({ onBack, onOpenDailyTargets }: { onBack: () => void; 
         <MoChoiceSheet<ActivityLevel>
           title={t("Activity")}
           testId="you-activity-sheet"
-          options={ACTIVITY_OPTIONS.map((option) => ({ id: option.id, label: t(option.label) }))}
+          options={ACTIVITY_OPTIONS.map((option) => ({
+            id: option.id,
+            label: t(option.label),
+            detail: activityCalories ? t("{kcal} kcal", { kcal: formatCount(activityCalories[option.id]) }) : undefined,
+          }))}
           value={profile.activity ?? null}
           onClose={close}
           onChoose={(activity) => save({ ...profile, activity, activitySource: "manual" })}

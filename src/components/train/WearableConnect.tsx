@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
-import { heartRatePlugins, listen, statusLinked, type Strap } from "../../lib/train/heartRateStream";
+import { heartRatePlugins, listen, statusLinked, strapBrand, type Strap } from "../../lib/train/heartRateStream";
 import { InlineReveal } from "../motion/InlineReveal";
 import { RoutePreviewContext } from "../motion/RouteBlend";
 import { Icon } from "../ui/Icon";
@@ -49,6 +49,10 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
   const [selected, select] = useState<Strap>();
   const [devices, setDevices] = useState<Strap[]>([]);
   const [expired, setExpired] = useState(false);
+  // A scale seen in the scan (e.g. a Fitbit Aria Air): noted, never listed.
+  const [scale, setScale] = useState<string>();
+  // The "Don't see yours?" helper: after ~8 s with nothing found, or at expiry.
+  const [helper, setHelper] = useState(false);
   const id = selected?.id ?? saved;
   const { strap, status, report } = useStrap(
     open || saved ? { source: "strap", strapId: id } : undefined, undefined, settings || attempt > 0,
@@ -63,6 +67,12 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
     let active = true;
     const fail = () => { if (active) report({ state: "error" }); };
     const remove = listen(strap, "device", device => {
+      // A scale (Fitbit Aria Air) is not a wearable: keep it out of the list
+      // and show a one-line note instead.
+      if (device.unsupported === "scale") {
+        setScale(device.name);
+        return;
+      }
       setDevices(old => old.some(d => d.id === device.id)
         ? old.map(d => d.id === device.id ? device : d)
         : [...old, device]);
@@ -79,9 +89,24 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
 
   useEffect(() => {
     if (!searching) return;
-    const timer = window.setTimeout(() => setExpired(true), 20_000);
+    const timer = window.setTimeout(() => setExpired(true), 45_000);
     return () => window.clearTimeout(timer);
   }, [searching, attempt]);
+
+  // Reveal the per-brand helper once the scan has found nothing for ~8 s, and
+  // in the expired state. A device arriving hides it again.
+  useEffect(() => {
+    const nothing = devices.length === 0;
+    if (expired && nothing) {
+      setHelper(true);
+      return;
+    }
+    if (searching && nothing) {
+      const timer = window.setTimeout(() => setHelper(true), 8_000);
+      return () => window.clearTimeout(timer);
+    }
+    setHelper(false);
+  }, [expired, searching, devices.length, attempt]);
 
   useEffect(() => {
     if (!open || !selected || status.state !== "connected" || status.id !== selected.id || saved === selected.id) return;
@@ -96,12 +121,14 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
     setDevices([]);
     select(undefined);
     setExpired(false);
+    setScale(undefined);
     setAttempt(n => n + 1);
   }
   function close() {
     setOpen(false);
     select(undefined);
     setDevices([]);
+    setScale(undefined);
   }
   function disconnect() {
     haptic("light");
@@ -115,13 +142,21 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
   const unavailable = status.state === "unavailable";
   const failed = status.state === "error" || (id && status.state === "disconnected");
   const showDevices = !id && !blocked && !unavailable && !failed && devices.length > 0;
+  // A name-only match that fails to connect needs heart rate sharing turned on.
+  const brand = selected ? strapBrand(selected.name) : undefined;
+  const nameOnlyHint = !selected?.nameOnly ? undefined
+    : brand === "whoop"
+      ? t("Turn on HR Broadcast for your WHOOP in the WHOOP app (Device settings), then try again.")
+      : brand === "fitbit"
+        ? t("Turn on Share heart rate (Always visible) for your Fitbit Air in the Google Health app, then try again.")
+        : t("This wearable didn’t advertise a heart rate service. Turn on heart rate sharing in its app, then try again.");
   const [title, detail] = connected
     ? [selected ? t("You’re connected") : name, selected
         ? t("{name} is ready. Choose an exercise during a Mike workout to detect sets. Check your reps and weight.", { name })
         : t("Choose an exercise during a Mike workout to detect sets. Check your reps and weight.")]
     : blocked ? [t("Allow Bluetooth"), t("Open iPhone Settings → Privacy & Security → Bluetooth and turn on access for Mike.")]
     : unavailable ? [t("Bluetooth unavailable"), t("Turn on Bluetooth in iPhone Settings, then try again.")]
-    : failed ? [t("Connection interrupted"), t("Keep the wearable close and check that heart rate broadcasting is on.")]
+    : failed ? [t("Connection interrupted"), nameOnlyHint ?? t("Keep the wearable close and check that heart rate broadcasting is on.")]
     : id ? [t("Connecting…"), t("Keep your wearable nearby while Mike connects to heart rate.")]
     : showDevices ? [t("Nearby wearables"), t("Choose the device broadcasting your heart rate.")]
     : expired ? [t("No wearables found"), t("Turn on heart rate broadcasting and try again. On WHOOP, look for HR Broadcast.")]
@@ -133,9 +168,10 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
   const action = connected ? t("Done") : showDevices ? t("Scan again") : retry ? t("Try again") : saved ? t("Close") : id ? t("Cancel") : t("Cancel scan");
   function primary() {
     if (connected || (!showDevices && !retry)) return close();
-    if (saved && strap) {
-      report({ state: "connecting", id: saved });
-      void strap.connect({ id: saved }).catch(() => report(prev => prev.state === "connecting" ? { state: "error" } : prev));
+    const target = selected?.id ?? saved;
+    if (target && strap) {
+      report({ state: "connecting", id: target });
+      void strap.connect({ id: target }).catch(() => report(prev => prev.state === "connecting" ? { state: "error" } : prev));
     } else begin();
   }
 
@@ -174,10 +210,24 @@ export function WearableConnect({ settings = false }: { settings?: boolean }) {
         <InlineReveal>{showDevices && <div className="tr-hr-devices">
           {devices.map(dev => <button key={dev.id} type="button" className="tr-hr-device"
             onClick={() => { haptic("selection"); select(dev); }}>
-            <Icon name="rhythm" size={20}/><span>{dev.name || t("Heart rate monitor")}<small>{t("Heart rate")}</small></span>
+            <Icon name="rhythm" size={20}/><span>{dev.name || t("Heart rate monitor")}<small>{dev.nameOnly ? t("Heart rate sharing may be off") : t("Heart rate")}</small></span>
             <span className="tr-hr-device-cta">{t("Connect")}</span>
           </button>)}
         </div>}</InlineReveal>
+        <InlineReveal>{scale && <small className="tr-wear-scale" role="status">
+          {t("{name} is a scale, not a heart rate wearable, so it can’t pair with Mike directly. Weight can reach Mike through Apple Health if the scale’s own app shares it there.", { name: scale })}
+        </small>}</InlineReveal>
+        <div className="tr-wear-help-reveal">
+          <InlineReveal>{helper && devices.length === 0 && <div className="tr-wear-help">
+            <h4>{t("Don’t see yours?")}</h4>
+            <ul>
+              <li>{t("WHOOP: in the WHOOP app, open Device settings and turn on HR Broadcast.")}</li>
+              <li>{t("Fitbit Air: in the Google Health app, open your Fitbit Air and set Share heart rate to Always visible.")}</li>
+              <li>{t("Another app connected to your band can hide it. Close that app, or turn its heart rate sharing off and back on.")}</li>
+              <li>{t("Keep the band charged and close to this iPhone.")}</li>
+            </ul>
+          </div>}</InlineReveal>
+        </div>
         <button type="button" className={connected || retry ? "tr-primary" : "tr-wear-action"} onClick={primary}>{action}</button>
         {saved && <button type="button" className="tr-wear-action tr-wear-disconnect" onClick={disconnect}>{t("Disconnect")}</button>}
       </div>

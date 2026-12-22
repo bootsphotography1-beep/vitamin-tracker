@@ -1,7 +1,18 @@
 /** Regional nutrition-label formats. Each region renders the same underlying
  *  per-100 g records with local units and column headings. */
 
+import { regionOverride } from "./region";
+
 export type LabelRegion = "US" | "CA" | "EU" | "AU";
+
+/** Countries whose labels follow the EU format (the same list
+ *  `deviceLabelRegion` has always used). */
+const EU_LABEL_COUNTRIES = new Set(
+  "GB IE AT BE BG HR CY CZ DK EE FI FR DE GR HU IT LV LT LU MT NL PL PT RO SK SI ES SE CH NO IS".split(" "),
+);
+
+/** Countries whose labels follow the Australia / NZ format. */
+const AU_LABEL_COUNTRIES = new Set(["AU", "NZ"]);
 
 /** The label format the device's locale implies. Used as the default when a
  *  food does not carry an explicit `labelRegion`. */
@@ -12,8 +23,8 @@ export function deviceLabelRegion(
   const country = locale?.match(/^[a-z]{2,3}(?:[-_][a-z]{4})?[-_]([a-z]{2})(?:$|[-_])/i)?.[1].toUpperCase();
   if (country === "US") return "US";
   if (country === "CA") return "CA";
-  if (country === "AU" || country === "NZ") return "AU";
-  if (country && "GB IE AT BE BG HR CY CZ DK EE FI FR DE GR HU IT LV LT LU MT NL PL PT RO SK SI ES SE CH NO IS".split(" ").includes(country)) return "EU";
+  if (country && AU_LABEL_COUNTRIES.has(country)) return "AU";
+  if (country && EU_LABEL_COUNTRIES.has(country)) return "EU";
   // A language-only device setting is common. No location access or network lookup.
   const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
   if (/^(Canada\/|America\/(Toronto|Vancouver|Montreal|Edmonton|Winnipeg|Halifax|St_Johns|Regina|Moncton|Whitehorse|Iqaluit|Dawson|Dawson_Creek|Fort_Nelson|Glace_Bay|Goose_Bay|Inuvik|Rankin_Inlet|Resolute|Swift_Current|Yellowknife)$)/.test(zone)) return "CA";
@@ -26,6 +37,29 @@ export function isLabelRegion(value: unknown): value is LabelRegion {
   return value === "US" || value === "CA" || value === "EU" || value === "AU";
 }
 
+/** The label format an explicit country implies, or null when the country
+ *  maps to none of the four formats. Countries outside the four formats keep
+ *  what the device detection gives today (see `appLabelRegion`), so an
+ *  override to e.g. Japan changes nothing about labels. */
+export function labelRegionForCountry(country: string): LabelRegion | null {
+  const code = country.toUpperCase();
+  if (code === "US") return "US";
+  if (code === "CA") return "CA";
+  if (AU_LABEL_COUNTRIES.has(code)) return "AU";
+  if (EU_LABEL_COUNTRIES.has(code)) return "EU";
+  return null;
+}
+
+/** The label format the app region implies: the manual override when one is
+ *  set (mapped country by country, falling back to the device detection for
+ *  countries outside the four formats), otherwise exactly the device
+ *  detection, time-zone fallback included. */
+export function appLabelRegion(): LabelRegion {
+  const override = regionOverride();
+  if (override) return labelRegionForCountry(override) ?? deviceLabelRegion();
+  return deviceLabelRegion();
+}
+
 const LABEL_PREFERENCE = "mike:food-label-region:v1";
 
 /** This is a preference for new entries. A region printed on a scanned label wins. */
@@ -34,7 +68,7 @@ export function preferredLabelRegion(): LabelRegion {
     const stored = window.localStorage.getItem(LABEL_PREFERENCE);
     if (isLabelRegion(stored)) return stored;
   } catch { /* Storage can be unavailable in private browsing. */ }
-  return deviceLabelRegion();
+  return appLabelRegion();
 }
 
 export function rememberLabelRegion(region: LabelRegion | null) {

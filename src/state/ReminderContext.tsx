@@ -51,6 +51,7 @@ import {
   type DailyReminderSource,
 } from "../lib/dailyReminder";
 import { localDateInZone, deviceTimeZone } from "../lib/localTime";
+import { setVisibleInterval } from "../lib/visibleInterval";
 import {
   isInsideQuietWindow,
   isPastBedtime,
@@ -214,10 +215,28 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
   const accessQuery = useRef(0);
   const askingForAccess = useRef(false);
 
-  // The clock is injected, never read inside the planner.
+  // The clock is injected, never read inside the planner. It rests while the
+  // page is hidden (a workout with a wearable keeps this JS alive behind the
+  // lock screen) and runs once on return. The state only moves when the minute
+  // did, so a tick inside the same minute never re-renders the plan's
+  // consumers; a reminder boundary is never missed because the first tick that
+  // sees the new minute moves the clock, and returning to visible reads it
+  // outright.
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 30_000);
-    return () => window.clearInterval(timer);
+    const stop = setVisibleInterval(() => {
+      setNow((prev) => {
+        const next = new Date();
+        return Math.floor(next.getTime() / 60_000) === Math.floor(prev.getTime() / 60_000) ? prev : next;
+      });
+    }, 30_000);
+    const onVisible = () => {
+      if (!document.hidden) setNow(new Date());
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   const refreshNativeNotificationAccess = useCallback(async () => {

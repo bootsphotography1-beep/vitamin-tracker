@@ -98,3 +98,16 @@
 .dt-chip { margin: 0; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--mike-ink) 7%, transparent); color: var(--mike-text); font-size: 15px; }
 .dt-match { margin: 0; }
 .dt-actions { margin-top: var(--mike-space-12); }
+
+/* Recommended calories by activity: the same preset rows, plus a note and an
+ * action button that read as part of the card. */
+.dt-reco { padding-top: 0; padding-bottom: 0; }
+.dt-reco-note { margin: 0; padding: 12px 0; }
+.dt-reco-note + .dt-preset { border-top: 1px solid var(--dt-hairline); }
+.dt-reco-line { margin: 0; padding: 14px 0; font-size: 15px; }
+.dt-reco-button {
+  display: block; width: 100%; min-height: 52px; padding: 12px 0;
+  border: 0; border-top: 1px solid var(--dt-hairline); background: transparent;
+  color: var(--mike-cta); font: inherit; font-size: 15px; font-weight: 700;
+  text-align: left; cursor: pointer;
+}

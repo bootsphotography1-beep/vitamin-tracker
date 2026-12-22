@@ -7,6 +7,7 @@ let vectorsPath = CommandLine.arguments.count > 1
 
 var failures = runDetectorVectors(path: vectorsPath)
 failures += runRecorderTests()
+failures += runWearableMatcherTests()
 
 if failures == 0 {
     print("Heart-rate tests passed.")

@@ -30,7 +30,25 @@ final class HeartStrapEngine: NSObject {
     private static let heartRateMeasurement = CBUUID(string: "2A37")
     private static let connectTimeout: TimeInterval = 15
     private static let restoreIdentifier = "com.bootsphotography.Mike.heart-strap"
-    private static let reconnectDelay: TimeInterval = 2
+    /// Scan cadence: the radio is restarted this often while scanning, so a
+    /// band that advertised before its name was known (or whose broadcast is
+    /// toggled on mid-scan) is re-seen, without the battery cost of
+    /// CBCentralManagerScanOptionAllowDuplicatesKey.
+    private static let scanRestartInterval: TimeInterval = 5
+    /// After this long, in the foreground only, the scan alternates between
+    /// filtered and unfiltered, and accepts only heart-rate or known-brand
+    /// advertisements (see WearableScanMatcher). It does so even when something
+    /// was found: a nearby WHOOP must not hide a Fitbit Air.
+    private static let unfilteredScanAfter: TimeInterval = 6
+    /// Native scan cap: if JS died the scan must not run forever.
+    private static let scanCap: TimeInterval = 60
+    /// How long a reconnect fallback scan runs before retrieval is tried again.
+    private static let autoScanDuration: TimeInterval = 8
+    /// While iOS shows its pairing prompt, the first notify subscription can
+    /// fail with an authentication error; retry this many times before failing.
+    /// Together they stay inside connectTimeout but leave time to tap Pair.
+    private static let maxNotifyAuthRetries = 5
+    private static let notifyAuthRetryDelay: TimeInterval = 2
 
     enum StrapState: String {
         case idle
@@ -51,9 +69,9 @@ final class HeartStrapEngine: NSObject {
     private var state: StrapState = .idle
     /// Peripherals seen this session, keyed by identifier string.
     private var discovered: [String: CBPeripheral] = [:]
-    /// Ids already reported during the current scan, so a repeated scan
-    /// rediscovers cached devices without repeating events within one scan.
-    private var reported: Set<String> = []
+    /// What was last emitted per id during the current scan, so a scan
+    /// restart re-emits only when the name improves and never spams JS.
+    private var emitted: [String: (name: String?, nameOnly: Bool)] = [:]
     /// The peripheral of the current (or last) connect attempt.
     private var activePeripheral: CBPeripheral?
     /// The connect promise waiting for setup to finish.
@@ -66,6 +84,24 @@ final class HeartStrapEngine: NSObject {
     private var lastMessage: String?
     /// Set by scan, cleared by stopScan/disconnect; honoured on poweredOn.
     private var wantsScan = false
+    /// A short scan for a wanted strap that could not be retrieved (reconnect
+    /// fallback). Independent of wantsScan so it never drives the sheet state.
+    private var autoScan = false
+    private var autoScanToken = 0
+    /// Monotonic token for the current scan session; the restart and cap timers
+    /// check it, so a stopped scan cannot restart itself.
+    private var scanToken = 0
+    private var scanStartedAt: TimeInterval = 0
+    /// True while the radio runs the unfiltered fallback scan.
+    private var unfilteredScanActive = false
+    private var scanRestartWork: DispatchWorkItem?
+    private var scanCapWork: DispatchWorkItem?
+    /// Backoff for retrying a wanted strap after a failed connect/setup.
+    private var retryBackoff = RetryBackoff()
+    /// Backoff for the reconnect fallback scan when nothing could be retrieved.
+    private var reconnectScanBackoff = RetryBackoff()
+    /// Notify subscriptions retried while iOS shows its pairing prompt.
+    private var notifyAuthRetries = 0
 
     // MARK: - Auto-reconnect and workout state
 
@@ -101,6 +137,27 @@ final class HeartStrapEngine: NSObject {
 
     private override init() {
         super.init()
+        // Scanning stops in the background (battery) and resumes on foreground
+        // if it is still wanted. The connection itself is untouched.
+        NotificationCenter.default.addObserver(self, selector: #selector(handleDidEnterBackground),
+                                               name: UIApplication.didEnterBackgroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleWillEnterForeground),
+                                               name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
+
+    @objc private func handleDidEnterBackground() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.scanToken += 1
+            self.stopScanningRadio()
+        }
+    }
+
+    @objc private func handleWillEnterForeground() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.wantsScan, let central = self.central, central.state == .poweredOn else { return }
+            self.beginScan()
+        }
     }
 
     // MARK: - Launch
@@ -193,8 +250,7 @@ final class HeartStrapEngine: NSObject {
 
     func stopScan(completion: @escaping Completion) {
         dispatchPrecondition(condition: .onQueue(.main))
-        wantsScan = false
-        if central?.isScanning == true { central?.stopScan() }
+        haltScanSession()
         if state == .scanning {
             setState(.idle)
         }
@@ -238,10 +294,9 @@ final class HeartStrapEngine: NSObject {
 
     func disconnect(completion: @escaping Completion) {
         dispatchPrecondition(condition: .onQueue(.main))
-        wantsScan = false
+        haltScanSession()
         jsConnectLease = false
         wantedId = nil
-        if central?.isScanning == true { central?.stopScan() }
         releasePeripheral()
         rejectPendingConnect("The strap was disconnected.", "DISCONNECTED")
         if state == .scanning {
@@ -281,9 +336,9 @@ final class HeartStrapEngine: NSObject {
         }
         pendingConnectCompletion = nil
         pendingConnectId = nil
-        wantsScan = false
+        haltScanSession()
+        notifyAuthRetries = 0
         let manager = ensureCentral()
-        if manager.isScanning { manager.stopScan() }
         if activePeripheral?.identifier != uuid { releasePeripheral() }
         // A remembered id comes back from the system without a scan; connected
         // peripherals are checked first.
@@ -371,15 +426,145 @@ final class HeartStrapEngine: NSObject {
         CBManager.authorization == .denied || CBManager.authorization == .restricted
     }
 
+    /// True while any scan is wanted: the sheet's scan or a reconnect fallback.
+    private var scanningRequested: Bool { wantsScan || autoScan }
+
+    /// Starts a fresh scan session: radio, restart cadence and the native cap.
+    /// A fresh scan re-reports every device; restarts within one session do not.
     private func beginScan() {
-        guard wantsScan, let central, central.state == .poweredOn else { return }
-        // Restart the scan so peripherals cached from earlier scans re-advertise.
-        if central.isScanning { central.stopScan() }
-        reported.removeAll()
-        central.scanForPeripherals(withServices: [Self.heartRateService], options: nil)
+        guard scanningRequested, let central, central.state == .poweredOn else { return }
+        scanToken += 1
+        let token = scanToken
+        scanStartedAt = Date().timeIntervalSince1970
+        unfilteredScanActive = false
+        emitted.removeAll()
+        startScanRadio(central: central, unfiltered: false)
+        reportConnectedPeripherals(central: central)
         if [.idle, .disconnected, .error, .unavailable].contains(state) {
             setState(.scanning)
         }
+        armScanCap(token: token)
+        armScanRestart(token: token)
+    }
+
+    /// (Re)starts the radio. Restarting on a cadence instead of using
+    /// CBCentralManagerScanOptionAllowDuplicatesKey lets a band that advertised
+    /// before its name was known be re-seen, at a modest cost to the battery.
+    private func startScanRadio(central: CBCentralManager, unfiltered: Bool) {
+        if central.isScanning { central.stopScan() }
+        unfilteredScanActive = unfiltered
+        central.scanForPeripherals(withServices: unfiltered ? nil : [Self.heartRateService], options: nil)
+    }
+
+    /// Stops the radio and cancels the scan timers.
+    private func stopScanningRadio() {
+        scanRestartWork?.cancel()
+        scanRestartWork = nil
+        scanCapWork?.cancel()
+        scanCapWork = nil
+        if central?.isScanning == true { central?.stopScan() }
+    }
+
+    /// Ends the scan session: both scan flags, the session token and the radio.
+    private func haltScanSession() {
+        wantsScan = false
+        autoScan = false
+        scanToken += 1
+        stopScanningRadio()
+    }
+
+    /// Restarts the radio on a cadence while scanning and re-reports the
+    /// system-connected peripherals. After ~6 s, in the foreground only,
+    /// alternates with an unfiltered scan so a band that keeps 180D out of its
+    /// primary advertisement can still be seen.
+    private func armScanRestart(token: Int) {
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.scanToken == token, self.scanningRequested,
+                  let central = self.central, central.state == .poweredOn else { return }
+            let foreground = MainActor.assumeIsolated { UIApplication.shared.applicationState != .background }
+            let filteredHadItsTurn = Date().timeIntervalSince1970 - self.scanStartedAt >= Self.unfilteredScanAfter
+            let unfiltered = foreground && filteredHadItsTurn && !self.unfilteredScanActive
+            self.startScanRadio(central: central, unfiltered: unfiltered)
+            self.reportConnectedPeripherals(central: central)
+            self.armScanRestart(token: token)
+        }
+        scanRestartWork?.cancel()
+        scanRestartWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.scanRestartInterval, execute: work)
+    }
+
+    /// Native cap: if JS died the scan must not run forever.
+    private func armScanCap(token: Int) {
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.scanToken == token else { return }
+            self.haltScanSession()
+            if self.state == .scanning {
+                self.setState(.idle)
+            }
+        }
+        scanCapWork?.cancel()
+        scanCapWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.scanCap, execute: work)
+    }
+
+    /// A band already connected to this iPhone (by the WHOOP app, Google
+    /// Health or another HR app) usually stops advertising, so scanning alone
+    /// never shows it. Report the system-connected heart rate peripherals too.
+    private func reportConnectedPeripherals(central: CBCentralManager) {
+        for peripheral in central.retrieveConnectedPeripherals(withServices: [Self.heartRateService]) {
+            reportDiscovered(peripheral, advertisementData: nil)
+        }
+    }
+
+    /// Reports one discovered peripheral to JS: once per scan session, and
+    /// again when its name improves (peripheral.name wins over the
+    /// advertisement's local name, which is the fallback while the name is
+    /// still unknown). During an unfiltered fallback scan, only heart rate
+    /// advertisements, documented brand names and scales are accepted.
+    private func reportDiscovered(_ peripheral: CBPeripheral, advertisementData: [String: Any]?) {
+        let id = peripheral.identifier.uuidString
+        let advertisedName = advertisementData?[CBAdvertisementDataLocalNameKey] as? String
+        let effectiveName = peripheral.name ?? advertisedName
+        var nameOnly = false
+        var unsupported: String?
+        if unfilteredScanActive, let advertisementData {
+            switch WearableScanMatcher.match(serviceUUIDs: Self.advertisedServiceUUIDs(in: advertisementData),
+                                             name: effectiveName) {
+            case .heartRate: break
+            case .brandNameOnly: nameOnly = true
+            case .unsupportedScale: unsupported = "scale"
+            case .none: return
+            }
+        }
+        let previous = emitted[id]
+        // Once seen with the heart rate service, a later packet without it
+        // (scan responses differ) must not mark the strap as unverified.
+        if previous?.nameOnly == false { nameOnly = false }
+        discovered[id] = peripheral
+        // Re-emit on first sight and when the name improves or the nameOnly
+        // flag changes; never on a downgrade, so a restart cannot spam JS.
+        let improved = effectiveName != nil && previous?.name != effectiveName
+        guard previous == nil || improved || previous?.nameOnly != nameOnly else { return }
+        let reportedName = effectiveName ?? previous?.name
+        emitted[id] = (reportedName, nameOnly)
+        var payload: [String: Any] = ["id": id, "name": reportedName ?? "Heart rate monitor"]
+        if nameOnly { payload["nameOnly"] = true }
+        if let unsupported { payload["unsupported"] = unsupported }
+        onEvent?("device", payload)
+    }
+
+    /// The service UUIDs an advertisement carries, across the primary, overflow
+    /// and solicited lists, as strings for the Foundation-only matcher.
+    private static func advertisedServiceUUIDs(in advertisementData: [String: Any]) -> [String] {
+        var uuids: [String] = []
+        for key in [CBAdvertisementDataServiceUUIDsKey,
+                    CBAdvertisementDataOverflowServiceUUIDsKey,
+                    CBAdvertisementDataSolicitedServiceUUIDsKey] {
+            if let list = advertisementData[key] as? [CBUUID] {
+                uuids.append(contentsOf: list.map { $0.uuidString })
+            }
+        }
+        return uuids
     }
 
     private func setState(_ newState: StrapState, peripheral: CBPeripheral? = nil, message: String? = nil) {
@@ -423,12 +608,49 @@ final class HeartStrapEngine: NSObject {
         if wanted { retry(id) }
     }
 
-    /// Tries a wanted strap again after a pause, not in a tight loop.
+    /// Tries a wanted strap again after a backoff delay (2 s growing to 60 s),
+    /// not in a tight loop. The backoff resets when a connection succeeds.
     private func retry(_ id: String) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.reconnectDelay) { [weak self] in
+        let delay = retryBackoff.next()
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.wantedId == id, self.state == .connecting,
                   let central = self.central, central.state == .poweredOn else { return }
             self.reconnect(to: id, central: central)
+        }
+    }
+
+    /// Short scan for a wanted strap that could not be retrieved, e.g. a band
+    /// connected to another app that does not advertise. Runs while the strap
+    /// is still wanted, with backoff (2 s growing to 60 s), and connects as
+    /// soon as the wanted id appears.
+    private func scheduleReconnectScan(for id: String) {
+        guard wantedId == id, activePeripheral == nil else { return }
+        let delay = reconnectScanBackoff.next()
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.wantedId == id, self.activePeripheral == nil,
+                  let central = self.central, central.state == .poweredOn else { return }
+            // Never scan from the background: check again later instead.
+            let background = MainActor.assumeIsolated { UIApplication.shared.applicationState == .background }
+            if background {
+                self.scheduleReconnectScan(for: id)
+                return
+            }
+            self.autoScanToken += 1
+            let token = self.autoScanToken
+            self.autoScan = true
+            // The sheet's own scan already runs the radio; just listen in.
+            if !self.wantsScan { self.beginScan() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.autoScanDuration) { [weak self] in
+                guard let self, self.autoScanToken == token else { return }
+                self.autoScan = false
+                if !self.wantsScan {
+                    self.scanToken += 1
+                    self.stopScanningRadio()
+                }
+                if self.wantedId == id, self.activePeripheral == nil, self.state == .connecting {
+                    self.reconnect(to: id, central: central)
+                }
+            }
         }
     }
 
@@ -530,6 +752,9 @@ extension HeartStrapEngine: CBCentralManagerDelegate {
                 // Auto-reconnect after a power cycle: every CBPeripheral becomes
                 // invalid across a reset, so retrieve the strap again.
                 reconnect(to: wantedId, central: central)
+                // A scan can still be wanted while the reconnect runs; it must
+                // not be skipped just because the state is .connecting.
+                beginScan()
             } else {
                 // Clear a stale failure and resume scanning if it was wanted.
                 if state == .error || state == .unavailable || state == .denied {
@@ -538,7 +763,7 @@ extension HeartStrapEngine: CBCentralManagerDelegate {
                 beginScan()
             }
         case .unauthorized:
-            wantsScan = false
+            haltScanSession()
             releasePeripheral()
             rejectPendingConnect("Bluetooth access is denied.", "DENIED")
             setState(.denied, message: "Bluetooth access is denied for Mike.")
@@ -547,13 +772,15 @@ extension HeartStrapEngine: CBCentralManagerDelegate {
             // so poweredOn can reconnect through retrievePeripherals.
             releasePeripheral()
             discovered.removeAll()
+            emitted.removeAll()
             restoredPeripherals.removeAll()
+            let wasScanning = scanningRequested
+            haltScanSession()
             gate.reset()
             recorder.connectionLost()
             rejectPendingConnect("Bluetooth is not available right now.", "UNAVAILABLE")
             // The initial scan can still be waiting for the first power state.
-            if wantsScan || [.scanning, .connecting, .connected].contains(state) {
-                wantsScan = false
+            if wasScanning || [.scanning, .connecting, .connected].contains(state) {
                 setState(.unavailable, message: "Bluetooth is not available right now.")
             }
         default:
@@ -596,6 +823,8 @@ extension HeartStrapEngine: CBCentralManagerDelegate {
         if match.state == .connected {
             if isNotifying(match) {
                 setState(.connected, peripheral: match)
+                retryBackoff.reset()
+                reconnectScanBackoff.reset()
                 settlePendingConnect()
             } else if let service = match.services?.first(where: { $0.uuid == Self.heartRateService }) {
                 match.discoverCharacteristics([Self.heartRateMeasurement], for: service)
@@ -611,6 +840,7 @@ extension HeartStrapEngine: CBCentralManagerDelegate {
     /// CBPeripheral becomes invalid across a reset, so retrieve it again.
     private func reconnect(to strapId: String, central: CBCentralManager) {
         guard let uuid = UUID(uuidString: strapId) else { return }
+        notifyAuthRetries = 0
         let peripheral: CBPeripheral
         if let already = central.retrieveConnectedPeripherals(withServices: [Self.heartRateService])
             .first(where: { $0.identifier == uuid }) {
@@ -618,7 +848,15 @@ extension HeartStrapEngine: CBCentralManagerDelegate {
         } else if let retrieved = central.retrievePeripherals(withIdentifiers: [uuid]).first {
             peripheral = retrieved
             discovered[strapId] = retrieved
+        } else if let found = discovered[strapId] {
+            // Seen during an earlier scan this session.
+            peripheral = found
         } else {
+            // Nothing to retrieve: fall back to a short scan for this id while
+            // it is still wanted, with backoff so it is not a tight loop. The
+            // state must say so: every retry checks for .connecting.
+            if state != .connecting { setState(.connecting, message: "Reconnecting to the strap…") }
+            scheduleReconnectScan(for: strapId)
             return
         }
         peripheral.delegate = self
@@ -650,17 +888,18 @@ extension HeartStrapEngine: CBCentralManagerDelegate {
                         advertisementData: [String: Any],
                         rssi RSSI: NSNumber) {
         dispatchPrecondition(condition: .onQueue(.main))
-        guard wantsScan, state == .scanning else { return }
+        // Gate on the scan being wanted, not on the connection state: while a
+        // wanted strap is reconnecting (.connecting) the radio may still be
+        // scanning, and those discoveries must not be dropped.
+        guard scanningRequested else { return }
+        reportDiscovered(peripheral, advertisementData: advertisementData)
+        // A reconnect fallback scan that finds its wanted strap connects at once.
         let id = peripheral.identifier.uuidString
-        let previousName = discovered[id]?.name
-        discovered[id] = peripheral
-        peripheral.delegate = self
-        // One device event per strap per scan, re-emitted if its name changed.
-        if reported.insert(id).inserted || previousName != peripheral.name {
-            onEvent?("device", [
-                "id": id,
-                "name": peripheral.name ?? "Heart rate monitor"
-            ])
+        if autoScan, id == wantedId, activePeripheral == nil {
+            autoScanToken += 1
+            autoScan = false
+            if !wantsScan { stopScanningRadio() }
+            reconnect(to: id, central: central)
         }
     }
 
@@ -761,13 +1000,34 @@ extension HeartStrapEngine: CBPeripheralDelegate {
               characteristic.uuid == Self.heartRateMeasurement
         else { return }
         guard error == nil, characteristic.isNotifying else {
+            // Some firmware needs bonding: right after connect, iOS shows its
+            // pairing prompt and the first subscription fails with an
+            // authentication/encryption error. Retry a couple of times instead
+            // of failing the connect at once.
+            if let error, Self.isPairingError(error), notifyAuthRetries < Self.maxNotifyAuthRetries {
+                notifyAuthRetries += 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.notifyAuthRetryDelay) { [weak self] in
+                    guard let self, peripheral === self.activePeripheral, self.state == .connecting else { return }
+                    peripheral.setNotifyValue(true, for: characteristic)
+                }
+                return
+            }
             failSetup(peripheral, message: "Could not subscribe to heart rate notifications.")
             return
         }
         setState(.connected, peripheral: peripheral)
         // A connection that reached "connected" is wanted for auto-reconnect.
         wantedId = peripheral.identifier.uuidString
+        retryBackoff.reset()
+        reconnectScanBackoff.reset()
         settlePendingConnect()
+    }
+
+    /// True for the authentication/encryption errors iOS reports while its
+    /// pairing prompt (bonding) is showing for a freshly connected strap.
+    private static func isPairingError(_ error: Error) -> Bool {
+        guard let att = error as? CBATTError else { return false }
+        return att.code == .insufficientAuthentication || att.code == .insufficientEncryption
     }
 
     func peripheral(_ peripheral: CBPeripheral,

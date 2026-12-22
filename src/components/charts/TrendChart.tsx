@@ -19,6 +19,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { lowerInSentence, msg, useT } from "../../i18n";
+import { createHapticTicker } from "../../lib/haptics";
 import { Icon } from "../ui/Icon";
 import "../../styles/charts.css";
 import {
@@ -158,6 +159,24 @@ export function TrendChart(props: TrendChartProps) {
   const [active, setActive] = useState<Active | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const pointerType = useRef<string>("mouse");
+  /** The scrub's haptic: one rate-limited tick per point crossed, reset when
+   *  the scrub ends so the next gesture's first point always ticks. */
+  const scrub = useRef<{ ticker: ReturnType<typeof createHapticTicker>; index: number | null }>({
+    ticker: createHapticTicker(),
+    index: null,
+  });
+  const scrubTo = (index: number, source: Active["source"]) => {
+    setActive({ index, source });
+    const s = scrub.current;
+    if (s.index !== index) {
+      s.index = index;
+      s.ticker.tick();
+    }
+  };
+  const endScrub = () => {
+    scrub.current.index = null;
+    scrub.current.ticker.reset();
+  };
 
   useLayoutEffect(() => {
     const el = rootRef.current;
@@ -249,25 +268,34 @@ export function TrendChart(props: TrendChartProps) {
     } catch {
       /* capture is a nicety; hover and drag still work without it */
     }
-    setActive({ index: indexFromPointer(e), source: "pointer" });
+    // A new scrub: the first point it lands on always ticks.
+    endScrub();
+    scrubTo(indexFromPointer(e), "pointer");
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     pointerType.current = e.pointerType || "mouse";
     const pressing = e.pointerType !== "mouse" || e.buttons > 0;
     if (e.pointerType !== "mouse" && !pressing) return;
-    setActive({ index: indexFromPointer(e), source: "pointer" });
+    scrubTo(indexFromPointer(e), "pointer");
   };
   const onPointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
     // A finger lifting ends the scrub; a mouse keeps the crosshair until it leaves.
-    if (e.pointerType !== "mouse") setActive((a) => (a?.source === "pointer" ? null : a));
+    if (e.pointerType !== "mouse") {
+      setActive((a) => (a?.source === "pointer" ? null : a));
+      endScrub();
+    }
   };
   const onPointerLeave = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === "mouse") setActive((a) => (a?.source === "pointer" ? null : a));
+    if (e.pointerType === "mouse") {
+      setActive((a) => (a?.source === "pointer" ? null : a));
+      endScrub();
+    }
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Escape") {
       if (active) {
         setActive(null);
+        endScrub();
         e.stopPropagation();
       }
       return;
@@ -276,10 +304,13 @@ export function TrendChart(props: TrendChartProps) {
     const next = stepIndex(base, win.length, e.key, e.shiftKey);
     if (next === null) return;
     e.preventDefault();
-    setActive({ index: next, source: "keyboard" });
+    scrubTo(next, "keyboard");
   };
   const onFocus = () => setActive((a) => a ?? { index: lastLoggedIndex, source: "keyboard" });
-  const onBlur = () => setActive(null);
+  const onBlur = () => {
+    setActive(null);
+    endScrub();
+  };
 
   const average = summary.average;
   const difference = summary.difference;

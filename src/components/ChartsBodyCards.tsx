@@ -50,7 +50,9 @@ export function useMergedWeightSeries(connected: boolean): readonly MergedWeight
       return undefined;
     }
     let active = true;
-    readAppleHealthWeightHistory(30)
+    // Historical series: these reads may share one another surface just made
+    // (or made a moment ago) instead of each asking HealthKit again.
+    readAppleHealthWeightHistory(30, { passive: true })
       .then((samples) => {
         if (active) setHealth(samples);
       })
@@ -150,7 +152,7 @@ export function useSleepWeekNights(connected: boolean): readonly (number | null)
     }
     let active = true;
     Promise.all(
-      weekDates(todayKey()).map((night) => readAppleHealthSleep(night).catch(() => null)),
+      weekDates(todayKey()).map((night) => readAppleHealthSleep(night, { passive: true }).catch(() => null)),
     ).then((minutes) => {
       if (active) setNights(minutes);
     }).catch(() => {
