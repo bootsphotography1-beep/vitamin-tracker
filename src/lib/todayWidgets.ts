@@ -24,6 +24,7 @@ export type WidgetId =
   | "week"
   | "summary"
   | "meals"
+  | "hydration"
   | "calories"
   | "macros"
   | "micros"
@@ -71,6 +72,7 @@ export const TODAY_WIDGETS: readonly WidgetDef[] = [
   { id: "week", get label() { return t("Week"); }, get detail() { return t("The seven days to switch between"); }, category: "progress", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: [], keywords: "days date calendar strip" },
   { id: "summary", get label() { return t("Today summary"); }, get detail() { return t("Calories, vitamins, minerals and electrolytes, and your score"); }, category: "nutrition", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: ["calories", "micros", "score"], keywords: "kcal macros protein carbs fat score micronutrients" },
   { id: "meals", get label() { return t("Meals"); }, get detail() { return t("Your meals, in your order"); }, category: "nutrition", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: [], keywords: "food log breakfast lunch dinner snacks diary" },
+  { id: "hydration", get label() { return t("Water"); }, get detail() { return t("Log water and see today's goal"); }, category: "health", sizes: ["small", "medium"], defaultSize: "medium", defaultOn: true, modules: [], keywords: "hydration water drink oz ml fluid" },
   { id: "streak", get label() { return t("Streak"); }, get detail() { return t("Days and meals in a row"); }, category: "progress", sizes: ["small", "medium"], defaultSize: "small", defaultOn: true, modules: ["streaks"], keywords: "days in a row habit flame" },
   { id: "workout", get label() { return t("Workout"); }, get detail() { return t("This week's training at a glance"); }, category: "training", sizes: ["small", "medium"], defaultSize: "small", defaultOn: true, modules: [], keywords: "train lifting gym sessions volume" },
   { id: "daySummary", get label() { return t("Day summary"); }, get detail() { return t("How complete today's log is"); }, category: "progress", sizes: ["medium"], defaultSize: "medium", defaultOn: true, modules: [], keywords: "complete finish day" },

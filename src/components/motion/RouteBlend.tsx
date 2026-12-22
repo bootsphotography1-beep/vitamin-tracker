@@ -270,8 +270,8 @@ export class RouteBlend extends Component<RouteBlendProps> {
     this.mountOverlay(overlay);
     overlay.style.removeProperty("transform");
     overlay.style.removeProperty("opacity");
-    const enter = release?.incoming ?? slideFrame(`${16 * direction}%`, 0.985, 0);
-    const exit = release?.exit ?? slideFrame(`${-16 * direction}%`, 0.985, 0);
+    const enter = release?.incoming ?? slideFrame(`${16 * direction}%`, 1, 0);
+    const exit = release?.exit ?? slideFrame(`${-16 * direction}%`, 1, 0);
     const start = release?.outgoing ?? this.interruptedFrame ?? restingFrame;
     this.interruptedFrame = undefined;
     const inDuration = release?.durationMs ?? 280;

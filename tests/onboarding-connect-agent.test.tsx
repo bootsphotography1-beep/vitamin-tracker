@@ -5,7 +5,6 @@ import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { ReminderProvider } from "../src/state/ReminderContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
-import { PREMIUM_PAYWALL_STORAGE_KEY } from "../src/lib/premiumOffer";
 import { FirstMealFlow } from "../src/components/firstmeal/FirstMealFlow";
 import { FirstMealConnectAgent } from "../src/components/firstmeal/FirstMealConnectAgent";
 import { haptic } from "../src/lib/haptics";
@@ -18,7 +17,15 @@ vi.mock("../src/lib/haptics", async (importOriginal) => {
   return { ...actual, haptic: vi.fn() };
 });
 
-/* "Log food from your own AI": the page after the account step. It is offered only when
+// Sound cues play their own haptic beats on timers. One from the sign-in step can land after a
+// later tap, so they stay silent here and `haptic` records only what the page itself asks for.
+vi.mock("../src/lib/sfx", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/sfx")>();
+  return { ...actual, cue: vi.fn() };
+});
+
+/* "Connect your AI agent": the optional step after the account. It opens on a Yes / Not right now
+ * choice, and Yes shows how to connect. It is offered to every signed-in person, Premium or not, when
  * VITE_AGENT_MCP_URL is set and the walkthrough is a first run (not a replay from You). Every
  * other way out of the walkthrough (guest, deferred, unset URL) must behave as it always did. */
 
@@ -54,14 +61,6 @@ function withProviders(node: ReactNode) {
   );
 }
 
-
-/** Connecting your own AI is Premium-only (owner, 2026-12-09). These tests cover the page itself,
- *  so the device carries a founding claim: once the account signs in, it is Premium. */
-function seedFoundingClaim(): void {
-  window.localStorage.setItem(PREMIUM_PAYWALL_STORAGE_KEY, JSON.stringify({
-    variant: "claim", firstShownAt: null, dismissedAt: null, claimedAt: null, pendingClaimAt: "2026-12-01T10:00:00.000Z",
-  }));
-}
 
 /** Shows the view the app is on, so a test can see where the run landed. */
 function ViewProbe() {
@@ -123,8 +122,8 @@ function stubSignIn(): void {
           access_token: jwt,
           refresh_token: "refresh-agent",
           expires_in: 3600,
-          // A founding member: connecting your own AI is Premium-only (owner, 2026-12-09).
-          user: { id: "user-agent", email: EMAIL, user_metadata: { founding_premium_claimed_at: "2026-12-01T10:00:00.000Z" } },
+          // A free account: connecting your own AI is free for everyone (Fin, 2026-12-22).
+          user: { id: "user-agent", email: EMAIL, user_metadata: {} },
         }),
       } as Response;
     }
@@ -182,6 +181,21 @@ function connectAgentPage(host: HTMLElement): Element | null {
   return host.querySelector('[data-testid="fm-connect-agent"]');
 }
 
+/** Taps "Connect my AI agent" and waits for the instructions to replace the choice. */
+async function chooseYes(host: HTMLElement): Promise<void> {
+  click(host, "fm-connect-agent-yes");
+  await waitForPanel(host, "how");
+}
+
+/** The panel on screen leaves (180 ms) before the next one mounts. */
+async function waitForPanel(host: HTMLElement, view: "choice" | "how"): Promise<void> {
+  const panel = () => host.querySelector(`[data-testid="fm-connect-agent-${view}"]`);
+  for (let tries = 0; tries < 40 && !panel(); tries += 1) {
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 25)); });
+  }
+  expect(panel(), `${view} panel`).not.toBeNull();
+}
+
 function currentView(host: HTMLElement): string | null {
   return host.querySelector('[data-testid="view-probe"]')?.textContent ?? null;
 }
@@ -199,7 +213,6 @@ function stubClipboard(writeText: (text: string) => Promise<void>): ReturnType<t
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   window.localStorage.clear();
-  seedFoundingClaim();
   resetAnalyticsForTests();
   records = [];
   unsubscribe = onAnalyticsEvent((record) => records.push(record));
@@ -232,13 +245,13 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
     await signInFromWelcome(host);
 
     expect(connectAgentPage(host)).toBeNull();
-    expect(host.textContent).not.toContain("Log food from your own AI");
+    expect(host.textContent).not.toContain("Connect your AI agent");
     expect(currentView(host)).toBe("diary");
     expect(runIsClosed()).toBe(true);
     expect(records.some((r) => r.event === "onboarding_step_viewed" && r.properties.step === "connect_agent")).toBe(false);
   });
 
-  it("shows the page after the account step, with the link, the steps and the setup guide", async () => {
+  it("opens on a plain choice after the account step, without the link or the setup steps", async () => {
     vi.stubEnv("VITE_AGENT_MCP_URL", MCP_BASE);
     stubSignIn();
     mounted = mount(firstRun());
@@ -247,23 +260,87 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
     await signInFromWelcome(host);
 
     const page = connectAgentPage(host);
-    expect(page).not.toBeNull();
-    expect(page?.querySelector("h1")?.textContent).toBe("Log food from your own AI");
-    expect(page?.textContent).toContain("Tell Claude or ChatGPT what you ate. It logs the meal to Mike for you.");
-    expect(host.querySelector('[data-testid="fm-connect-agent-steps"]')?.textContent).toBe(
-      "Copy your Mike linkIn Claude or ChatGPT, add it as a connectorSign in to Mike when asked",
-    );
-    const link = host.querySelector<HTMLInputElement>('[data-testid="fm-connect-agent-link"]');
-    expect(link?.value).toBe(MCP_LINK);
-    expect(link?.getAttribute("aria-label")).toBe(MCP_LINK);
+    expect(page?.getAttribute("data-view")).toBe("choice");
+    expect(page?.querySelector("h1")?.textContent).toBe("Connect your AI agent");
+    for (const promise of ["Log meals from a photo", "Quick-log in a chat", "Get coaching on your day", "Read your nutrition and workouts", "at no extra cost"]) {
+      expect(page?.textContent).toContain(promise);
+    }
+    expect(host.querySelector('[data-testid="fm-connect-agent-yes"]')?.textContent).toBe("Connect my AI agent");
+    expect(host.querySelector('[data-testid="fm-connect-agent-skip"]')?.textContent).toBe("Not right now");
+    expect(host.querySelector('[data-testid="fm-connect-agent-link"]')).toBeNull();
+    expect(host.querySelector(".fmca-back")?.hasAttribute("inert")).toBe(true);
+    expect(records.some((r) => r.event === "onboarding_step_viewed" && r.properties.step === "connect_agent")).toBe(true);
+  });
+
+  it("Not right now closes the run in one tap", async () => {
+    vi.stubEnv("VITE_AGENT_MCP_URL", MCP_BASE);
+    stubSignIn();
+    mounted = mount(firstRun());
+    const { host } = mounted;
+    await signInFromWelcome(host);
+
+    click(host, "fm-connect-agent-skip");
+    await settle();
+
+    expect(currentView(host)).toBe("diary");
+    expect(runIsClosed()).toBe(true);
+    const done = records.filter((r) => r.event === "onboarding_step_completed" && r.properties.step === "connect_agent");
+    expect(done).toHaveLength(1);
+    expect(done[0].properties).toMatchObject({ skipped: true, copied: false, opened_steps: false });
+  });
+
+  it("Yes shows the link, the setup guide and steps for each app, and Back returns to the choice", async () => {
+    mounted = mount(createElement(FirstMealConnectAgent, { baseUrl: MCP_BASE, onContinue: () => undefined }));
+    const { host } = mounted;
+    await chooseYes(host);
+
+    expect(host.querySelector("h1")?.textContent).toBe("How to connect");
+    expect(document.activeElement).toBe(host.querySelector("h1"));
+    expect(host.querySelector('[data-testid="fm-connect-agent-link"]')?.textContent).toBe(MCP_LINK);
     const guide = host.querySelector<HTMLAnchorElement>('[data-testid="fm-connect-agent-guide"]');
-    expect(guide?.textContent).toBe("Full setup steps");
+    expect(guide?.textContent).toBe("Open setup guide");
     expect(guide?.getAttribute("href")).toBe(`${MCP_BASE}/`);
     expect(guide?.getAttribute("target")).toBe("_blank");
     expect(guide?.getAttribute("rel")).toBe("noopener noreferrer");
-    expect(host.textContent).not.toContain("You can do this later in More › Connected agents.");
     expect(host.querySelector('[data-testid="fm-connect-agent-continue"]')?.textContent).toBe("Continue");
-    expect(records.some((r) => r.event === "onboarding_step_viewed" && r.properties.step === "connect_agent")).toBe(true);
+
+    const steps = (id: string) => host.querySelector<HTMLElement>(`[data-testid="fm-connect-agent-steps-${id}"]`)!;
+    expect(steps("claude").textContent).toContain("Choose Add custom connector and paste your Mike link");
+    expect(steps("chatgpt").textContent).toContain("Developer mode");
+    expect(steps("grok").textContent).toContain("grok.com/connectors");
+    expect(steps("other").textContent).toContain("Add a remote MCP server");
+    for (const id of ["claude", "chatgpt", "grok", "other"]) expect(steps(id).querySelectorAll("li")).toHaveLength(4);
+    expect(steps("claude").hasAttribute("inert")).toBe(false);
+    expect(steps("chatgpt").hasAttribute("inert")).toBe(true);
+
+    click(host, "fm-connect-agent-tab-chatgpt");
+    expect(host.querySelector('[data-testid="fm-connect-agent-tab-chatgpt"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(steps("chatgpt").hasAttribute("inert")).toBe(false);
+    expect(steps("claude").hasAttribute("inert")).toBe(true);
+
+    const press = (key: string) => act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    });
+    host.querySelector<HTMLElement>('[data-testid="fm-connect-agent-tab-chatgpt"]')!.focus();
+    press("End");
+    expect(document.activeElement?.getAttribute("data-testid")).toBe("fm-connect-agent-tab-other");
+    press("ArrowRight");
+    expect(document.activeElement?.getAttribute("data-testid")).toBe("fm-connect-agent-tab-claude");
+
+    click(host, "fm-connect-agent-back");
+    await waitForPanel(host, "choice");
+    expect(host.querySelector("h1")?.textContent).toBe("Connect your AI agent");
+  });
+
+  it("switches panels at once under Reduce Motion", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+      matches: query.includes("reduce"), media: query, onchange: null,
+      addEventListener: () => undefined, removeEventListener: () => undefined,
+      addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => true,
+    }) as unknown as MediaQueryList);
+    mounted = mount(createElement(FirstMealConnectAgent, { baseUrl: MCP_BASE, onContinue: () => undefined }));
+    click(mounted.host, "fm-connect-agent-yes");
+    expect(mounted.host.querySelector('[data-testid="fm-connect-agent-how"]')).not.toBeNull();
   });
 
   it("copies the link, shows Copied with a light haptic, and Continue lands on the diary", async () => {
@@ -273,7 +350,9 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
     mounted = mount(firstRun());
     const { host } = mounted;
     await signInFromWelcome(host);
+    await chooseYes(host);
 
+    vi.mocked(haptic).mockClear();
     click(host, "fm-connect-agent-copy");
     await settle();
 
@@ -289,7 +368,7 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
     expect(currentView(host)).toBe("diary");
     expect(runIsClosed()).toBe(true);
     const done = records.find((r) => r.event === "onboarding_step_completed" && r.properties.step === "connect_agent");
-    expect(done?.properties).toMatchObject({ step: "connect_agent", copied: true, opened_steps: false });
+    expect(done?.properties).toMatchObject({ step: "connect_agent", skipped: false, copied: true, opened_steps: false });
     expect(records.some((r) => r.event === "onboarding_step_viewed" && r.properties.step === "connect_agent")).toBe(true);
   });
 
@@ -299,6 +378,7 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
     mounted = mount(firstRun());
     const { host } = mounted;
     await signInFromWelcome(host);
+    await chooseYes(host);
 
     // A link that opens in a new tab: the click is recorded, the navigation itself is not followed here.
     const guide = host.querySelector<HTMLAnchorElement>('[data-testid="fm-connect-agent-guide"]')!;
@@ -318,6 +398,7 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
     mounted = mount(firstRun());
     const { host } = mounted;
     await signInFromWelcome(host);
+    await chooseYes(host);
 
     vi.mocked(haptic).mockClear();
     click(host, "fm-connect-agent-copy");
@@ -336,6 +417,7 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
     mounted = mount(firstRun());
     const { host } = mounted;
     await signInFromWelcome(host);
+    await chooseYes(host);
 
     click(host, "fm-connect-agent-copy");
     await settle();
@@ -349,6 +431,10 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
       stubClipboard(async () => undefined);
       mounted = mount(createElement(FirstMealConnectAgent, { baseUrl: MCP_BASE, onContinue: () => undefined }));
       const { host } = mounted;
+      click(host, "fm-connect-agent-yes");
+      act(() => {
+        vi.advanceTimersByTime(180);
+      });
 
       click(host, "fm-connect-agent-copy");
       // Let the clipboard promise settle before reading the label.
@@ -379,11 +465,9 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
         accessToken: "token-agent",
         refreshToken: "refresh-agent",
         expiresAt: Date.now() + 3_600_000,
-        user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: EMAIL, foundingPremiumClaimedAt: "2026-12-01T10:00:00.000Z" },
+        user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: EMAIL },
       }),
     );
-    // Founding Premium now comes from the Supabase mike_pro row, not account metadata.
-    window.localStorage.setItem("mike:entitlements:v1", JSON.stringify({ userId: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", rows: [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }], fetchedAt: Date.now() }));
     vi.spyOn(globalThis, "fetch").mockImplementation(
       async () => ({ ok: false, status: 400, json: async () => ({}) }) as Response,
     );
@@ -401,7 +485,8 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
     await settle();
 
     expect(connectAgentPage(host)).not.toBeNull();
-    expect(host.querySelector('[data-testid="fm-connect-agent-link"]')?.getAttribute("value")).toBe(MCP_LINK);
+    await chooseYes(host);
+    expect(host.querySelector('[data-testid="fm-connect-agent-link"]')?.textContent).toBe(MCP_LINK);
     expect(records.some((r) => r.event === "onboarding_step_viewed" && r.properties.step === "connect_agent")).toBe(true);
 
     click(host, "fm-connect-agent-continue");
@@ -410,7 +495,6 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
     expect(currentView(host)).toBe("diary");
     expect(runIsClosed()).toBe(true);
   });
-    window.localStorage.setItem("mike:entitlements:v1", JSON.stringify({ userId: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", rows: [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }], fetchedAt: Date.now() }));
 
   it("signed in with the URL unset: skipping targets closes the run straight away", async () => {
     vi.stubEnv("VITE_AGENT_MCP_URL", "");
@@ -443,7 +527,7 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
     await settle();
 
     expect(connectAgentPage(host)).toBeNull();
-    expect(host.textContent).not.toContain("Log food from your own AI");
+    expect(host.textContent).not.toContain("Connect your AI agent");
     expect(currentView(host)).toBe("diary");
   });
 
@@ -459,6 +543,6 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
     await signInWithEmail(host);
 
     expect(connectAgentPage(host)).toBeNull();
-    expect(host.textContent).not.toContain("Log food from your own AI");
+    expect(host.textContent).not.toContain("Connect your AI agent");
   });
 });

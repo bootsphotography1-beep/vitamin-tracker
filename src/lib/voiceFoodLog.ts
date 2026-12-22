@@ -823,7 +823,7 @@ export async function parseAndResolveVoiceLog(
     return foodPlan.intent === "log_food" ? { ...foodPlan, question: split.question } : foodPlan;
   }
 
-  const route = options.offlineOnly ? null : await consentedAiRoute();
+  const route = options.offlineOnly ? null : await consentedAiRoute("foodLog");
   if (route && (typeof navigator === "undefined" || navigator.onLine !== false)) {
     if (!takeVoiceSlot("cloud")) return unclearPlan(inferMealSlotFromText(prompt, now), t(VOICE_LIMIT_MESSAGE));
     try {

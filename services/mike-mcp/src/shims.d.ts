@@ -8,3 +8,9 @@ declare module "*?raw" {
   const text: string;
   export default text;
 }
+// The app's i18n store and region module mention these behind `typeof` guards or inside functions the Worker never calls.
+declare const document: any;
+type StorageEvent = any;
+interface ImportMeta {
+  glob<T>(patterns: string | string[]): Record<string, () => Promise<T>>;
+}

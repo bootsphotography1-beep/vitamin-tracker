@@ -3,6 +3,11 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider } from "../src/state/AppStateContext";
+import { PremiumProvider } from "../src/state/PremiumContext";
+import { TrainingProvider } from "../src/components/train/TrainingContext";
+import { COACH_STORAGE_KEY } from "../src/lib/coach/types";
+import { DEFAULT_INCREMENTS } from "../src/lib/coach/rules";
+import { formatHeight, formatWeight } from "../src/components/nutrition-setup/units";
 import { NutritionSetup } from "../src/components/nutrition-setup/NutritionSetup";
 import { AgeWheel, WHEEL_ROW_PX } from "../src/components/nutrition-setup/AgeWheel";
 import { GenderSwitch } from "../src/components/nutrition-setup/GenderSwitch";
@@ -322,6 +327,55 @@ describe("NutritionSetup, first run", () => {
   function setup(onFinish = vi.fn(), extra: Record<string, unknown> = {}) {
     return { onFinish, ...mount(withProviders(createElement(NutritionSetup, { onFinish, ...firstRunProps, ...extra }))) };
   }
+
+  /** The same setup inside the Train provider, as the app mounts it. */
+  function setupInApp() {
+    return mount(createElement(AuthProvider, null, createElement(PremiumProvider, null, createElement(AppStateProvider, null,
+      createElement(TrainingProvider, { suspended: true }, createElement(NutritionSetup, { onFinish: vi.fn(), ...firstRunProps }))))));
+  }
+  const pickWeightUnit = (host: HTMLElement, unit: "lb" | "kg") =>
+    act(() => byTestId(host, "ns-weight-card")!.querySelector<HTMLButtonElement>(`[data-unit="${unit}"]`)!.click());
+  const trainSettings = () => JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).settings;
+
+  it("asks lbs or kg with the weight and keeps it for workouts, apart from the height", () => {
+    const { host } = setupInApp();
+    click(host, "ns-gender-male");
+    click(host, "ns-about-continue");
+    expect(trainSettings().unit).toBe("lb");
+
+    pickWeightUnit(host, "kg");
+    expect(byTestId(host, "ns-weight-value")?.textContent).toBe("63.5 kg");
+    expect(byTestId(host, "ns-height-value")?.textContent).toBe("5′ 6″");
+    // Feet with kilograms is neither system.
+    expect(host.querySelector(".tv3-units [aria-pressed='true']")).toBeNull();
+    expect(trainSettings().unit).toBe("kg");
+    expect(trainSettings().increments).toEqual(DEFAULT_INCREMENTS.kg);
+
+    click(host, "ns-height-continue");
+    expect(loadProfile().profile.weightKg).toBe(63.5);
+    expect(formatWeight(80)).toBe("80 kg");
+    expect(formatHeight(180)).toContain("ft");
+
+    // Back returns to the same mix, and Imperial puts both back.
+    click(host, "ns-back");
+    expect(byTestId(host, "ns-weight-value")?.textContent).toBe("63.5 kg");
+    click(host, "ns-unit-imperial");
+    expect(byTestId(host, "ns-weight-value")?.textContent).toBe("140 lb");
+    expect(trainSettings().unit).toBe("lb");
+  });
+
+  it("starts in kg on a phone from a kg region and keeps that when nobody touches it", () => {
+    vi.spyOn(navigator, "languages", "get").mockReturnValue(["de-DE"]);
+    vi.spyOn(navigator, "language", "get").mockReturnValue("de-DE");
+    const { host } = setupInApp();
+    click(host, "ns-gender-male");
+    click(host, "ns-about-continue");
+    expect(byTestId(host, "ns-weight-value")?.textContent).toBe("63.5 kg");
+    expect(byTestId(host, "ns-height-value")?.textContent).toBe("168 cm");
+    click(host, "ns-height-continue");
+    expect(trainSettings().unit).toBe("kg");
+    expect(formatWeight(80)).toBe("80 kg");
+  });
 
   it("walks four steps with manual activity when HealthKit is unavailable", () => {
     const { host, onFinish } = setup();

@@ -24,6 +24,7 @@ import "./styles/v7/type.css";
 import "./styles/motion-tokens.css";
 import "./styles/popover.css";
 import "./styles/v7/hybrid-dark.css";
+import "./styles/v7/scroll-chrome.css";
 import { applyStoredMikeTheme } from "./lib/mikeCustomization";
 import { installGlobalTapHaptics } from "./lib/haptics";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";

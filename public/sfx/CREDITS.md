@@ -15,6 +15,6 @@ Mike's onboarding sound kit. Sourced on 2026-12-01 through the `media-use` skill
 | `begin.mp3` | HeyGen sound catalog (owner-approved for this app, 2026-12-01) | `bfc1eb395fc8ef8d` | A quick, sweeping whoosh that ends with a deep, muffled bass thud. |
 | `tick.mp3` | media-use bundled library — Pixabay Content License (commercial use, no attribution required) | `key-press` | Single key press. |
 | `warning.mp3` | media-use bundled library — Pixabay Content License (commercial use, no attribution required) | `error` | Soft negative tone, low-passed at 3.5 kHz. |
-| `rest-bell.mp3` | Original, synthesized for Mike on 2026-12-15 (two struck-bell strikes, C6 then E6, additive partials 1 / 2 / 2.76 / 5.4 / 8.93 with exponential decay; Python standard library, encoded with ffmpeg). No third-party audio; owned by the app. | — | Rest timer end: a soft "ding-ding". |
+| `rest-chime.mp3` | Original, synthesized for Mike on 2026-12-22 (three rising struck-bell notes, E6, G♯6, B6, additive partials 1 / 2 / 3.01 / 4.2 / 5.43 with exponential decay and light saturation; Python standard library, encoded with ffmpeg). No third-party audio; owned by the app. The iOS app bundles the same recording as `native/ios/App/App/Sounds/rest-chime.wav`. | — | Rest timer end: a crisp rising chime. |
 
 The Train rest countdown reuses `tick.mp3` (Pixabay Content License, above) at a slightly higher rate for the 3-2-1 ticks.

@@ -9,6 +9,7 @@ import { PremiumPaywallContext } from "../src/state/PremiumPaywallContext";
 import { ReminderProvider } from "../src/state/ReminderContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
 import { DiaryScreen } from "../src/components/DiaryScreen";
+import { QuickLogScreen } from "../src/components/QuickLogScreen";
 import { PreferencesScreen } from "../src/components/PreferencesScreen";
 import { ConnectedAgentsScreen } from "../src/components/ConnectedAgentsScreen";
 import { haptic } from "../src/lib/haptics";
@@ -85,14 +86,13 @@ function seedDiary(entries: DiaryEntry[]): void {
   window.localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
 }
 
-/** A signed-in account. Connected agents are Premium-only (owner, 2026-12-09), so by
- *  default the account is a founding member; pass `premium: false` for a free one. */
-function seedSession(userId = USER, accessToken = "token-abc", premium = true): void {
+/** A signed-in free account: connected agents are free for everyone (Fin, 2026-12-22). */
+function seedSession(userId = USER, accessToken = "token-abc"): void {
   window.localStorage.setItem(
     AUTH_SESSION_KEY,
     JSON.stringify({
       accessToken, refreshToken: "refresh-test", expiresAt: Date.now() + 3_600_000,
-      user: { id: userId, email: "maya@example.invalid", ...(premium ? { foundingPremiumClaimedAt: "2026-12-01T10:00:00.000Z" } : {}) },
+      user: { id: userId, email: "maya@example.invalid" },
     }),
   );
 }
@@ -312,16 +312,16 @@ describe("Settings: the Connected agents row", () => {
 
   // Figma 299:5875: the row is always listed under Help and extras, with the same copy. Where the
   // feature can't work yet, the tap goes where it can be unlocked instead of hiding the row.
-  it("is listed for a signed-in account without Premium and opens Premium (MCP is a paid feature)", () => {
-    seedSession(USER, "token-abc", false);
+  it("opens for a signed-in account without Premium: using your own agent is not behind Pro", () => {
+    seedSession();
     const openPaywall = vi.fn();
     const host = mount(withProviders(createElement(PremiumPaywallContext.Provider,
       { value: { isOfferOpen: false, showTodayBanner: false, openPaywall } }, createElement(PreferencesScreen))));
     const row = host.querySelector(ROW);
     expect(row?.textContent).toContain("Log food from Claude, ChatGPT and more");
     click(row);
-    expect(openPaywall).toHaveBeenCalledWith("account");
-    expect(host.querySelector('[data-testid="connected-agents-screen"]')).toBeNull();
+    expect(openPaywall).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="connected-agents-screen"]')).not.toBeNull();
   });
 
   it("is listed when signed out and goes to sign in", () => {
@@ -374,5 +374,21 @@ describe("Settings: the Connected agents row", () => {
 
     expect(host.querySelector('[data-testid="connected-agents-screen"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="connected-agents-empty"]')?.textContent).toContain("No agents yet");
+  });
+});
+
+describe("Quick Log: the Log with your agent row", () => {
+  it("shows for a free signed-in account", async () => {
+    mockFetch([{ method: "GET", path: "/api/grants", respond: () => json({ grants: [] }) }]);
+    seedSession();
+    const host = mount(withProviders(createElement(QuickLogScreen)));
+    await flush();
+    expect(host.querySelector('[data-testid="ql-agent-dismiss"]')).not.toBeNull();
+  });
+
+  it("stays hidden when signed out", async () => {
+    const host = mount(withProviders(createElement(QuickLogScreen)));
+    await flush();
+    expect(host.querySelector('[data-testid="ql-agent-dismiss"]')).toBeNull();
   });
 });

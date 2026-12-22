@@ -119,12 +119,12 @@ describe("Train exercise detail, settings and acknowledgements", () => {
     const view = renderPage(createElement(ExerciseDetail, { exerciseId: "push-up", embedded: true }));
     try {
       expect(view.host.textContent).toContain(
-        "No previous sessions yet · Log a set and your dates, weights and reps will appear here.",
+        "No previous sessions yet",
       );
     } finally { view.unmount(); }
   });
 
-  it("switching the weight unit leaves every stored set and the draft unchanged", () => {
+  it("switching the weight unit leaves stored sessions unchanged and moves the workout in progress", () => {
     const s1 = session("s1", "2026-12-07", "2026-12-07T18:00:00.000Z", [{ amount: 66, unit: "lb" }, { amount: 28, unit: "kg" }]);
     const draft = {
       id: "draft-1", name: "Workout", unit: "kg", start: 0,
@@ -148,7 +148,9 @@ describe("Train exercise detail, settings and acknowledgements", () => {
       expect(stored.settings.unit).toBe("lb");
       expect(stored.settings.increments).toEqual({ ...DEFAULT_INCREMENTS.lb });
       expect(stored.sessions).toEqual(JSON.parse(JSON.stringify(seeded.sessions)));
-      expect(stored.draft).toEqual(JSON.parse(JSON.stringify(seeded.draft)));
+      // The logger has no switch of its own, so the live workout follows Settings.
+      expect(stored.draft!.unit).toBe("lb");
+      expect(stored.draft!.lifts[0]!.rows[0]).toMatchObject({ id: "row-1", weight: "66", reps: "10" });
       expect(view.host.textContent).not.toMatch(/this iPhone|this device|on this device/i);
     } finally { view.unmount(); }
   });

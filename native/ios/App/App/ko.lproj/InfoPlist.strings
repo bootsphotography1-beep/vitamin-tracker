@@ -10,7 +10,7 @@
 
 "NSHealthShareUsageDescription" = "Mike는 Apple Health에서 활동 에너지, 휴식 에너지, 운동, 체중, 수면 분석, 심박수, 혈당을 읽어 하루 소모 칼로리, 체중 추이, 수면 시간과 수면 중 심박수, 기록한 식사 옆의 혈당 수치, 활동 요약을 보여 줘요. 운동 중에는 심박수를 사용해 회복 중에 세트를 자동으로 기록할 수 있어요. 건강 기록은 iPhone에만 저장되며 광고에 절대 사용되지 않아요.";
 
-"NSHealthUpdateUsageDescription" = "‘식사를 Apple Health에 저장’을 켜면 Mike가 기록한 식사(섭취 칼로리, 단백질, 탄수화물, 지방)를 Apple Health에 저장해요.";
+"NSHealthUpdateUsageDescription" = "Mike가 기록한 식사(섭취 칼로리, 단백질, 탄수화물, 지방)과 기록한 물을 선택적으로 Apple Health에 저장해요. 각각 언제든지 낁 수 있어요.";
 
 "NSMicrophoneUsageDescription" = "‘말하기’를 탭하면 Mike가 마이크로 듣고, 음성으로 식사를 기록할 수 있어요.";
 

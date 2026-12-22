@@ -1,6 +1,5 @@
 import { msg, useT } from "../../i18n";
 import { useState } from "react";
-import { DEFAULT_INCREMENTS } from "../../lib/coach/rules";
 import type { CoachSettings } from "../../lib/coach/types";
 import { buildWorkoutExport } from "../../lib/dataExport";
 import { haptic } from "../../lib/haptics";
@@ -9,6 +8,7 @@ import { requestNotificationAccess } from "../../lib/nativeNotifications";
 import { exportTextFile } from "../../lib/nativeShare";
 import type { Equipment, WeightUnit } from "../../lib/train/types";
 import { deviceDefaultUnit, unitLabel } from "../../lib/train/units";
+import { trainingInUnit } from "./unitSwitchModel";
 import { equipment as equipmentOptions } from "../../lib/train/workout";
 import { InlineReveal } from "../motion/InlineReveal";
 import { Icon } from "../ui/Icon";
@@ -42,12 +42,32 @@ const EQUIPMENT_LABELS: Record<Equipment, string> = {
   bodyweight: msg("Bodyweight"),
 };
 
-function SwitchRow({ label, checked, onToggle }: { label: string; checked: boolean; onToggle: () => void }) {
-  return <button type="button" className="tr-tset-switchrow" role="switch" aria-checked={checked}
+function SwitchRow({ label, checked, onToggle, disabled }: { label: string; checked: boolean; onToggle: () => void; disabled?: boolean }) {
+  return <button type="button" className="tr-tset-switchrow" role="switch" aria-checked={checked} disabled={disabled}
     onClick={() => { haptic("selection"); onToggle(); }}>
     <span>{label}</span>
     <span className="tr-tset-switch" aria-hidden="true"><span className="tr-tset-thumb" /></span>
   </button>;
+}
+
+/** Opt-in: a copy of the workouts in the person's account (lib/train/workoutSync.ts). For every signed-in account, not only Premium. */
+function AccountCopyCard() {
+  const t = useT();
+  const { sync } = useTraining();
+  const status = sync.phase === "unavailable" ? msg("This isn’t available yet. Nothing was sent to your account.")
+    : sync.failed === "on" ? msg("Couldn’t turn this on. Check your connection and try again.")
+    : sync.failed === "off" ? msg("Couldn’t delete the copy in your account. Check your connection and try again.")
+    : !sync.on ? null
+    : sync.phase === "synced" ? msg("Your workouts are saved to your account.")
+    : sync.phase === "waiting" ? msg("Couldn’t save just now. Mike will try again.")
+    : msg("Saving your workouts…");
+  return <section className="tr-card tr-tset-card" aria-label={t("Workouts in your account")}>
+    <SwitchRow label={t("Save workouts to your account")} checked={sync.on} disabled={!sync.available || sync.busy}
+      onToggle={() => void (sync.on ? sync.turnOff() : sync.turnOn())} />
+    <p className="tr-tset-copy-muted">{t("Saves your sets, notes, plans and custom exercises to your Mike account for your other devices. An AI agent you connect can read them if you allow it to read workouts. Apple Health workouts aren’t included.")}</p>
+    <p className="tr-tset-copy-muted">{sync.available ? t("Turning this off deletes the copy in your account. Your workouts stay in Mike.") : t("Sign in to your Mike account to use this.")}</p>
+    {status ? <small className="tr-tset-msg" role="status">{t(status)}</small> : null}
+  </section>;
 }
 
 export function TrainSettingsPage() {
@@ -74,11 +94,8 @@ export function TrainSettingsPage() {
   function changeUnit(unit: WeightUnit) {
     if (unit === s.unit) return;
     haptic("selection");
-    // Only settings change: stored sessions and any live draft keep their logged units.
-    setData(old => ({
-      ...old,
-      settings: { ...old.settings, unit, increments: { ...DEFAULT_INCREMENTS[unit] } },
-    }));
+    // Stored sessions keep their logged units; a workout in progress follows.
+    setData(old => trainingInUnit(old, unit));
   }
 
   async function download(csv: boolean) {
@@ -156,6 +173,8 @@ export function TrainSettingsPage() {
           {hrSource === "strap" ? <WearableConnect settings/> : hr.message && <small className="tr-tset-msg tr-hr-msg" data-error={hr.state === "denied" || hr.state === "error" ? "true" : "false"} role="status">{hr.message}</small>}
         </div>}</InlineReveal>
       </section>
+
+      <AccountCopyCard />
 
       <section className="tr-card tr-tset-card" aria-label={t("Export and acknowledgements")}>
         <button type="button" className="tr-tset-row" onClick={() => { haptic("medium"); setExportOpen(true); }}>

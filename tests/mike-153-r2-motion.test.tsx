@@ -76,11 +76,14 @@ describe("swipe to delete: the Delete button fades and scales with the swipe", (
     }
   });
 
-  it("settles on an ease-out that starts fast and lands exactly, inside the row's 300 ms settle", () => {
+  it("settles on the row's S-curve: soft at both ends, symmetric, and lands exactly inside the 300 ms settle", () => {
     expect(revealSettleEase(0)).toBe(0);
     expect(revealSettleEase(1)).toBe(1);
     expect(revealSettleEase(2)).toBe(1);
-    expect(revealSettleEase(0.25)).toBeGreaterThan(0.6);
+    // A cubic in-out, not an ease-out: the first quarter barely moves and the last quarter lands soft.
+    expect(revealSettleEase(0.25)).toBeLessThan(0.25);
+    expect(revealSettleEase(0.75)).toBeGreaterThan(0.75);
+    expect(revealSettleEase(0.25)).toBeCloseTo(1 - revealSettleEase(0.75), 10);
     const xs = [0.1, 0.3, 0.5, 0.7, 0.9].map(revealSettleEase);
     for (let i = 1; i < xs.length; i += 1) expect(xs[i]).toBeGreaterThan(xs[i - 1]);
     expect(REVEAL_SETTLE_MS).toBeLessThan(300);

@@ -10,7 +10,7 @@
 
 "NSHealthShareUsageDescription" = "Mike lit dans Apple Health votre énergie active, votre énergie au repos, vos entraînements, votre poids, l’analyse de votre sommeil, votre fréquence cardiaque et votre glycémie pour afficher les calories dépensées chaque jour, l’évolution de votre poids, la durée de votre sommeil et votre fréquence cardiaque pendant le sommeil, vos mesures de glycémie à côté des repas enregistrés et des résumés d’activité. Pendant les entraînements, Mike peut utiliser la fréquence cardiaque pour enregistrer automatiquement vos séries pendant la récupération. Vos données de santé restent sur votre iPhone et ne servent jamais à la publicité.";
 
-"NSHealthUpdateUsageDescription" = "Si vous le souhaitez, Mike enregistre vos repas (calories alimentaires, protéines, glucides et lipides) dans Apple Health lorsque vous activez Enregistrer les repas dans Apple Health.";
+"NSHealthUpdateUsageDescription" = "Si vous le souhaitez, Mike enregistre vos repas (calories alimentaires, protéines, glucides et lipides) et l’eau que vous suivez dans Apple Health. Vous pouvez désactiver chaque option à tout moment.";
 
 "NSMicrophoneUsageDescription" = "Mike écoute par le micro lorsque vous touchez Parler, pour que vous puissiez enregistrer vos repas à la voix.";
 

@@ -23,6 +23,7 @@ import {
 import { haptic } from "../../lib/haptics";
 import { MoCard, MoPageHead, MoRow, MoSection, MoToggleRow } from "./MoreUi";
 import { clockLabel } from "./moreModel";
+import { WaterHealthToggle } from "./WaterHealthToggle";
 
 const ACCESS_ERROR = msg("Mike couldn’t ask Apple Health for access. Try again, or check Health › Profile › Apps › Mike.");
 const SAVE_ERROR = msg("Mike couldn’t save that setting. Nothing was changed.");
@@ -184,6 +185,7 @@ export function AppleHealthSettings({ onBack }: { onBack: () => void }) {
             testId="health-write-nutrition"
             onToggle={() => void toggleWrites()}
           />
+          <WaterHealthToggle disabled={unavailable} />
         </MoCard>
         {writes && writeError ? <p className="mo-footnote" role="status" data-testid="apple-health-write-error">{writeError}</p> : null}
       </MoSection>

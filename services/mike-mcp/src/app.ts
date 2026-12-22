@@ -46,3 +46,10 @@ export {
   type DayRow,
   type CustomNutrientKey,
 } from "../../../src/lib/sync/types";
+// Workouts: the app's own exercise list, volume and personal-record rules.
+export { exercises as TRAIN_EXERCISES } from "../../../src/lib/train/catalog";
+export { liveSessions, countedSets, sessionMinutes, sessionPRs, sessionVolume } from "../../../src/lib/train/stats";
+export { epleyE1rm, isCompletedWorkingSet, toKg, LB_TO_KG, type LiftRecord } from "../../../src/lib/train/progress";
+export { isPlanBody, isSessionBody, type WorkoutItemKind, type WorkoutItemRow } from "../../../src/lib/train/workoutItems";
+export type { CustomPlan } from "../../../src/lib/train/plans";
+export type { LoggedSet, WorkoutSession } from "../../../src/lib/train/types";

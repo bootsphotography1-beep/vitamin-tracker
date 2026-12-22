@@ -15,7 +15,6 @@ import { mergeSearchFoods, searchOnlineFoods } from "../lib/onlineFoodSearch";
 import { resolveLogMeal, type MealId } from "../lib/diaryMeals";
 import { useDiaryMeals } from "../state/useDiaryMeals";
 import { displayMealName } from "../lib/mealDisplay";
-import { SearchFilterMenu } from "./SearchFilterMenu";
 import { databaseName } from "./FoodSourceLine";
 import { blankQueryPool, filterFoods, isExactNameMatch, MAX_SEARCH_RESULTS, warmSearchIndex, type FoodSearchTab } from "../lib/search";
 import { haptic } from "../lib/haptics";
@@ -55,7 +54,13 @@ import { basisGrams, chooseSearchBasis, SEARCH_RESULTS_BASIS } from "../lib/sear
 import { formatLoggedAmount, loggedAmountOf, formatRowAmount, type LoggedAmount } from "../lib/loggedAmount";
 import { dayName } from "../lib/logWhen";
 import "../styles/search-inspicado.css";
+import "../styles/orbit-search.css";
 import { foodNameParts, qualifierLine, resultTitleParts } from "../lib/foodTitle";
+import { OrbitSearchTabs } from "./orbit/OrbitSearchTabs";
+import { OrbitResultRow } from "./orbit/OrbitResultRow";
+import { startingAmountFor, type StartingAmount } from "../lib/startingAmount";
+import { todayKey } from "../lib/dates";
+import { lowerInSentence } from "../i18n";
 export { qualifierLine, resultTitleParts };
 import type { CustomFoodDraft } from "../lib/labelOcr";
 import { customDraftForMiss, missBarcode, type BarcodeMiss } from "../lib/barcodeMiss";
@@ -156,6 +161,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   }, [autoScan, dispatch]);
   const query = draft ? draft.query : state.search.query;
   const tab: FoodSearchTab = draft ? "all" : desktop ? (desktopTab === "mine" ? "my" : desktopTab === "meals" ? "meals" : "all") : state.search.tab;
+  const isPhone = !draft && !desktop;
   const hasQuery = query.trim().length > 0;
   const needsCatalog = hasQuery && tab === "all";
   const [catalogFoods, setCatalogFoods] = useState(loadedCatalogFoods);
@@ -344,8 +350,16 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     [usualStandings],
   );
   const results = useMemo(() => {
-    const pool = tab === "meals" ? mealFoods : tab === "favorites" ? favouritePool : hasQuery ? all : curated;
     const ranking = { frequencyFirst: !desktop, frequency: diaryFrequency, usual: usualWeights, learned: learnedWeights, favourites: favouriteIds };
+    // Phone Custom tab: BOTH custom foods and custom meals, foods first then meals.
+    if (isPhone && (tab === "my" || tab === "meals")) {
+      const foods = filterFoods(custom, query, "my", ranking);
+      const meals = filterFoods(mealFoods, query, "meals", ranking);
+      const combined = [...foods, ...meals];
+      if (!hideExcluded || state.preferences.exclusions.length === 0) return combined;
+      return combined.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
+    }
+    const pool = tab === "meals" ? mealFoods : tab === "favorites" ? favouritePool : hasQuery ? all : curated;
     let ranked = filterFoods(pool, query, tab, ranking);
     // A learned food the sources did not return (an online food saved on this
     // device after the list was read) joins the candidates. Like every other
@@ -363,14 +377,69 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     }
     if (!hideExcluded || state.preferences.exclusions.length === 0) return ranked;
     return ranked.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
-  }, [desktop, all, curated, mealFoods, favouritePool, hasQuery, query, tab, diaryFrequency, favouriteIds, hideExcluded, state.preferences.exclusions, learnedStandings, usualWeights, learnedWeights, getFood]);
+  }, [isPhone, desktop, all, curated, custom, mealFoods, favouritePool, hasQuery, query, tab, diaryFrequency, favouriteIds, hideExcluded, state.preferences.exclusions, learnedStandings, usualWeights, learnedWeights, getFood]);
   const shown = results.slice(0, MAX_SEARCH_RESULTS);
+
+  /* Phone only: each row's starting amount, computed once per shown list.
+   * A Map of the last logged row per food is built first, so startingAmountFor
+   * only ever scans that food's own rows instead of the whole diary per row. */
+  const startingAmounts = useMemo(() => {
+    const map = new Map<string, StartingAmount>();
+    if (!isPhone) return map;
+    const lastRows = new Map<string, { foodId: string; grams: number; amount?: number; unit?: string; addedAt: number }>();
+    for (const entry of state.diary) {
+      if (entry.grams <= 0) continue;
+      const existing = lastRows.get(entry.foodId);
+      if (!existing || entry.addedAt >= existing.addedAt) {
+        lastRows.set(entry.foodId, {
+          foodId: entry.foodId,
+          grams: entry.grams,
+          amount: entry.amount,
+          unit: entry.unit,
+          addedAt: entry.addedAt,
+        });
+      }
+    }
+    for (const food of shown) {
+      const last = lastRows.get(food.id);
+      map.set(food.id, startingAmountFor(food, last ? [last] : []));
+    }
+    return map;
+  }, [isPhone, shown, state.diary]);
+
+  /* Phone All tab: up to 3 foods logged at least twice at the destination meal,
+   * in their existing relative order, then the rest. Never reorders within a group. */
+  const oftenGroups = useMemo(() => {
+    if (!isPhone || tab !== "all") return { often: [] as Food[], rest: shown };
+    const counts = new Map<string, number>();
+    for (const entry of state.diary) {
+      if (entry.meal !== destinationMeal) continue;
+      counts.set(entry.foodId, (counts.get(entry.foodId) ?? 0) + 1);
+    }
+    const often: Food[] = [];
+    const rest: Food[] = [];
+    for (const food of shown) {
+      if (often.length < 3 && (counts.get(food.id) ?? 0) >= 2) often.push(food);
+      else rest.push(food);
+    }
+    return { often, rest };
+  }, [isPhone, tab, shown, state.diary, destinationMeal]);
+
+  /* Phone Custom tab: split the concatenated results back into foods and meals for the two groups. */
+  const customGroups = useMemo(() => {
+    if (!isPhone || (tab !== "my" && tab !== "meals")) return { foods: [] as Food[], meals: [] as Food[] };
+    return {
+      foods: shown.filter((f) => !f.customMeal),
+      meals: shown.filter((f) => f.customMeal),
+    };
+  }, [isPhone, tab, shown]);
+
   /* The serving every result is compared at ("Results for 5.5 oz"), or null for per 100 g. One switch:
    * SEARCH_RESULTS_BASIS in src/lib/searchBasis.ts. Only a typed search has a basis; the blank-query picks and
    * the Meals tab keep their own basis. Desktop keeps per 100 g. */
   const basis: LoggedAmount | null = useMemo(
-    () => (!desktop && hasQuery && tab !== "meals" ? chooseSearchBasis(results, state.diary, SEARCH_RESULTS_BASIS) : null),
-    [desktop, hasQuery, tab, results, state.diary],
+    () => (!isPhone && !desktop && hasQuery && tab !== "meals" ? chooseSearchBasis(results, state.diary, SEARCH_RESULTS_BASIS) : null),
+    [isPhone, desktop, hasQuery, tab, results, state.diary],
   );
   const desktopRecents = useMemo(() => {
     const seen = new Set<string>();
@@ -408,6 +477,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   const reducedMotion = useReducedMotion();
   const [restoredId, setRestoredId] = useState<string | null>(null);
   const deleting = useRef(new Set<string>());
+  const lastTabRef = useRef(tab);
   useLayoutEffect(() => {
     const list = resultsListRef.current;
     if (!list) {
@@ -416,10 +486,21 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     }
     for (const animation of rowMoves.current) animation.cancel();
     rowMoves.current = [];
+    // A tab switch remounts the list for the CSS entrance animation;
+    // don't also play the JS reorder from the previous tab's positions.
+    if (lastTabRef.current !== tab) {
+      lastTabRef.current = tab;
+      rowOffsets.current = new Map();
+    }
     const listTop = list.getBoundingClientRect().top;
     const next = new Map<string, number>();
     const rowById = new Map<string, HTMLElement>();
-    for (const row of Array.from(list.children) as HTMLElement[]) {
+    // Rows sit inside group cards on the phone, so iterate .search-result-wrap
+    // elements inside the ref instead of the ref's direct children.
+    const rowElements = isPhone
+      ? Array.from(list.querySelectorAll<HTMLElement>(".search-result-wrap"))
+      : Array.from(list.children) as HTMLElement[];
+    for (const row of rowElements) {
       const id = row.querySelector("[data-result-row]")?.getAttribute("data-result-row");
       if (!id) continue;
       next.set(id, row.getBoundingClientRect().top - listTop);
@@ -492,7 +573,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   }, [undoToast, createCustom, t]);
   useEffect(() => () => missToast.current?.dismiss(), []);
   useEffect(() => { if (scannerOpen) missToast.current?.dismiss(); }, [scannerOpen]);
-  const canDelete = (food: Food) => food.custom === true && (tab === "my" || tab === "meals" || desktopTab === "mine" || desktopTab === "meals");
+  const canDelete = (food: Food) => food.custom === true && (isPhone ? (tab === "my" || tab === "meals") : (tab === "my" || tab === "meals" || desktopTab === "mine" || desktopTab === "meals"));
 
   const selectFood = (food: Food, presetGrams?: number, presetAmount?: LoggedAmount) => {
     // Remember what this query was resolved to: typing it again ranks this food first.
@@ -518,7 +599,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         meal: destinationMeal,
         ...(presetGrams ? { presetGrams } : {}),
         // The search's chosen serving opens food details at the same amount and unit (Figma: 5.5 oz → 5.5 oz).
-        ...(presetAmount ? { presetAmount } : basis && !food.custom && !food.customMeal && !presetGrams ? { presetAmount: basis } : {}),
+        // On the phone the detail applies startingAmountFor itself, so the shared basis is dropped.
+        ...(presetAmount ? { presetAmount } : !isPhone && basis && !food.custom && !food.customMeal && !presetGrams ? { presetAmount: basis } : {}),
       },
     });
     // On the phone, Food details pushes in over the results on the S-curve (MTG-98).
@@ -632,11 +714,50 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     }
   };
 
+  /* Phone (Orbit) lists. The first row on screen is the one the keyboard and VoiceOver land on. */
+  const firstShownId = (oftenGroups.often[0] ?? customGroups.foods[0] ?? shown[0])?.id;
+  const orbitGroup = (heading: string | null, foods: readonly Food[]) =>
+    foods.length === 0 ? null : (
+      <>
+        {heading ? <h2 className="orb-group-heading">{heading}</h2> : null}
+        <div className="orb-group-card">
+          {foods.map((f) => {
+            const usual = usualTop && shown[usualTop.index]?.id === f.id ? usualTop.standing : undefined;
+            return (
+              <OrbitResultRow
+                key={f.id}
+                food={f}
+                start={startingAmounts.get(f.id) ?? startingAmountFor(f, [])}
+                usual={usual ? usualExplanation(usual.query, usual.count, { fromSeveralQueries: usual.fromSeveralQueries }) : null}
+                exclusions={matchingExclusions(f)}
+                focusFirst={f.id === firstShownId}
+                onDelete={canDelete(f) ? (row) => deleteCustom(f, row) : undefined}
+                restored={restoredId === f.id}
+                getCatalogFood={getCatalogFood}
+              />
+            );
+          })}
+        </div>
+      </>
+    );
+  const orbitCreate = isPhone && tab !== "favorites" ? (
+    <div className="orb-create-actions">
+      <button type="button" className="orb-create-btn" data-testid="search-create-food" onClick={() => dispatch({ type: "openCustom" })}>
+        {t("Create custom food")}
+      </button>
+      {tab === "all" ? null : (
+        <button type="button" className="orb-create-btn" data-testid="custom-meals-create" onClick={() => setMealSheetOpen(true)}>
+          {t("Create custom meal")}
+        </button>
+      )}
+    </div>
+  ) : null;
+
   return (
     <>
       {!draft && !desktop ? (
-        <div className="ins-search-head">
-          <button type="button" className="ins-icon-btn" aria-label={t("Close")} onClick={requestClose}>
+        <div className="orb-search-head">
+          <button type="button" className="orb-close-btn" aria-label={t("Close")} onClick={requestClose}>
             <Icon name="close" size={24} />
           </button>
           <SearchMealMenu
@@ -644,8 +765,13 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             meals={diaryMeals.visible.map((m) => ({ id: m.id, name: displayMealName(diaryMeals.nameOf(m.id)) }))}
             nameOf={(id) => displayMealName(diaryMeals.nameOf(id))}
             onChange={(meal) => dispatch({ type: "setSearchMeal", meal })}
+            title={t("Add to {meal}", { meal: displayMealName(diaryMeals.nameOf(destinationMeal)) })}
           />
-          <span className="ins-search-day">{dayName(targetDate)}</span>
+          {targetDate === todayKey() ? (
+            <span className="orb-head-spacer" aria-hidden="true" />
+          ) : (
+            <span className="orb-search-day">{dayName(targetDate)}</span>
+          )}
           <p className="sr-only" data-testid="search-destination">
             {t("Log to {meal} · {date}", { meal: displayMealName(diaryMeals.nameOf(destinationMeal)), date: formatShort(targetDate) })}
           </p>
@@ -673,7 +799,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         </div>
       )}
 
-      <div className={`search-row${query.length > 0 ? " is-typing" : ""}`}>
+      <div className={isPhone ? "orb-search-row" : `search-row${query.length > 0 ? " is-typing" : ""}`}>
         <label className="sr-only" htmlFor="food-search">
           {t("Search foods")}
         </label>
@@ -712,18 +838,30 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               <Icon name="close" size={16} />
             </button>
           )}
-          {query.length === 0 && !desktop ? (
+          {query.length === 0 && !desktop && !isPhone ? (
             <button type="button" className="search-clear ins-barcode-in-field" aria-label={t("Scan barcode")} onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
               <Icon name="barcode" size={20} />
             </button>
           ) : null}
         </div>
+        {isPhone ? (
+          <button type="button" className="orb-barcode-btn" aria-label={t("Scan barcode")} onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
+            <Icon name="barcode" size={24} />
+          </button>
+        ) : null}
         {query.length === 0 && desktop ? (
           <button type="button" className="barcode-open search-secondary" aria-label={t("Scan barcode")} onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
             <Icon name="barcode" size={24} />
           </button>
         ) : null}
       </div>
+
+      {isPhone ? (
+        <OrbitSearchTabs
+          tab={tab}
+          onChange={(next) => dispatch({ type: "setSearchTab", tab: next })}
+        />
+      ) : null}
 
       <DeferredScreen>
       {scannerOpen ? (
@@ -735,7 +873,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
           onSelect={(food) => {
             setScannerOpen(false);
             // A query left behind the scanner must not override the package serving.
-            selectFood(food, food.custom ? undefined : food.servings[0]?.grams ?? 100);
+            // On the phone the detail applies startingAmountFor itself, so no preset grams either.
+            selectFood(food, isPhone ? undefined : food.custom ? undefined : food.servings[0]?.grams ?? 100);
           }}
           onCreateWithDraft={(customDraft) => {
             setScannerOpen(false);
@@ -795,102 +934,122 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
           </button>
         </div>
       ) : null}
-      {!desktop || desktopTab === "results" || desktopTab === "mine" || desktopTab === "meals" ? <div className="search-results-head">
+      {!isPhone && (!desktop || desktopTab === "results" || desktopTab === "mine" || desktopTab === "meals") ? <div className="search-results-head">
         <p className="search-section-label search-secondary" data-testid="search-basis-label">
           {basis ? t("Results for {amount}", { amount: formatLoggedAmount(basis) }) : desktopTab === "mine" ? t("Custom foods") : desktopTab === "meals" ? t("Custom meals") : t("Food results")}
         </p>
-        {!draft && !desktop ? <SearchFilterMenu className="search-secondary" value={tab} onChange={(next) => dispatch({ type: "setSearchTab", tab: next })} /> : null}
       </div> : null}
-      {!desktop && shown.length > 0 ? <MacroColumnHead /> : null}
-      {!desktop || desktopTab === "results" || desktopTab === "mine" || desktopTab === "meals" ? <div ref={desktop ? undefined : resultsListRef} className={`food-search-results${desktop ? "" : " ins-results"}`}>
-        {shown.map((f, index) => {
-          const energy = f.per100g.energy;
-          const knownEnergy = typeof energy === "number" && Number.isFinite(energy);
-          const usual = index === usualTop?.index ? usualTop.standing : undefined;
-          if (!desktop) {
-            const rowGrams = basisGrams(basis, f);
+      {!isPhone && !desktop && shown.length > 0 ? <MacroColumnHead /> : null}
+      {isPhone ? (
+        <div ref={resultsListRef} className="food-search-results orb-results">
+          <div className="orb-list-anim" key={tab}>
+            {tab === "all" ? (
+              <>
+                {orbitGroup(t("Often at {meal}", { meal: lowerInSentence(displayMealName(diaryMeals.nameOf(destinationMeal))) }), oftenGroups.often)}
+                {orbitGroup(hasQuery || oftenGroups.often.length > 0 ? t("All results") : null, oftenGroups.rest)}
+              </>
+            ) : tab === "favorites" ? (
+              orbitGroup(t("Your favorites"), shown)
+            ) : (
+              <>
+                {orbitGroup(t("Foods you made"), customGroups.foods)}
+                {orbitGroup(t("Meals you made"), customGroups.meals)}
+              </>
+            )}
+            {shown.length > 0 ? orbitCreate : null}
+          </div>
+        </div>
+      ) : (!desktop || desktopTab === "results" || desktopTab === "mine" || desktopTab === "meals" ? (
+        <div ref={desktop ? undefined : resultsListRef} className={`food-search-results${desktop ? "" : " ins-results"}`}>
+          {shown.map((f, index) => {
+            const energy = f.per100g.energy;
+            const knownEnergy = typeof energy === "number" && Number.isFinite(energy);
+            const usual = index === usualTop?.index ? usualTop.standing : undefined;
+            if (!desktop) {
+              const rowGrams = basisGrams(basis, f);
+              return (
+                <InspicadoResultRow
+                  key={f.id}
+                  food={f}
+                  grams={rowGrams}
+                  basisText={f.custom ? t("per serving") : basis ? t("for {amount}", { amount: formatLoggedAmount(basis) }) : t("per 100 g")}
+                  usual={usual ? usualExplanation(usual.query, usual.count, { fromSeveralQueries: usual.fromSeveralQueries }) : null}
+                  exclusions={matchingExclusions(f)}
+                  focusFirst={index === 0}
+                  onKeyDown={desktopRowKeyDown}
+                  getCatalogFood={getCatalogFood}
+                  onDelete={canDelete(f) ? (row) => deleteCustom(f, row) : undefined}
+                  restored={restoredId === f.id}
+                />
+              );
+            }
             return (
-              <InspicadoResultRow
-                key={f.id}
-                food={f}
-                grams={rowGrams}
-                basisText={f.custom ? t("per serving") : basis ? t("for {amount}", { amount: formatLoggedAmount(basis) }) : t("per 100 g")}
-                usual={usual ? usualExplanation(usual.query, usual.count, { fromSeveralQueries: usual.fromSeveralQueries }) : null}
-                exclusions={matchingExclusions(f)}
-                focusFirst={index === 0}
+              <div key={f.id} className="search-result-wrap">
+              <button
+                type="button"
+                className={`food-row search-result${usual ? " is-usual" : ""}`}
+                data-result-row={f.id}
                 onKeyDown={desktopRowKeyDown}
-                getCatalogFood={getCatalogFood}
-                onDelete={canDelete(f) ? (row) => deleteCustom(f, row) : undefined}
-                restored={restoredId === f.id}
-              />
-            );
-          }
-          return (
-            <div key={f.id} className="search-result-wrap">
-            <button
-              type="button"
-              className={`food-row search-result${usual ? " is-usual" : ""}`}
-              data-result-row={f.id}
-              onKeyDown={desktopRowKeyDown}
-              {...(index === 0 ? { "data-mike-focus-result": "" } : {})}
-            >
-              <FoodTile className="search-result-icon" id={f.id} name={f.name} size={40} radius={12} customMeal={f.customMeal} />
-              <span className="food-content">
-                <span className="food-name-line">
-                  <span className="food-name">{f.name}</span>
-                  {usual ? <span className="search-usual-badge">{t(USUAL_BADGE_LABEL)}</span> : null}
-                </span>
-                {matchingExclusions(f).length > 0 ? (
-                  <span className="food-allergen-pill">{t("Contains {list}", { list: matchingExclusions(f).join(", ") })}</span>
-                ) : null}
-                {f.custom ? (
-                  <>
-                    <span className="mike-vrow-label">{f.customMeal ? t("Custom meal") : t("Custom food")}</span>
-                    {f.customMeal ? null : <CustomFoodRowChip foodId={f.id} />}
-                    <span className="food-sub">
-                      <CompactMacros per100g={f.per100g} grams={f.servings[0]?.grams ?? 100} />
-                    </span>
-                  </>
-                ) : (
-                  <span className="food-sub">
-                    <CompactMacros per100g={f.per100g} grams={100} />
-                    <span className="mike-sub-dot" aria-hidden="true">·</span>
-                    <span>{t("per\u00A0100\u00A0g")}</span>
-                    <span className="sr-only">, {sourceLineFor(f)}</span>
+                {...(index === 0 ? { "data-mike-focus-result": "" } : {})}
+              >
+                <FoodTile className="search-result-icon" id={f.id} name={f.name} size={40} radius={12} customMeal={f.customMeal} />
+                <span className="food-content">
+                  <span className="food-name-line">
+                    <span className="food-name">{f.name}</span>
+                    {usual ? <span className="search-usual-badge">{t(USUAL_BADGE_LABEL)}</span> : null}
                   </span>
-                )}
-                {usual ? (
-                  <span className="search-usual-why">{usualExplanation(usual.query, usual.count, { fromSeveralQueries: usual.fromSeveralQueries })}</span>
-                ) : null}
-              </span>
-              <span className="food-kcal">
-                <span className="food-kcal-main">
-                  <span>{knownEnergy ? String(Math.round(f.custom ? (energy * (f.servings[0]?.grams ?? 100)) / 100 : energy)) : "—"}</span>
-                  {knownEnergy ? (
-                    f.custom ? (
-                      <span className="food-kcal-unit"> kcal<span className="sr-only"> {t("per serving")}</span></span>
-                    ) : (
-                      <span className="food-kcal-unit"> kcal<span className="sr-only"> {t("per\u00A0100\u00A0g")}</span></span>
-                    )
+                  {matchingExclusions(f).length > 0 ? (
+                    <span className="food-allergen-pill">{t("Contains {list}", { list: matchingExclusions(f).join(", ") })}</span>
+                  ) : null}
+                  {f.custom ? (
+                    <>
+                      <span className="mike-vrow-label">{f.customMeal ? t("Custom meal") : t("Custom food")}</span>
+                      {f.customMeal ? null : <CustomFoodRowChip foodId={f.id} />}
+                      <span className="food-sub">
+                        <CompactMacros per100g={f.per100g} grams={f.servings[0]?.grams ?? 100} />
+                      </span>
+                    </>
+                  ) : (
+                    <span className="food-sub">
+                      <CompactMacros per100g={f.per100g} grams={100} />
+                      <span className="mike-sub-dot" aria-hidden="true">·</span>
+                      <span>{t("per\u00A0100\u00A0g")}</span>
+                      <span className="sr-only">, {sourceLineFor(f)}</span>
+                    </span>
+                  )}
+                  {usual ? (
+                    <span className="search-usual-why">{usualExplanation(usual.query, usual.count, { fromSeveralQueries: usual.fromSeveralQueries })}</span>
                   ) : null}
                 </span>
-                {f.custom ? null : <span className="food-kcal-source" data-testid="search-result-source">{searchSourceLabel(f)}</span>}
-              </span>
-            </button>
-            <FavouriteStar
-              foodId={f.id}
-              name={f.name}
-              qualifier={f.qualifier}
-              onWillStar={() => {
-                // An online food must stay on this device to resolve after reload.
-                if (!f.custom && !getCatalogFood(f.id)) rememberBarcodeFood(f);
-              }}
-            />
-            {canDelete(f) ? <CustomDeleteButton food={f} onDelete={(row) => deleteCustom(f, row)} /> : null}
-            </div>
-          );
-        })}
-      </div> : null}
+                <span className="food-kcal">
+                  <span className="food-kcal-main">
+                    <span>{knownEnergy ? String(Math.round(f.custom ? (energy * (f.servings[0]?.grams ?? 100)) / 100 : energy)) : "—"}</span>
+                    {knownEnergy ? (
+                      f.custom ? (
+                        <span className="food-kcal-unit"> kcal<span className="sr-only"> {t("per serving")}</span></span>
+                      ) : (
+                        <span className="food-kcal-unit"> kcal<span className="sr-only"> {t("per\u00A0100\u00A0g")}</span></span>
+                      )
+                    ) : null}
+                  </span>
+                  {f.custom ? null : <span className="food-kcal-source" data-testid="search-result-source">{searchSourceLabel(f)}</span>}
+                </span>
+              </button>
+              <FavouriteStar
+                foodId={f.id}
+                name={f.name}
+                qualifier={f.qualifier}
+                onWillStar={() => {
+                  // An online food must stay on this device to resolve after reload.
+                  if (!f.custom && !getCatalogFood(f.id)) rememberBarcodeFood(f);
+                }}
+              />
+              {canDelete(f) ? <CustomDeleteButton food={f} onDelete={(row) => deleteCustom(f, row)} /> : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null)}
 
       {desktop && desktopTab === "recent" ? <div className="food-search-results">{desktopRecents.map((entry) => {
         const food = getFood(entry.foodId);
@@ -955,7 +1114,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             <p className="strong">{t("No favorites match this search.")}</p>
           )}
         </section>
-      ) : results.length === 0 && tab === "meals" ? (
+      ) : !isPhone && results.length === 0 && tab === "meals" ? (
         <section className="food-search-empty" data-testid="custom-meals-empty">
           <p className="strong">{mealFoods.length === 0 ? t("No custom meals yet") : t("No custom meals match this search.")}</p>
           {!draft ? (
@@ -971,7 +1130,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         </section>
       ) : results.length === 0 ? (
         <section className="food-search-empty" data-testid="search-empty">
-          {tab === "my" && custom.length === 0 ? (
+          {tab === "my" && custom.length === 0 && !(isPhone && hasQuery) ? (
             <>
               <p className="strong">{t("No custom foods yet")}</p>
               <p className="card-body">{t("Add a food from its nutrition label and it shows up here.")}</p>
@@ -984,7 +1143,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               </p>
             </>
           )}
-          {!draft ? (
+          {isPhone ? orbitCreate : !draft ? (
             <button
               type="button"
               className="btn btn-primary btn-full search-secondary"
@@ -994,7 +1153,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             </button>
           ) : null}
         </section>
-      ) : (
+      ) : !isPhone ? (
         <>
           {!draft && tab !== "favorites" ? (
             <button
@@ -1008,7 +1167,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             </button>
           ) : null}
         </>
-      )}
+      ) : null}
 
       {!draft
         ? createPortal(
@@ -1022,7 +1181,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
           )
         : null}
 
-      {tab !== "meals" && !basis && (shown.length === 0 || shown.some((f) => !f.custom)) ? (
+      {!isPhone && tab !== "meals" && !basis && (shown.length === 0 || shown.some((f) => !f.custom)) ? (
         <p className="food-search-note search-secondary">{t("Food amounts shown per 100 g.")}</p>
       ) : null}
     </>
@@ -1142,11 +1301,14 @@ function SearchMealMenu({
   meals,
   nameOf,
   onChange,
+  title,
 }: {
   meal: MealId;
   meals: ReadonlyArray<{ id: MealId; name: string }>;
   nameOf: (id: MealId) => string;
   onChange: (meal: MealId) => void;
+  /** The visible button text; defaults to the meal name. The phone shows "Add to {meal}". */
+  title?: string;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -1163,8 +1325,8 @@ function SearchMealMenu({
         data-testid="search-meal-trigger"
         onClick={() => setOpen((o) => !o)}
       >
-        <span>{nameOf(meal)}</span>
-        <Icon name="chevronDown" size={16} />
+        <span>{title ?? nameOf(meal)}</span>
+        <Icon name="chevronDown" size={16} className="orb-chevron" />
       </button>
       {presence.mounted ? (
         <>

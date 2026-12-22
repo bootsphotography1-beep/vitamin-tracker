@@ -2,7 +2,7 @@ import Foundation
 import HealthKit
 import Capacitor
 
-/// Mike — Apple Health bridge (read energy/workouts + optional meal nutrition write).
+/// Mike — Apple Health bridge (read energy/workouts + optional meal nutrition and water writes).
 ///
 /// Design: `docs/design/mike-personalized-nutrition/README.md` ("Apple Health").
 /// Web contract: `src/lib/appleHealth.ts`.
@@ -18,6 +18,10 @@ import Capacitor
 ///                     kilocalories?, proteinGrams?, carbsGrams?, fatGrams?})`
 ///                           -> `{ saved: boolean, syncIdentifier: string, syncVersion: number }`
 ///   - `deleteFoodEntry({syncIdentifier})` -> `{ deleted: boolean }`
+///   - `requestWaterAccess()` -> void
+///   - `saveWater({syncIdentifier, syncVersion, milliliters, timestampIso})`
+///                           -> `{ saved: boolean, status: ok|denied|notDetermined }`
+///   - `deleteWater({syncIdentifier})` -> `{ deleted: boolean }`
 ///   - `sleepHeartRate({date})` -> `{ status: ok|empty|denied|unavailable, windowStartIso?,
 ///                                 windowEndIso?, samples: [{t, bpm}], restingBpm? }`
 ///   - `bloodGlucoseSamples({startIso, endIso})` -> `{ status: ok|empty|denied|unavailable,
@@ -39,11 +43,12 @@ import Capacitor
 /// the AI coach is blind to glucose). Readings are never interpolated.
 ///
 /// Rules this file keeps, on purpose:
-///   * READ + OPTIONAL MEAL WRITE. Read access covers active energy, resting
-///     (basal) energy, and workouts. Write access covers only the four dietary
-///     quantity types (`dietaryEnergyConsumed`, `dietaryProtein`,
-///     `dietaryCarbohydrates`, `dietaryFatTotal`) used inside `HKCorrelation(.food)`
-///     meals when the person enables meal syncing.
+///   * READ + OPTIONAL MEAL AND WATER WRITE. Read access covers active energy,
+///     resting (basal) energy, and workouts. Write access covers only the four
+///     dietary quantity types (`dietaryEnergyConsumed`, `dietaryProtein`,
+///     `dietaryCarbohydrates`, `dietaryFatTotal`) used inside
+///     `HKCorrelation(.food)` meals when the person enables meal syncing, plus
+///     `dietaryWater` when the person enables water syncing.
 ///   * A COMPLETED AUTHORIZATION REQUEST IS NOT PROOF OF ACCESS. HealthKit
 ///     never discloses a read denial, so the request resolving only means the
 ///     sheet finished. The first real read decides what the person sees.
@@ -71,6 +76,9 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "bloodGlucoseDaily", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveFoodEntry", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "deleteFoodEntry", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestWaterAccess", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "saveWater", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "deleteWater", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "heartRateStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestHeartRateAccess", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "latestRestingHeartRate", returnType: CAPPluginReturnPromise),
@@ -152,7 +160,12 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         }
 
         let workoutType = HKObjectType.workoutType()
-        let typesToShare = Set<HKSampleType>(dietaryShareTypes)
+        var typesToShare = Set<HKSampleType>(dietaryShareTypes)
+        // Water rides on the same sheet, so a newly connecting person sees
+        // it once next to the meal nutrients.
+        if let waterType = HKQuantityType.quantityType(forIdentifier: .dietaryWater) {
+            typesToShare.insert(waterType)
+        }
         var readSet: Set<HKObjectType> = [activeEnergyType, restingEnergyType, workoutType]
         if let bodyMassType = HKQuantityType.quantityType(forIdentifier: .bodyMass) {
             readSet.insert(bodyMassType)
@@ -1247,6 +1260,138 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         deleteExistingFoodObjects(syncIdentifier: syncIdentifier) { deletedCount, deleteError in
             if let deleteError = deleteError {
                 call.reject("Apple Health could not delete the meal.", "DELETE_FAILED", deleteError)
+                return
+            }
+            call.resolve(["deleted": deletedCount > 0])
+        }
+    }
+
+    // MARK: - Dietary water (optional write)
+
+    /// Share access for dietary water only, so turning the water toggle on
+    /// asks for exactly one new row on the sheet.
+    @objc func requestWaterAccess(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            call.reject("Apple Health is not available.", "UNAVAILABLE")
+            return
+        }
+        guard let waterType = HKQuantityType.quantityType(forIdentifier: .dietaryWater) else {
+            call.reject("Water type is not available.", "UNAVAILABLE")
+            return
+        }
+        healthStore.requestAuthorization(toShare: [waterType], read: []) { _, error in
+            if let error = error {
+                call.reject("Apple Health could not complete the authorization request.", "AUTHORIZATION_FAILED", error)
+                return
+            }
+            call.resolve()
+        }
+    }
+
+    /// One `dietaryWater` sample carrying this app's sync identifier, so a
+    /// re-log with a higher sync version replaces it and an Undo can delete
+    /// exactly this sample. Resolves `saved: false` with the share status
+    /// when access is not granted; HealthKit hides read state, but share
+    /// status for our own writes is readable.
+    @objc func saveWater(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            call.reject("Apple Health is not available.", "UNAVAILABLE")
+            return
+        }
+        guard
+            let syncIdentifier = call.getString("syncIdentifier"),
+            !syncIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            call.reject("A non-empty syncIdentifier is required.", "INVALID_ARGUMENT")
+            return
+        }
+        guard let syncVersion = call.getInt("syncVersion"), syncVersion >= 1 else {
+            call.reject("syncVersion must be an integer >= 1.", "INVALID_ARGUMENT")
+            return
+        }
+        guard
+            let milliliters = call.getDouble("milliliters"),
+            milliliters.isFinite,
+            milliliters > 0,
+            milliliters <= 3000
+        else {
+            call.reject("milliliters must be a finite number > 0 and <= 3000.", "INVALID_ARGUMENT")
+            return
+        }
+        guard
+            let timestampIso = call.getString("timestampIso"),
+            let sampleDate = MikeHealthPlugin.parseIsoDate(timestampIso)
+        else {
+            call.reject("A valid ISO-8601 timestampIso is required.", "INVALID_ARGUMENT")
+            return
+        }
+        guard let waterType = HKQuantityType.quantityType(forIdentifier: .dietaryWater) else {
+            call.reject("Water type is not available.", "UNAVAILABLE")
+            return
+        }
+
+        let shareStatus = healthStore.authorizationStatus(for: waterType)
+        guard shareStatus == .sharingAuthorized else {
+            call.resolve([
+                "saved": false,
+                "status": shareStatus == .sharingDenied ? "denied" : "notDetermined"
+            ])
+            return
+        }
+
+        let sample = HKQuantitySample(
+            type: waterType,
+            quantity: HKQuantity(unit: HKUnit.literUnit(with: .milli), doubleValue: milliliters),
+            start: sampleDate,
+            end: sampleDate,
+            metadata: [
+                HKMetadataKeySyncIdentifier: syncIdentifier,
+                HKMetadataKeySyncVersion: NSNumber(value: syncVersion)
+            ]
+        )
+        healthStore.save(sample) { success, saveError in
+            if let saveError = saveError {
+                call.reject("Apple Health could not save the water.", "WRITE_FAILED", saveError)
+                return
+            }
+            guard success else {
+                call.reject("Apple Health could not save the water.", "WRITE_FAILED")
+                return
+            }
+            call.resolve(["saved": true, "status": "ok"])
+        }
+    }
+
+    /// Deletes only this app's own sample carrying that exact sync identifier.
+    @objc func deleteWater(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            call.reject("Apple Health is not available.", "UNAVAILABLE")
+            return
+        }
+        guard
+            let syncIdentifier = call.getString("syncIdentifier"),
+            !syncIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            call.reject("A non-empty syncIdentifier is required.", "INVALID_ARGUMENT")
+            return
+        }
+        guard let waterType = HKQuantityType.quantityType(forIdentifier: .dietaryWater) else {
+            call.resolve(["deleted": false])
+            return
+        }
+        let predicate = HKQuery.predicateForObjects(
+            withMetadataKey: HKMetadataKeySyncIdentifier,
+            operatorType: .equalTo,
+            value: syncIdentifier
+        )
+        healthStore.deleteObjects(of: waterType, predicate: predicate) { _, deletedCount, error in
+            if let error = error {
+                let nsError = error as NSError
+                if nsError.domain == HKErrorDomain && nsError.code == HKError.Code.errorNoData.rawValue {
+                    call.resolve(["deleted": false])
+                    return
+                }
+                call.reject("Apple Health could not delete the water.", "DELETE_FAILED", error)
                 return
             }
             call.resolve(["deleted": deletedCount > 0])

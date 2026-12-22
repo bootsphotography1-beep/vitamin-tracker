@@ -10,7 +10,7 @@
 
 "NSHealthShareUsageDescription" = "Mike 会从 Apple Health 读取你的活动能量、静息能量、体能训练、体重、睡眠分析、心率和血糖，用于显示每日消耗的卡路里、体重趋势、睡眠时长和睡眠期间的心率、与所记录餐食并列的血糖读数，以及活动摘要。训练期间，Mike 可以利用心率在组间恢复时自动记录训练组。你的健康记录保留在你的 iPhone 上，绝不会用于广告。";
 
-"NSHealthUpdateUsageDescription" = "开启“将餐食保存到 Apple Health”后，Mike 会将你记录的餐食（膳食热量、蛋白质、碳水化合物和脂肪）保存到 Apple Health。";
+"NSHealthUpdateUsageDescription" = "Mike 会将你记录的餐食（莳食热量、蛋白质、碳水化合物和脂肪）和记录的饮水可选地保存到 Apple Health。你可以随时关闭其中任意一项。";
 
 "NSMicrophoneUsageDescription" = "当你轻点“说话”时，Mike 会通过麦克风聆听，让你用语音记录餐食。";
 

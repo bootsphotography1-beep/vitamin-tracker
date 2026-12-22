@@ -22,7 +22,6 @@ import { segmentPath as todaySegmentPath } from "../src/components/DiaryNutrient
 import { MICRONUTRIENT_RING_SEGMENTS, SCORE_NUTRIENT_IDS } from "../src/components/diaryNutrientPreviewModel";
 import { familyColor, familyOfRingIndex } from "../src/lib/nutrientFamilies";
 import * as feedback from "../src/lib/haptics";
-import { ReferenceSettings } from "../src/components/reference/ReferenceSettings";
 import { STORAGE_KEY } from "../src/lib/storage";
 import { loadProfile, saveProfile } from "../src/lib/nutrientReference";
 import { defaultPersistedReminders, defaultSchedule, loadReminders, saveReminders } from "../src/lib/reminderSchedule";
@@ -178,7 +177,7 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
     expect(finished).toBe(true);
   });
 
-  it("hides redundant Sign in row on You when signed in and keeps ReferenceSettings Back accessible", async () => {
+  it("hides redundant Sign in row on You when signed in", async () => {
     const signed = await signUpWithEmail("maya@example.com", "mikeapp123");
     expect(signed.ok).toBe(true);
     mounted = mount(createElement(PreferencesScreen));
@@ -189,22 +188,6 @@ describe("R35 — Decluttered Make it yours & onboarding Foods to leave out", ()
       b.textContent?.startsWith("Sign in"),
     );
     expect(signInRow).toBeUndefined();
-
-    mounted.unmount();
-    let closed = false;
-    mounted = mount(
-      createElement(ReferenceSettings, {
-        profile: {},
-        onSave: () => null,
-        onClose: () => { closed = true; },
-      }),
-    );
-    const heading = mounted.host.querySelector("h1");
-    expect(heading?.textContent).toBe("Nutrient references");
-    const backButtons = Array.from(mounted.host.querySelectorAll("button")).filter((b) => b.textContent?.trim() === "Back");
-    expect(backButtons.length).toBeGreaterThanOrEqual(2);
-    act(() => backButtons[0]!.click());
-    expect(closed).toBe(true);
   });
 
   it("removes guest bypass from first-run Welcome", () => {

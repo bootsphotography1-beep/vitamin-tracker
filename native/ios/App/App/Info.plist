@@ -43,6 +43,8 @@
 	<string>$(REVENUECAT_IOS_API_KEY)</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Mike uses live heart rate from your wearable to help detect sets during a workout, also while your iPhone is locked.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>
@@ -54,7 +56,7 @@
 	<key>NSHealthShareUsageDescription</key>
 	<string>Mike reads your active energy, resting energy, workouts, body weight, sleep analysis, heart rate, and blood glucose from Apple Health to show daily calories out, weight trends, sleep duration and heart rate during sleep, your glucose readings next to the meals you log, and activity summaries. During workouts, Mike can use heart rate to automatically log sets during recovery. Your Health records stay on your iPhone and are never used for advertising.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Mike optionally saves your logged meals (dietary calories, protein, carbohydrates, and fat) to Apple Health when you turn on Save meals to Apple Health.</string>
+	<string>Mike optionally saves your logged meals (dietary calories, protein, carbohydrates, and fat) and the water you log to Apple Health. You can turn either off at any time.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Mike listens through the microphone when you tap Talk so you can log meals by voice.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

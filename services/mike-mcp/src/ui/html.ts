@@ -27,185 +27,25 @@ export function safeHref(url: string): string {
   return escapeHtml(trimmed);
 }
 
-const STYLES = `
-:root {
-  color-scheme: light dark;
-  --ink: #0F2A22;
-  --muted: #4B6A60;
-  --bg: #F4FAF7;
-  --card: #FFFFFF;
-  --line: #CFE3DB;
-  --field: #FFFFFF;
-  --glow-a: rgba(49, 222, 182, 0.50);
-  --glow-b: rgba(111, 233, 152, 0.34);
-  --glow-c: rgba(175, 243, 106, 0.30);
-  --error-bg: rgba(200, 40, 40, 0.09);
-  --error-ink: #A3261C;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ink: #EAF7F2;
-    --muted: #9CBDB2;
-    --bg: #0A1412;
-    --card: #12211D;
-    --line: #29443D;
-    --field: #172B26;
-    --glow-a: rgba(49, 222, 182, 0.26);
-    --glow-b: rgba(111, 233, 152, 0.18);
-    --glow-c: rgba(175, 243, 106, 0.14);
-    --error-bg: rgba(255, 110, 100, 0.12);
-    --error-ink: #FFB4AB;
-  }
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
-body {
-  min-height: 100vh;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-  color: var(--ink);
-  background-color: var(--bg);
-  background-image:
-    radial-gradient(70% 42% at 50% -4%, var(--glow-a), transparent 72%),
-    radial-gradient(55% 38% at 100% 14%, var(--glow-b), transparent 72%),
-    radial-gradient(50% 38% at 0% 6%, var(--glow-c), transparent 72%);
-  background-repeat: no-repeat;
-  -webkit-font-smoothing: antialiased;
-}
-.wrap {
-  max-width: 420px;
-  margin: 0 auto;
-  padding: 56px 16px 40px;
-}
-.mascot { display: block; margin: 0 auto 8px; }
-h1 {
-  margin: 8px 0 10px;
-  font-family: -apple-system, "SF Pro Display", system-ui, sans-serif;
-  font-weight: 600;
-  font-size: 32px;
-  line-height: 1.12;
-  letter-spacing: -0.01em;
-  text-align: center;
-}
-.lede {
-  margin: 0 0 28px;
-  font-size: 16px;
-  line-height: 1.5;
-  color: var(--muted);
-  text-align: center;
-}
-.stack { display: flex; flex-direction: column; gap: 12px; }
-.btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 56px;
-  margin: 0;
-  padding: 0 20px;
-  border-radius: 28px;
-  border: 1px solid transparent;
-  font: inherit;
-  font-size: 17px;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-}
-.btn-apple { background: #000; color: #fff; }
-.btn-google { background: #fff; color: #1F1F1F; border-color: #DADCE0; }
-.btn-primary {
-  background: linear-gradient(90deg, #31DEB6 0%, #6FE998 55%, #AFF36A 100%);
-  color: #06241C;
-}
-.btn-ghost { background: transparent; color: var(--ink); border-color: var(--line); }
-.btn:focus-visible, .field:focus-visible, a:focus-visible {
-  outline: 3px solid #31DEB6;
-  outline-offset: 3px;
-}
-.divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 22px 0;
-  font-size: 14px;
-  color: var(--muted);
-}
-.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.field {
-  width: 100%;
-  height: 56px;
-  margin: 0;
-  padding: 0 20px;
-  border-radius: 28px;
-  border: 1px solid var(--line);
-  background: var(--field);
-  color: var(--ink);
-  font: inherit;
-  font-size: 17px;
-}
-.field::placeholder { color: var(--muted); opacity: 0.8; }
-.field-code {
-  text-align: center;
-  font-size: 26px;
-  font-weight: 600;
-  letter-spacing: 0.4em;
-  font-variant-numeric: tabular-nums;
-}
-.card {
-  padding: 20px;
-  border-radius: 24px;
-  border: 1px solid var(--line);
-  background: var(--card);
-}
-.scopes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
-.scopes li { display: flex; align-items: flex-start; gap: 12px; font-size: 16px; line-height: 1.4; }
-.scopes label { display:flex; align-items:center; gap:12px; min-height:44px; cursor:pointer; }
-.scopes input { width:22px; height:22px; flex:none; accent-color:var(--ink); }
-.scopes li:not(:has(label))::before {
-  content: "";
-  flex: none;
-  width: 10px;
-  height: 10px;
-  margin-top: 6px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #31DEB6, #AFF36A);
-}
-.who { margin: 0 0 16px; font-size: 15px; color: var(--muted); text-align: center; }
-.alert {
-  margin: 0 0 18px;
-  padding: 12px 16px;
-  border-radius: 16px;
-  background: var(--error-bg);
-  color: var(--error-ink);
-  font-size: 15px;
-  line-height: 1.4;
-}
-.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
-.meta { margin: 22px 0 0; font-size: 14px; line-height: 1.5; color: var(--muted); text-align: center; }
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-`;
-
-/** Wrap page body markup in a complete HTML document with Mike's look. */
+/** Wrap page body markup in a complete HTML document. The look is public/sprig.css, shared with the setup page. */
 export function documentShell(opts: { title: string; body: string }): string {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B0A09" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'">
 <title>${escapeHtml(opts.title)}</title>
-<style>${STYLES}</style>
+<link rel="icon" type="image/svg+xml" href="/sprig.svg">
+<link rel="preload" href="/fonts/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/sprig.css">
 </head>
 <body>
-<main class="wrap">
+<main class="flow">
 ${opts.body}
 </main>
 </body>
@@ -214,7 +54,7 @@ ${opts.body}
 }
 
 /** Sprig, Mike's logo: the face on the app icon (the app's src/assets/mike-mark.svg). */
-export function mikeMascotSvg(size = 84): string {
+export function mikeMascotSvg(size = 72): string {
   return `<svg class="mascot" width="${size}" height="${size}" viewBox="13.5 12.5 80 80" role="img" aria-label="Mike" fill="none" xmlns="http://www.w3.org/2000/svg">
 <path d="M53.55 91.035C71.2949 91.035 85.68 77.8487 85.68 61.5825C85.68 45.3163 71.2949 32.13 53.55 32.13C35.8051 32.13 21.42 45.3163 21.42 61.5825C21.42 77.8487 35.8051 91.035 53.55 91.035Z" fill="#34D399"/>
 <path d="M53.55 33.4687V26.775" stroke-width="4" stroke-linecap="round" stroke="#1E9E6C"/>
@@ -228,3 +68,16 @@ export function mikeMascotSvg(size = 84): string {
 <path d="M50.2031 74.97C52.4344 73.6312 54.6656 73.6312 56.8969 74.97C54.6656 77.2012 52.4344 77.2012 50.2031 74.97Z" fill="#FF6B5E"/>
 </svg>`;
 }
+
+/** Sprig beside the app that is asking: the same two-dot tile the iPhone app shows for a connected agent. */
+export function connectionPair(): string {
+  return `<div class="pair">
+${mikeMascotSvg()}
+<span class="link" aria-hidden="true"><i></i><i></i><i></i></span>
+<span class="agent" aria-hidden="true"><i></i><i></i></span>
+</div>`;
+}
+
+/** The brand marks on the app's own sign-in screen (src/components/SigninScreen.tsx). */
+export const APPLE_MARK = `<svg width="17" height="20" viewBox="0 0 17 20" fill="currentColor" aria-hidden="true"><path d="M13.68 10.6c-.02-2.06 1.68-3.05 1.76-3.1-.96-1.4-2.46-1.59-2.99-1.61-1.26-.13-2.48.75-3.12.75-.65 0-1.64-.73-2.7-.71-1.39.02-2.67.81-3.38 2.05-1.45 2.5-.37 6.2 1.03 8.23.69 1 1.51 2.11 2.59 2.07 1.04-.04 1.43-.67 2.69-.67 1.25 0 1.61.67 2.71.65 1.12-.02 1.83-1.02 2.51-2.02.8-1.16 1.12-2.29 1.14-2.35-.03-.01-2.22-.85-2.24-3.29ZM11.62 4.35c.57-.7.96-1.66.85-2.63-.82.03-1.83.55-2.42 1.24-.52.61-.98 1.59-.86 2.53.92.07 1.86-.47 2.43-1.14Z"/></svg>`;
+export const GOOGLE_MARK = `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62Z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.71H.96v2.33A9 9 0 0 0 9 18Z"/><path fill="#FBBC05" d="M3.97 10.71A5.4 5.4 0 0 1 3.69 9c0-.59.1-1.17.28-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.04l3.01-2.33Z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58Z"/></svg>`;

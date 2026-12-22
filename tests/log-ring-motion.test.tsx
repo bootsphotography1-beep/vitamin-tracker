@@ -987,7 +987,7 @@ describe("AddFoodSheet portion exit", () => {
       await advance(0);
       expect(document.querySelector('[data-testid="mike-add-sheet"]')).not.toBeNull();
       expect(sheetText()).not.toMatch(NOT_FOUND);
-      const add = host.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')!;
+      const add = host.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button')!;
       act(() => {
         add.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
@@ -1012,7 +1012,7 @@ describe("AddFoodSheet portion exit", () => {
         createElement(AppStateProvider, null, createElement(SheetHarness, { target: { foodId: OATS, meal: "breakfast" }, probe })),
       );
       await advance(0);
-      const add = host.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')!;
+      const add = host.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button')!;
       act(() => {
         add.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
@@ -1036,7 +1036,7 @@ describe("AddFoodSheet portion exit", () => {
         createElement(AppStateProvider, null, createElement(SheetHarness, { target: { foodId: OATS, meal: "breakfast" }, probe })),
       );
       await advance(0);
-      const close = host.querySelector<HTMLButtonElement>('button.ins-icon-btn[aria-label="Close"]')!;
+      const close = host.querySelector<HTMLButtonElement>('button.orbd-icon[aria-label="Close"]')!;
       act(() => {
         close.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
@@ -1187,7 +1187,7 @@ describe("App: a new log lands on the top of Today", () => {
     // The food catalogue loads lazily: wait for the results to appear.
     await waitFor(() => document.querySelector(`[data-result-row="${OATS}"]`) != null, 10_000);
     click(document.querySelector(`[data-result-row="${OATS}"]`)!);
-    const add = document.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button.btn-dominant')!;
+    const add = document.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button')!;
     click(add);
 
     expect(scroller.scrollTop).toBe(0);

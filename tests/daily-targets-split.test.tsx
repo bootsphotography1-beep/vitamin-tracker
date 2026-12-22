@@ -77,7 +77,7 @@ describe("More rows", () => {
     const rows = Array.from(document.querySelectorAll("button.mo-row"));
     const titles = rows.map((row) => row.querySelector(".mo-row-title")?.textContent);
     expect(titles).toContain("Daily targets");
-    // The old-UI Nutrient references page stays reachable from Nutrients and Charts, not from Profile.
+    // The old-UI Nutrient references page is gone; targets follow the profile's age and sex.
     expect(titles).not.toContain("Nutrient references");
     expect(q("open-reference-settings")).toBeNull();
     expect(titles).not.toContain("Daily Targets");

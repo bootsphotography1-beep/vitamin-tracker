@@ -23,6 +23,7 @@ export type ExitGhostKind = "sheet" | "dialog" | "drawer" | "page" | "fade";
 export interface ExitGhostOptions {
   /** Selector (inside the root) for the moving panel when the root is a full-screen scrim wrapper. */
   panel?: string;
+  easing?: string;
   /** Optional nested scroller whose offset cloneNode cannot preserve. */
   scrollContainer?: string;
 }
@@ -194,7 +195,7 @@ export function playExitGhost(
   }
 
   const panel = options.panel ? ghost.querySelector<HTMLElement>(options.panel) : null;
-  const timing: KeyframeAnimationOptions = { duration: ms, easing: reduced ? "linear" : EASE_OUT, fill: "forwards" };
+  const timing: KeyframeAnimationOptions = { duration: ms, easing: reduced ? "linear" : options.easing ?? EASE_OUT, fill: "forwards" };
   const animations: Animation[] = [];
   try {
     if (reduced) {
@@ -202,7 +203,7 @@ export function playExitGhost(
     } else if (panel) {
       // A scrim wrapper: the wrapper fades (scrim and panel together) while the panel moves.
       animations.push(panel.animate(exitKeyframes(kind, panelBase, panelSize), timing));
-      animations.push(ghost.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, easing: "linear" }));
+      animations.push(ghost.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, easing: options.easing ?? "linear" }));
     } else {
       const frames = exitKeyframes(kind, panelBase, panelSize);
       animations.push(ghost.animate(frames, timing));

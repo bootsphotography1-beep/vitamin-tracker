@@ -77,6 +77,7 @@ button.tr-ex-footer:active { scale: .975; }
 .tr-tset-row > svg { flex: none; color: var(--tr-faint); }
 .tr-tset-row-divided { border-top: 1px solid var(--tr-line); margin-top: 4px; padding-top: 4px; }
 .tr-tset-switchrow:active { scale: .98; }
+.tr-tset-switchrow:disabled { opacity: .55; }
 .tr-tset-switch { flex: none; width: 51px; height: 31px; border-radius: 16px; background: var(--tr-faint); padding: 2px; transition: background-color 180ms ease-out; }
 .tr-tset-switchrow[aria-checked="true"] .tr-tset-switch { background: var(--tr-green); }
 .tr-tset-thumb { display: block; width: 27px; height: 27px; border-radius: 50%; background: #ffffff; box-shadow: 0 1px 4px rgba(0,0,0,.22); transition: transform 220ms cubic-bezier(.23,1,.32,1); will-change: transform; }

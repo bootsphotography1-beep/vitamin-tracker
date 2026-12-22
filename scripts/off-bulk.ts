@@ -7,7 +7,7 @@ import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import { createGunzip } from "node:zlib";
-import { energyProblem, MAX_KCAL_PER_100G_ONLINE } from "../src/lib/nutritionPlausibility.ts";
+import { energyProblem, MAX_KCAL_PER_100G_ONLINE } from "../supabase/functions/_shared/energyPlausibility.ts";
 import { normalizeCode } from "../supabase/functions/_shared/gtin.ts";
 import { mapOffProduct, massFields } from "../supabase/functions/off-barcode/off.ts";
 
@@ -37,7 +37,7 @@ for await (const line of createInterface({ input: stream, crlfDelay: Infinity })
     for (const h of ["code","product_name","countries_tags","categories_tags","energy_100g","proteins_100g","completeness"]) {
       if (index[h] === undefined) throw new Error("Missing OFF column " + h);
     }
-    fields = [...Object.keys(massFields), "energy", "energy-kcal", "energy-kj", "salt"]
+    fields = [...Object.keys(massFields), "energy", "energy-kcal", "energy-kj", "polyols", "salt"]
       .map((key): [number, string] => [index[key + "_100g"], key + "_100g"]).filter(([i]) => i !== undefined);
     continue;
   }
@@ -56,7 +56,7 @@ for await (const line of createInterface({ input: stream, crlfDelay: Infinity })
   if (!item) continue;
   const n = item.per100g;
   const complete = [n.energy, n.protein, n.totalFat, n.carbohydrates].every(v => v !== undefined);
-  const micro = item.supplement && Object.keys(n).some(k => !["energy","protein","totalFat","carbohydrates","fiber","sugar","saturatedFat","transFat"].includes(k) && n[k] > 0);
+  const micro = item.supplement && Object.keys(n).some(k => !["energy","protein","totalFat","carbohydrates","fiber","polyols","sugar","saturatedFat","transFat"].includes(k) && n[k] > 0);
   if (!complete && !micro) continue;
   if (energyProblem(n, { maxKcal: MAX_KCAL_PER_100G_ONLINE, name: item.name })) continue;
   if (n.carbohydrates > 105 || n.protein + n.totalFat + n.carbohydrates > 110) continue;

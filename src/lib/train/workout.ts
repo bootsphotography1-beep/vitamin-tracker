@@ -3,6 +3,7 @@ import { COACH_STORAGE_KEY, type CoachSettings, type CoachDismissal } from "../c
 import { DEFAULT_INCREMENTS } from "../coach/rules";
 import { localDateKey, todayKey } from "../dates";
 import { exercises, programs } from "./catalog";
+import { SET_KINDS } from "./types";
 import type { Equipment, Exercise, ExerciseSlot, LoadKind, MovementPattern, MuscleGroup, Program, SetKind, WeightUnit, WorkoutSession } from "./types";
 import { deviceDefaultUnit } from "./units";
 import { startRest } from "./rest";
@@ -64,6 +65,10 @@ export interface Draft {
   id: string; name: string; programId?: string; dayId?: string; start: number; unit: WeightUnit;
   lifts: Lift[]; timer?: { id: string; endAt: number; seconds: number };
   activeLiftId?: string;
+  /** About the whole workout; saved on the finished session. */
+  note?: string;
+  /** An otherwise empty program draft has been intentionally rearranged. */
+  reordered?: boolean;
   /** Ids of detected sets already merged into this draft. Never applied twice,
    *  even after Undo; acknowledged to the native detector via the snapshot. */
   mergedSets?: string[];
@@ -76,7 +81,7 @@ export interface Training {
   v: 1; settings: CoachSettings; planId: string; day: number; sessions: WorkoutSession[];
   draft?: Draft; earnedOn?: string; rewardPending?: boolean; dismissed: CoachDismissal[];
   resets: Record<string, number>; quick?: string; chat?: string;
-  /** Custom plans the person built. Stored with the rest of Train, never synced. */
+  /** Custom plans the person built. Stored with the rest of Train; leave the device only through workoutSync (opt-in). */
   plans: CustomPlan[];
   /** Exercises the person added from the picker. Ids start with "custom-"; no media. */
   customExercises?: Exercise[];
@@ -85,7 +90,7 @@ export interface Training {
 }
 /** True when the person has entered or completed anything in a workout draft. */
 export function hasLoggedDraftWork(draft: Draft): boolean {
-  return draft.lifts.some(
+  return draft.reordered === true || Boolean(draft.note?.trim()) || draft.lifts.some(
     (l) => Boolean(l.added || l.note?.trim()) || l.rows.some((r) => Boolean(r.done || r.weight.trim() || r.reps.trim())),
   );
 }
@@ -104,7 +109,7 @@ function sanitizeRow(value: unknown): Row | undefined {
       typeof r.rest !== "number" || !Number.isFinite(r.rest)) return undefined;
   const hint = r.hint;
   return { ...r,
-    kind: r.kind === "warmup" || r.kind === "drop" || r.kind === "failure" ? r.kind : "working",
+    kind: SET_KINDS.includes(r.kind) ? r.kind : "working",
     done: typeof r.done === "string" ? r.done : undefined,
     pain: typeof r.pain === "boolean" ? r.pain : undefined,
     autoLogged: typeof r.autoLogged === "boolean" ? r.autoLogged : undefined,
@@ -155,6 +160,7 @@ function sanitizeDraft(value: unknown, now: number): Draft | undefined {
     name: typeof d.name === "string" ? d.name : t("Workout"),
     lifts,
     timer: sanitizeTimer(d.timer, lifts, now),
+    note: typeof d.note === "string" ? d.note : undefined,
     activeLiftId: typeof d.activeLiftId === "string" && lifts.some(l => l.id === d.activeLiftId) ? d.activeLiftId : undefined,
     programId: typeof d.programId === "string" ? d.programId : undefined,
     dayId: typeof d.dayId === "string" ? d.dayId : undefined,
@@ -342,8 +348,8 @@ export function finishDraft(d: Draft): WorkoutSession | null {
   if (!d.lifts.length || d.lifts.some(l => !l.rows.length || l.rows.some(r => needsSetDetails(d, l, r)))) return null;
   const now = new Date().toISOString();
   return { id: d.id, programId: d.programId, dayId: d.dayId, name: d.name, customPlanId: d.customPlanId, date: todayKey(), startedAt: new Date(d.start).toISOString(),
-    endedAt: now, updatedAt: now, editVersion: 1, deletedAt: null, deload: false,
-    exercises: d.lifts.map(l => ({ exerciseId: l.slot.exerciseId, slotId: l.slot.id, note: l.note,
+    endedAt: now, updatedAt: now, editVersion: 1, deletedAt: null, deload: false, note: d.note?.trim() || undefined,
+    exercises: d.lifts.map(l => ({ exerciseId: l.slot.exerciseId, slotId: l.slot.id, supersetId: l.slot.supersetId, note: l.note?.trim() || undefined,
       sets: l.rows.map(r => ({ id: r.id, kind: r.kind, reps: +r.reps, pain: r.pain,
         load: +r.weight ? { amount: +r.weight, unit: r.unit ?? d.unit } : null, completedAt: r.done! })) })) };
 }
@@ -364,7 +370,7 @@ export function jump(e: Exercise, settings: CoachSettings) {
 }
 
 /* ── Custom exercises ─────────────────────────────────────────────────── */
-const isCustomExercise = (e: unknown): e is Exercise => {
+export const isCustomExercise = (e: unknown): e is Exercise => {
   const x = e as Partial<Exercise> | null;
   return !!x && typeof x === "object" && typeof x.id === "string" && x.id.startsWith("custom-")
     && typeof x.name === "string" && x.name.trim().length > 0 && typeof x.pattern === "string"

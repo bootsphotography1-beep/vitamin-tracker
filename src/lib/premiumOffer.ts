@@ -28,18 +28,17 @@ export const PAYWALL_CTA_LABELS: Record<PaywallVariant, string> = {
 export type PaywallDismissMethod = "close" | "escape" | "swipe";
 
 export interface PremiumBenefit {
-  id: "log" | "coach" | "mcp" | "future" | "nopaywall";
+  id: "log" | "coach" | "future" | "nopaywall";
   label: string;
   shortLabel?: string;
 }
 
 export const PREMIUM_BENEFITS: readonly PremiumBenefit[] = [
-  // Owner, 2026-12-09: Mike logs food only for now, so the first benefit is
-  // logging itself; connecting your own AI over MCP is a paid feature.
-  // Chip labels are short so the four chips sit in two rows above the claim button.
+  // Owner, 2026-12-09: Mike logs food only for now, so the first benefit is logging itself.
+  // Connecting your own AI over MCP is free for everyone (Fin, 2026-12-22), so it is not sold here.
+  // The benefits with a short label are the chips above the button.
   { id: "log", get label() { return t("Log by text and voice"); }, get shortLabel() { return t("Log by text & voice"); } },
   { id: "coach", get label() { return t("Personal coaching"); }, get shortLabel() { return t("Coach"); } },
-  { id: "mcp", get label() { return t("Connect your AI (MCP)"); }, get shortLabel() { return t("Connect your AI (MCP)"); } },
   { id: "future", get label() { return t("Every future Premium feature"); }, get shortLabel() { return t("Future features"); } },
   { id: "nopaywall", get label() { return t("Never see a paywall again"); } },
 ];

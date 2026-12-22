@@ -567,7 +567,9 @@ describe("workout delete race conditions", () => {
       await act(async () => { await sleep(350); });
       expect(document.querySelector("[data-leaving]")).toBeFalsy();
       expect(addSetButton()).toBeFalsy();
-      expect(document.body.textContent).toContain("Ready when you are");
+      // An empty workout is just its header and Add exercise.
+      expect(document.body.textContent).not.toContain("Ready when you are");
+      expect(document.querySelector("[data-testid='workout-add-exercise']")).toBeTruthy();
     } finally { view.unmount(); }
   });
 

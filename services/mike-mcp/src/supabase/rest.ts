@@ -1,6 +1,6 @@
 /** PostgREST as the signed-in person. The user's own JWT + the public anon key: Row Level Security enforces ownership.
  *  There is no service-role key anywhere in this service. */
-import type { CustomFoodRow, DayRow, EntryRow } from "../app";
+import type { CustomFoodRow, DayRow, EntryRow, WorkoutItemKind } from "../app";
 import type { SupabaseConfig } from "./auth";
 
 /** PostgREST `in.(...)` list of exact values. Keys are built by this service from validated parts (no quotes or commas). */
@@ -44,7 +44,18 @@ export interface DiaryDb {
   hasLiveEntryUsingFood(customFoodId: string): Promise<boolean>;
   /** Soft delete of a custom food, compare-and-set on edit_version. Resolves false when it changed first. */
   softDeleteCustomFood(food: CustomFoodRow, nowIso: string): Promise<boolean>;
+  /** Live entries of every day from `from` to `to` (inclusive), with only what totals need. */
+  listDays(from: string, to: string): Promise<{ day: DayRow; entries: Pick<EntryRow, "per_100g_snapshot" | "grams">[] }[]>;
+  /** The synced `diet_preferences` document body, or null when none is synced. */
+  getDietDocument(): Promise<unknown | null>;
+  /** Whether the person saves workouts to their account. Null when this Mike has no workout tables yet. */
+  workoutSyncOn(): Promise<boolean | null>;
+  /** Saved bodies of one kind, newest day first, at most `max`. `id` or a day range narrows it. */
+  listWorkoutItems(kind: WorkoutItemKind, opts: { from?: string; to?: string; id?: string; max: number }): Promise<unknown[]>;
 }
+
+/** Supabase answers at most this many rows per request (supabase/config.toml max_rows). */
+const PAGE = 1000;
 
 const ENTRY_COLUMNS =
   "id,owner_id,diary_day_id,client_entry_id,food_ref_type,food_ref_id,food_name,food_qualifier,food_source,fdc_id,catalogue_version,per_100g_snapshot,servings_snapshot,grams,meal,added_at,updated_at,edit_version,deleted_at";
@@ -87,6 +98,23 @@ export function createDiaryDb(cfg: SupabaseConfig, userId: string, session: Sess
   }
 
   const owner = `eq.${userId}`;
+
+  /** Reads page by page until the answer is complete or `max` rows are in. The order must be total. */
+  async function all(table: string, query: Record<string, string>, max: number): Promise<unknown[]> {
+    const rows: unknown[] = [];
+    while (rows.length < max) {
+      const limit = Math.min(PAGE, max - rows.length);
+      const page = (await call(table, { method: "GET", query: { ...query, limit: String(limit), offset: String(rows.length) } })) as unknown[];
+      rows.push(...page);
+      if (page.length < limit) break;
+    }
+    return rows;
+  }
+
+  async function document(key: string): Promise<unknown | null> {
+    const rows = (await call("account_documents", { method: "GET", query: { select: "body", owner_id: owner, doc_key: `eq.${key}`, limit: "1" } })) as { body: unknown }[];
+    return rows[0]?.body ?? null;
+  }
 
   return {
     async latestTimezone() {
@@ -151,20 +179,8 @@ export function createDiaryDb(cfg: SupabaseConfig, userId: string, session: Sess
       })) as unknown[] | null;
       return Array.isArray(rows) && rows.length > 0;
     },
-    async getProfileDocument() {
-      const rows = (await call("account_documents", {
-        method: "GET",
-        query: { select: "body", owner_id: owner, doc_key: "eq.nutrition_profile", limit: "1" },
-      })) as { body: unknown }[];
-      return rows[0]?.body ?? null;
-    },
-    async getMealsDocument() {
-      const rows = (await call("account_documents", {
-        method: "GET",
-        query: { select: "body", owner_id: owner, doc_key: "eq.diary_meals", limit: "1" },
-      })) as { body: unknown }[];
-      return rows[0]?.body ?? null;
-    },
+    getProfileDocument: () => document("nutrition_profile"),
+    getMealsDocument: () => document("diary_meals"),
     async getDayById(id) {
       const rows = (await call("diary_days", { method: "GET", query: { select: "*", owner_id: owner, id: `eq.${id}`, limit: "1" } })) as DayRow[];
       return rows[0] ?? null;
@@ -202,6 +218,39 @@ export function createDiaryDb(cfg: SupabaseConfig, userId: string, session: Sess
         prefer: "return=representation",
       })) as unknown[] | null;
       return Array.isArray(rows) && rows.length > 0;
+    },
+    async listDays(from, to) {
+      const days = (await call("diary_days", { method: "GET", query: { select: "*", owner_id: owner, and: `(local_date.gte.${from},local_date.lte.${to})`, order: "local_date.asc", limit: "400" } })) as DayRow[];
+      const entries = new Map(days.map((d) => [d.id, [] as Pick<EntryRow, "per_100g_snapshot" | "grams">[]]));
+      // Ids are uuids: 40 of them keep the address short.
+      const chunks = Array.from({ length: Math.ceil(days.length / 40) }, (_, i) => days.slice(i * 40, (i + 1) * 40).map((d) => d.id));
+      const found = await Promise.all(chunks.map((ids) =>
+        all("diary_entries", { select: "diary_day_id,per_100g_snapshot,grams", owner_id: owner, diary_day_id: inList(ids), deleted_at: "is.null", order: "id.asc" }, 20_000)));
+      for (const row of found.flat() as EntryRow[]) entries.get(row.diary_day_id)?.push(row);
+      return days.map((day) => ({ day, entries: entries.get(day.id) ?? [] }));
+    },
+    getDietDocument: () => document("diet_preferences"),
+    async workoutSyncOn() {
+      try {
+        const rows = (await call("workout_sync", { method: "GET", query: { select: "enabled", owner_id: owner, limit: "1" } })) as { enabled: boolean }[];
+        return rows[0]?.enabled === true;
+      } catch (error) {
+        if (error instanceof DbError && (error.status === 404 || error.code === "42P01" || error.code.startsWith("PGRST2"))) return null;
+        throw error;
+      }
+    },
+    async listWorkoutItems(kind, { from, to, id, max }) {
+      const range = [from && `local_date.gte.${from}`, to && `local_date.lte.${to}`].filter(Boolean);
+      const rows = (await all("workout_items", {
+        select: "body",
+        owner_id: owner,
+        kind: `eq.${kind}`,
+        deleted_at: "is.null",
+        ...(id ? { item_id: `eq.${id}` } : {}),
+        ...(range.length ? { and: `(${range.join(",")})` } : {}),
+        order: "local_date.desc.nullslast,item_id.asc",
+      }, max)) as { body: unknown }[];
+      return rows.map((row) => row.body);
     },
   };
 }

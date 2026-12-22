@@ -64,7 +64,7 @@ export function useOfferCountdown(nowOverride?: number | Date): CountdownParts {
   return countdown;
 }
 
-/** Renders one of the paywall benefit icons (Round 11 spec, plus log and MCP). */
+/** Renders one of the paywall benefit icons (Round 11 spec, plus log). */
 export function BenefitIcon({ id, size = 16 }: { id: PremiumBenefit["id"]; size?: number }) {
   return (
     <svg
@@ -82,13 +82,6 @@ export function BenefitIcon({ id, size = 16 }: { id: PremiumBenefit["id"]; size?
         <>
           <path d="M3 13l.8-3L10.6 3.2l2.2 2.2L6 12.2z" />
           <path d="M9.4 4.4l2.2 2.2" />
-        </>
-      )}
-      {id === "mcp" && (
-        <>
-          <path d="M6.6 9.4l2.8-2.8" />
-          <path d="M5.2 7.6L4 8.8a2.3 2.3 0 0 0 3.2 3.2l1.2-1.2" />
-          <path d="M10.8 8.4L12 7.2A2.3 2.3 0 0 0 8.8 4L7.6 5.2" />
         </>
       )}
       {id === "coach" && <path d="M2 8h12M3.5 5v6M6 3v10M10 3v10M12.5 5v6" />}

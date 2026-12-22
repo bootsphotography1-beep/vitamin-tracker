@@ -23,7 +23,7 @@ describe("agent rules in the server instructions", () => {
     const h = await harness();
     const sent = h.client.getInstructions() ?? "";
     expect(sent).toBe(SERVER_INSTRUCTIONS);
-    expect(SERVER_INSTRUCTIONS.length).toBeLessThan(2400);
+    expect(SERVER_INSTRUCTIONS.length).toBeLessThan(3600);
     for (const rule of RULES) expect(SERVER_INSTRUCTIONS, rule).toContain(rule);
   });
 
@@ -45,6 +45,8 @@ describe("agent rules in the tool descriptions", () => {
     expect(tools.get("get_targets")).toMatch(/at most once per conversation/);
     expect(tools.get("get_day")).toMatch(/Do not call it after each log/);
     expect(tools.get("undo_last")).toMatch(/whole most recent log_meal/);
+    expect(tools.get("quick_log")).toMatch(/SAME request_id/);
+    expect(tools.get("get_nutrition_history")).toMatch(/ONE call/);
     expect(tools.get("delete_entry")).toMatch(/ONE food/);
   });
 });
@@ -56,7 +58,8 @@ describe("agent rules in the photo prompt", () => {
     expect(text).toMatch(/always pass a request_id/);
     expect(text).toMatch(/Do not search for each food first/);
     expect(text).toMatch(/unresolved_items/);
-    expect(text).not.toMatch(/image|photo.*send/i);
+    expect(text).toMatch(/source set to photo/);
+    expect(text).not.toMatch(/send (it|the image|the photo)/i);
   });
 });
 

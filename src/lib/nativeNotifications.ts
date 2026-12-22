@@ -62,6 +62,15 @@ export async function setRestEnd(endAt: number, sound: boolean) {
   catch { /* The foreground clock still runs without notifications. */ }
 }
 
+/** Asks for notifications the first time a rest starts, so the alert behind the lock
+ *  screen can ring. iOS shows the question once. True only when it was just allowed. */
+export async function askForRestAlerts(): Promise<boolean> {
+  if (!nativePlugin() || document.hidden) return false;
+  const access = await getNotificationAccessStatus();
+  if (!access.supported || access.status !== "not_determined") return false;
+  return (await requestNotificationAccess()).status === "authorized";
+}
+
 interface MikeNotificationsPlugin {
   setRestEnd?(options: { endAt: number; sound: boolean }): Promise<void>;
   getNotificationAccessStatus(): Promise<MikeNotificationAccessResult>;
@@ -73,6 +82,7 @@ interface MikeNotificationsPlugin {
   sendTestMealNotification(options: SendTestMealNotificationOptions): Promise<{ success: boolean }>;
   syncWidgetSnapshot(options: { snapshot: MealCheckInWidgetSnapshot }): Promise<void>;
   syncTodayWidgetSnapshot?(options: { snapshot: TodayWidgetSnapshot }): Promise<void>;
+  syncWaterWidget?(options: { state: WaterWidgetState; taken: readonly string[] }): Promise<{ taps?: unknown }>;
   syncNutrientNudges?(options: { items: readonly NativeNutrientNudge[] }): Promise<SyncNutrientNudgesResult>;
   clearNutrientNudges?(): Promise<void>;
   openNotificationSettings?(): Promise<{ opened: boolean }>;
@@ -179,6 +189,26 @@ export async function syncTodayWidgetSnapshot(snapshot: TodayWidgetSnapshot): Pr
     await nativePlugin()?.syncTodayWidgetSnapshot?.({ snapshot });
   } catch {
     // Keep Today usable if the shared container is unavailable.
+  }
+}
+
+/** What the home-screen Water widget shows. */
+export interface WaterWidgetState {
+  date: string;
+  cutoffHour: number;
+  unit: "oz" | "ml";
+  goalMl: number;
+  totalMl: number;
+}
+
+/** Sends the Water widget its day and returns the taps made on it that the app has not logged yet.
+ *  `taken` are taps now in the log. Null where there is no such widget, or the call failed. */
+export async function syncWaterWidget(state: WaterWidgetState, taken: readonly string[] = []): Promise<unknown[] | null> {
+  try {
+    const result = await nativePlugin()?.syncWaterWidget?.({ state, taken });
+    return result ? (Array.isArray(result.taps) ? result.taps : []) : null;
+  } catch {
+    return null;
   }
 }
 

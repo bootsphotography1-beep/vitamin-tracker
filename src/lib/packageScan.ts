@@ -5,9 +5,9 @@ import { isLabelRegion } from "./labelRegion";
  * the barcode so the next scan of that product finds it.
  *
  * Gateway builds use /label-scan exclusively. The Worker owns outage handling and spend limits.
- * Builds without a gateway keep their existing single-photo reader.
- * The photos never leave the iPhone without the person's AI consent (both readers ask first), and nothing here logs
- * them, their nutrition or the barcode to analytics.
+ * Builds without a gateway use mike-chat label_ocr.
+ * The final camera step discloses the upload before capture. Nothing here logs
+ * photos, their nutrition or the barcode to analytics.
  */
 import { AI_CONSENT_DECLINED } from "./aiConsent";
 import { analyzeNutritionLabelPhoto, cloudLabelOcrAvailable, type CustomFoodDraft } from "./labelOcr";
@@ -19,18 +19,20 @@ import { msg, t } from "../i18n";
 
 /** The camera's two steps. The titles are the instructions at the top of the camera, word for word. */
 export const PACKAGE_STEPS: readonly PackageCaptureStep[] = [
-  { get title() { return t("Take picture of nutrition label"); }, get hint() { return t("Fit the whole panel inside the frame"); }, shape: "label" },
-  { get title() { return t("Now take a picture of the front of the package"); }, get hint() { return t("Include the name and brand"); }, shape: "package" },
+  { get title() { return t("Take picture of nutrition label"); }, get hint() { return t("Fill the frame with the Nutrition Facts panel. Avoid glare."); }, shape: "label" },
+  { get title() { return t("Now take a picture of the front of the package"); }, get hint() { return t("Capture the name and brand to send both photos to Google Gemini."); }, shape: "package" },
 ];
 
 /** The way out of the camera into the typed form, offered on every step. */
 export const TYPE_IT_IN = msg("Type it in");
 
 /** Long edge of the label upload: small print stays legible. The front only needs the name and brand. */
-export const LABEL_UPLOAD_EDGE = 1280;
+export const LABEL_UPLOAD_EDGE = 1600;
 export const FRONT_UPLOAD_EDGE = 960;
 
 export interface PackagePhotos {
+  /** Set only when the camera's disclosed final step was completed. */
+  confirmedScan?: boolean;
   /** Upload copies (data URLs, metadata already stripped by the re-encode). */
   label: string;
   front?: string;
@@ -48,7 +50,7 @@ export class PackageScanError extends Error {
   }
 }
 
-const UNREADABLE = msg("Couldn’t read that label. Try again in better light, or type it in.");
+const UNREADABLE = msg("Turn the package to the Nutrition Facts panel. Retake the whole panel in good light.");
 const UNAVAILABLE = msg("Reading labels needs Mike’s cloud AI. Type it in instead.");
 const CONSENT_OFF = msg("Cloud AI is off, so Mike can’t read the label. Type it in instead.");
 const GENERIC = msg("Couldn’t read the label. Try again, or type it in.");
@@ -59,8 +61,9 @@ export function packageScanAvailable(): boolean {
 }
 
 /** Re-encode a camera or library image for upload: bounded size, and no EXIF or location left in it. */
-export async function preparePackagePhoto(source: string | Blob, edge: number): Promise<string> {
-  return resizeForUpload(source, edge);
+export async function preparePackagePhoto(source: string | Blob | HTMLCanvasElement, edge: number): Promise<string> {
+  // Allow room for both base64 images in the older reader's 1.6 MB JSON body.
+  return resizeForUpload(source, edge, edge === FRONT_UPLOAD_EDGE ? 270_000 : 900_000);
 }
 
 /* ------------------------------ Reply → draft ----------------------------- */
@@ -90,12 +93,12 @@ function positive(value: number | null | undefined): value is number {
 
 /** Turn a /label-scan reply into the editable custom food draft, tied to the scanned barcode. */
 export function draftFromLabelScan(reply: LabelScanReply, barcode: string): CustomFoodDraft {
-  const { serving } = reply;
+  const serving = reply.serving ?? {};
   // The draft holds one amount and one unit, and the food's weight is amount × unit: a printed metric weight is exact
   // and wins; otherwise a household amount Mike can weigh ("1 cup"); otherwise the person fills it in.
   let servingGrams = "";
   let servingUnitId = "g";
-  if (positive(serving.metricAmount) && serving.metricUnit) {
+  if (positive(serving.metricAmount) && (serving.metricUnit === "ml" || serving.metricUnit === "g")) {
     servingGrams = String(serving.metricAmount);
     servingUnitId = serving.metricUnit;
   } else {
@@ -113,14 +116,14 @@ export function draftFromLabelScan(reply: LabelScanReply, barcode: string): Cust
     if (typeof amount === "number" && Number.isFinite(amount) && amount >= 0) values[key] = String(amount);
   }
 
-  const warnings = [...new Set(reply.warnings.map((w) => w.trim()).filter(Boolean))];
+  const warnings = [...new Set((Array.isArray(reply.warnings) ? reply.warnings : []).map((w) => typeof w === "string" ? w.trim() : "").filter(Boolean))];
   if (!servingGrams && !warnings.some((w) => w.startsWith("Serving weight"))) {
     warnings.unshift(t("Serving weight wasn’t printed. Check it before saving."));
   }
   const code = barcode.replace(/\D/g, "");
   return {
-    name: reply.name.trim(),
-    ...(reply.brand?.trim() ? { brand: reply.brand.trim() } : {}),
+    name: typeof reply.name === "string" ? reply.name.trim() : "",
+    ...(typeof reply.brand === "string" && reply.brand.trim() ? { brand: reply.brand.trim() } : {}),
     ...(reply.category ? { category: reply.category } : {}),
     ...(code ? { gtinUpc: code } : {}),
     ...(warnings.length ? { ocrWarnings: warnings } : {}),
@@ -144,18 +147,27 @@ function isAbort(err: unknown): boolean {
 function gatewayFailure(err: GatewayError): PackageScanError {
   if (err.status === 0) return new PackageScanError(err.message, "offline");
   if (err.status === 429) return new PackageScanError(err.message, "busy");
-  if (err.code === "unreadable") return new PackageScanError(err.message || t(UNREADABLE), "unreadable");
+  if (err.code === "unreadable" || err.status === 422) return new PackageScanError(t(UNREADABLE), "unreadable");
   return new PackageScanError(err.message || t(GENERIC), "error");
+}
+
+// A front-of-pack claim (even a calorie number) is not a panel. A supplement
+// can legitimately list a single dose. Printed zeroes count as real rows.
+function checkedDraft(draft: CustomFoodDraft): CustomFoodDraft {
+  const rows = Object.entries(draft.values).filter(([key, value]) =>
+    Object.hasOwn(LABEL_NUTRIENTS, key) && value.trim() && Number.isFinite(Number(value)) && Number(value) >= 0);
+  if (rows.length < (draft.supplement ? 1 : 2)) throw new PackageScanError(t(UNREADABLE), "unreadable");
+  return draft;
 }
 
 async function readWithCloudOcr(photos: PackagePhotos, barcode: string, signal?: AbortSignal): Promise<CustomFoodDraft> {
   try {
-    const draft = await analyzeNutritionLabelPhoto(photos.label, barcode, signal);
-    if (!draft.name && !Object.keys(draft.values).length) throw new PackageScanError(t(UNREADABLE), "unreadable");
+    const draft = checkedDraft(await analyzeNutritionLabelPhoto(photos.label, barcode, signal, photos.confirmedScan ? { front: photos.front } : undefined));
     // Barcode foods are always shared (no opt-out); the older reader has no category.
     return { ...draft, submitToDb: true };
   } catch (err) {
     if (isAbort(err) || err instanceof PackageScanError) throw err;
+    if (err instanceof Error && err.message === "HTTP 422") throw new PackageScanError(t(UNREADABLE), "unreadable");
     if (err instanceof Error && err.message === AI_CONSENT_DECLINED) throw new PackageScanError(t(CONSENT_OFF), "unavailable");
     if (err instanceof Error && err.message === "not_configured") throw new PackageScanError(t(UNAVAILABLE), "unavailable");
     throw new PackageScanError(t(GENERIC), "error");
@@ -166,9 +178,12 @@ async function readWithCloudOcr(photos: PackagePhotos, barcode: string, signal?:
 export async function readPackage(photos: PackagePhotos, barcode: string, signal?: AbortSignal): Promise<CustomFoodDraft> {
   if (gatewayAvailable()) {
     try {
-      const reply = await labelScan({ label: photos.label, front: photos.front, barcode, signal });
-      if (reply) return draftFromLabelScan(reply, barcode);
-      // Null: the person kept AI on the iPhone when asked.
+      const reply = await labelScan({ confirmedScan: photos.confirmedScan, label: photos.label, front: photos.front, barcode, signal });
+      if (reply) {
+        if (!reply.perServing) throw new PackageScanError(t(UNREADABLE), "unreadable");
+        return checkedDraft(draftFromLabelScan(reply, barcode));
+      }
+      // The session or permission may have changed during capture.
       throw new PackageScanError(t(CONSENT_OFF), "unavailable");
     } catch (err) {
       if (isAbort(err) || err instanceof PackageScanError) throw err;

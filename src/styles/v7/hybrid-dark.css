@@ -216,6 +216,8 @@
   }
   /* Rows inside a card stay flat: same fill, no rim of their own. */
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mike-today .mike-food-swipe-fg { background: var(--hd-card); border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  /* The meal card is glass with a sheen, so any flat fill on a food reads as a darker block. The card shows through instead. */
+  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mike-today .mike-meal .mike-food-swipe-fg { background: transparent; }
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-swipe > .tr-swipe-front { background: var(--hd-card); }
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .ring-meter-list { background: var(--hd-card); }
   /* The dashed Add exercise slot stays a dashed outline. */
@@ -601,6 +603,8 @@
 }
 /* Rows inside a card stay flat: same fill, no rim of their own. */
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .mike-today .mike-food-swipe-fg { background: var(--hd-card); border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* The meal card is glass with a sheen, so any flat fill on a food reads as a darker block. The card shows through instead. */
+:root:root:root[data-skin="bone-mono"][data-theme="dark"] .mike-today .mike-meal .mike-food-swipe-fg { background: transparent; }
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-swipe > .tr-swipe-front { background: var(--hd-card); }
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .ring-meter-list { background: var(--hd-card); }
 /* The dashed Add exercise slot stays a dashed outline. */

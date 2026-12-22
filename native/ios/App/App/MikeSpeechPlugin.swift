@@ -25,6 +25,8 @@ public final class MikeSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "cancelListening", returnType: CAPPluginReturnPromise),
     ]
 
+    /// True while dictation holds the audio session; the rest chime leaves the session alone then.
+    static private(set) var isListening = false
     private let audioEngine = AVAudioEngine()
     private var isTapInstalled = false
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -108,6 +110,7 @@ public final class MikeSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
                     options: [.duckOthers, .defaultToSpeaker, .allowBluetoothHFP]
                 )
                 try session.setActive(true, options: .notifyOthersOnDeactivation)
+                Self.isListening = true
             } catch {
                 call.reject("Could not open the microphone audio session.", "AUDIO_SESSION_FAILED")
                 return
@@ -253,6 +256,7 @@ public final class MikeSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func teardownAudio(cancelTask: Bool, deactivateSession: Bool) {
+        Self.isListening = false
         sessionGeneration += 1
         stopFallbackWork?.cancel()
         stopFallbackWork = nil

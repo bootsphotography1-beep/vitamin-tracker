@@ -17,7 +17,7 @@ export function liveSessions(sessions: readonly WorkoutSession[]): WorkoutSessio
   return sessions.filter(s => !s.deletedAt && s.endedAt);
 }
 
-/** Sets that count toward volume and stats: completed working, drop and failure sets (warm-ups never count). */
+/** Sets that count toward volume and stats: all completed sets except warm-ups. */
 export function countedSets(sets: readonly LoggedSet[]): LoggedSet[] {
   return sets.filter(s => s.kind !== "warmup" && s.reps > 0 && !!s.completedAt);
 }

@@ -10,7 +10,7 @@
 
 "NSHealthShareUsageDescription" = "Mikeは、Apple Healthからアクティブエネルギー、安静時消費エネルギー、ワークアウト、体重、睡眠分析、心拍数、血糖値を読み取り、1日の消費カロリー、体重の推移、睡眠時間と睡眠中の心拍数、記録した食事と並べた血糖値、アクティビティの概要を表示します。ワークアウト中は、心拍数を使ってリカバリー中にセットを自動で記録できます。健康データはiPhone内にとどまり、広告に使われることはありません。";
 
-"NSHealthUpdateUsageDescription" = "「食事をApple Healthに保存」をオンにすると、Mikeは記録した食事（摂取カロリー、タンパク質、炭水化物、脂質）をApple Healthに保存します。";
+"NSHealthUpdateUsageDescription" = "Mikeは、記録した食事（摂取カロリー、タンパク質、炭水化物、脂質）と記録した水を必要に応じてApple Healthに保存します。それぞれいつでもオフにできます。";
 
 "NSMicrophoneUsageDescription" = "「話す」をタップすると、Mikeがマイクで聞き取り、声で食事を記録できます。";
 

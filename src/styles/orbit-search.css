@@ -1,0 +1,448 @@
+/*
+ * Orbit food search, phone only (Fin's pick "search B", 2026-12-22).
+ * Imported from SearchScreen.tsx AFTER search-inspicado.css, so these rules win over the
+ * Inspicado phone rules and the layered v7/hybrid-dark.css search rules.
+ * Colours come only from the --orb-* tokens in orbit.css (light + dark values already set).
+ */
+
+/* ---- Sheet background and page padding ---- */
+/* Four :root to win over the raised sheet, tile and card colours in hybrid-dark.css and search-v7.css. */
+:root:root:root:root .mike-add-sheet.v7[data-sheet-route="search"].mike-add-sheet {
+  background: var(--orb-search-bg);
+}
+:root:root:root:root .mike-add-sheet.v7[data-sheet-route="search"] .orb-result-tile .search-result-icon.search-result-icon { background: transparent; box-shadow: none; }
+/* The groups are the cards; the list around them draws nothing. */
+:root:root:root:root .mike-add-sheet.v7[data-sheet-route="search"] .food-search-results.orb-results {
+  display: block; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-body.mike-add-sheet-body {
+  padding-inline: 20px;
+  color: var(--orb-ink);
+}
+
+/* ---- Header: 48px row, close left, centred "Add to {meal}", day right ---- */
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-search-head {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  height: 48px;
+  margin: 0;
+}
+.orb-search-head .orb-close-btn {
+  justify-self: start;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--orb-ink);
+  border-radius: 22px;
+  transition: transform 180ms var(--orb-ease), background-color 240ms var(--orb-ease);
+}
+.orb-search-head .orb-close-btn:active { transform: scale(0.97); }
+.orb-search-head .ins-meal-menu { justify-self: center; position: relative; }
+.orb-search-head .ins-meal-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--orb-ink);
+  font: 600 17px/23px var(--v7-sans, -apple-system, system-ui, sans-serif);
+  letter-spacing: -0.22px;
+  transition: color 240ms var(--orb-ease);
+}
+.orb-search-head .ins-meal-trigger .orb-chevron { color: var(--orb-chevron); }
+.orb-search-head .orb-search-day {
+  justify-self: end;
+  white-space: nowrap;
+  color: var(--orb-ink-2);
+  font: 500 13px/17px var(--v7-sans, -apple-system, system-ui, sans-serif);
+  letter-spacing: -0.1px;
+}
+.orb-search-head .orb-head-spacer {
+  justify-self: end;
+  width: 44px;
+  height: 44px;
+}
+
+/* ---- Search row: 50px pill + always-visible round barcode button ---- */
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-search-row .search-field.search-field {
+  flex: 1;
+  min-width: 0;
+  min-height: 50px;
+  height: 50px;
+  border-radius: 25px;
+  background: var(--orb-well);
+  border: 0;
+  box-shadow: none;
+  padding-inline: 16px 14px;
+  gap: 10px;
+  display: flex;
+  align-items: center;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-search-row .search-field.search-field:focus-within {
+  border: 0;
+  box-shadow: none;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-search-row .search-input.search-input {
+  font: 500 16px/22px var(--v7-sans, -apple-system, system-ui, sans-serif);
+  letter-spacing: -0.2px;
+  color: var(--orb-ink);
+  flex: 1;
+  min-width: 0;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-search-row .search-input.search-input::placeholder {
+  color: var(--orb-ink-2);
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-search-row .search-icon.search-icon,
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-search-row .search-clear.search-clear {
+  color: var(--orb-ink-2);
+  flex: none;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-barcode-btn {
+  flex: none;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--orb-raised);
+  box-shadow: var(--orb-card-shadow);
+  color: var(--orb-ink);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  position: relative;
+  transition: transform 180ms var(--orb-ease), background-color 240ms var(--orb-ease);
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-barcode-btn:active { transform: scale(0.97); }
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-barcode-btn::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+/* ---- Segmented tabs: 40px well, 32px sliding thumb ---- */
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-tabs {
+  position: relative;
+  display: flex;
+  height: 40px;
+  padding: 4px;
+  border-radius: 20px;
+  background: var(--orb-well);
+  margin: 12px 0 0;
+}
+.orb-tabs-thumb {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 3);
+  height: 32px;
+  border-radius: 16px;
+  background: var(--orb-pill);
+  transition: transform 320ms var(--orb-ease);
+  pointer-events: none;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-tab {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--orb-ink-2);
+  font: 500 14px/20px var(--v7-sans, -apple-system, system-ui, sans-serif);
+  letter-spacing: -0.1px;
+  text-align: center;
+  padding: 0;
+  cursor: pointer;
+  transition: color 240ms var(--orb-ease);
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-tab.is-active {
+  color: var(--orb-on-pill);
+  font-weight: 600;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-tab::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-tab:active { transform: scale(0.97); }
+
+/* ---- Group headings and cards ---- */
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-heading {
+  margin: 0;
+  padding: 10px 4px 8px;
+  font: 600 15px/20px var(--v7-sans, -apple-system, system-ui, sans-serif);
+  letter-spacing: -0.15px;
+  color: var(--orb-ink);
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card {
+  border-radius: 20px;
+  background: var(--orb-card);
+  box-shadow: var(--orb-card-shadow);
+  padding: 4px 0;
+  margin: 0 0 12px;
+}
+
+/* ---- Result rows inside cards ---- */
+/* The row button, the bin and the star are columns of one line. Nothing floats over the row, so the star can never
+   land on the ring, whatever padding the keyboard-focused layout gives the button. */
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .search-result-wrap.orb-result-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-right: 2px;
+  transition: background-color 240ms var(--orb-ease);
+  background: none;
+  margin: 0;
+  border-radius: 0;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .search-result-wrap.orb-result-wrap + .search-result-wrap.orb-result-wrap {
+  background: none;
+}
+/* No hairlines between rows inside a card. */
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap::after {
+  content: none;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .food-row.search-result.orb-result,
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .food-row.search-result.orb-result.is-usual,
+html.mike-search-focused .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .search-result-wrap.orb-result-wrap > .food-row.search-result.orb-result.orb-result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  min-height: 58px;
+  height: auto;
+  padding: 8px 2px 8px 12px;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  text-align: left;
+  color: var(--orb-ink);
+}
+/* The press tint covers the whole line, the star's column too. */
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap:has(> .orb-result:active) {
+  background: rgba(128, 128, 128, 0.08);
+}
+.orb-result .orb-result-tile {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--orb-well);
+  display: grid;
+  place-items: center;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-result .orb-result-tile .search-result-icon.search-result-icon {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  border-radius: 10px;
+  background: transparent;
+  margin: 0;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-result .orb-result-tile .search-result-icon.search-result-icon img {
+  width: 28px;
+  height: 28px;
+}
+.orb-result .orb-result-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-result .orb-result-name {
+  /* Two lines: near-identical foods ("Milk, dry, whole…") differ at the end of the name. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--orb-ink-2);
+  font: 400 16px/21px var(--v7-sans, -apple-system, system-ui, sans-serif);
+  letter-spacing: -0.2px;
+}
+.orb-result .orb-result-name-head {
+  font-weight: 600;
+  color: var(--orb-ink);
+}
+.orb-result .orb-result-name-rest {
+  font-weight: 400;
+  color: var(--orb-ink-2);
+}
+.orb-result .orb-result-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 1px;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-result .search-usual-badge.search-usual-badge {
+  flex: none;
+  height: 17px;
+  padding: 0 7px;
+  border-radius: var(--mike-radius-pill, 999px);
+  font: 600 11px/17px var(--v7-sans, -apple-system, system-ui, sans-serif);
+  letter-spacing: 0.01em;
+  transform-origin: left center;
+  animation: orb-usual-in 360ms var(--orb-ease) both;
+}
+@keyframes orb-usual-in {
+  from { opacity: 0; transform: scale(0.88); }
+  to { opacity: 1; transform: scale(1); }
+}
+.orb-result .orb-result-sub {
+  color: var(--orb-ink-2);
+  font: 400 13px/17px var(--v7-sans, -apple-system, system-ui, sans-serif);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+.orb-result .food-allergen-pill {
+  margin-top: 1px;
+}
+.orb-result .orb-result-ring {
+  flex: none;
+  margin-left: 4px;
+}
+.orb-result .orb-result-kcal {
+  font: 600 12.5px/16px var(--v7-sans, -apple-system, system-ui, sans-serif);
+  letter-spacing: -0.1px;
+  color: var(--orb-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Star and delete: siblings of the row button, each a 44px target in its own column. The star is always last, so the
+   stars line up down the list. */
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-star.food-star,
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-delete {
+  position: static;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  transition: color 240ms var(--orb-ease), transform 180ms var(--orb-ease);
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-star.food-star {
+  order: 2;
+  opacity: 1;
+  color: var(--orb-chevron);
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-delete {
+  order: 1;
+  color: var(--orb-ink-2);
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-star.food-star:active,
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-delete:active {
+  transform: scale(0.97);
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-star.food-star svg {
+  width: 21px;
+  height: 21px;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-star.food-star.is-on {
+  color: #F4BE37;
+}
+/* Two 44px targets on a custom food: the name gets its room back from the gaps. */
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap[data-deletable="true"] .orb-result-ring { margin-left: 0; }
+@media (max-width: 359px) {
+  .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .search-result-wrap.orb-result-wrap > .food-row.search-result.orb-result.orb-result.orb-result.orb-result { gap: 10px; padding-left: 10px; }
+  .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-ring { margin-left: 0; }
+}
+
+/* ---- Tab-switch list animation: 210ms fade + rise ---- */
+@keyframes orb-list-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-list-anim {
+  animation: orb-list-in 210ms var(--orb-ease) both;
+}
+/* Back from the food detail: the list is where it was, so it does not come in again. */
+.mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-scroll[data-returned] .orb-list-anim { animation: none; }
+
+/* ---- Quiet create buttons under the Custom tab groups ---- */
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-create-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-create-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--orb-ink);
+  font: 600 15px/20px var(--v7-sans, -apple-system, system-ui, sans-serif);
+  letter-spacing: -0.1px;
+  border-radius: 12px;
+  padding: 8px 0;
+  cursor: pointer;
+  transition: color 240ms var(--orb-ease), background-color 240ms var(--orb-ease), transform 180ms var(--orb-ease);
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .orb-create-btn:active {
+  transform: scale(0.97);
+  background: var(--orb-well);
+}
+
+/* ---- Empty / pending / unreachable states, restyled quietly ---- */
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-empty {
+  padding: 24px 4px;
+  text-align: center;
+  color: var(--orb-ink-2);
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-empty .strong {
+  color: var(--orb-ink);
+  font: 600 16px/22px var(--v7-sans, -apple-system, system-ui, sans-serif);
+  margin: 0 0 4px;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-empty .card-body {
+  font: 400 14px/20px var(--v7-sans, -apple-system, system-ui, sans-serif);
+  margin: 0;
+}
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-more {
+  color: var(--orb-ink-2);
+  font: 400 13px/18px var(--v7-sans, -apple-system, system-ui, sans-serif);
+  text-align: center;
+  padding: 12px 4px;
+  margin: 0;
+}
+
+/* ---- Reduced motion: everything off ---- */
+@media (prefers-reduced-motion: reduce) {
+  .orb-tabs-thumb { transition: none; }
+  .mike-add-sheet.v7[data-sheet-route="search"] .orb-tab { transition: none; }
+  .mike-add-sheet.v7[data-sheet-route="search"] .orb-list-anim { animation: none; }
+  .mike-add-sheet.v7[data-sheet-route="search"] .orb-result .search-usual-badge.search-usual-badge { animation: none; }
+  .orb-search-head .orb-close-btn,
+  .mike-add-sheet.v7[data-sheet-route="search"] .orb-barcode-btn,
+  .mike-add-sheet.v7[data-sheet-route="search"] .orb-create-btn,
+  .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .search-result-wrap.orb-result-wrap,
+  .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-star.food-star,
+  .mike-add-sheet.v7[data-sheet-route="search"] .orb-group-card .orb-result-wrap .food-delete {
+    transition: none;
+  }
+}

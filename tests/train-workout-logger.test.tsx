@@ -2,10 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AppStateProvider } from "../src/state/AppStateContext";
+import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
 import { UndoToastProvider } from "../src/components/motion/UndoToast";
-import { TrainingProvider } from "../src/components/train/TrainingContext";
+import { TrainingProvider, useTraining } from "../src/components/train/TrainingContext";
+import { trainingInUnit } from "../src/components/train/unitSwitchModel";
 import { COACH_STORAGE_KEY } from "../src/lib/coach/types";
 import {
   equipment,
@@ -15,7 +16,7 @@ import {
   type Training,
 } from "../src/lib/train/workout";
 import { withHints } from "../src/lib/train/suggestions";
-import type { ExerciseSlot, WorkoutSession } from "../src/lib/train/types";
+import type { ExerciseSlot, WeightUnit, WorkoutSession } from "../src/lib/train/types";
 
 const BENCH = "barbell-bench-press";
 
@@ -67,6 +68,15 @@ function seed(restSeconds?: number) {
   return draft;
 }
 
+/** Stands in for Settings: the unit is a preference now, not a logger control. */
+let setUnitPreference: (unit: WeightUnit) => void;
+function UnitPreference() {
+  const { setData } = useTraining();
+  const { state } = useAppState();
+  setUnitPreference = unit => setData(old => trainingInUnit(old, unit));
+  return createElement("div", { "data-view": state.view });
+}
+
 function renderLogger(): { host: HTMLElement; root: Root; unmount: () => void } {
   const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
   env.IS_REACT_ACT_ENVIRONMENT = true;
@@ -77,7 +87,7 @@ function renderLogger(): { host: HTMLElement; root: Root; unmount: () => void } 
     root.render(createElement(PremiumProvider, null,
       createElement(AppStateProvider, null,
         createElement(UndoToastProvider, null,
-          createElement(TrainingProvider, { suspended: false }, createElement("div"))))));
+          createElement(TrainingProvider, { suspended: false }, createElement(UnitPreference))))));
   });
   return {
     host, root,
@@ -115,6 +125,126 @@ describe("workout logger", () => {
   afterEach(() => {
     document.body.innerHTML = "";
     localStorage.clear();
+  });
+
+  it("retags a checked row without losing its values or restarting rest", () => {
+    const draft = seed(90);
+    const row = draft.lifts[0].rows[0];
+    Object.assign(row, { weight: "50", reps: "8", done: new Date().toISOString() });
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      for (const kind of ["warmup", "drop", "failure", "myo-reps", "rest-pause", "working"]) {
+        const trigger = byLabel("Set 1 actions")!;
+        act(() => trigger.click());
+        const button = document.querySelector<HTMLButtonElement>(`.tr-kind-menu button[data-kind="${kind}"]`)!;
+        act(() => button.click());
+        const saved = JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft;
+        expect(saved.lifts[0].rows[0]).toMatchObject({ kind, weight: "50", reps: "8", done: row.done });
+        expect(saved.timer).toEqual(draft.timer);
+        if (kind === "working") expect(trigger.textContent).toBe("1");
+        else expect(trigger.querySelector(`[data-kind="${kind}"] svg`)).toBeTruthy();
+      }
+    } finally { view.unmount(); }
+  });
+
+  it.each(["summary", "records"])("keeps %s mounted until Done finishes over Train", page => {
+    const draft = seed();
+    for (const row of draft.lifts[0].rows) {
+      Object.assign(row, { weight: "50", reps: "8", done: new Date().toISOString() });
+    }
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      expect(view.host.querySelector("[data-view]")?.getAttribute("data-view")).toBe("diary");
+      act(() => document.querySelector<HTMLButtonElement>(".tr-logger .tr-primary")!.click());
+      const modal = document.querySelector<HTMLElement>(".tr-completion")!;
+      if (page === "records") {
+        act(() => modal.querySelector<HTMLButtonElement>("button.tr-card")!.click());
+        expect(modal.getAttribute("aria-label")).toContain("new records");
+      }
+      const done = modal.querySelector<HTMLButtonElement>(".tr-primary")!;
+      expect(done.textContent).toBe("Done");
+      act(() => done.click());
+      expect(modal.dataset.state).toBe("closing");
+      expect(modal.isConnected).toBe(true);
+      expect(view.host.querySelector("[data-view]")?.getAttribute("data-view")).toBe("recommendations");
+      act(() => { modal.dispatchEvent(Object.assign(new Event("transitionend"), { propertyName: "transform" })); });
+      expect(modal.isConnected).toBe(false);
+      expect(view.host.querySelector("[data-view]")?.getAttribute("data-view")).toBe("recommendations");
+    } finally { view.unmount(); }
+  });
+
+  it("only offers reordering when there is another exercise to move past", () => {
+    seed();
+    const view = renderLogger();
+    try {
+      openLogger();
+      expect(byLabel("Reorder exercises")).toBeNull();
+    } finally { view.unmount(); }
+  });
+
+  it("moves from the sheet, keeps keyboard focus and persists each move before Done", () => {
+    const draft = seed(90);
+    const other = newLift("push-up");
+    draft.lifts.push(other);
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      act(() => byLabel("Reorder exercises")!.click());
+      const down = byLabel("Move down, Barbell bench press")!;
+      expect(byLabel("Move up, Barbell bench press")!.getAttribute("aria-disabled")).toBe("true");
+      act(() => down.click());
+      expect(document.activeElement).toBe(down);
+      expect(down.getAttribute("aria-disabled")).toBe("true");
+      expect(document.querySelector(".tr-sheet [role=status]")!.textContent).toContain("position 2 of 2");
+      const stored = () => JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft as Draft;
+      expect(stored().lifts[0].id).toBe(other.id);
+      expect(stored().timer).toEqual(draft.timer);
+      expect(document.querySelector(".tr-logger .tr-title")!.textContent).toBe("Push-up");
+      act(() => byLabel("Move up, Barbell bench press")!.click());
+      expect(stored().lifts[0].id).toBe(draft.lifts[0].id);
+    } finally { view.unmount(); }
+  });
+
+  it("previews touch drags without saving a cancelled move, then commits a drop", () => {
+    const draft = seed(90);
+    const other = newLift("push-up");
+    draft.lifts.push(other);
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      act(() => byLabel("Reorder exercises")!.click());
+      const list = document.querySelector<HTMLElement>(".tr-order-list")!;
+      // happy-dom has no layout or native pointer capture.
+      Object.defineProperty(list, "scrollHeight", { value: 140 });
+      list.querySelectorAll("li").forEach((li, i) => {
+        Object.defineProperties(li, { offsetTop: { value: i * 70 }, offsetHeight: { value: 70 } });
+      });
+      const grip = list.querySelector<HTMLElement>(".tr-order-grip")!;
+      grip.setPointerCapture = () => {};
+      const send = (type: string, clientY: number) => act(() => {
+        grip.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "touch", isPrimary: true,
+          pointerId: 3, button: 0, clientY }));
+      });
+      const stored = () => JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft as Draft;
+      send("pointerdown", 35);
+      send("pointermove", 105);
+      expect(grip.closest("li")!.style.transform).toBe("translateY(70px)");
+      expect(stored().lifts[0].id).toBe(draft.lifts[0].id);
+      send("pointercancel", 105);
+      expect(grip.closest("li")!.style.transform).toBe("");
+      expect(stored().lifts[0].id).toBe(draft.lifts[0].id);
+      send("pointerdown", 35);
+      send("pointermove", 105);
+      send("pointerup", 105);
+      expect(stored().lifts.map(l => l.id)).toEqual([other.id, draft.lifts[0].id]);
+      expect(stored().timer).toEqual(draft.timer);
+    } finally { view.unmount(); }
   });
 
   it("shows hints as grey placeholders, does not count them, and has no Last time column or Discard button in the logger", () => {
@@ -235,19 +365,60 @@ describe("workout logger", () => {
     } finally { view.unmount(); }
   });
 
-  it("switching lbs/kg converts typed, accepted and hinted weights, and returns exactly", () => {
+  it("raises its own number pad for a set field, with Next and Done", () => {
+    seed();
+    const view = renderLogger();
+    try {
+      openLogger();
+      const pad = document.querySelector<HTMLElement>('[data-testid="workout-keypad"]')!;
+      const next = pad.querySelector<HTMLButtonElement>('[data-testid="keypad-next"]')!;
+      const done = pad.querySelector<HTMLButtonElement>('[data-testid="keypad-done"]')!;
+      const weight = byLabel<HTMLInputElement>("Barbell bench press weight 1")!;
+      expect(pad.dataset.open).toBe("false");
+      // inputmode="none" is what keeps the iPhone's own keyboard down.
+      expect(weight.getAttribute("inputmode")).toBe("none");
+      expect(byLabel("Barbell bench press reps 1")!.getAttribute("inputmode")).toBe("none");
+      act(() => weight.focus());
+      expect(pad.dataset.open).toBe("true");
+      act(() => next.click());
+      expect(document.activeElement).toBe(byLabel("Barbell bench press reps 1"));
+      act(() => byLabel<HTMLInputElement>("Barbell bench press reps 2")!.focus());
+      expect(next.disabled).toBe(true);
+      act(() => done.click());
+      expect(document.activeElement).toBe(document.body);
+      expect(pad.dataset.open).toBe("false");
+    } finally { view.unmount(); }
+  });
+
+  it("has no lbs/kg switch and no workout-wide notes, only notes per exercise", () => {
+    seed();
+    const view = renderLogger();
+    try {
+      openLogger();
+      expect(byLabel("Workout notes")).toBeNull();
+      const cards = document.querySelectorAll("[data-testid='workout-add-exercise']")[0].closest(".tr-logger")!;
+      const notes = [...cards.querySelectorAll("button")].filter(b => b.textContent?.trim() === "Notes");
+      expect(notes.length).toBeGreaterThan(0);
+      expect(notes.every(b => b.closest(".tr-logger-head, .tr-logger-tools") === null)).toBe(true);
+      expect(document.querySelector(".tr-unitswitch")).toBeNull();
+      expect(byLabel("Pounds")).toBeNull();
+      expect(byLabel("Kilograms")).toBeNull();
+    } finally { view.unmount(); }
+  });
+
+  it("changing the unit in Settings converts typed, accepted and hinted weights, and returns exactly", () => {
     seed();
     const view = renderLogger();
     try {
       openLogger();
       typeInto(byLabel<HTMLInputElement>("Barbell bench press weight 1")!, "31");
-      act(() => byLabel("Pounds")!.click());
+      act(() => setUnitPreference("lb"));
       expect(byLabel<HTMLInputElement>("Barbell bench press weight 1")!.value).toBe("68.5");
       expect(byLabel<HTMLInputElement>("Barbell bench press weight 2")!.placeholder).toBe("61.5");
       // Accept the hint while in lbs: that row must follow the next switch too.
       act(() => byLabel("Complete set 2")!.click());
       expect(byLabel<HTMLInputElement>("Barbell bench press weight 2")!.value).toBe("61.5");
-      act(() => byLabel("Kilograms")!.click());
+      act(() => setUnitPreference("kg"));
       expect(byLabel<HTMLInputElement>("Barbell bench press weight 1")!.value).toBe("31");
       expect(byLabel<HTMLInputElement>("Barbell bench press weight 2")!.value).toBe("28");
       const draft = (JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!) as Training).draft!;
@@ -263,7 +434,7 @@ describe("workout logger", () => {
       openLogger();
       typeInto(byLabel<HTMLInputElement>("Barbell bench press weight 1")!, "100");
       act(() => byLabel("Delete set 1")!.click());
-      act(() => byLabel("Pounds")!.click());
+      act(() => setUnitPreference("lb"));
       act(() => document.querySelector<HTMLButtonElement>('[data-testid="undo-toast-action"]')!.click());
       const draft = (JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!) as Training).draft!;
       expect(draft.unit).toBe("lb");

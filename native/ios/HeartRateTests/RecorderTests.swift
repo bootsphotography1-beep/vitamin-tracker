@@ -444,6 +444,68 @@ func runRecorderTests() -> Int {
         check("reset makes the next packet first", other.accept(at: 100_500))
     }
 
+    // MARK: - Reading gate: a connected band must never be starved
+    do {
+        // A band that reports only every 12 s: one reading is spent proving
+        // the gap is its cadence and not a backlog, the rest pass.
+        var slow = HeartRateReadingGate()
+        let slowPassed = (0..<10).filter { slow.accept(at: 1_000 + Double($0) * 12_000) }.count
+        check("a slow band is not starved (\(slowPassed)/10)", slowPassed == 9)
+
+        // Both traits can occur together. A duplicate must not reset the
+        // slow cadence, or every reading after the first gets discarded.
+        var slowPairs = HeartRateReadingGate()
+        var delivered = 0
+        for second in 0..<10 {
+            let t = 1_000 + Double(second) * 12_000
+            if slowPairs.accept(at: t) { delivered += 1 }
+            check("a slow duplicate is filtered", !slowPairs.accept(at: t + 40))
+        }
+        check("slow pairs resume after the first gap", delivered == 9)
+        check("a third packet is filtered", !slowPairs.accept(at: 109_080))
+        check("a burst resets slow cadence", !slowPairs.accept(at: 121_000))
+
+        // A band that sends each reading twice, 40 ms apart: one of each pair.
+        var paired = HeartRateReadingGate()
+        var pairedPassed = 0
+        for second in 0..<10 {
+            let t = 1_000 + Double(second) * 1_000
+            if paired.accept(at: t) { pairedPassed += 1 }
+            if paired.accept(at: t + 40) { pairedPassed += 1 }
+        }
+        check("a paired-packet band is not starved (\(pairedPassed)/10)", pairedPassed == 10)
+
+        // The same band after a suspension recovers within a few seconds.
+        var resumed = 0
+        for second in 0..<10 {
+            let t = 100_000 + Double(second) * 1_000
+            if resumed == 0, second < 1 { check("the gap is still rejected", !paired.accept(at: t)) }
+            else if paired.accept(at: t) { resumed += 1 }
+            _ = paired.accept(at: t + 40)
+        }
+        check("a paired-packet band recovers after a gap (\(resumed))", resumed >= 6)
+
+        // One suspension in a 1 Hz stream still drops its whole backlog.
+        var stream = HeartRateReadingGate()
+        check("stream runs", stream.accept(at: 1_000) && stream.accept(at: 2_000))
+        let backlog = (0..<60).filter { stream.accept(at: 60_000 + Double($0) * 20) }.count
+        check("a long backlog is dropped (\(backlog))", backlog == 0)
+        check("live readings resume", stream.accept(at: 63_500))
+    }
+
+    // MARK: - 2A37 packets
+    do {
+        check("uint8 bpm", HeartRateMeasurement.bpm([0x00, 72]) == 72)
+        check("uint16 bpm", HeartRateMeasurement.bpm([0x01, 0x2C, 0x01]) == 300)
+        check("contact detected", HeartRateMeasurement.bpm([0x06, 72]) == 72)
+        // Contact supported but never reported as detected, with a real rate.
+        check("a rate without the contact bit still counts", HeartRateMeasurement.bpm([0x04, 72]) == 72)
+        check("RR and energy fields are skipped", HeartRateMeasurement.bpm([0x1C, 72, 1, 0, 0x40, 0x03]) == 72)
+        check("zero is no reading", HeartRateMeasurement.bpm([0x04, 0]) == nil)
+        check("clipped packets", HeartRateMeasurement.bpm([]) == nil && HeartRateMeasurement.bpm([0]) == nil
+              && HeartRateMeasurement.bpm([0x01, 72]) == nil)
+    }
+
     // MARK: - isStale
     do {
         let recorder = TestStore().makeRecorder()

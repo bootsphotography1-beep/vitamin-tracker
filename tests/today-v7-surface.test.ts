@@ -139,7 +139,9 @@ describe("Today v7 surface tokens", () => {
 
 describe("Diary and Search rows use the v7 food tile", () => {
   it("routes both through FoodTile, not the line glyphs or photos", () => {
-    for (const file of ["src/components/DiaryScreen.tsx", "src/components/SearchScreen.tsx"]) {
+    // Today's logged-food rows are composed in HaloFoodRow, which DiaryScreen renders for every entry.
+    expect(read("src/components/DiaryScreen.tsx")).toContain("<HaloFoodRow");
+    for (const file of ["src/components/today/HaloFoodRow.tsx", "src/components/SearchScreen.tsx"]) {
       const src = read(file);
       expect(src, file).toContain("<FoodTile");
       expect(src, file).not.toContain("<FoodRowIcon");

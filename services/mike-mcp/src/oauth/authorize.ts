@@ -13,12 +13,15 @@ import { ALL_SCOPES, DEFAULT_SCOPES, devFakeUser, type Env, type GrantProps, typ
 import { decryptString, encryptString, randomToken, safeEqual, sha256Base64Url } from "../util/crypto";
 import { exchangePkceCode, providerAuthorizeUrl, sendEmailOtp, SupabaseAuthError, verifyEmailOtp, type SupabaseConfig, type SupabaseSession } from "../supabase/auth";
 import { renderConsentPage, renderDonePage, renderErrorPage } from "../ui";
+import { pageResponse } from "./page";
 
 const PENDING_TTL_SECONDS = 600;
 /** In-flight exchange claims live on their own key with a short TTL (KV's minimum), so the
  *  pending record itself is written at most once per callback (KV: one write per key per second). */
 const CLAIM_TTL_SECONDS = 60;
 const COOKIE = "mike_pending";
+/** Names the last authorization this browser approved, so going back to it says "connected" instead of "expired". */
+const DONE_COOKIE = "mike_connected";
 const MAX_CODE_ATTEMPTS = 8;
 const MAX_EMAIL_SENDS = 5;
 
@@ -53,29 +56,15 @@ function cfg(env: Env): SupabaseConfig {
   return { url: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY };
 }
 
-function html(body: string, status = 200, extra: Record<string, string> = {}): Response {
-  return new Response(body, {
-    status,
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "cache-control": "no-store",
-      "referrer-policy": "no-referrer",
-      "x-frame-options": "DENY",
-      "content-security-policy": "frame-ancestors 'none'",
-      ...extra,
-    },
-  });
-}
-
-function cookie(value: string, request: Request, maxAge = PENDING_TTL_SECONDS): string {
+function cookie(value: string, request: Request, name = COOKIE): string {
   const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
-  return `${COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure}`;
+  return `${name}=${value}; Path=/; Max-Age=${PENDING_TTL_SECONDS}; HttpOnly; SameSite=Lax${secure}`;
 }
 
-function readCookie(request: Request): string | null {
+function readCookie(request: Request, name = COOKIE): string | null {
   for (const part of (request.headers.get("cookie") ?? "").split(";")) {
     const [k, ...v] = part.trim().split("=");
-    if (k === COOKIE) return v.join("=") || null;
+    if (k === name) return v.join("=") || null;
   }
   return null;
 }
@@ -97,12 +86,20 @@ function pageFor(env: Env, request: Request, id: string, p: Pending, step: Step,
     state: id,
     providers: { apple: `${base}/authorize/provider/apple`, google: `${base}/authorize/provider/google` },
     methods: [...signinMethods(env)],
+    returnTo: returnHost(p.authRequest.redirectUri),
+    approveAction: `${base}/authorize`,
     emailStartAction: `${base}/authorize/email/start`,
     emailVerifyAction: `${base}/authorize/email/verify`,
     step,
     ...extra,
   });
-  return html(body, extra.error ? 400 : 200, { "set-cookie": cookie(id, request) });
+  return pageResponse(body, extra.error ? 400 : 200, { "set-cookie": cookie(id, request) });
+}
+
+/** Where Allow and Cancel send the person, in words. The app picks its own name, so this is the part of the page it cannot choose. */
+function returnHost(redirectUri: string): string {
+  const { hostname, host } = new URL(redirectUri);
+  return /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(hostname) ? "an app on this device" : host;
 }
 
 export type SigninMethod = "apple" | "google" | "email";
@@ -117,7 +114,7 @@ export function signinMethods(env: Pick<Env, "SIGNIN_METHODS">): Set<SigninMetho
 const METHOD_OFF = "That sign-in option isn't available yet. Go back and choose another.";
 
 function errorPage(message: string, status = 400): Response {
-  return html(renderErrorPage({ message }), status);
+  return pageResponse(renderErrorPage({ message }), status);
 }
 
 export function baseUrl(env: Env, request: Request): string {
@@ -125,8 +122,8 @@ export function baseUrl(env: Env, request: Request): string {
 }
 
 /**
- * The scopes a connection may be granted. Workout scopes are opt-in: a client that omits `scope` gets the diary only,
- * never the workout exchange. Old grants keep the scopes they were issued with; nothing here widens them.
+ * The scopes a connection may be granted. The profile and workout scopes are opt-in: a client that omits `scope` gets the diary only,
+ * never the body profile or workouts. Old grants keep the scopes they were issued with; nothing here widens them.
  */
 export function cleanScopes(requested: string[] | undefined): Scope[] {
   const wanted = (requested ?? []).filter((s): s is Scope => (ALL_SCOPES as readonly string[]).includes(s));
@@ -213,6 +210,8 @@ export async function handleCallback(request: Request, env: Env, deps: Authorize
   if (codes.length > 1 || errors.length > 1) return errorPage("Bad request.");
   const id = readCookie(request);
   const pending = await loadPending(env, id);
+  // Back from the AI app after Allow: the page is never cached, so the browser asks for it again.
+  if (id && !pending && readCookie(request, DONE_COOKIE) === id) return pageResponse(renderDonePage());
   if (!id || !pending) return errorPage(EXPIRED_COPY);
   const code = codes[0] ?? null;
   const verifier = pending.pkceVerifier;
@@ -296,6 +295,7 @@ export async function handleAuthorizePost(request: Request, env: Env, deps: Auth
   };
   const id = readCookie(request);
   const pending = await loadPending(env, id);
+  if (!pending && field("state") && readCookie(request, DONE_COOKIE) === field("state")) return pageResponse(renderDonePage());
   if (!id || !pending || !safeEqual(field("state"), id) || !safeEqual(field("csrf"), pending.csrf)) {
     return errorPage("This page expired or did not come from Mike. Go back to your AI app and try connecting again.", 403);
   }
@@ -348,7 +348,7 @@ export async function handleAuthorizePost(request: Request, env: Env, deps: Auth
       const old = (g.metadata as { vaultId?: string } | undefined)?.vaultId;
       if (old) await env.GRANT_VAULT.get(env.GRANT_VAULT.idFromName(old)).destroy().catch(() => undefined);
     }
-    return Response.redirect(redirectTo, 302);
+    return new Response(null, { status: 302, headers: { location: redirectTo, "cache-control": "no-store", "set-cookie": cookie(id, request, DONE_COOKIE) } });
   }
 
   /* email: send code */
@@ -419,5 +419,3 @@ export async function handleAuthorizePost(request: Request, env: Env, deps: Auth
   }
   return errorPage("Bad request.");
 }
-
-export { renderDonePage };

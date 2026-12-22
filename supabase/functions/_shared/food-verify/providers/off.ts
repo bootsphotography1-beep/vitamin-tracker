@@ -1,3 +1,5 @@
+import { offEnergy } from "../../../off-barcode/off.ts";
+import { fillFoodEnergy } from "../../foodEnergy.ts";
 import type { SourceRecord, SubmittedFood } from "../types.ts";
 import { canonicalizeGtin } from "../normalize.ts";
 import { cached, requestJson, stableHash } from "./shared.ts";
@@ -7,6 +9,7 @@ interface OffProduct {
   code?: string;
   product_name?: string;
   brands?: string;
+  ingredients_text?: string;
   serving_size?: string;
   serving_quantity?: number | string;
   nutriments?: Record<string, unknown>;
@@ -38,9 +41,9 @@ export function mapOffRecord(raw: OffProduct): SourceRecord | null {
 
   const nut = raw.nutriments;
   const per100g: Record<string, number> = {};
-  const kcalDirect = readNum(nut, "energy-kcal_100g");
-  const kj = readNum(nut, "energy_100g");
-  const kcal = kcalDirect ?? (kj !== undefined ? kj / 4.184 : undefined);
+  const kcal = offEnergy(nut, readNum(raw as Record<string, unknown>, "serving_quantity"));
+  const polyols = readNum(nut, "polyols_100g");
+  if (polyols !== undefined) per100g.polyols = polyols;
   if (kcal !== undefined) per100g.energy = kcal;
 
   const protein = readNum(nut, "proteins_100g");
@@ -51,6 +54,8 @@ export function mapOffRecord(raw: OffProduct): SourceRecord | null {
   if (carbs !== undefined) per100g.carbohydrates = carbs;
   const fiber = readNum(nut, "fiber_100g");
   if (fiber !== undefined) per100g.fiber = fiber;
+
+  fillFoodEnergy(per100g, name, raw.ingredients_text);
 
   // OFF stores minerals/vitamins in grams per 100g by convention (* 1000 = mg, * 1e6 = mcg).
   const sodiumG = readNum(nut, "sodium_100g");

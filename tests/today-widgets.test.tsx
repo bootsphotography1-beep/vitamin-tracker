@@ -48,7 +48,7 @@ afterEach(() => {
 describe("widget layout persistence", () => {
   it("starts from the default: week, summary, meals, streak, workout, day summary shown; the rest in Add widget", () => {
     const layout = loadWidgetLayout();
-    expect(visibleWidgets(layout)).toEqual(["week", "summary", "meals", "streak", "workout", "daySummary"]);
+    expect(visibleWidgets(layout)).toEqual(["week", "summary", "meals", "hydration", "streak", "workout", "daySummary"]);
     expect(hiddenWidgets(layout)).toEqual(["calories", "macros", "micros", "score", "glucose"]);
     expect(isWidgetLayoutDefault(layout)).toBe(true);
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { restCue, restProgress, secondsLeft, startRest } from "../src/lib/train/rest";
+import { adjustRest, REST_STEP, restCue, restProgress, secondsLeft, startRest, type RestTimer } from "../src/lib/train/rest";
 
 describe("secondsLeft", () => {
   const endAt = 100_000;
@@ -93,5 +93,78 @@ describe("startRest", () => {
 
   it("positive seconds build a timer ending now + seconds", () => {
     expect(startRest("r1", 90, 1_000)).toEqual({ id: "r1", seconds: 90, endAt: 91_000 });
+  });
+});
+
+describe("adjustRest", () => {
+  const now = 1_000_000;
+  /** A timer with 90 s left at `now`, the common case after completing a set. */
+  const timer: RestTimer = { id: "row-1", endAt: now + 90_000, seconds: 90 };
+
+  it("+15 and -15 move endAt and seconds together by the step", () => {
+    const up = adjustRest(timer, REST_STEP, now)!;
+    expect(up.endAt).toBe(timer.endAt + 15_000);
+    expect(up.seconds).toBe(timer.seconds + 15);
+    const down = adjustRest(timer, -REST_STEP, now)!;
+    expect(down.endAt).toBe(timer.endAt - 15_000);
+    expect(down.seconds).toBe(timer.seconds - 15);
+  });
+
+  it("-15 with 15 s or less left returns undefined (the rest is over)", () => {
+    // Exactly 15 s left: taking 15 off ends it.
+    expect(adjustRest({ id: "r", endAt: now + 15_000, seconds: 90 }, -REST_STEP, now)).toBeUndefined();
+    // 10 s left.
+    expect(adjustRest({ id: "r", endAt: now + 10_000, seconds: 90 }, -REST_STEP, now)).toBeUndefined();
+    // 1 s left.
+    expect(adjustRest({ id: "r", endAt: now + 1_000, seconds: 90 }, -REST_STEP, now)).toBeUndefined();
+    // Already past the end.
+    expect(adjustRest({ id: "r", endAt: now, seconds: 90 }, -REST_STEP, now)).toBeUndefined();
+  });
+
+  it("-15 with just over 15 s left keeps a running timer", () => {
+    const result = adjustRest({ id: "r", endAt: now + 16_000, seconds: 90 }, -REST_STEP, now)!;
+    expect(result.endAt).toBe(now + 1_000);
+    expect(result.seconds).toBeGreaterThanOrEqual(1);
+  });
+
+  it("never schedules the end beyond 3599 s from now", () => {
+    const far = { id: "r", endAt: now + 3_599_000, seconds: 3599 };
+    const result = adjustRest(far, REST_STEP, now)!;
+    expect(result.endAt).toBe(now + 3_599_000);
+    expect(result.seconds).toBe(3599);
+    expect(result.endAt - now).toBeLessThanOrEqual(3_599_000);
+    // Even a huge delta clamps to the same ceiling.
+    const huge = adjustRest(timer, 100_000, now)!;
+    expect(huge.endAt).toBe(now + 3_599_000);
+  });
+
+  it("preserves elapsed time when only part of a step fits and never revives an expired rest", () => {
+    const capped = adjustRest({ ...timer, seconds: 3599, endAt: now + 3_596_000 }, REST_STEP, now)!;
+    expect(capped.endAt - capped.seconds * 1000).toBe(now - 3000);
+    expect(adjustRest({ ...timer, endAt: now - 1 }, REST_STEP, now)).toBeUndefined();
+  });
+
+  it("seconds is never less than the time actually left", () => {
+    // A timer whose `seconds` understates the real time left (e.g. after a
+    // previous adjustment): the result still covers the true remaining time.
+    const short = { id: "r", endAt: now + 80_000, seconds: 10 };
+    const result = adjustRest(short, -REST_STEP, now)!;
+    expect(result.seconds).toBeGreaterThanOrEqual(secondsLeft(result.endAt, now));
+    // And after adding time too.
+    const up = adjustRest(short, REST_STEP, now)!;
+    expect(up.seconds).toBeGreaterThanOrEqual(secondsLeft(up.endAt, now));
+  });
+
+  it("keeps the timer id unchanged", () => {
+    expect(adjustRest(timer, REST_STEP, now)!.id).toBe(timer.id);
+    expect(adjustRest(timer, -REST_STEP, now)!.id).toBe(timer.id);
+  });
+
+  it("does not mutate the input timer", () => {
+    const input: RestTimer = { id: "row-1", endAt: now + 90_000, seconds: 90 };
+    const snapshot = { ...input };
+    adjustRest(input, REST_STEP, now);
+    adjustRest(input, -REST_STEP, now);
+    expect(input).toEqual(snapshot);
   });
 });

@@ -1,6 +1,7 @@
 /** Mobile product lookup. Only exact, usable OFF hits enter the shared cache. */
 import { corsHeaders, envGet, hasPublicKey, json, type Env, type FetchLike } from "../_shared/edge.ts";
 import { normalizeCode, searchSpellings, createRateLimiter, type RateLimiter } from "../_shared/gtin.ts";
+import { fillFoodEnergy } from "../_shared/foodEnergy.ts";
 import { mapOffProduct, type OffItem } from "./off.ts";
 
 const fields = "code,product_name,product_name_en,product_name_fr,generic_name,brands,ingredients_text,countries_tags,categories_tags,nutriments,serving_size,serving_quantity,serving_quantity_unit,nutrition_data_per";
@@ -75,6 +76,7 @@ export async function handleRequest(request: Request, options: Options): Promise
       });
       const id = normalizeCode(row?.product?.gtinUpc);
       if (id.ok && id.gtin14 === gtin && Date.parse(row.expires_at) > now() && row.product.name && row.product.per100g) {
+        fillFoodEnergy(row.product.per100g, row.product.name, row.product.ingredients);
         return match(row.product, true);
       }
     } catch { console.warn("OFF cache read unavailable"); }

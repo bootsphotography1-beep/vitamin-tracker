@@ -26,7 +26,7 @@ describe("MikeFoodVisionPlugin capturePackage native contract", () => {
     expect(method).toContain('"status": "cancelled"');
   });
 
-  it("declares all package capture statuses and clamps uploadMaxDimension to 512...1280 with preview 640", () => {
+  it("declares all package capture statuses and clamps uploadMaxDimension to 512...1600 with preview 640", () => {
     const pluginSection = sectionBetween("@objc(MikeFoodVisionPlugin)", "// MARK: - Picker Coordinator");
     expect(pluginSection).toContain('Self.resolvePackageImages(images, status: "captured"');
     expect(pluginSection).toContain('Self.resolvePackageImages(images, status: "manual"');
@@ -34,15 +34,17 @@ describe("MikeFoodVisionPlugin capturePackage native contract", () => {
     for (const status of ["cancelled", "permission_denied", "camera_unavailable", "error"]) {
       expect(pluginSection).toContain(`"status": "${status}"`);
     }
-    expect(pluginSection).toContain('call.getInt("uploadMaxDimension") ?? 1280');
-    expect(pluginSection).toContain("min(max(requested, 512), 1280)");
+    expect(pluginSection).toContain('call.getInt("uploadMaxDimension") ?? 1600');
+    expect(pluginSection).toContain("min(max(requested, 512), 1600)");
     expect(pluginSection).toContain('rawManualLabel.isEmpty ? "Type it in" : rawManualLabel');
 
     const encoder = sectionBetween("private enum MikePackagePhotoEncoder", "/// Library picks.");
     expect(encoder).toContain("static let previewMaxDimension: CGFloat = 640");
     expect(encoder).toContain("static let previewQuality: CGFloat = 0.7");
-    expect(encoder).toContain("static let uploadQuality: CGFloat = 0.82");
-    expect(encoder).toContain("min(max(uploadMaxDimension, 512), 1280)");
+    expect(encoder).toContain("static let uploadQuality: CGFloat = 0.9");
+    expect(encoder).toContain("min(max(uploadMaxDimension, 512), 1600)");
+    expect(encoder).toContain("jpeg.count <= byteLimit");
+    expect(encoder).toContain("isLabel ? 900_000 : 270_000");
     expect(encoder).toContain("UIGraphicsImageRenderer(size: target, format: format)");
     expect(encoder).toContain('"data:image/jpeg;base64,\\(jpeg.base64EncodedString())"');
     expect(encoder).toContain('"previewDataUrl": previewDataUrl');

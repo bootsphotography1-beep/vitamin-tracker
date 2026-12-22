@@ -110,6 +110,19 @@ function fill(label: string, value: string) {
   });
 }
 
+function healthCard() {
+  return document.querySelector<HTMLElement>('[data-testid="train-health-card"]')!;
+}
+function healthToggle() {
+  return document.querySelector<HTMLButtonElement>('[data-testid="train-health-toggle"]')!;
+}
+function healthPanel() {
+  return document.querySelector<HTMLElement>('[data-testid="train-health-panel"]')!;
+}
+async function toggleHealth() {
+  await act(async () => healthToggle().click());
+}
+
 describe("mobile workout sync", () => {
   it("lets a typed workout use the selected Health interval without creating a quick-log duplicate", async () => {
     setAppleHealthEnabled(true);
@@ -135,6 +148,7 @@ describe("mobile workout sync", () => {
     await mount();
     expect(native).not.toHaveBeenCalled();
     expect(requestAccess).not.toHaveBeenCalled();
+    await toggleHealth();
     await click("Connect");
     expect(requestAccess).toHaveBeenCalledOnce();
     expect(document.body.textContent).toContain("WHOOP");
@@ -148,7 +162,7 @@ describe("mobile workout sync", () => {
     expect(native).toHaveBeenLastCalledWith({ includeEnergy: false });
     expect(document.body.textContent).not.toContain("active kcal");
     await act(async () => { setAppleHealthReadOn("workouts", false); });
-    expect(document.body.textContent).toContain("Workout imports are off");
+    expect(document.body.textContent).toContain("Imports are off");
     expect(document.body.textContent).not.toContain("Trained today");
   });
 
@@ -156,6 +170,7 @@ describe("mobile workout sync", () => {
     setAppleHealthEnabled(true);
     native.mockResolvedValueOnce({ workouts: [] }).mockRejectedValueOnce(new Error("locked"));
     await mount();
+    await toggleHealth();
     expect(document.body.textContent).toContain("No workouts found");
     await click("Refresh");
     expect(document.body.textContent).toContain("Couldn’t read workouts");
@@ -224,5 +239,69 @@ describe("mobile workout sync", () => {
     expect(saved.sessions).toHaveLength(1);
     expect(saved.sessions[0].note).toBe("Felt easy");
     expect(saved.sessions[0].name).toBe(session.name);
+  });
+});
+
+describe("collapsible Apple Health card", () => {
+  it("is collapsed by default with aria-expanded=false and an inert panel", async () => {
+    setAppleHealthEnabled(true);
+    await mount();
+    expect(healthCard().dataset.open).toBe("false");
+    expect(healthToggle().getAttribute("aria-expanded")).toBe("false");
+    expect(healthPanel().hasAttribute("inert")).toBe(true);
+  });
+
+  it("shows the count of recent workouts in the header status line", async () => {
+    setAppleHealthEnabled(true);
+    await mount();
+    expect(document.body.textContent).toContain("1 recent workout");
+    expect(healthToggle().textContent).toContain("1 recent workout");
+  });
+
+  it("shows at most 3 rows, newest first, plus Refresh and All workouts when opened", async () => {
+    setAppleHealthEnabled(true);
+    const samples = [
+      { ...sample, id: "983A53C8-0000-4000-8000-000000000001", start: "2026-11-10T16:00:00Z", end: "2026-11-10T17:00:00Z", source: "WHOOP" },
+      { ...sample, id: "983A53C8-0000-4000-8000-000000000002", start: "2026-11-09T16:00:00Z", end: "2026-11-09T17:00:00Z", source: "Garmin" },
+      { ...sample, id: "983A53C8-0000-4000-8000-000000000003", start: "2026-11-08T16:00:00Z", end: "2026-11-08T17:00:00Z", source: "Fitbit" },
+      { ...sample, id: "983A53C8-0000-4000-8000-000000000004", start: "2026-11-07T16:00:00Z", end: "2026-11-07T17:00:00Z", source: "Apple Watch" },
+    ];
+    native.mockResolvedValueOnce({ workouts: samples });
+    await mount();
+    expect(healthToggle().textContent).toContain("4 recent workouts");
+    await toggleHealth();
+    const rows = document.querySelectorAll(".tr-health-panel .tr-health-row");
+    expect(rows).toHaveLength(3);
+    // Newest first: WHOOP (Nov 10), Garmin (Nov 9), Fitbit (Nov 8). Apple Watch (Nov 7) is cut.
+    expect(rows[0].textContent).toContain("WHOOP");
+    expect(rows[1].textContent).toContain("Garmin");
+    expect(rows[2].textContent).toContain("Fitbit");
+    expect(document.body.textContent).not.toContain("Apple Watch");
+    expect(document.body.textContent).toContain("Refresh");
+    expect(document.body.textContent).toContain("All workouts");
+  });
+
+  it("shows Not connected collapsed and a working Connect button when opened", async () => {
+    await mount();
+    expect(healthToggle().textContent).toContain("Not connected");
+    expect(healthPanel().hasAttribute("inert")).toBe(true);
+    await toggleHealth();
+    expect(healthPanel().hasAttribute("inert")).toBe(false);
+    await click("Connect");
+    expect(requestAccess).toHaveBeenCalledOnce();
+    expect(document.body.textContent).toContain("WHOOP");
+  });
+
+  it("toggling closed makes the panel inert again", async () => {
+    setAppleHealthEnabled(true);
+    await mount();
+    await toggleHealth();
+    expect(healthCard().dataset.open).toBe("true");
+    expect(healthToggle().getAttribute("aria-expanded")).toBe("true");
+    expect(healthPanel().hasAttribute("inert")).toBe(false);
+    await toggleHealth();
+    expect(healthCard().dataset.open).toBe("false");
+    expect(healthToggle().getAttribute("aria-expanded")).toBe("false");
+    expect(healthPanel().hasAttribute("inert")).toBe(true);
   });
 });

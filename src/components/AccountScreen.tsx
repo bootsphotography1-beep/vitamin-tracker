@@ -7,6 +7,7 @@ import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { DataExportPanel } from "./DataExportPanel";
 import { describeAdoptionLine, describeKeptCopies, describeSetAside, describeSync, syncProblem, SyncStatusPanel } from "./SyncStatus";
 import { eraseDeviceData, forgetDeletedAccountSyncState } from "./DeleteAccountSheet";
+import { usePremiumOptional } from "../state/PremiumContext";
 import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
 import { isOfferOpen } from "../lib/premiumOffer";
 import { defaultState } from "../lib/storage";
@@ -44,6 +45,8 @@ export function AccountScreen({ onOpenPremium, reload }: AccountScreenProps = {}
   const authRef = useRef(auth);
   authRef.current = auth;
 
+  // Nothing about buying Premium shows while there is nothing to claim or buy.
+  const onSale = Boolean(usePremiumOptional()?.paywallEnabled);
   const offerOpen = paywall ? paywall.isOfferOpen : isOfferOpen();
   const handleOpenPremium = onOpenPremium ?? (paywall ? () => paywall.openPaywall("account") : undefined);
 
@@ -154,7 +157,7 @@ export function AccountScreen({ onOpenPremium, reload }: AccountScreenProps = {}
             )}
           </MoCard>
         </MoSection>
-      ) : handleOpenPremium ? (
+      ) : handleOpenPremium && (offerOpen || onSale) ? (
         <MoSection label="Mike Premium" testId="account-premium-row">
           <MoCard>
             <MoRow icon="spark" title={offerOpen ? t("Claim free Premium") : "Mike Pro"}

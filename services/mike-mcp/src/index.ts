@@ -1,5 +1,5 @@
 /**
- * Mike Agent Connector: an MCP server (Streamable HTTP at /mcp, legacy SSE at /sse) behind OAuth 2.1 + PKCE with dynamic client
+ * Mike Agent Connector: an MCP server (Streamable HTTP at /mcp) behind OAuth 2.1 + PKCE with dynamic client
  * registration, so a person's own AI agent can log food into their Mike diary. The OAuth provider owns /authorize-parsing,
  * /token, /register and the /.well-known metadata; everything else is `defaultHandler` below.
  */
@@ -8,6 +8,8 @@ import { ALL_SCOPES, type Env, type GrantProps } from "./env";
 import { MikeMcpAgent } from "./mcp-agent";
 import { baseUrl, handleAuthorizeGet, handleAuthorizePost, handleCallback, handleProviderStart } from "./oauth/authorize";
 import { handleGrantsApi } from "./oauth/grants-api";
+import { pageResponse } from "./oauth/page";
+import { renderErrorPage } from "./ui";
 import { GrantVault } from "./vault";
 
 export { MikeMcpAgent, GrantVault };
@@ -37,7 +39,9 @@ const defaultHandler = {
     const path = url.pathname;
     try {
       if (path === "/authorize" && request.method === "GET") return await handleAuthorizeGet(request, env);
-      if ((path === "/authorize" || path.startsWith("/authorize/email/")) && request.method === "POST") return await handleAuthorizePost(request, env);
+      // /callback takes the POST too: after a provider sign-in the approve page is served from there, and a copy of it rendered
+      // before its form named /authorize posts back to its own address. The handler checks the cookie and CSRF token either way.
+      if ((path === "/authorize" || path === "/callback" || path.startsWith("/authorize/email/")) && request.method === "POST") return await handleAuthorizePost(request, env);
       const provider = /^\/authorize\/provider\/([a-z]+)$/.exec(path);
       if (provider && request.method === "GET") return await handleProviderStart(request, env, provider[1]);
       if (path === "/callback" && request.method === "GET") return await handleCallback(request, env);
@@ -47,11 +51,18 @@ const defaultHandler = {
       }
     } catch (error) {
       console.error("mike-mcp request error", error instanceof Error ? error.name : "unknown");
-      return new Response("Something went wrong.", { status: 500 });
+      return failure(request, 500, "Something went wrong.", { message: "Mike could not finish that. Go back to your AI app and try connecting again." });
     }
-    return new Response("Not found", { status: 404 });
+    if (path === "/sse") return new Response(`Connect to ${baseUrl(env, request)}/mcp instead.`, { status: 410 });
+    return failure(request, 404, "Not found", { title: "Page not found", message: "There is nothing at this address. The setup steps show the link to give your AI app." });
   },
 };
+
+/** A Mike page for a person in a browser; short plain text for every other caller. */
+function failure(request: Request, status: number, text: string, page: { title?: string; message: string }): Response {
+  if ((request.headers.get("accept") ?? "").includes("text/html")) return pageResponse(renderErrorPage(page), status);
+  return new Response(text, { status });
+}
 
 /** resourceMetadata.resource and the issuer are absolute URLs, so the provider is built per public origin (cached). */
 const providers = new Map<string, OAuthProvider<Env>>();
@@ -59,16 +70,15 @@ function providerFor(base: string): OAuthProvider<Env> {
   let p = providers.get(base);
   if (!p) {
     p = new OAuthProvider<Env>({
-      apiHandlers: {
-        "/mcp": MikeMcpAgent.serve("/mcp"),
-        "/sse": MikeMcpAgent.serveSSE("/sse"),
-      },
+      apiHandlers: { "/mcp": MikeMcpAgent.serve("/mcp") },
       defaultHandler,
       authorizeEndpoint: `${base}/authorize`,
       tokenEndpoint: `${base}/token`,
       clientRegistrationEndpoint: `${base}/register`,
       scopesSupported: [...ALL_SCOPES],
-      resourceMetadata: { resource: base, authorization_servers: [base], resource_name: "Mike food diary" },
+      // The exact URL people give their client. The MCP spec has clients ask for a token for that URL, and RFC 9728 has them check
+      // that the metadata names it; with the bare origin here, a client that does either is refused.
+      resourceMetadata: { resource: `${base}/mcp`, authorization_servers: [base], resource_name: "Mike food diary" },
       accessTokenTTL: ACCESS_TOKEN_TTL_SECONDS,
       refreshTokenIdleTTL: 60 * 60 * 24 * 90,
       tokenExchangeCallback,
@@ -85,7 +95,15 @@ export default {
     // awake. Clients only need POST (and DELETE, to end a session), so an authorised GET gets 405 with the Allow header, which the
     // MCP spec allows. An unauthenticated GET still goes to the provider, so the 401 discovery challenge is unchanged.
     if (request.method === "GET" && url.pathname === "/mcp" && request.headers.has("authorization")) {
-      return Promise.resolve(new Response("Method Not Allowed", { status: 405, headers: { allow: "POST, DELETE" } }));
+      const origin = request.headers.get("origin"); // this answer skips the provider, which adds CORS to all of its own
+      const cors: Record<string, string> = origin ? { "access-control-allow-origin": origin, vary: "Origin" } : {};
+      return Promise.resolve(new Response("Method Not Allowed", { status: 405, headers: { allow: "POST, DELETE", ...cors } }));
+    }
+    // The provider serves this metadata only at the address that ends in the resource's path. The MCP spec also lets clients look at
+    // the root, and some look nowhere else.
+    if (url.pathname === "/.well-known/oauth-protected-resource") {
+      url.pathname += "/mcp";
+      request = new Request(url, request);
     }
     return providerFor(baseUrl(env, request)).fetch(request, env, ctx);
   },

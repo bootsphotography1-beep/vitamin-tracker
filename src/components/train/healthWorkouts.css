@@ -1,20 +1,85 @@
-.tr .tr-health { padding-block: 6px 14px; }
-.tr-health .tr-between b { font-size: 17px; font-weight: 700; }
-.tr-health .tr-between button, .tr-health-row .tr-accent { font-size: 14px; }
+/* Hub card: collapsible Apple Health section. Card padding is 0; the header
+   toggle and panel body own their spacing so the grid row never jumps. */
+.tr .tr-health { padding: 0; }
+
+/* Header toggle — same height and rhythm as neighbouring .tr-line cards. */
+.tr-health-toggle {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; min-height: 60px;
+  padding: 10px 16px;
+  text-align: left;
+  font-size: 16px; font-weight: 600;
+  color: inherit;
+}
+.tr-health-heading { flex: 1; min-width: 0; }
+.tr-health-heading small { margin-top: 2px; }
+.tr-health-chevron {
+  flex: none; color: var(--tr-faint);
+  transition: transform 320ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+.tr-health[data-open="true"] .tr-health-chevron { transform: rotate(180deg); }
+
+/* Collapsible panel: grid rows 0fr<->1fr plus content fade and 6px rise. */
+.tr-health-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 320ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+.tr-health[data-open="true"] .tr-health-panel { grid-template-rows: 1fr; }
+.tr-health-panel-clip { overflow: hidden; min-height: 0; }
+.tr-health-panel-body {
+  padding: 0 16px 14px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 320ms cubic-bezier(0.65, 0, 0.35, 1), transform 320ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+.tr-health[data-open="true"] .tr-health-panel-body { opacity: 1; transform: none; }
+
+/* Explanatory note, shown only for connect / off / error / empty states. */
+.tr-health-note { display: block; padding: 2px 0 10px; }
+
+/* Rows inside the hub card: no tr-in pop, separated by the 1px rule. */
+.tr .tr-health .tr-health-row {
+  animation: none;
+  border-top: 1px solid var(--tr-line);
+  margin-top: 0;
+  padding-block: 12px;
+}
+
+/* Footer: action button left, All workouts right. Both at least 44px. */
+.tr-health-footer {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid var(--tr-line);
+  padding-top: 2px;
+}
+.tr-health-footer button { min-height: 44px; font-size: 14px; }
+.tr-health-footer .tr-health-all {
+  width: auto; padding-top: 0;
+  border-top: none; margin-top: 0;
+  font-size: 15px; font-weight: 600;
+}
+
+/* Shared row styles — also used by PastLifts (.tr-health-history),
+   Today (.tr-health-today) and EditSession (.tr-edit-sticky). */
 .tr-health-row { width: 100%; text-align: left; overflow-wrap: anywhere; }
 .tr .tr-health-row { justify-content: space-between; padding-block: 12px 2px; }
-.tr-health .tr-health-row, .tr-health-all { border-top: 1px solid var(--tr-line); margin-top: 12px; }
 .tr-health-row strong { display: block; margin: 3px 0; font-size: 17px; }
-.tr-health-row .tr-accent { display: block; margin-top: 6px; }
+.tr-health-row .tr-accent { display: block; margin-top: 6px; font-size: 14px; }
 .tr-health-row svg { color: var(--tr-muted); }
-.tr .tr-health-all { width: 100%; padding-top: 10px; font-size: 15px; font-weight: 600; }
 .tr-health-history { margin-bottom: 12px; }
 .tr-health-history .tr-health-row { padding: 0; }
 .tr-health-today { padding: 13px 16px; background: var(--tr-card); border-radius: 20px; overflow-wrap: anywhere; }
 .tr-health-today small { margin-top: 3px; }
 .tr-edit-add { margin-top: 14px; }
 .tr-edit-sticky small { text-align: center; margin-bottom: 8px; }
-.tr-health, .tr-health-row, .tr-health-today, .tr-edit-sticky small { animation: tr-in 240ms var(--tr-ease) both; }
+
+/* Entry animation only outside the hub card; rows inside it are revealed by
+   the panel's grid transition instead of popping in. */
+.tr-health-history .tr-health-row, .tr-health-today, .tr-edit-sticky small { animation: tr-in 240ms var(--tr-ease) both; }
 @media (prefers-reduced-motion: reduce) {
-  .tr-health, .tr-health-row, .tr-health-today, .tr-edit-sticky small { animation: tr-fade 150ms ease-in-out both; }
+  .tr-health-history .tr-health-row, .tr-health-today, .tr-edit-sticky small { animation: tr-fade 150ms ease-in-out both; }
+  .tr-health-panel { transition: none; }
+  .tr-health-panel-body { transform: none; transition: opacity 140ms linear; }
+  .tr-health-chevron { transition: none; }
 }

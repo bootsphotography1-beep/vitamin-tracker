@@ -7,7 +7,8 @@ import { coachEnabled } from "../../lib/mikeFeatures";
 import { Burst } from "./shared";
 import { WorkoutMuscleMap } from "./MuscleMap";
 import { Icon } from "../ui/Icon";
-import { useExitGhost } from "../motion/exitGhost";
+import { useEffect, useState } from "react";
+import { usePresence } from "../motion/usePresence";
 import type { Exercise, MuscleGroup, WorkoutSession } from "../../lib/train/types";
 import { sessionMinutes } from "../../lib/train/stats";
 
@@ -36,7 +37,20 @@ function isLiveSession(s: WorkoutSession | undefined): s is WorkoutSession {
 export function Completion() {
   const t = useT();
   const {data,premium,show,page}=useTraining();
-  const exit = useExitGhost<HTMLDivElement>("page", { scrollContainer: ".tr-scroll" });
+  const [open, setOpen] = useState(true);
+  const { panelRef, phase } = usePresence(open, () => show(null));
+  const dismiss = () => setOpen(false);
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector(".tr-sheet,dialog[open]")) dismiss();
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, []);
+  const modal = {
+    ref: panelRef, className: "tr tr-full tr-completion", "data-state": phase,
+    ...(!open ? { inert: "" } : {}),
+  };
   const coaching=coachEnabled() && premium && data.settings.enabled;
 
   // The most recent live session: skip deleted or still-open ones so an emptied
@@ -49,13 +63,13 @@ export function Completion() {
   const resolveExercise = (id: string): Exercise | undefined => byId.get(id) ?? customById.get(id);
 
   if (!session) {
-    return <div ref={exit} className="tr tr-full tr-completion" role="dialog" aria-modal="true" aria-label={t("Workout summary")}>
-      <button className="tr-back" aria-label={t("Close")} onClick={()=>show(null)}><Icon name="close" size={24}/></button>
+    return <div {...modal} role="dialog" aria-modal="true" aria-label={t("Workout summary")}>
+      <button className="tr-back" aria-label={t("Close")} onClick={dismiss}><Icon name="close" size={24}/></button>
       <div className="tr-scroll tr-center">
         <h1>{t("Workout completed")}</h1>
         <p>{t("No finished workout to summarise yet.")}</p>
       </div>
-      <button className="tr-primary" onClick={()=>show(null)}>{t("Done")}</button>
+      <button className="tr-primary" onClick={dismiss}>{t("Done")}</button>
     </div>;
   }
 
@@ -75,19 +89,35 @@ export function Completion() {
   const title=t("{count, plural, one {# new record} other {# new records}}", { count: records.length });
   const back=page==="records";
   const setCount = session.exercises.flatMap(e=>e.sets).length;
-  const meta = back
-    ? t("{name} · {tier}", { name, tier })
-    : session.untimed
+  const meta = session.untimed
       ? t("{name} · {setCount, plural, one {# set} other {# sets}} · {tier}", { name, setCount, tier })
       : t("{name} · {duration, plural, one {# min} other {# min}} · {setCount, plural, one {# set} other {# sets}} · {tier}", { name, duration, setCount, tier });
-  return <div ref={exit} className="tr tr-full tr-completion" role="dialog" aria-modal="true" aria-label={back?title:t("Workout completed")}>
-    {!back && <Burst/>}
-    <button className="tr-back" aria-label={back?t("Back"):t("Close")} onClick={()=>show(back?"summary":null)}><Icon name={back?"chevronLeft":"close"} size={24}/></button>
-    <div className="tr-scroll tr-center" key={page}>
-      {back && <span className="tr-tile tr-green"><Icon name="trophy" size={24}/></span>}
-      <h1>{back ? title : t("Workout completed")}</h1>
-      <p>{meta}</p>
-      {back ? <>
+  return <div {...modal} role="dialog" aria-modal="true" aria-label={back?title:t("Workout completed")}>
+    <Burst/>
+    <button className="tr-back" aria-label={back?t("Back"):t("Close")} onClick={back ? () => show("summary") : dismiss}><Icon name={back?"chevronLeft":"close"} size={24}/></button>
+    <div className="tr-completion-pages">
+      <div className="tr-scroll tr-center" {...(back ? { inert: "", "aria-hidden": true } : {})}>
+        <h1>{t("Workout completed")}</h1>
+        <p>{meta}</p>
+        <article className="tr-card tr-body tr-mmap" data-testid="workout-muscle-map"><h3>{t("Muscles worked")}</h3><WorkoutMuscleMap session={session}/><small>{[...worked].map(m=>t(MUSCLE_LABELS[m])).join(", ")}</small></article>
+        {coaching && <NutritionReview/>}
+        {records.length ? (
+          <button className="tr-card tr-line" onClick={()=>show("records")}>
+            <span className="tr-tile tr-green"><Icon name="trophy"/></span>
+            <span>{title}<small>{formatList([...new Set(records.map(r=>r.kind==="volume"?t("Most volume"):t("Heaviest weight")))])}</small></span>
+            <Icon name="chevronRight"/>
+          </button>
+        ) : (
+          <div className="tr-card tr-line" role="note" data-testid="no-records-note">
+            <span className="tr-tile tr-green"><Icon name="trophy"/></span>
+            <span>{t("No new records today")}</span>
+          </div>
+        )}
+      </div>
+      {records.length > 0 && <div className="tr-scroll tr-center tr-records" {...(!back ? { inert: "", "aria-hidden": true } : {})}>
+        <span className="tr-tile tr-green"><Icon name="trophy" size={24}/></span>
+        <h1>{title}</h1>
+        <p>{t("{name} · {tier}", { name, tier })}</p>
         {records.map(r=>{
           const unit=r.set.load!.unit;
           const value=(n:number)=>number(n,unit==="lb")+" "+unit;
@@ -103,23 +133,8 @@ export function Completion() {
           </article>;
         })}
         <p>{t("Volume is weight × reps for one set or the total across your working sets for that exercise.")}</p>
-      </> : <>
-        <article className="tr-card tr-body tr-mmap" data-testid="workout-muscle-map"><h3>{t("Muscles worked")}</h3><WorkoutMuscleMap session={session}/><small>{[...worked].map(m=>t(MUSCLE_LABELS[m])).join(", ")}</small></article>
-        {coaching && <NutritionReview/>}
-        {records.length ? (
-          <button className="tr-card tr-line" onClick={()=>show("records")}>
-            <span className="tr-tile tr-green"><Icon name="trophy"/></span>
-            <span>{title}<small>{formatList([...new Set(records.map(r=>r.kind==="volume"?t("Most volume"):t("Heaviest weight")))])}</small></span>
-            <Icon name="chevronRight"/>
-          </button>
-        ) : (
-          <div className="tr-card tr-line" role="note" data-testid="no-records-note">
-            <span className="tr-tile tr-green"><Icon name="trophy"/></span>
-            <span>{t("No new records today")}<small>{t("Keep building at your own pace.")}</small></span>
-          </div>
-        )}
-      </>}
+      </div>}
     </div>
-    <button className="tr-primary" onClick={()=>show(!back && records.length?"records":null)}>{!back && records.length?t("Next"):t("Done")}</button>
+    <button className="tr-primary" onClick={dismiss}>{t("Done")}</button>
   </div>;
 }

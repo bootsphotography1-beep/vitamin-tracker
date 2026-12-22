@@ -107,7 +107,8 @@ describe("implausible energy is blocked, not shown", () => {
     expect(mapFdcSearchItem(item(2, 10000) as never)).toBeNull();
     expect(mapFdcSearchItem(item(3, 929) as never)?.per100g.energy).toBe(929); // real shortening, label rounding
     expect(MAX_KCAL_PER_100G_ONLINE).toBe(1000);
-    expect(mapOpenFoodFactsItem({ code: "0000000000017", product_name: "Odd", nutriments: { "energy-kcal_100g": 16500, proteins_100g: 1 } } as never)).toBeNull();
+    expect(mapOpenFoodFactsItem({ code: "0000000000017", product_name: "Odd", nutriments: { "energy-kcal_100g": 16500 } })).toBeNull();
+    expect(mapOpenFoodFactsItem({ code: "0000000000017", product_name: "Odd", nutriments: { "energy-kcal_100g": 16500, proteins_100g: 1 } })?.per100g.energy).toBe(4);
     expect(mapOpenFoodFactsItem({ code: "0000000000017", product_name: "Fine", nutriments: { "energy-kcal_100g": 120, proteins_100g: 1 } } as never)?.per100g.energy).toBe(120);
   });
 });

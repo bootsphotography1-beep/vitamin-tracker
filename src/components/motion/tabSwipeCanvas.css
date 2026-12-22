@@ -15,6 +15,19 @@
 
 .mike-pager-neighbor {
   background: transparent;
+  will-change: transform, opacity;
+}
+
+/* Train has no header strip, so its page starts higher than the others and
+ * brings its own gutters. The preview stands exactly where the page will land:
+ * beside the scroller rather than in it, over the header, with the same fade
+ * at the dock. */
+.phone-shell > .mike-refresh-surface { position: relative; }
+.mike-pager-neighbor[data-full] {
+  z-index: 11;
+  padding: 0;
+  -webkit-mask-image: var(--page-mask);
+  mask-image: var(--page-mask);
 }
 
 /* Tab page roots inside the peeking neighbor keep the shared ground too,

@@ -1,3 +1,4 @@
+import { SetNumber, useSetTypeMenu } from "./SetType";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { t, useT } from "../../i18n";
 import { PillTabs } from "./PillTabs";
@@ -13,7 +14,6 @@ import { ExercisePicker } from "./Exercises";
 import { ExerciseThumb } from "./ExerciseThumb";
 import { useTrainNav } from "./nav";
 import { Sheet } from "./shared";
-import { UnitSwitch } from "./UnitSwitch";
 import { createWeightSwitcher } from "./unitSwitchModel";
 import { useTraining } from "./TrainingContext";
 import "./plans.css";
@@ -250,6 +250,16 @@ function clonePlan(plan: CustomPlan): CustomPlan {
   return JSON.parse(JSON.stringify(plan)) as CustomPlan;
 }
 
+/** The editor always shows the unit from Settings; a plan typed in the other
+ *  one is converted when it opens and stays as it was unless it is saved. */
+function planInUnit(plan: CustomPlan, unit: WeightUnit): CustomPlan {
+  if (plan.unit === unit) return plan;
+  const convertWeight = createWeightSwitcher();
+  return { ...plan, unit, exercises: plan.exercises.map(ex => ({
+    ...ex, sets: ex.sets.map(s => ({ ...s, weight: convertWeight(s.id, { weight: s.weight, unit: plan.unit }, unit) })),
+  })) };
+}
+
 function formatRest(raw: string): string {
   const digits = raw.replace(/\D/g, "").slice(-4);
   return digits.length < 3 ? digits : digits.slice(0, -2) + ":" + digits.slice(-2);
@@ -283,8 +293,8 @@ export function PlanEditorPage() {
   const existing = id ? data.plans.find(p => p.id === id) : undefined;
   const missing = !!id && !existing;
 
-  const [plan, setPlan] = useState<CustomPlan>(() => existing ? clonePlan(existing) : newPlan(data.settings.unit));
-  const [switchWeight] = useState(createWeightSwitcher);
+  const setMenu = useSetTypeMenu();
+  const [plan, setPlan] = useState<CustomPlan>(() => existing ? planInUnit(clonePlan(existing), data.settings.unit) : newPlan(data.settings.unit));
   const [pickerOpen, setPickerOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [openNotes, setOpenNotes] = useState<Record<string, boolean>>({});
@@ -300,12 +310,6 @@ export function PlanEditorPage() {
   const cardRefs = useRef(new Map<string, HTMLElement>());
 
   const applyDrag = (next: DragState | null) => { dragRef.current = next; setDrag(next); };
-
-  const inUnit = (ex: PlanExercise, from: WeightUnit, to: WeightUnit): PlanExercise => ({
-    ...ex, sets: ex.sets.map(s => ({ ...s, weight: switchWeight(s.id, { weight: s.weight, unit: from }, to) })),
-  });
-  const switchUnit = (to: WeightUnit) =>
-    setPlan(p => ({ ...p, unit: to, exercises: p.exercises.map(ex => inUnit(ex, p.unit, to)) }));
 
   const updateExercise = useCallback((exerciseId: string, fn: (e: PlanExercise) => PlanExercise) => {
     setPlan(p => ({ ...p, exercises: p.exercises.map(e => e.id === exerciseId ? fn(e) : e) }));
@@ -341,7 +345,6 @@ export function PlanEditorPage() {
 
   const removeExercise = (exercise: PlanExercise, index: number) => {
     const wasExpanded = !!expandedIds[exercise.id];
-    const unitThen = plan.unit;
     setPlan(p => ({ ...p, exercises: p.exercises.filter(e => e.id !== exercise.id) }));
     setExpandedIds(s => { const next = { ...s }; delete next[exercise.id]; return next; });
     editorToast.current = true;
@@ -352,7 +355,7 @@ export function PlanEditorPage() {
         if (wasExpanded) setExpandedIds(s => ({ ...s, [exercise.id]: true }));
         setPlan(p => {
           const exercises = [...p.exercises];
-          exercises.splice(Math.min(Math.max(index, 0), exercises.length), 0, inUnit(exercise, unitThen, p.unit));
+          exercises.splice(Math.min(Math.max(index, 0), exercises.length), 0, exercise);
           return { ...p, exercises };
         });
       },
@@ -484,10 +487,6 @@ export function PlanEditorPage() {
         value={plan.name} onChange={e => setPlan(p => ({ ...p, name: e.target.value }))} />
       <input className="tr-plan-name-input" aria-label={t("Plan notes")} placeholder={t("Notes (optional)")}
         value={plan.note ?? ""} onChange={e => setPlan(p => ({ ...p, note: e.target.value }))} />
-      <div className="tr-plan-unitrow">
-        <span>{t("Weight unit")}</span>
-        <UnitSwitch value={plan.unit} onChange={switchUnit} label={t("Weight unit")} />
-      </div>
 
       {!plan.exercises.length ? (
         <section className="tr-card tr-plan-first">
@@ -559,7 +558,16 @@ export function PlanEditorPage() {
               </div>
               {exercise.sets.map((set, setIndex) => (
                 <div className="tr-plan-setrow" key={set.id}>
-                  <span className="tr-plan-setno">{setIndex + 1}</span>
+                  <SetNumber index={setIndex + 1} kind={set.kind} onClick={() => setMenu.open({
+                    kind: set.kind,
+                    change: kind => updateExercise(exercise.id, ex => ({
+                      ...ex, sets: ex.sets.map(s => s.id === set.id ? { ...s, kind } : s),
+                    })),
+                    remove: () => {
+                      haptic("warning");
+                      updateExercise(exercise.id, ex => ({ ...ex, sets: ex.sets.filter(s => s.id !== set.id) }));
+                    },
+                  })}/>
                   <label className="tr-plan-field">
                     <input aria-label={t("Weight for {name} set {number}", { name, number: setIndex + 1 })} inputMode="decimal"
                       value={set.weight} placeholder="0"
@@ -638,6 +646,7 @@ export function PlanEditorPage() {
       )}
     </div>
 
+    {setMenu.sheet}
     <Sheet open={pickerOpen} close={() => setPickerOpen(false)} label={t("Add exercise")}>
       <ExercisePicker confirmAdd={addExercises} onClose={() => setPickerOpen(false)} />
     </Sheet>

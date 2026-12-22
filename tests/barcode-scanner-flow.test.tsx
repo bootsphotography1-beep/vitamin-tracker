@@ -57,9 +57,9 @@ describe("barcode scanner resolution flow", () => {
     },
   );
 
-  it("uses kJ nutrition when OFF has no kcal value and preserves unknown energy", () => {
+  it("uses kJ nutrition when OFF has no kcal value and estimates from reported grams otherwise", () => {
     expect(mapOpenFoodFactsItem({ code: "012345678905", product_name: "Snack", nutriments: { energy_100g: 418.4 } })?.per100g.energy).toBe(100);
-    expect(mapOpenFoodFactsItem({ code: "012345678905", product_name: "Snack", nutriments: { proteins_100g: 1 } })?.per100g.energy).toBeUndefined();
+    expect(mapOpenFoodFactsItem({ code: "012345678905", product_name: "Snack", nutriments: { proteins_100g: 1 } })?.per100g.energy).toBe(4);
   });
 
   it("queries all verified UPC, EAN and GTIN spellings", async () => {

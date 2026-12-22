@@ -269,13 +269,12 @@ describe("MTG-98 · compact Your usual row", () => {
     expect(row).not.toBeNull();
     const badge = row.querySelector(".search-usual-badge")!;
     expect(badge.textContent).toBe("Your usual");
-    // Inside the existing second line, first, so it never wraps onto a line of its own.
-    expect(badge.parentElement?.classList.contains("ins-result-sub")).toBe(true);
+    // Inside the row's badge line, first, so it never wraps onto a line of its own.
+    expect(badge.parentElement?.classList.contains("orb-result-badges")).toBe(true);
     expect(badge.parentElement?.firstElementChild).toBe(badge);
     const why = row.querySelector(".search-usual-why")!;
     expect(why.textContent).toBe('Picked 2 times for "93 lean beef"');
     expect(why.classList.contains("sr-only")).toBe(true);
-    expect(badge.getAttribute("title")).toBe('Picked 2 times for "93 lean beef"');
   });
 
   it("glides re-ordered rows from where they were, and leaves a whole new list alone", () => {
@@ -327,6 +326,9 @@ describe("MTG-98 · stylesheets", () => {
   });
 
   it("keeps the Your usual chip one line tall", () => {
+    // The phone Orbit row and the (unchanged) onboarding draft row both keep the chip 17px tall.
+    const orbitCss = read("src/styles/orbit-search.css");
+    expect(orbitCss).toMatch(/\.search-usual-badge\.search-usual-badge \{[^}]*height: 17px;[^}]*font: 600 11px\/17px/);
     expect(searchCss).toMatch(/\.search-usual-badge\.search-usual-badge \{[^}]*height: 17px;[^}]*font: 600 11px\/17px/);
     expect(searchCss).toMatch(/\.search-usual-why\.sr-only \{[^}]*position: absolute;/);
   });

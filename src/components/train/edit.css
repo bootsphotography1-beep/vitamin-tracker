@@ -18,7 +18,6 @@
 .tr-edit-rowwrap[data-leaving="true"] { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
 .tr-edit-row-enter .tr-edit-rowwrap-in { animation: tr-edit-row-in 210ms var(--tr-ease); }
 @keyframes tr-edit-row-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
-.tr-edit-setno { text-align: center; font-size: 15px; font-weight: 550; color: var(--tr-muted); }
 .tr-edit-field { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 10px; border-radius: 12px; background: var(--tr-field); color: var(--tr-muted); transition: box-shadow 160ms var(--tr-ease); min-width: 0; }
 .tr-edit-field:focus-within { box-shadow: inset 0 0 0 1.5px var(--tr-ink); }
 .tr-edit-field input { flex: 1; min-width: 0; width: 100%; height: 100%; padding: 0; background: transparent; border-radius: 0; font: 600 16px Inter, sans-serif; text-align: left; color: var(--tr-ink); }
@@ -34,9 +33,6 @@
 .tr-edit-meta { margin-top: 14px; }
 .tr-edit-name-input { width: 100%; margin-top: 8px; min-height: 52px; border-radius: 14px; font-size: 16px; font-weight: 550; }
 .tr-edit-name-input::placeholder { color: var(--tr-faint); font-weight: 450; }
-.tr-edit-unitrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; min-height: 44px; }
-.tr-edit-unitrow > span { font-size: 15px; font-weight: 600; color: var(--tr-ink); }
-.tr-edit-unitrow .tr-unitswitch { width: 160px; flex: none; }
 
 /* Pinned save bar: sticky like the detail page's copy bar, fading into the page. */
 .tr-edit-sticky { position: sticky; bottom: 0; z-index: 2; flex: none; padding: 24px 0 calc(var(--safe-bottom, 0px) + 10px);

@@ -10,7 +10,7 @@
 
 "NSHealthShareUsageDescription" = "Mike liest aus Apple Health deinen aktiven Energieverbrauch, deinen Ruheenergieverbrauch, deine Trainings, dein Körpergewicht, deine Schlafanalyse, deine Herzfrequenz und deinen Blutzucker, um deinen täglichen Kalorienverbrauch, deinen Gewichtsverlauf, deine Schlafdauer und Herzfrequenz im Schlaf, deine Glukosewerte neben den erfassten Mahlzeiten sowie Aktivitätsübersichten anzuzeigen. Während eines Trainings kann Mike die Herzfrequenz nutzen, um Sätze während der Erholung automatisch zu erfassen. Deine Gesundheitsdaten bleiben auf deinem iPhone und werden niemals für Werbung verwendet.";
 
-"NSHealthUpdateUsageDescription" = "Mike speichert deine erfassten Mahlzeiten (Nahrungsenergie, Protein, Kohlenhydrate und Fett) optional in Apple Health, wenn du „Mahlzeiten in Apple Health sichern“ aktivierst.";
+"NSHealthUpdateUsageDescription" = "Mike speichert deine erfassten Mahlzeiten (Nahrungsenergie, Protein, Kohlenhydrate und Fett) und das von dir erfasste Wasser optional in Apple Health. Du kannst beides jederzeit wieder deaktivieren.";
 
 "NSMicrophoneUsageDescription" = "Mike hört über das Mikrofon zu, wenn du auf „Sprechen“ tippst, damit du Mahlzeiten per Sprache erfassen kannst.";
 

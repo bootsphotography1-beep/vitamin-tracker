@@ -1,0 +1,33 @@
+/* Shared by the sheet and the compact set column, including checked rows. */
+.tr [data-kind="working"] { --set-color: light-dark(#087544,#51da96); }
+.tr [data-kind="warmup"] { --set-color: light-dark(#ab5100,#ffae50); }
+.tr [data-kind="drop"] { --set-color: light-dark(#175dc6,#6eafff); }
+.tr [data-kind="failure"] { --set-color: light-dark(#b31766,#ff76b7); }
+.tr [data-kind="myo-reps"] { --set-color: light-dark(#7036c6,#be95ff); }
+.tr [data-kind="rest-pause"] { --set-color: light-dark(#006f79,#4dd9df); }
+.tr [data-kind="delete"] { --set-color: var(--tr-red); }
+
+.tr .tr-kind-trigger { font-size: 15px; font-weight: 600; border-radius: 10px; }
+.tr .tr-kind-icon {
+  display: inline-grid; place-items: center; flex: none;
+  width: 28px; height: 28px; border-radius: 9px;
+  color: var(--set-color); background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.tr.tr-sheet.mike-motion-sheet-root:has(.tr-kind-menu) {
+  --mike-motion-ease-out: cubic-bezier(.65,0,.35,1);
+  --mike-motion-sheet-open: 310ms;
+  --mike-motion-sheet-close: 270ms;
+  --mike-motion-scrim-open: 310ms;
+  --mike-motion-scrim-close: 270ms;
+  --mike-motion-sheet-scrim: rgb(0 0 0 / .46);
+}
+.tr .tr-kind-menu h2 { font-size: 22px; line-height: 28px; margin: 0 10px 14px; }
+.tr .tr-kind-menu button {
+  width: 100%; min-height: 52px; padding: 6px 12px; justify-content: flex-start;
+  gap: 13px; border-radius: 15px; font-size: 16px; font-weight: 550; text-align: left;
+}
+.tr .tr-kind-menu .tr-kind-icon { width: 34px; height: 34px; border-radius: 11px; }
+.tr-kind-menu button[aria-pressed="true"] { background: color-mix(in srgb, var(--set-color) 10%, transparent); }
+.tr-kind-menu button > svg { margin-inline-start: auto; color: var(--set-color); }
+.tr-kind-menu [role="separator"] { height: 1px; background: var(--tr-line); margin: 8px 12px; }
+.tr .tr-kind-menu button[data-kind="delete"] { color: var(--tr-red); }

@@ -1,0 +1,387 @@
+/* The Water widget (Today): one-tap logging against a daily goal.
+ * Only transform and opacity move, so the iOS WebView composites every
+ * animation. The easing is the app-wide S-curve. */
+
+.tw-card.tw-water {
+  --water: #2f7e9e;
+  --water-on: #ffffff;
+  --water-ease: cubic-bezier(0.65, 0, 0.35, 1);
+  transition: transform 160ms var(--tw-ease-out, ease), background-color 320ms var(--water-ease);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tw-card.tw-water {
+    --water: #7cc0da;
+    --water-on: #0d0d0d;
+  }
+}
+
+:root[data-theme="dark"] .tw-card.tw-water {
+  --water: #7cc0da;
+  --water-on: #0d0d0d;
+}
+
+/* Completed: a soft water tint over the card colour, eased. Text keeps the
+ * card's own ink, so contrast is unchanged. */
+.tw-card.tw-water[data-complete="true"] {
+  background: color-mix(in srgb, var(--water) 10%, var(--v7-card, #f6f6f6));
+}
+
+/* The head's settings button: a small disc whose hit area grows to 44 pt
+ * without enlarging the head row. */
+.tw-water-settings {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: -6px -8px -6px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--v7-ink-3, #666666);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 160ms ease, transform 140ms var(--water-ease);
+}
+
+.tw-water-settings::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+.tw-water-settings:active {
+  transform: scale(0.9);
+  background: var(--v7-hover, #ededed);
+}
+
+/* The main line. Medium keeps number, goal text and check on one row (the
+ * check last); a small square stacks the goal text under the number so a
+ * four-digit total never wraps and Today never jumps. */
+.tw-water-main {
+  column-gap: 5px;
+  row-gap: 2px;
+}
+
+.tw-water-lead {
+  display: inline-flex;
+  align-items: center;
+  column-gap: 6px;
+  min-width: 0;
+}
+
+.tw-card.tw-water[data-size="medium"] .tw-water-lead {
+  display: contents;
+}
+
+.tw-card.tw-water[data-size="medium"] .tw-water-goal {
+  order: 2;
+}
+
+.tw-card.tw-water[data-size="medium"] .tw-water-check {
+  order: 3;
+}
+
+.tw-card.tw-water[data-size="small"] .tw-water-main {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* The goal text and "Goal met" share one grid cell, so the line keeps the
+ * wider of the two in both states and only the opacity cross-fades. */
+.tw-water-goal {
+  display: inline-grid;
+}
+
+.tw-water-goal-text {
+  grid-area: 1 / 1;
+  color: var(--v7-ink-2, #4d4d4d);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+  transition: opacity 320ms var(--water-ease);
+}
+
+.tw-water-goal-text[data-hidden] {
+  opacity: 0;
+}
+
+/* The completed check: a 20 px badge whose tick draws itself. It is always
+ * mounted (space reserved), so the line never changes size between states. */
+.tw-water-check {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  width: 20px;
+  height: 20px;
+  opacity: 0;
+  transition: opacity 320ms var(--water-ease);
+}
+
+.tw-water-check[data-complete="true"] {
+  opacity: 1;
+}
+
+.tw-water-check-disc {
+  fill: var(--water);
+}
+
+.tw-water-check-mark {
+  stroke: var(--water-on);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.tw-water[data-animated="true"] .tw-water-check-mark {
+  transition: stroke-dashoffset 260ms var(--water-ease);
+}
+
+.tw-water-check[data-complete="true"] .tw-water-check-mark {
+  stroke-dashoffset: 0;
+}
+
+/* The progress track: a full-width rounded fill slides inside an
+ * overflow-hidden track, so its right end stays round while moving. */
+.tw-water-track {
+  position: relative;
+  display: block;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--mike-track, var(--v7-pill, #f0f0f0));
+  overflow: hidden;
+}
+
+.tw-water-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--water);
+}
+
+/* No pop on first mount: the fill renders at its value, then animates. */
+.tw-water[data-animated="true"] .tw-water-fill {
+  transition: transform 520ms var(--water-ease);
+}
+
+/* Quick adds: water-tinted pills, so the progress bar stays the one solid colour. Neutral once the goal is met. */
+.tw-water-adds {
+  display: flex;
+  gap: 8px;
+}
+
+.tw-water-add {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--water) 20%, transparent);
+  color: var(--v7-ink, #000000);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 320ms var(--water-ease), color 320ms var(--water-ease),
+    border-color 320ms var(--water-ease), transform 140ms var(--water-ease), opacity 200ms ease;
+}
+
+.tw-water-add:active {
+  transform: scale(0.96);
+}
+
+.tw-water-add:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tw-water[data-complete="true"] .tw-water-add {
+  background: var(--v7-pill, #f0f0f0);
+  border-color: var(--v7-rule, #e2e2e2);
+  color: var(--v7-ink-2, #4d4d4d);
+}
+
+/* A small square fits head, number, track and one button at 160 px. */
+.tw-card.tw-water[data-size="small"] {
+  gap: 4px;
+  padding: 8px 12px 9px;
+}
+
+.tw-card.tw-water[data-size="small"] .tw-big-num {
+  font-size: 30px;
+}
+
+.tw-card.tw-water[data-size="small"] .tw-water-goal-text {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* ---------- the settings sheet ---------- */
+
+.tw-water-health { margin-top: 12px; border-radius: 18px; overflow: hidden; }
+.tw-water-health:empty { display: none; }
+
+.tw-water-goal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 4px;
+}
+
+.tw-water-goal-label {
+  color: var(--v7-ink, #000000);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.tw-water-stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tw-water-step {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--v7-rule, #e2e2e2);
+  border-radius: 50%;
+  background: var(--v7-pill, #f0f0f0);
+  color: var(--v7-ink, #000000);
+  cursor: pointer;
+  transition: transform 140ms var(--water-ease), background-color 160ms ease;
+}
+
+.tw-water-step:active {
+  transform: scale(0.9);
+}
+
+.tw-water-goal-value {
+  min-width: 76px;
+  color: var(--v7-ink, #000000);
+  font-family: var(--v7-num, inherit);
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tw-water-units {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--v7-pill, #f0f0f0);
+}
+
+.tw-water-unit {
+  flex: 1 1 0;
+  min-width: 64px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--v7-ink-2, #4d4d4d);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 220ms var(--water-ease), color 200ms ease;
+}
+
+.tw-water-unit[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--v7-ink, #000000) 14%, var(--v7-pill, #f0f0f0));
+  color: var(--v7-ink, #000000);
+}
+
+.tw-water-empty {
+  margin: 18px 4px;
+  color: var(--v7-ink-3, #666666);
+  font-size: 14px;
+}
+
+.tw-water-logs {
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0 0;
+  padding: 0 0 calc(env(safe-area-inset-bottom, 0px) + 12px);
+  list-style: none;
+}
+
+.tw-water-log {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--v7-rule, #e2e2e2);
+}
+
+.tw-water-log-time {
+  flex: 1;
+  color: var(--v7-ink-3, #666666);
+  font-size: 14px;
+}
+
+.tw-water-log-amount {
+  color: var(--v7-ink, #000000);
+  font-family: var(--v7-num, inherit);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tw-water-log-remove {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--v7-ink-3, #666666);
+  cursor: pointer;
+  transition: transform 140ms var(--water-ease), color 160ms ease;
+}
+
+.tw-water-log-remove:active {
+  transform: scale(0.9);
+  color: var(--v7-red, #e5483b);
+}
+
+/* Reduced motion: changes happen, nothing travels. */
+@media (prefers-reduced-motion: reduce) {
+  .tw-card.tw-water,
+  .tw-water-goal-text,
+  .tw-water-check,
+  .tw-water-add,
+  .tw-water-settings,
+  .tw-water-step,
+  .tw-water-unit,
+  .tw-water-log-remove {
+    transition: opacity 200ms linear !important;
+  }
+  .tw-water[data-animated="true"] .tw-water-fill,
+  .tw-water[data-animated="true"] .tw-water-check-mark {
+    transition: none !important;
+  }
+  .tw-water-add:active,
+  .tw-water-settings:active,
+  .tw-water-step:active,
+  .tw-water-log-remove:active {
+    transform: none;
+  }
+}

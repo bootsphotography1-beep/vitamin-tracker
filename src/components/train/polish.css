@@ -63,9 +63,9 @@
 .tr-hub-dock {
   --dock: 1;
   position: sticky; z-index: 6;
-  /* The scroll viewport already ends above the tab bar, so the docked card
-     rests just above it instead of floating over the list. */
-  bottom: 12px;
+  /* The tab bar floats over the page, so the docked card rests above it, on
+     the same line as the minimized bar on the other tabs. */
+  bottom: calc(96px + var(--safe-bottom, 0px));
   margin-top: 12px;
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
   gap: 4px; padding: 8px 8px 8px 12px;
@@ -85,7 +85,7 @@
 .tr-hub-dock::before {
   content: "";
   position: absolute; z-index: -2; pointer-events: none;
-  top: -28px; bottom: -20px;
+  top: -28px; bottom: -48px;
   left: calc(var(--tr-gutter) * -1 - 16px); right: calc(var(--tr-gutter) * -1 - 16px);
   background: linear-gradient(to bottom, transparent 0, var(--mike-canvas) 24px);
   opacity: calc(1 - var(--dock));
@@ -126,7 +126,7 @@
 /* The hub leaves room under its last card for the docked card and band, so
    every card scrolls clear of them and the card joins the list at the end. */
 .phone-shell[data-route=recommendations] .page-content:has(.tr-home .tr-hub-dock) {
-  padding-bottom: calc(120px + var(--safe-bottom)) !important;
+  padding-bottom: calc(128px + var(--safe-bottom)) !important;
 }
 
 /* The hub shows its own card, so the global bubble steps aside there. */

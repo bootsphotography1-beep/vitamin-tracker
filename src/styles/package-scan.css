@@ -80,11 +80,17 @@
 .package-actions { flex: none; display: grid; gap: 8px; padding-top: 8px; animation: local-reveal 200ms var(--tr-ease); }
 
 /* ------------------------------- Review -------------------------------- */
-.package-review .mc-detail-hero { background: var(--tr-card); }
-.package-copy { display: flex; flex-direction: column; gap: 12px; }
+.meal-review.package-review { background: var(--tr-bg); }
+.package-review .mc-detail-scroll { flex: 1; min-height: 0; scrollbar-width: none; scroll-padding: 16px; }
+.package-review .mc-detail-hero { height: clamp(120px, 17dvh, 190px); background: var(--tr-card); overflow: hidden; }
+.package-review .mc-detail-hero .local-preview { height: 100%; object-fit: contain; animation: tr-fade 240ms var(--tr-ease); }
+.package-review .review-footer { padding: 10px 17px max(12px, var(--safe-bottom)); border-top: 1px solid var(--tr-line); }
+.package-copy .review-title h2 { margin: 0; font: 650 23px/1.22 var(--font-ui); letter-spacing: -.025em; }
+.package-copy .package-section h3 { margin: 0 0 6px; font: 600 17px/1.3 var(--font-ui); }
+.package-copy { display: flex; flex-direction: column; gap: 9px; }
 .package-copy > * { min-width: 0; }
 .package-copy .mc-detail-meta { margin: -6px 0 0; color: var(--tr-muted); font-size: 13px; }
-.package-copy .review-title h2 button { justify-content: center; }
+.package-copy .review-title h2 button { display: block; min-height: 0; white-space: normal; text-align: center; }
 .package-name-error { text-align: center; }
 .package-warnings {
   display: grid; gap: 4px; padding: 10px 14px; border-radius: 16px; background: var(--tr-card);
@@ -115,7 +121,41 @@
 .package-row-field { display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: var(--tr-muted); font-size: 13px; }
 /* The field fill is Quick Log review fields' own (--tr-card via .meal-review input), in light and dark alike. */
 .meal-review .package-row input { width: 92px; text-align: right; font-weight: 550; font-variant-numeric: tabular-nums; }
-.meal-review .package-row input.package-text { width: min(52vw, 220px); text-align: right; }
+/* Give both identity fields the full row. The invisible copy grows with wrapped brand text on iOS. */
+.package-row.package-identity { grid-template-columns: minmax(0, 1fr); gap: 5px; padding-block: 8px; }
+.package-brand-field { display: grid; grid-template-columns: minmax(0, 1fr); }
+.package-brand-field::after { content: attr(data-value) " "; visibility: hidden; }
+.package-brand-field::after, .package-brand-field textarea, .tr button.package-category {
+  box-sizing: border-box; min-width: 0; width: 100%; min-height: 46px; padding: 11px 12px; border: 1px solid transparent;
+  border-radius: 12px; font: 500 16px/22px var(--font-ui); letter-spacing: normal; color: var(--tr-ink);
+  background: var(--tr-card); overflow-wrap: anywhere; white-space: pre-wrap; text-align: start;
+}
+.package-brand-field::after, .package-brand-field textarea { grid-area: 1 / 1; resize: none; overflow: hidden; }
+.package-brand-field textarea:focus { outline: none; border-color: var(--tr-green); }
+.tr button.package-category { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.package-category svg { color: var(--tr-muted); }
+
+dialog.package-picker {
+  --picker-ease: cubic-bezier(0.65, 0, 0.35, 1);
+  position: fixed; inset: auto 0 0; margin: 0 auto; padding: 0; border: 0; border-radius: 24px 24px 0 0;
+  width: 100%; max-width: 520px; max-height: min(73dvh, 640px); overflow: hidden; background: var(--tr-bg);
+  color: var(--tr-ink); box-shadow: 0 -8px 38px rgb(0 0 0 / .12);
+}
+dialog.package-picker[open] { display: flex; flex-direction: column; animation: package-picker-in 320ms var(--picker-ease) both; }
+dialog.package-picker::backdrop { background: rgb(0 0 0 / .46); animation: tr-fade 320ms var(--picker-ease) both; }
+dialog.package-picker[data-closing] { animation: package-picker-out 260ms var(--picker-ease) both; pointer-events: none; }
+dialog.package-picker[data-closing]::backdrop { animation: tr-fade 260ms var(--picker-ease) reverse both; }
+@keyframes package-picker-in { from { transform: translateY(100%); opacity: 0; } }
+@keyframes package-picker-out { to { transform: translateY(100%); opacity: 0; } }
+.package-picker header { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 10px 22px; border-bottom: 1px solid var(--tr-line); }
+.package-section .package-picker h3 { margin: 0; font-size: 20px; }
+.package-picker header button { width: 44px; border-radius: 50%; background: var(--tr-card); }
+.package-options { overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; padding: 6px 12px max(14px, var(--safe-bottom)); }
+.tr .package-options button {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 49px; gap: 10px;
+  padding: 11px 12px; border-radius: 12px; font: 500 16px/1.35 var(--font-ui); white-space: normal; text-align: start; overflow-wrap: anywhere;
+}
+.tr .package-options button[aria-pressed=true] { font-weight: 650; color: var(--tr-green); background: var(--tr-tint); }
 .meal-review .package-row input[aria-invalid=true] { border-color: var(--tr-red); }
 .package-row .mike-select { min-width: 0; }
 .package-row-error { margin: -4px 0 8px; color: var(--tr-red); font-size: 13px; }
@@ -137,6 +177,11 @@
   .package-controls { min-height: 84px; padding-top: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  dialog.package-picker[open] { animation: package-picker-in 140ms var(--picker-ease) both !important; }
+  dialog.package-picker[data-closing] { animation: package-picker-out 140ms var(--picker-ease) both !important; }
+  dialog.package-picker::backdrop { animation-duration: 140ms; }
+  @keyframes package-picker-in { from { opacity: 0; } }
+  @keyframes package-picker-out { to { opacity: 0; } }
   .package-heading, .package-stage, .package-thumb, .package-reading, .package-front, .package-actions, .package-warnings {
     animation: tr-fade 140ms linear backwards !important;
   }

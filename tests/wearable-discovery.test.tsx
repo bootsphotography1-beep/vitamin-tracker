@@ -215,4 +215,28 @@ describe("Wearable discovery sheet", () => {
     expect(document.body.textContent).toContain("check that heart rate broadcasting is on");
     expect(document.body.textContent).not.toContain("HR Broadcast");
   });
+
+  it("says so when a connected Fitbit sends no heart rate, and recovers on the first reading", async () => {
+    vi.useFakeTimers();
+    await openSheet();
+    act(() => strap.emit("device", { id: "f", name: "Google Fitbit Air" }));
+    await click(button(/Google Fitbit Air/));
+    await act(async () => strap.emit("status", { state: "connected", id: "f", name: "Google Fitbit Air" }));
+    const copy = () => document.querySelector(".tr-wear-copy")!.textContent;
+    expect(copy()).toContain("You’re connected");
+    await act(async () => { vi.advanceTimersByTime(19_000); });
+    expect(copy()).toContain("You’re connected");
+    await act(async () => { vi.advanceTimersByTime(2_000); });
+    expect(copy()).toContain("No heart rate from your wearable");
+    expect(copy()).toContain("Turn on Share heart rate (Always visible)");
+    expect(document.querySelector(".tr-wear-entry")!.textContent).not.toContain("Live set detection");
+    // A repeated connected status is not a reading.
+    await act(async () => strap.emit("status", { state: "connected", id: "f", name: "Google Fitbit Air" }));
+    expect(copy()).toContain("No heart rate from your wearable");
+    await act(async () => strap.emit("heartRate", { t: Date.now(), bpm: 72 }));
+    expect(copy()).toContain("You’re connected");
+    // Readings that stop later are reported too.
+    await act(async () => { vi.advanceTimersByTime(21_000); });
+    expect(copy()).toContain("No heart rate from your wearable");
+  });
 });

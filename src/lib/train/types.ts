@@ -102,6 +102,8 @@ export interface RepRange {
 export interface ExerciseSlot {
   id: string;
   exerciseId: string;
+  /** Slots with the same id move together, in their original relative order. */
+  supersetId?: string;
   role: SlotRole;
   sets: number;
   reps: RepRange;
@@ -155,7 +157,8 @@ export interface TypedLoad {
   unit: WeightUnit;
 }
 
-export type SetKind = "warmup" | "working" | "drop" | "failure";
+export const SET_KINDS = ["working", "warmup", "drop", "failure", "myo-reps", "rest-pause"] as const;
+export type SetKind = typeof SET_KINDS[number];
 
 export interface LoggedSet {
   id: string;
@@ -172,6 +175,7 @@ export interface LoggedSet {
 
 export interface SessionExercise {
   exerciseId: string;
+  supersetId?: string;
   /** The program slot this fills, when the session came from a program. */
   slotId?: string;
   /** Set when a swap replaced the slot's exercise for this session only. */

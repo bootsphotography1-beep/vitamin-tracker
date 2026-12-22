@@ -1,0 +1,103 @@
+/*
+ * A logged food on Today, "Halo" (Fin's pick V3, 2026-12-22): the macro ring around the food's icon, the calories at the
+ * right, the grams in their colours under the name. Rings and surfaces come from orbit.css; the figures use the readable
+ * macro text colours of food-columns.css. Every movement runs on Mike's S-curve, --orb-ease.
+ * The :root:root:root:root prefix wins over the older row rules (app.css, bone-mono, today-v91, diary-meal-drag), which
+ * the supplement rows still use.
+ */
+@import "./orbit.css";
+@import "./food-columns.css";
+
+:root:root:root:root .mike-today .halo-wrap { position: relative; display: flex; align-items: center; gap: 0; }
+:root:root:root:root .mike-today .halo-wrap .halo-row {
+  flex: 1; min-width: 0; min-height: 0; display: grid; align-items: center; gap: 0 12px; margin: 0; padding: 12px 0; border: 0; border-radius: 12px; background: none;
+  grid-template: "ring text kcal" auto "ring macros kcal" auto / 56px minmax(0, 1fr) auto;
+  color: var(--orb-ink); font: 400 13px/17px var(--v7-sans, "Inter", -apple-system, system-ui, sans-serif); letter-spacing: -0.1px; text-align: start;
+}
+.mike-today .halo-row:focus-visible { outline: 2px solid var(--orb-ink); outline-offset: -2px; }
+
+/* ---- The ring and the food inside it ---- */
+.mike-today .halo-ring { grid-area: ring; transition: transform 240ms var(--orb-ease); }
+.mike-today .halo-row:active .halo-ring { transform: scale(0.95); }
+:root:root:root:root .mike-today .halo-row .mike-food-thumb { width: 42px; min-width: 42px; height: 42px; border-radius: 50%; }
+/* A food that was just logged draws its ring as Today lands on it. */
+.mike-today [data-landed="true"] .halo-ring .orb-arc { animation: halo-draw 720ms var(--orb-ease) backwards; }
+@keyframes halo-draw { from { stroke-dasharray: 0 200; } }
+
+/* ---- Name, amount, micros ---- */
+.mike-today .halo-text { grid-area: text; align-self: end; display: grid; gap: 3px; min-width: 0; }
+:root:root:root:root .mike-today .halo-row .mike-food-name {
+  display: block; overflow: visible; color: var(--orb-ink-2); font: 400 16px/20px var(--v7-sans, "Inter", -apple-system, system-ui, sans-serif); letter-spacing: -0.2px;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.mike-today .halo-row .food-name-head { color: var(--orb-ink); font-weight: 600; }
+.mike-today .halo-row .mike-food-notes { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; min-width: 0; color: var(--orb-ink-2); }
+.mike-today .halo-row .mike-food-notes > * { min-width: 0; overflow-wrap: anywhere; }
+:root:root:root:root .mike-today .halo-row .halo-pill {
+  padding: 1px 7px; border-radius: 10px; background: var(--orb-track); color: var(--orb-ink); font: 600 12px/16px var(--v7-sans, "Inter", -apple-system, system-ui, sans-serif); letter-spacing: -0.1px;
+}
+
+/* ---- Figures ---- */
+.mike-today .halo-macros { grid-area: macros; align-self: start; display: flex; flex-wrap: wrap; gap: 0 10px; margin-top: 3px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mike-today .halo-macros > span { white-space: nowrap; }
+.mike-today .halo-macros .is-protein { color: var(--food-protein-text); }
+.mike-today .halo-macros .is-carbs { color: var(--food-carbs-text); }
+.mike-today .halo-macros .is-fat { color: var(--food-fat-text); }
+.mike-today .halo-kcal { grid-area: kcal; display: grid; justify-items: end; white-space: nowrap; }
+.mike-today .halo-kcal-value { font-size: 18px; font-weight: 700; line-height: 21px; letter-spacing: -0.3px; font-variant-numeric: tabular-nums; }
+.mike-today .halo-kcal-unit { color: var(--orb-ink-2); font-size: 12px; line-height: 15px; letter-spacing: 0; }
+
+/* ---- The star: its glyph ends inside the card edge, and 44 x 44 pt takes the tap ---- */
+:root:root:root:root .mike-today .halo-star { position: relative; z-index: 1; flex: none; display: grid; justify-items: end; width: 28px; height: 44px; margin: 0; border-radius: 12px; }
+.mike-today .halo-star::before { content: ""; position: absolute; inset: 0 0 0 -16px; }
+.mike-today .halo-star svg { width: 20px; height: 20px; transition: transform 240ms var(--orb-ease); }
+/* The fill is always there and fades, so a star turns gold instead of blinking. */
+.mike-today .halo-star svg path { fill: var(--mike-star-fill); fill-opacity: 0; transition: fill-opacity 240ms var(--orb-ease), stroke 240ms var(--orb-ease); }
+.mike-today .halo-star.is-on svg path { fill-opacity: 1; }
+.mike-today .halo-star:active svg { transform: scale(0.8); }
+
+/* ---- Narrow phones: the grams take the full width under the name ---- */
+@media (max-width: 350px) {
+  :root:root:root:root .mike-today .halo-wrap .halo-row { grid-template-areas: "ring text kcal" "ring macros macros"; column-gap: 10px; }
+}
+/* Large text: the calories move under the name, so the name keeps its room. */
+html[data-mike-large-text]:root:root:root:root .mike-today .halo-wrap .halo-row { grid-template: "ring text" auto "ring kcal" auto "ring macros" auto / 56px minmax(0, 1fr); }
+html[data-mike-large-text] .mike-today .halo-kcal { display: block; margin-top: 3px; }
+html[data-mike-large-text] .mike-today .halo-kcal > span { line-height: 1.2; }
+/* Large text on a narrow phone: the name and the grams take the full width under the ring, so no word breaks. */
+@media (max-width: 350px) {
+  html[data-mike-large-text]:root:root:root:root .mike-today .halo-wrap .halo-row { grid-template: "ring kcal" auto "text text" auto "macros macros" auto / 56px minmax(0, 1fr); }
+  html[data-mike-large-text] .mike-today .halo-kcal { margin-top: 0; }
+  html[data-mike-large-text] .mike-today .halo-text { margin-top: 6px; }
+}
+
+/* ---- The meal's own totals, on one line under its name. The fold button's tap area covers the line too. ---- */
+:root:root:root:root .mike-today .mike-meal-head:has(> .halo-meal-totals) { position: relative; flex-wrap: wrap; row-gap: 0; padding: 8px 0 10px; }
+:root:root:root:root .mike-today .mike-meal-head:has(> .halo-meal-totals) .mike-meal-lead { flex-basis: 0; min-height: 36px; }
+.mike-today .mike-meal-head:has(> .halo-meal-totals) .mike-meal-lead::after { content: ""; position: absolute; inset: 0; }
+.mike-today .mike-meal-head:has(> .halo-meal-totals) > .mike-icon-button { position: relative; z-index: 1; }
+:root:root:root:root .mike-today .halo-meal-totals {
+  flex: 0 0 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding-inline-start: 42px;
+  font: 400 13px/17px var(--v7-sans, "Inter", -apple-system, system-ui, sans-serif); letter-spacing: -0.1px;
+}
+.mike-today .halo-meal-totals .halo-macros { margin-top: 0; }
+/* The meal's last food is leaving: the line goes with the row, so the card does not jump when it turns empty. */
+.mike-today .halo-meal-totals { transition: margin-bottom 240ms var(--orb-ease), opacity 160ms var(--orb-ease); }
+.mike-today .mike-meal:has(> .mike-meal-collapse .mike-meal-rows.is-clearing) .halo-meal-totals { margin-bottom: -15px; opacity: 0; }
+:root:root:root:root .mike-today .halo-meal-totals .mike-meal-sub { color: var(--orb-ink-2); font: inherit; white-space: nowrap; }
+
+@media (max-width: 350px) {
+  html:not([data-mike-large-text]):root:root:root:root .mike-today .halo-meal-totals { column-gap: 8px; font-size: 12px; line-height: 16px; }
+  html:not([data-mike-large-text]) .mike-today .halo-meal-totals .halo-macros { column-gap: 7px; }
+  /* The meal's calories go under its name, so "Breakfast" is not cut. */
+  :root:root:root:root .mike-today .mike-meal-head:has(> .halo-meal-totals) .mike-meal-name { grid-template-columns: minmax(0, 1fr); }
+  :root:root:root:root .mike-today .mike-meal-head:has(> .halo-meal-totals) .mike-meal-subtotal { grid-column: 1; grid-row: 2; text-align: start; }
+}
+/* Large text: the same, at any width. */
+html[data-mike-large-text]:root:root:root:root .mike-today .mike-meal-head:has(> .halo-meal-totals) .mike-meal-name { grid-template-columns: minmax(0, 1fr); }
+html[data-mike-large-text]:root:root:root:root .mike-today .mike-meal-head:has(> .halo-meal-totals) .mike-meal-subtotal { grid-column: 1; grid-row: 2; text-align: start; line-height: 1.3; }
+html[data-mike-large-text]:root:root:root:root .mike-today .mike-meal-head:has(> .halo-meal-totals) .mike-meal-title { white-space: normal; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-today .halo-meal-totals, .mike-today .halo-wrap, .mike-today .halo-wrap * { animation: none !important; transition: none !important; }
+}

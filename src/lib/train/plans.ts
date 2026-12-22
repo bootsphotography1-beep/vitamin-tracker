@@ -1,5 +1,5 @@
 import { t } from "../../i18n";
-import type { ExerciseSlot, Program, WeightUnit, WorkoutSession } from "./types";
+import type { ExerciseSlot, Program, SetKind, WeightUnit, WorkoutSession } from "./types";
 import { convert, roundHalf } from "./units";
 import { byId, type Draft, type Lift } from "./workout";
 import { withHints } from "./suggestions";
@@ -8,9 +8,9 @@ import { withHints } from "./suggestions";
 const names = { get: (id: string) => byId.get(id)?.name, has: (id: string) => byId.has(id) };
 
 /** One planned set. Amounts are typed strings in the plan's unit, never steppers. */
-export interface PlanSet { id: string; weight: string; reps: string; rest: number }
+export interface PlanSet { id: string; kind?: SetKind; weight: string; reps: string; rest: number }
 export interface PlanExercise { id: string; exerciseId: string; sets: PlanSet[]; note?: string }
-/** A custom plan (frames 02–05). Stored with Train data, never synced. */
+/** A custom plan (frames 02–05). Stored with Train data; leaves the device only through workoutSync (opt-in). */
 export interface CustomPlan {
   id: string;
   name: string;
@@ -83,7 +83,7 @@ export function draftFromPlan(plan: CustomPlan, unit: WeightUnit, sessions: read
         id: e.id, exerciseId: e.exerciseId, role: "secondary", sets: e.sets.length,
         reps: { min: 6, max: 12 }, targetRir: 2, restSeconds: e.sets[0]?.rest ?? 90, progression: "double",
       };
-      const lift: Lift = { id, slot, note: e.note, rows: e.sets.map(s => ({ id: uid(), kind: "working", weight: "", reps: "", rest: s.rest })) };
+      const lift: Lift = { id, slot, note: e.note, rows: e.sets.map(s => ({ id: uid(), kind: s.kind ?? "working", weight: "", reps: "", rest: s.rest })) };
       return withHints(lift, sessions, unit, { planned: e.sets, planUnit: plan.unit });
     }),
   };
@@ -96,7 +96,7 @@ export function draftFromSession(session: WorkoutSession, name: string, unit: We
     lifts: session.exercises.filter(e => e.sets.length && names.has(e.exerciseId)).map(e => {
       const rest = 90;
       const slot: ExerciseSlot = {
-        id: e.slotId ?? uid(), exerciseId: e.exerciseId, role: "secondary", sets: e.sets.length,
+        id: e.slotId ?? uid(), exerciseId: e.exerciseId, supersetId: e.supersetId, role: "secondary", sets: e.sets.length,
         reps: { min: 6, max: 12 }, targetRir: 2, restSeconds: rest, progression: "double",
       };
       const lift: Lift = { id: uid(), slot, rows: e.sets.map(s => ({ id: uid(), kind: s.kind, weight: "", reps: "", rest })) };
@@ -115,11 +115,10 @@ export function planFromSession(session: WorkoutSession, name: string, fallbackU
   plan.exercises = session.exercises.filter(e => e.sets.length).map(e => ({
     id: uid(), exerciseId: e.exerciseId,
     sets: e.sets.filter(s => s.kind !== "warmup").map(s => {
-      if (!s.load || !(s.load.amount > 0)) return newPlanSet(90, "", s.reps > 0 ? String(s.reps) : "");
-      const amount = s.load.unit === first
+      const amount = !s.load || !(s.load.amount > 0) ? "" : s.load.unit === first
         ? s.load.amount
         : roundHalf(convert(s.load.amount, s.load.unit, first));
-      return newPlanSet(90, String(amount), s.reps > 0 ? String(s.reps) : "");
+      return { ...newPlanSet(90, String(amount), s.reps > 0 ? String(s.reps) : ""), kind: s.kind };
     }),
   })).filter(e => e.sets.length);
   return plan;

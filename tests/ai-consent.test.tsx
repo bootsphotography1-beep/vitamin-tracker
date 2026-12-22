@@ -115,11 +115,29 @@ describe("nothing reaches the AI without consent", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it("a label photo waits for the answer and is not sent on Don't allow", async () => {
+  it("an unconfirmed upload stays on device without a saved grant", async () => {
     const spy = fetchSpy();
     registerAiConsentAsker(async () => false);
     await expect(analyzeNutritionLabelPhoto("data:image/jpeg;base64,AAAA")).rejects.toThrow(AI_CONSENT_DECLINED);
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("food logs never summon the sheet, and the final camera action authorizes only those prepared photos", async () => {
+    const spy = fetchSpy();
+    const ask = vi.fn(async () => true);
+    registerAiConsentAsker(ask);
+    await parseAndResolveVoiceLog("two eggs and toast");
+    expect(spy).not.toHaveBeenCalled();
+    const front = "data:image/jpeg;base64,BBBB";
+    await analyzeNutritionLabelPhoto("data:image/jpeg;base64,AAAA", "012345678905", undefined, { front });
+    expect(spy).toHaveBeenCalledTimes(1);
+    const [, options] = spy.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(options.body))).toMatchObject({ image: { data: "AAAA" }, front: { data: "BBBB" } });
+    expect(ask).not.toHaveBeenCalled();
+    expect(getAiConsent()).toBe("unset");
+    setAiConsent("declined");
+    await expect(analyzeNutritionLabelPhoto(front, undefined, undefined, { front })).rejects.toThrow("not_configured");
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 
   it("sends only after Allow", async () => {

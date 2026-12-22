@@ -10,7 +10,7 @@
 
 "NSHealthShareUsageDescription" = "Mike legge da Apple Health l’energia attiva, l’energia a riposo, gli allenamenti, il peso corporeo, l’analisi del sonno, la frequenza cardiaca e la glicemia per mostrarti le calorie consumate ogni giorno, l’andamento del peso, la durata del sonno e la frequenza cardiaca durante il sonno, i valori di glicemia accanto ai pasti registrati e i riepiloghi dell’attività. Durante gli allenamenti, Mike può usare la frequenza cardiaca per registrare automaticamente le serie durante il recupero. I tuoi dati sulla salute restano sul tuo iPhone e non vengono mai usati per la pubblicità.";
 
-"NSHealthUpdateUsageDescription" = "Se lo desideri, Mike salva in Apple Health i pasti che registri (calorie alimentari, proteine, carboidrati e grassi) quando attivi Salva i pasti in Apple Health.";
+"NSHealthUpdateUsageDescription" = "Se lo desideri, Mike salva in Apple Health i pasti che registri (calorie alimentari, proteine, carboidrati e grassi) e l’acqua che registri. Puoi disattivare ciascuna opzione in qualsiasi momento.";
 
 "NSMicrophoneUsageDescription" = "Mike ascolta tramite il microfono quando tocchi Parla, così puoi registrare i pasti con la voce.";
 

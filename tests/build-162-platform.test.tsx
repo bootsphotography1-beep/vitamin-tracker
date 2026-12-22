@@ -14,8 +14,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FEATURE_FLAG_DEFAULTS,
   FEATURE_FLAGS_STORAGE_KEY,
+  PAYWALLS_LIVE,
   applyRemoteFeatureFlags,
   getFeatureFlag,
+  getFeatureFlagSnapshot,
   isCrashReportingEnabled,
   isPaywallEnabled,
   isRevenueCatEnabled,
@@ -68,7 +70,7 @@ import { TrainingProvider } from "../src/components/train/TrainingContext";
 import { BottomNav } from "../src/components/AppShell";
 import { LocalLog } from "../src/components/train/LocalLog";
 import { AuthProvider } from "../src/state/AuthContext";
-import { UNAVAILABLE_MESSAGES } from "../src/lib/premiumGate";
+import { UNAVAILABLE_MESSAGES, isFeatureGatingActive } from "../src/lib/premiumGate";
 
 const phMock = vi.hoisted(() => ({
   init: vi.fn(),
@@ -149,7 +151,6 @@ describe("PostHog feature flags", () => {
 
   it("apply remote values, cache them for the next launch, and ignore unknown flags", () => {
     applyRemoteFeatureFlags({ paywall_enabled: true, revenuecat_enabled: false, crash_reporting_enabled: "control", other: true });
-    expect(isPaywallEnabled()).toBe(true);
     expect(isRevenueCatEnabled()).toBe(false);
     expect(isCrashReportingEnabled()).toBe(true); // a variant counts as on
     const cached = JSON.parse(localStorage.getItem(FEATURE_FLAGS_STORAGE_KEY) ?? "{}");
@@ -158,11 +159,22 @@ describe("PostHog feature flags", () => {
   });
 
   it("keep cached values when PostHog fails to load flags, and fall back to defaults for a deleted flag", () => {
-    applyRemoteFeatureFlags({ paywall_enabled: true });
+    applyRemoteFeatureFlags({ revenuecat_enabled: false });
     applyRemoteFeatureFlags({}, { errorsLoading: true });
-    expect(isPaywallEnabled()).toBe(true);
-    applyRemoteFeatureFlags({ revenuecat_enabled: true });
+    expect(isRevenueCatEnabled()).toBe(false);
+    applyRemoteFeatureFlags({ paywall_enabled: true });
+    expect(isRevenueCatEnabled()).toBe(true);
+  });
+
+  it("keep every paywall off before the App Store launch, whatever PostHog or this device's cache says", () => {
+    expect(PAYWALLS_LIVE).toBe(false);
+    applyRemoteFeatureFlags({ paywall_enabled: true });
     expect(isPaywallEnabled()).toBe(false);
+    expect(getFeatureFlagSnapshot().paywall_enabled).toBe(false);
+    // The next cold start reads the cached "on": still off.
+    localStorage.setItem(FEATURE_FLAGS_STORAGE_KEY, JSON.stringify({ paywall_enabled: true }));
+    expect(isPaywallEnabled()).toBe(false);
+    expect(isFeatureGatingActive(Date.parse("2027-01-15T12:00:00Z"))).toBe(false);
   });
 
   it("test overrides win", () => {
@@ -189,8 +201,8 @@ describe("PostHog feature flags", () => {
     // Flags from PostHog reach Mike's flag store.
     expect(phMock.onFeatureFlags).toHaveBeenCalledTimes(1);
     const onFlags = phMock.onFeatureFlags.mock.calls[0][0] as (f: string[], v: Record<string, unknown>, c?: unknown) => void;
-    onFlags(["paywall_enabled"], { paywall_enabled: true }, { errorsLoading: false });
-    expect(isPaywallEnabled()).toBe(true);
+    onFlags(["revenuecat_enabled"], { revenuecat_enabled: false }, { errorsLoading: false });
+    expect(isRevenueCatEnabled()).toBe(false);
   });
 });
 
