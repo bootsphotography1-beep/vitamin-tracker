@@ -126,8 +126,8 @@
       "part": "core",
       "refs": [
         "components/CustomMealSheet.tsx:605",
-        "components/DiaryScreen.tsx:1266",
-        "components/DiaryScreen.tsx:903"
+        "components/DiaryScreen.tsx:1264",
+        "components/DiaryScreen.tsx:901"
       ]
     },
     "+{count} micros · per serving": {
@@ -395,7 +395,7 @@
     "A day counts when it has food logged. Breakfast, lunch and dinner in order make the meal chain.": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:252"
+        "components/today/TodayWidgets.tsx:253"
       ]
     },
     "A familiar food to build the meal around.": {
@@ -551,7 +551,7 @@
     "Above <b>{percent}</b>": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:455"
+        "components/GlucoseCharts.tsx:461"
       ]
     },
     "Above benchmark": {
@@ -781,7 +781,7 @@
     "Add custom meal…": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1053"
+        "components/DiaryScreen.tsx:1051"
       ]
     },
     "Add details": {
@@ -836,7 +836,7 @@
     "Add food to {label}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:934"
+        "components/DiaryScreen.tsx:932"
       ]
     },
     "Add how much is in one unit to count it.": {
@@ -1742,7 +1742,7 @@
     "Around your meals": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:532"
+        "components/GlucoseCharts.tsx:538"
       ]
     },
     "Arrives in 5 seconds. Lock your iPhone to see it there.": {
@@ -1994,7 +1994,7 @@
     "Average": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:562",
+        "components/GlucoseCharts.tsx:568",
         "components/charts/TrendChart.tsx:100"
       ]
     },
@@ -2353,7 +2353,7 @@
     "Below <b>{percent}</b>": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:453"
+        "components/GlucoseCharts.tsx:459"
       ]
     },
     "Below benchmark": {
@@ -2500,7 +2500,7 @@
     "Best fit": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:524",
+        "components/GlucoseCharts.tsx:530",
         "components/charts/TrendChart.tsx:106"
       ]
     },
@@ -3333,7 +3333,7 @@
     "Chart key": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:522",
+        "components/GlucoseCharts.tsx:528",
         "components/charts/TrendChart.tsx:478"
       ]
     },
@@ -3977,7 +3977,7 @@
     "Clear {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1070"
+        "components/DiaryScreen.tsx:1068"
       ]
     },
     "Cleared {meal}": {
@@ -4398,14 +4398,14 @@
       "refs": [
         "components/ChartsBodyCards.tsx:226",
         "components/DiaryNutrientPreview.tsx:551",
-        "components/GlucoseCharts.tsx:502"
+        "components/GlucoseCharts.tsx:508"
       ],
       "more": 4
     },
     "Connect Apple Health to see glucose": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:183"
+        "components/GlucoseCharts.tsx:189"
       ]
     },
     "Connect Apple Health to see sleep": {
@@ -4782,7 +4782,7 @@
     "Copy from another day…": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1037"
+        "components/DiaryScreen.tsx:1035"
       ]
     },
     "Copy items to {meal}": {
@@ -5511,8 +5511,8 @@
       "part": "core",
       "refs": [
         "components/CustomMealSheet.tsx:439",
-        "components/DiaryScreen.tsx:1256",
-        "components/DiaryScreen.tsx:1264"
+        "components/DiaryScreen.tsx:1254",
+        "components/DiaryScreen.tsx:1262"
       ],
       "more": 2
     },
@@ -5616,14 +5616,14 @@
     "Daily average": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:581",
-        "components/GlucoseCharts.tsx:591"
+        "components/GlucoseCharts.tsx:587",
+        "components/GlucoseCharts.tsx:597"
       ]
     },
     "Daily average glucose": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:584"
+        "components/GlucoseCharts.tsx:590"
       ]
     },
     "Daily calories": {
@@ -6664,7 +6664,7 @@
     "Drop here": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:981"
+        "components/DiaryScreen.tsx:979"
       ]
     },
     "Drop set": {
@@ -6842,7 +6842,7 @@
       "part": "core",
       "refs": [
         "components/ChartsDetailPages.tsx:135",
-        "components/DiaryScreen.tsx:563",
+        "components/DiaryScreen.tsx:561",
         "components/MikeChatPage.tsx:182"
       ],
       "more": 4
@@ -6850,7 +6850,7 @@
     "Edit Today": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:704",
+        "components/DiaryScreen.tsx:702",
         "components/today/TodayEditBar.tsx:43"
       ]
     },
@@ -8233,7 +8233,7 @@
     "For information only, not for medical decisions or dosing. Readings come from Apple Health and can arrive hours late (Dexcom writes about 3 hours behind). Mike doesn't send glucose anywhere: it stays on your iPhone.": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:607"
+        "components/GlucoseCharts.tsx:613"
       ]
     },
     "For late nights": {
@@ -8737,34 +8737,34 @@
     "Glucose": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:403",
-        "components/GlucoseCharts.tsx:496",
-        "components/GlucoseCharts.tsx:630"
+        "components/GlucoseCharts.tsx:409",
+        "components/GlucoseCharts.tsx:502",
+        "components/GlucoseCharts.tsx:636"
       ],
       "more": 1
     },
     "Glucose from Apple Health shows in the iPhone app": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:187"
+        "components/GlucoseCharts.tsx:193"
       ]
     },
     "Glucose readings, {date}": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:300"
+        "components/GlucoseCharts.tsx:306"
       ]
     },
     "Glucose units": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:599"
+        "components/GlucoseCharts.tsx:605"
       ]
     },
     "Glucose, last 14 days: average {average} {unit}, {percent} percent of readings in the {range} reference range. {fresh}. Opens glucose details.": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:419"
+        "components/GlucoseCharts.tsx:425"
       ]
     },
     "Gluten": {
@@ -9333,7 +9333,7 @@
     "Highest {peak} {unit} at {time}; no reading just before the meal to compare": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:547"
+        "components/GlucoseCharts.tsx:553"
       ]
     },
     "Hike": {
@@ -9952,7 +9952,7 @@
     "In range <b>{percent}</b>": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:454"
+        "components/GlucoseCharts.tsx:460"
       ]
     },
     "In your {time} nudge": {
@@ -10547,7 +10547,7 @@
     "Last 14 days": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:559"
+        "components/GlucoseCharts.tsx:565"
       ]
     },
     "Last 30 days": {
@@ -11270,7 +11270,7 @@
     "Log food to see it": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:208"
+        "components/today/TodayWidgets.tsx:209"
       ]
     },
     "Log food to see macros": {
@@ -12212,7 +12212,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:442",
-        "components/today/TodayWidgets.tsx:136"
+        "components/today/TodayWidgets.tsx:137"
       ]
     },
     "Magnesium": {
@@ -12477,7 +12477,7 @@
     "Meal logged": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:526"
+        "components/GlucoseCharts.tsx:532"
       ]
     },
     "Meal name": {
@@ -12553,7 +12553,7 @@
     "Meals": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:621",
+        "components/DiaryScreen.tsx:619",
         "components/MealsScreen.tsx:165",
         "components/PreferencesScreen.tsx:463"
       ],
@@ -12735,7 +12735,7 @@
       "refs": [
         "components/ChartsDetailPages.tsx:115",
         "components/ChartsRingCards.tsx:243",
-        "components/today/TodayWidgets.tsx:177"
+        "components/today/TodayWidgets.tsx:178"
       ],
       "more": 1
     },
@@ -12803,7 +12803,7 @@
     "Mike can't read glucose. Allow it in the Health app": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:189"
+        "components/GlucoseCharts.tsx:195"
       ]
     },
     "Mike chat": {
@@ -13387,7 +13387,7 @@
     "More options for {label}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:921"
+        "components/DiaryScreen.tsx:919"
       ]
     },
     "More {macro}": {
@@ -13654,7 +13654,7 @@
     "Newest reading {when}, {ago} · {source}": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:177"
+        "components/GlucoseCharts.tsx:183"
       ]
     },
     "Next": {
@@ -13668,7 +13668,7 @@
       "part": "core",
       "refs": [
         "components/DateNav.tsx:106",
-        "components/GlucoseCharts.tsx:514",
+        "components/GlucoseCharts.tsx:520",
         "components/v7/WhenControl.tsx:242"
       ]
     },
@@ -13787,7 +13787,7 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/GoalCardsV3.tsx:23",
-        "components/today/TodayWidgets.tsx:123"
+        "components/today/TodayWidgets.tsx:124"
       ]
     },
     "No camera here": {
@@ -14002,13 +14002,13 @@
     "No glucose readings in Apple Health yet": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:191"
+        "components/GlucoseCharts.tsx:197"
       ]
     },
     "No glucose readings on {date}.": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:281"
+        "components/GlucoseCharts.tsx:287"
       ]
     },
     "No heart rate recorded for this night.": {
@@ -14140,7 +14140,7 @@
     "No readings this day": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:366"
+        "components/GlucoseCharts.tsx:372"
       ]
     },
     "No reported food amounts for this day.": {
@@ -14379,7 +14379,7 @@
     "Not enough readings in the 2 hours after to compare": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:548"
+        "components/GlucoseCharts.tsx:554"
       ]
     },
     "Not enough vitamin data yet": {
@@ -14413,7 +14413,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:566",
-        "components/DiaryScreen.tsx:903"
+        "components/DiaryScreen.tsx:901"
       ]
     },
     "Not logged yet.": {
@@ -14563,7 +14563,7 @@
     "Nothing logged today": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:295"
+        "components/today/TodayWidgets.tsx:304"
       ]
     },
     "Nothing logged today yet. Add a meal to see what’s left.": {
@@ -15185,22 +15185,22 @@
     "Opens Train": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:298"
+        "components/today/TodayWidgets.tsx:307"
       ]
     },
     "Opens Trends": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:118",
-        "components/today/TodayWidgets.tsx:135"
+        "components/today/TodayWidgets.tsx:119",
+        "components/today/TodayWidgets.tsx:136"
       ]
     },
     "Opens every micronutrient in Trends": {
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:261",
-        "components/today/TodayWidgets.tsx:177",
-        "components/today/TodayWidgets.tsx:200"
+        "components/today/TodayWidgets.tsx:178",
+        "components/today/TodayWidgets.tsx:201"
       ]
     },
     "Opens every nutrient": {
@@ -15218,7 +15218,7 @@
     "Opens your streak": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:224"
+        "components/today/TodayWidgets.tsx:225"
       ]
     },
     "Option to discuss:": {
@@ -16340,7 +16340,7 @@
       "part": "core",
       "refs": [
         "components/DateNav.tsx:95",
-        "components/GlucoseCharts.tsx:507",
+        "components/GlucoseCharts.tsx:513",
         "components/v7/WhenControl.tsx:238"
       ]
     },
@@ -17141,13 +17141,13 @@
     "Reading": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:523"
+        "components/GlucoseCharts.tsx:529"
       ]
     },
     "Reading Apple Health…": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:185",
+        "components/GlucoseCharts.tsx:191",
         "components/nutrition-setup/AppleHealthEnergy.tsx:99"
       ]
     },
@@ -17191,13 +17191,13 @@
     "Readings": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:570"
+        "components/GlucoseCharts.tsx:576"
       ]
     },
     "Readings by day": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:505"
+        "components/GlucoseCharts.tsx:511"
       ]
     },
     "Readings can be delayed. If none arrive during workouts, check Mike’s heart rate access in Health.": {
@@ -17279,7 +17279,7 @@
     "Reference range": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:591"
+        "components/GlucoseCharts.tsx:597"
       ]
     },
     "Reference table": {
@@ -17475,7 +17475,7 @@
     "Repeat yesterday’s {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1018"
+        "components/DiaryScreen.tsx:1016"
       ]
     },
     "Repeating {meal} from {date}": {
@@ -18428,7 +18428,7 @@
       "refs": [
         "components/DiaryNutrientPreview.tsx:301",
         "components/DiaryNutrientPreview.tsx:325",
-        "components/today/TodayWidgets.tsx:200"
+        "components/today/TodayWidgets.tsx:201"
       ],
       "more": 1
     },
@@ -19185,7 +19185,7 @@
     "Share of readings inside {range}, the reference range commonly used for adults with diabetes. Your own range may differ; ask your care team.": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:575"
+        "components/GlucoseCharts.tsx:581"
       ]
     },
     "Share of weighted sets": {
@@ -20956,9 +20956,9 @@
     "Streak": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:224",
-        "components/today/TodayWidgets.tsx:235",
-        "components/today/TodayWidgets.tsx:237"
+        "components/today/TodayWidgets.tsx:225",
+        "components/today/TodayWidgets.tsx:236",
+        "components/today/TodayWidgets.tsx:238"
       ],
       "more": 1
     },
@@ -21589,7 +21589,7 @@
     "Tap + next to any meal to add food.": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:742"
+        "components/DiaryScreen.tsx:740"
       ]
     },
     "Tap a muscle to compare this week and month.": {
@@ -21670,7 +21670,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:349",
-        "components/today/TodayWidgets.tsx:179"
+        "components/today/TodayWidgets.tsx:180"
       ]
     },
     "Targets reset": {
@@ -22519,7 +22519,7 @@
     "This week": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:244",
+        "components/today/TodayWidgets.tsx:245",
         "components/train/MuscleInspector.tsx:37",
         "components/train/WeeklyStats.tsx:113"
       ]
@@ -22659,7 +22659,7 @@
       "refs": [
         "App.tsx:1144",
         "App.tsx:1168",
-        "components/DiaryScreen.tsx:546"
+        "components/DiaryScreen.tsx:544"
       ],
       "more": 7
     },
@@ -22900,7 +22900,7 @@
     "Trained today": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:295"
+        "components/today/TodayWidgets.tsx:304"
       ]
     },
     "Training": {
@@ -23332,7 +23332,7 @@
     "Units": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:598",
+        "components/GlucoseCharts.tsx:604",
         "components/more/YouScreen.tsx:213"
       ]
     },
@@ -23635,7 +23635,7 @@
     "Variability": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:566"
+        "components/GlucoseCharts.tsx:572"
       ]
     },
     "Vegan": {
@@ -23709,7 +23709,7 @@
     "View logged {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:612"
+        "components/DiaryScreen.tsx:610"
       ]
     },
     "View pass": {
@@ -24779,7 +24779,7 @@
     "Workout": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:298",
+        "components/today/TodayWidgets.tsx:307",
         "components/today/TodayWorkoutImports.tsx:89",
         "components/train/Completion.tsx:72"
       ],
@@ -24821,7 +24821,7 @@
     "Workout in progress": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:295"
+        "components/today/TodayWidgets.tsx:304"
       ]
     },
     "Workout in progress · {tier}": {
@@ -26315,9 +26315,9 @@
     "hidden in Trends too": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:380",
-        "lib/todayWidgets.ts:381",
-        "lib/todayWidgets.ts:382"
+        "lib/todayWidgets.ts:398",
+        "lib/todayWidgets.ts:399",
+        "lib/todayWidgets.ts:400"
       ],
       "more": 1
     },
@@ -26373,7 +26373,7 @@
     "kcal left": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:116"
+        "components/today/TodayWidgets.tsx:117"
       ]
     },
     "kcal logged": {
@@ -26381,13 +26381,13 @@
       "refs": [
         "components/DiaryNutrientPreview.tsx:420",
         "components/MacroTotals.tsx:39",
-        "components/today/TodayWidgets.tsx:116"
+        "components/today/TodayWidgets.tsx:117"
       ]
     },
     "kcal over": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:116"
+        "components/today/TodayWidgets.tsx:117"
       ]
     },
     "last used just now": {
@@ -26587,7 +26587,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:206",
-        "components/today/TodayWidgets.tsx:205"
+        "components/today/TodayWidgets.tsx:206"
       ]
     },
     "of which saturates": {
@@ -26623,7 +26623,7 @@
     "of {total} met": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:178"
+        "components/today/TodayWidgets.tsx:179"
       ]
     },
     "once": {
@@ -26895,7 +26895,7 @@
     "streak pop-ups off too": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:384"
+        "lib/todayWidgets.ts:402"
       ]
     },
     "sunflower seeds, almonds, avocado, olive oil": {
@@ -27032,7 +27032,7 @@
     "via {agent}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1265"
+        "components/DiaryScreen.tsx:1263"
       ]
     },
     "vitamin A": {
@@ -27347,7 +27347,7 @@
     "{change} {unit} in the 2 hours after, highest {peak} at {time}": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:545"
+        "components/GlucoseCharts.tsx:551"
       ]
     },
     "{cm} centimetres": {
@@ -27431,7 +27431,7 @@
     "{count, plural, one {# glucose reading} other {# glucose readings}} on {date}, from {from} to {to}. Average {average} {unit}, lowest {lowest}, highest {highest}.": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:282"
+        "components/GlucoseCharts.tsx:288"
       ]
     },
     "{count, plural, one {# item} other {# items}}": {
@@ -27443,7 +27443,7 @@
     "{count, plural, one {# item} other {# items}} · {kcal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1020"
+        "components/DiaryScreen.tsx:1018"
       ]
     },
     "{count, plural, one {# lift} other {# lifts}}": {
@@ -27462,7 +27462,7 @@
     "{count, plural, one {# meal in a row} other {# meals in a row}}": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:232"
+        "components/today/TodayWidgets.tsx:233"
       ]
     },
     "{count, plural, one {# message} other {# messages}}": {
@@ -27636,7 +27636,7 @@
     "{count, plural, one {meal in a row} other {meals in a row}}": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:242"
+        "components/today/TodayWidgets.tsx:243"
       ]
     },
     "{count, plural, one {meal} other {meals}} logged in a row": {
@@ -27678,7 +27678,7 @@
     "{count, plural, one {workout this week} other {workouts this week}}": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:299"
+        "components/today/TodayWidgets.tsx:308"
       ]
     },
     "{count} bpm": {
@@ -27702,7 +27702,7 @@
     "{count} days": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:571"
+        "components/GlucoseCharts.tsx:577"
       ]
     },
     "{count} days free": {
@@ -27855,7 +27855,7 @@
     "{date}, {time}": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:175"
+        "components/GlucoseCharts.tsx:181"
       ]
     },
     "{date}: {count} calories.": {
@@ -27891,13 +27891,13 @@
     "{days, plural, one {day in a row} other {days in a row}}": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:241"
+        "components/today/TodayWidgets.tsx:242"
       ]
     },
     "{days, plural, one {day} other {days}}": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:225"
+        "components/today/TodayWidgets.tsx:226"
       ]
     },
     "{days} days a week · {minutes} min": {
@@ -27987,13 +27987,13 @@
     "{eaten} eaten": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:123"
+        "components/today/TodayWidgets.tsx:124"
       ]
     },
     "{eaten} of {target} kcal eaten": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:123"
+        "components/today/TodayWidgets.tsx:124"
       ]
     },
     "{elapsed}  ·  {done} of {total} sets": {
@@ -28481,7 +28481,7 @@
     "{label} options": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:997"
+        "components/DiaryScreen.tsx:995"
       ]
     },
     "{label} per serving": {
@@ -28511,13 +28511,13 @@
     "{label} removed": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:391"
+        "lib/todayWidgets.ts:409"
       ]
     },
     "{label} removed, {effects}": {
       "part": "core",
       "refs": [
-        "lib/todayWidgets.ts:391"
+        "lib/todayWidgets.ts:409"
       ]
     },
     "{label} removed.": {
@@ -28542,14 +28542,14 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:450",
-        "components/today/TodayWidgets.tsx:145"
+        "components/today/TodayWidgets.tsx:146"
       ]
     },
     "{label} {grams} of {target} grams": {
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:449",
-        "components/today/TodayWidgets.tsx:145"
+        "components/today/TodayWidgets.tsx:146"
       ]
     },
     "{label} {kcal} kcal per day": {
@@ -28606,7 +28606,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:447",
-        "components/today/TodayWidgets.tsx:145"
+        "components/today/TodayWidgets.tsx:146"
       ]
     },
     "{label}, {caption}": {
@@ -28619,7 +28619,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:351",
-        "components/today/TodayWidgets.tsx:181"
+        "components/today/TodayWidgets.tsx:182"
       ]
     },
     "{label}, {pct}% of target, {detail}": {
@@ -28845,13 +28845,13 @@
     "{meal} · {time}": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:541"
+        "components/GlucoseCharts.tsx:547"
       ]
     },
     "{meal} · {time} · {count} g carbs": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:540"
+        "components/GlucoseCharts.tsx:546"
       ]
     },
     "{message} Here are quick matches instead.": {
@@ -29076,13 +29076,13 @@
     "{name}, logged at {time}, via {agent}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1188"
+        "components/DiaryScreen.tsx:1186"
       ]
     },
     "{name}, logged at {time}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1190"
+        "components/DiaryScreen.tsx:1188"
       ]
     },
     "{name}, part {chapter} of 4": {
@@ -29100,7 +29100,7 @@
     "{name}, via {agent}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1192"
+        "components/DiaryScreen.tsx:1190"
       ]
     },
     "{name}, {dose}, logged at {time}. Edit": {
@@ -29124,7 +29124,7 @@
     "{name}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1193"
+        "components/DiaryScreen.tsx:1191"
       ]
     },
     "{name}, {serving}: {kcal} kcal, protein {protein} g, carbs {carbs} g, fat {fat} g.": {
@@ -29245,7 +29245,7 @@
     "{percent}% in range": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:415"
+        "components/GlucoseCharts.tsx:421"
       ]
     },
     "{percent}% of kcal": {
@@ -29409,7 +29409,7 @@
     "{source} via Apple Health": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:176"
+        "components/GlucoseCharts.tsx:182"
       ]
     },
     "{source} · Per serving": {
@@ -29482,13 +29482,13 @@
     "{status} · {minutes} min": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:310"
+        "components/today/TodayWidgets.tsx:319"
       ]
     },
     "{status}. Opens glucose details.": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:426"
+        "components/GlucoseCharts.tsx:432"
       ]
     },
     "{step} of {total}": {
@@ -29552,7 +29552,7 @@
     "{time} · entered": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:363"
+        "components/GlucoseCharts.tsx:369"
       ]
     },
     "{title} ({bits})": {
@@ -29654,7 +29654,7 @@
     "{unit} avg · 14 days": {
       "part": "core",
       "refs": [
-        "components/GlucoseCharts.tsx:408"
+        "components/GlucoseCharts.tsx:414"
       ]
     },
     "{value, plural, one {{count} set} other {{count} sets}}": {
@@ -29716,13 +29716,13 @@
     "{weekday}, logged": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:246"
+        "components/today/TodayWidgets.tsx:247"
       ]
     },
     "{weekday}, not logged": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:246"
+        "components/today/TodayWidgets.tsx:247"
       ]
     },
     "{weight} {unit} × {reps} reps": {

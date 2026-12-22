@@ -36,10 +36,12 @@ final class HeartStrapEngine: NSObject {
     /// CBCentralManagerScanOptionAllowDuplicatesKey.
     private static let scanRestartInterval: TimeInterval = 5
     /// After this long, in the foreground only, the scan alternates between
+    /// (checked at each restart, so the first unfiltered pass starts at ~5 s,
+    /// before the sheet's "Don't see yours?" help at 8 s)
     /// filtered and unfiltered, and accepts only heart-rate or known-brand
     /// advertisements (see WearableScanMatcher). It does so even when something
     /// was found: a nearby WHOOP must not hide a Fitbit Air.
-    private static let unfilteredScanAfter: TimeInterval = 6
+    private static let unfilteredScanAfter: TimeInterval = 4
     /// Native scan cap: if JS died the scan must not run forever.
     private static let scanCap: TimeInterval = 60
     /// How long a reconnect fallback scan runs before retrieval is tried again.
@@ -474,7 +476,7 @@ final class HeartStrapEngine: NSObject {
     }
 
     /// Restarts the radio on a cadence while scanning and re-reports the
-    /// system-connected peripherals. After ~6 s, in the foreground only,
+    /// system-connected peripherals. After ~5 s, in the foreground only,
     /// alternates with an unfiltered scan so a band that keeps 180D out of its
     /// primary advertisement can still be seen.
     private func armScanRestart(token: Int) {
@@ -528,8 +530,14 @@ final class HeartStrapEngine: NSObject {
         var nameOnly = false
         var unsupported: String?
         if unfilteredScanActive, let advertisementData {
-            switch WearableScanMatcher.match(serviceUUIDs: Self.advertisedServiceUUIDs(in: advertisementData),
-                                             name: effectiveName) {
+            let uuids = Self.advertisedServiceUUIDs(in: advertisementData)
+            var verdict = WearableScanMatcher.match(serviceUUIDs: uuids, name: effectiveName)
+            // iOS caches a renamed band's own name; its broadcast may still
+            // carry the brand, so try both before dropping it.
+            if verdict == .none, let advertisedName {
+                verdict = WearableScanMatcher.match(serviceUUIDs: uuids, name: advertisedName)
+            }
+            switch verdict {
             case .heartRate: break
             case .brandNameOnly: nameOnly = true
             case .unsupportedScale: unsupported = "scale"

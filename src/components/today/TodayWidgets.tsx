@@ -9,6 +9,7 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { MACRO_COLORS } from "../../lib/macroColors";
 import { getStreakWeekStrip, getTrackingStreaks, type StreakEntry } from "../../lib/trackingStreaks";
 import { liveSessions, sessionMinutes, weekStart, compact as compactNumber } from "../../lib/train/stats";
+import type { HealthWorkout } from "../../lib/train/healthWorkouts";
 import { addDays } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
 import type { WidgetSize } from "../../lib/todayWidgets";
@@ -288,8 +289,16 @@ export function WorkoutWidget({ size, today, date = today, showImports = true, o
   const week = useWeekTraining(today);
   const training = useTrainingOptional();
   const healthRows = useMemo(
-    () => training?.health ? [...training.health.byId.values()] : [],
-    [training?.health],
+    (): HealthWorkout[] => {
+      const byId = training?.health?.byId;
+      // A lift logged in Mike has no Health row until Apple Health matches it,
+      // and never gets one without a Health connection. It still belongs here.
+      const own = liveSessions(training?.health?.sessions ?? training?.data.sessions ?? [])
+        .filter((session) => !byId?.has(session.id))
+        .map((session) => ({ session, source: "Mike" }));
+      return [...(byId?.values() ?? []), ...own].sort((a, b) => a.session.startedAt.localeCompare(b.session.startedAt));
+    },
+    [training?.health, training?.data.sessions],
   );
   const hasImports = showImports && healthRows.some((row) => row.session.date === date);
   const status = week.inProgress ? t("Workout in progress") : week.doneToday ? t("Trained today") : t("Nothing logged today");

@@ -154,6 +154,26 @@ describe("Today workout imports", () => {
     expect(document.querySelector("[data-widget='workout'] [data-testid='widget-workout-imports']")).not.toBeNull();
   });
 
+  it("lists lifts logged in Mike that Apple Health has no row for", async () => {
+    const lift = {
+      id: "local-1", name: "Upper push", date: firstDate, exercises: [],
+      startedAt: "2026-11-10T18:00:00Z", endedAt: "2026-11-10T18:45:00Z",
+    };
+    const deleted = { ...lift, id: "local-2", name: "Old lift", deletedAt: "2026-11-10T19:00:00Z" };
+    const card = () => <WorkoutWidget size="small" today={firstDate} date={firstDate} onOpen={vi.fn()} />;
+    trainingMock.current.health.sessions = [...rows.map((row) => row.session), lift, deleted];
+    await render(card());
+    expect(Array.from(document.querySelectorAll(".today-workout-import-row strong")).map((node) => node.textContent))
+      .toEqual(["Walk · Google Health", "Strength training · WHOOP", "Upper push · Mike"]);
+
+    // No Health connection at all.
+    trainingMock.current = { health: undefined, data: { sessions: [lift, deleted], draft: null } };
+    await render(card());
+    expect(document.querySelectorAll(".today-workout-import-row")).toHaveLength(1);
+    expect(document.body.textContent).toContain("45 min");
+    expect(document.querySelector(".today-workout")?.getAttribute("data-has-imports")).toBe("true");
+  });
+
   it("leaves imports out of non-interactive widget previews", async () => {
     await render(<WorkoutWidget size="small" today={firstDate} date={firstDate} showImports={false} onOpen={vi.fn()} />);
     expect(document.querySelector("[data-testid='widget-card-workout']")).not.toBeNull();

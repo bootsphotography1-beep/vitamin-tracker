@@ -90,10 +90,14 @@ export function detectedRegion(): string {
 
 /** The session copy of the override, kept when storage is blocked. */
 let sessionOverride: string | null = null;
+/** True when the last choice could not be written (blocked or full storage),
+ *  so what storage holds is out of date and the session copy wins. */
+let sessionOnly = false;
 
 /** The manual override, or null when the app follows the detected region.
  *  An invalid stored value is ignored (treated as no override). */
 export function regionOverride(): string | null {
+  if (sessionOnly) return sessionOverride;
   try {
     const stored = window.localStorage.getItem(REGION_STORAGE_KEY);
     return isRegionCode(stored) ? stored : null;
@@ -117,6 +121,7 @@ function emit(): void {
 }
 
 function readStoredIntoSession(): void {
+  sessionOnly = false;
   try {
     const stored = window.localStorage.getItem(REGION_STORAGE_KEY);
     sessionOverride = isRegionCode(stored) ? stored : null;
@@ -130,11 +135,13 @@ function readStoredIntoSession(): void {
 export function setRegionOverride(code: string | null): void {
   const next = code !== null && isRegionCode(code) ? code : null;
   sessionOverride = next;
+  sessionOnly = false;
   try {
     if (next === null) window.localStorage.removeItem(REGION_STORAGE_KEY);
     else window.localStorage.setItem(REGION_STORAGE_KEY, next);
   } catch {
-    // Storage blocked: the session copy above still applies this session.
+    // Storage blocked or full: the session copy above still applies this session.
+    sessionOnly = true;
   }
   emit();
   try {

@@ -1,4 +1,3 @@
-import { useTrainingOptional } from "./train/TrainingContext";
 import { CoachPick } from "./train/Nutrition";
 import { loggedAmountOf, formatRowAmount } from "../lib/loggedAmount";
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -194,7 +193,6 @@ let todayHasRevealedOnce = false;
 
 export function DiaryScreen() {
   const t = useT();
-  const training = useTrainingOptional();
   const preview = useContext(RoutePreviewContext);
   const { state, dispatch } = useAppState();
   // Opening Today may offer the nutrient nudge explainer (4 logged days, at most twice, 14 days apart).

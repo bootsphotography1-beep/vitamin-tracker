@@ -93,7 +93,7 @@ export interface TodayWidgetLayout {
    *  leaves Trends alone until it has been added and removed. */
   readonly removed?: readonly WidgetId[];
   /** Glucose is opt-in: it shows only once the person has added the widget
-   *  themselves. Layouts from builds that showed it by default lack this. */
+   *  themselves. Layouts saved by earlier builds lack this; see storedLayout. */
   readonly glucoseOptIn?: boolean;
 }
 
@@ -136,7 +136,7 @@ export function setTodayWidgetsOwner(owner: string | null | undefined): void {
   // so later guest edits on this phone never change their account's layout.
   if (next !== GUEST_SCOPE && !readJson(todayWidgetsKey(next))) {
     const guest = readJson(todayWidgetsKey(GUEST_SCOPE));
-    if (guest) saveWidgetLayout(normalizeWidgetLayout(guest), next);
+    if (guest) saveWidgetLayout(storedLayout(guest), next);
   }
   emit();
 }
@@ -227,16 +227,34 @@ function readJson(key: string): unknown {
   }
 }
 
+/** A layout read back from storage. Builds before `glucoseOptIn` existed already
+ *  kept the Glucose widget off by default, so a saved layout that shows it means
+ *  the person added it: that choice carries over. The one exception is a layout
+ *  that grew out of the old section list, which showed glucose by default. */
+function storedLayout(raw: unknown): TodayWidgetLayout {
+  const r = raw as { order?: unknown; hidden?: unknown; known?: unknown; glucoseOptIn?: unknown };
+  const showsGlucose = r.glucoseOptIn === undefined && Array.isArray(r.known)
+    && Array.isArray(r.order) && r.order.includes("glucose")
+    && !(Array.isArray(r.hidden) && r.hidden.includes("glucose"));
+  return normalizeWidgetLayout(showsGlucose && !legacyShowedGlucose() ? { ...r, glucoseOptIn: true } : raw);
+}
+
+function legacyShowedGlucose(): boolean {
+  const legacy = readJson(LEGACY_TODAY_LAYOUT_KEY) as { order?: unknown; hidden?: unknown } | null;
+  return Array.isArray(legacy?.order) && legacy.order.includes("glucose")
+    && !(Array.isArray(legacy.hidden) && legacy.hidden.includes("glucose"));
+}
+
 /** This person's layout: their own, else the guest layout from before they
  *  signed in, else the old section layout, else the default. */
 export function loadWidgetLayout(owner: string = scope): TodayWidgetLayout {
   const own = readJson(todayWidgetsKey(owner));
-  if (own) return normalizeWidgetLayout(own);
+  if (own) return storedLayout(own);
   // Storage blocked: the layout saved earlier this session.
   if (memory.has(owner)) return memory.get(owner)!;
   if (owner !== GUEST_SCOPE) {
     const guest = readJson(todayWidgetsKey(GUEST_SCOPE)) ?? memory.get(GUEST_SCOPE);
-    if (guest) return normalizeWidgetLayout(guest);
+    if (guest) return storedLayout(guest);
   }
   return migrateLegacyLayout(readJson(LEGACY_TODAY_LAYOUT_KEY)) ?? DEFAULT_WIDGET_LAYOUT;
 }

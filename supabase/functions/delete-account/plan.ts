@@ -63,6 +63,8 @@ export const OWNED_TABLES: readonly OwnedTable[] = [
   { table: "coach_memory", column: "user_id", action: "delete", why: "Coach chat memory: summary, recent turns and profile" },
   // 20261220220944 · server-side Premium entitlements (written by the service role only)
   { table: "user_entitlements", column: "user_id", action: "delete", why: "the user's Premium entitlement rows (grandfathered, RevenueCat or manual grants)" },
+  // 20261220230000 · rolling window for the cloud voice/describe parsers
+  { table: "voice_log_quota", column: "owner_id", action: "delete", why: "timestamps of the user's recent cloud parses, kept for rate limiting" },
   { table: "diary_day_totals", column: "owner_id", action: "delete", why: "per-day nutrient totals" },
   { table: "recommendation_responses", column: "owner_id", action: "delete", why: "coaching responses tied to the user's days" },
   { table: "diary_entries", column: "owner_id", action: "delete", why: "logged foods (health data)" },

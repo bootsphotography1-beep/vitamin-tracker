@@ -226,6 +226,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     unsub?.();
     unsub = null;
     for (const entry of roots) {
@@ -499,6 +500,8 @@ describe("PremiumPaywallController end-to-end flow", () => {
   });
 
   it("6. signed-in user tapping CTA fires premium_paywall_cta_tapped, claims via API, fires premium_claimed (was_guest: false), and shows PaywallClaimedScreen", async () => {
+    // Claiming checks the real clock, and the founding offer has since closed.
+    vi.useFakeTimers({ toFake: ["Date"], now: OFFER_OPEN_NOW });
     seedStoredSession({ paywallVariant: "subscribe", firstName: "Alex" });
 
     mountFlow({ onboardingFinished: true });
@@ -523,6 +526,8 @@ describe("PremiumPaywallController end-to-end flow", () => {
   });
 
   it("7. guest tapping CTA fires premium_signin_started, opens SigninScreen; cancelling returns to paywall; completing sign-in auto-claims and fires premium_claimed (was_guest: true)", async () => {
+    // Claiming checks the real clock, and the founding offer has since closed.
+    vi.useFakeTimers({ toFake: ["Date"], now: OFFER_OPEN_NOW });
     writePaywallRecord({
       variant: "subscribe",
       firstShownAt: null,
@@ -578,6 +583,8 @@ describe("PremiumPaywallController end-to-end flow", () => {
   });
 
   it("8. offline/failed claim shows pending message and keeps claim pending locally", async () => {
+    // Claiming checks the real clock, and the founding offer has since closed.
+    vi.useFakeTimers({ toFake: ["Date"], now: OFFER_OPEN_NOW });
     seedStoredSession({ paywallVariant: "claim" });
     mockClaimFoundingPremium.mockResolvedValue({
       ok: false,

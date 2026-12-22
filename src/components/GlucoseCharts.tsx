@@ -28,6 +28,7 @@ import {
 } from "../lib/glucose";
 import { addDays, formatShort, relativeLabel, todayKey } from "../lib/dates";
 import { scaleFood } from "../lib/nutrition";
+import { subscribeRegion } from "../lib/region";
 import { isDefaultMealId, mealIconSpec, mealName, type DefaultMealId, type MealId } from "../lib/diaryMeals";
 import { useDiaryMeals } from "../state/useDiaryMeals";
 import type { DiaryEntry } from "../lib/storage";
@@ -69,7 +70,12 @@ export function useGlucoseUnit(): [GlucoseUnit, (unit: GlucoseUnit) => void] {
   useEffect(() => {
     const onChange = () => setUnit(loadGlucoseUnit());
     window.addEventListener(GLUCOSE_UNIT_EVENT, onChange);
-    return () => window.removeEventListener(GLUCOSE_UNIT_EVENT, onChange);
+    // Without a saved unit the default follows Settings › Region.
+    const offRegion = subscribeRegion(onChange);
+    return () => {
+      window.removeEventListener(GLUCOSE_UNIT_EVENT, onChange);
+      offRegion();
+    };
   }, []);
   return [unit, (next) => {
     saveGlucoseUnit(next);

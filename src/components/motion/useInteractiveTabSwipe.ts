@@ -382,9 +382,13 @@ export function useInteractiveTabSwipe({
     const direction = dx < 0 ? "next" : "previous";
     // Commit thresholds ride the finger's travel, not the resumed page offset:
     // grabbing a page mid-settle and letting go without dragging must not
-    // commit the swipe that was already settling back.
+    // commit the swipe that was already settling back. The travel must also
+    // point the way the page sits: dragging a grabbed page back toward rest
+    // is a change of mind, not a commit.
+    const flicked = active.mode === "tab" && Math.abs(active.vx) >= 0.35 && Math.sign(active.vx) === Math.sign(dx);
     if (active.mode !== "edge-back" && !cancelled && enabled && canGo(direction) &&
-      (Math.abs(travel) >= 56 || (active.mode === "tab" && Math.abs(active.vx) >= 0.35 && Math.abs(travel) >= 24)) &&
+      Math.sign(travel) === Math.sign(dx) &&
+      (Math.abs(travel) >= 56 || (flicked && Math.abs(travel) >= 24)) &&
       Math.abs(travel) > Math.abs(dy) * 1.1) {
       commit(true);
       const nextRelease = active.peekDir === direction && release

@@ -284,6 +284,18 @@ describe("tab swipe tracking and settling", () => {
     expect(String(resettle.frames[0].transform)).toContain("-30px"); // from the frozen frame
   });
 
+  it("does not commit when a grabbed page is dragged back toward rest", () => {
+    const { onCommit, stage, current } = setup({ canGoPrevious: true });
+    touchEvent(stage, "touchstart", 300, 200);
+    touchEvent(stage, "touchmove", 280, 200);
+    touchEvent(stage, "touchend", 280, 200);
+    current.style.transform = "translate3d(-120px, 0, 0) scale(1)";
+    touchEvent(stage, "touchstart", 200, 200);
+    touchEvent(stage, "touchmove", 270, 200); // 70 px back; the page still sits at -50
+    touchEvent(stage, "touchend", 270, 200);
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
   it("clears a frozen page when the next gesture scrolls vertically", () => {
     const { stage, current } = setup();
     touchEvent(stage, "touchstart", 300, 200);

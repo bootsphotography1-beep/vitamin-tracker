@@ -7,7 +7,7 @@
   transition: transform 220ms cubic-bezier(0.65, 0, 0.35, 1); will-change: transform;
 }
 .tr-unitswitch-thumb[data-kg="true"] { transform: translateX(100%); }
-.tr-unitswitch button { position: relative; z-index: 1; min-height: 44px; border-radius: 9px; font-size: 15px; font-weight: 550; color: var(--tr-muted); transition: color 160ms ease-out; }
+.tr-unitswitch button { position: relative; z-index: 1; min-height: 44px; border-radius: 9px; font-size: 15px; font-weight: 550; color: var(--tr-muted); transition: color 160ms cubic-bezier(0.65, 0, 0.35, 1), scale 160ms cubic-bezier(0.65, 0, 0.35, 1); }
 .tr-unitswitch button[aria-checked="true"] { color: var(--tr-ink); font-weight: 650; }
 .tr-unitswitch button:active { scale: .98; }
 

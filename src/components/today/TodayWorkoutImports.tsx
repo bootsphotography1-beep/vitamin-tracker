@@ -7,7 +7,7 @@ import { healthMetrics } from "../train/HealthWorkouts";
 import { Icon } from "../ui/Icon";
 import "../../styles/today-workout-imports.css";
 
-/** Imported and reconciled Train sessions for one selected Today date.
+/** Imported, reconciled and Mike-logged workouts for one selected Today date.
  *
  * The rows stay in the Workout widget rather than Today's lead stack. The
  * disclosure remains mounted while closed so its grid row can animate, and is

@@ -155,6 +155,20 @@ describe("the override", () => {
     }
   });
 
+  it("keeps the new choice for the session when storage is full", () => {
+    setRegionOverride("DE");
+    const real = window.localStorage;
+    const full = { getItem: () => "DE", setItem: () => { throw new Error("quota"); }, removeItem: () => {} };
+    Object.defineProperty(window, "localStorage", { value: full, configurable: true });
+    try {
+      setRegionOverride("FR");
+      expect(appRegion()).toBe("FR");
+    } finally {
+      Object.defineProperty(window, "localStorage", { value: real, configurable: true });
+      setRegionOverride(null);
+    }
+  });
+
   it("reads a change another tab made (storage event)", () => {
     setRegionOverride("DE");
     window.localStorage.setItem(REGION_STORAGE_KEY, "FR");

@@ -116,6 +116,26 @@ describe("widget layout persistence", () => {
     expect(layout.removed).toEqual([]);
   });
 
+  it("keeps Glucose for someone who added the widget before opt-in was recorded", () => {
+    const key = todayWidgetsKey("local");
+    const stored = { order: DEFAULT_WIDGET_LAYOUT.order, hidden: ["calories", "macros", "micros", "score"], sizes: {}, removed: [], known: DEFAULT_WIDGET_LAYOUT.order };
+    localStorage.setItem(key, JSON.stringify(stored));
+    expect(visibleWidgets(loadWidgetLayout())).toContain("glucose");
+    expect(isModuleVisible(loadWidgetLayout(), "glucose")).toBe(true);
+    // The next save records the choice, and removing it still sticks.
+    saveWidgetLayout(loadWidgetLayout());
+    expect(JSON.parse(localStorage.getItem(key)!).glucoseOptIn).toBe(true);
+    saveWidgetLayout(removeWidget(loadWidgetLayout(), "glucose"));
+    expect(visibleWidgets(loadWidgetLayout())).not.toContain("glucose");
+
+    // Off stays off, and glucose that only came from the old default is not a choice.
+    localStorage.setItem(key, JSON.stringify({ ...stored, hidden: [...stored.hidden, "glucose"] }));
+    expect(visibleWidgets(loadWidgetLayout())).not.toContain("glucose");
+    localStorage.setItem(key, JSON.stringify(stored));
+    localStorage.setItem(LEGACY_TODAY_LAYOUT_KEY, JSON.stringify({ order: ["week", "glucose"], hidden: [] }));
+    expect(visibleWidgets(loadWidgetLayout())).not.toContain("glucose");
+  });
+
   it("hiding the score section in the old editor keeps Trends' macros and micros", () => {
     localStorage.setItem(LEGACY_TODAY_LAYOUT_KEY, JSON.stringify({ order: ["week", "score", "meals", "summary"], hidden: ["score"] }));
     const layout = loadWidgetLayout();

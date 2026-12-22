@@ -26,7 +26,7 @@ import { clearOnlineSearchCache } from "../src/lib/onlineFoodSearch";
 import { USUAL_PICKS_STORAGE_KEY } from "../src/lib/usualFoods";
 
 const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
+const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8").replace(/\r\n/g, "\n");
 
 interface Captured {
   target: HTMLElement;

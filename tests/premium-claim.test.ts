@@ -20,6 +20,7 @@ import {
   PREMIUM_PAYWALL_STORAGE_KEY,
   retryPendingFoundingClaim,
 } from "../src/lib/premiumClaim";
+import { OFFER_CLOSES_MS } from "../src/lib/premiumOffer";
 import { AuthProvider, useAuth } from "../src/state/AuthContext";
 
 function makeSession(overrides: Partial<AuthSession> = {}): AuthSession {
@@ -463,6 +464,8 @@ describe("AuthContext integration", () => {
   });
 
   it("exposes savePaywallVariant and claimFoundingPremium on AuthContext", async () => {
+    // The founding offer has since closed; claim while it was open.
+    vi.useFakeTimers({ toFake: ["Date"], now: OFFER_CLOSES_MS - 86_400_000 });
     writeStoredSession(makeSession());
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -500,6 +503,7 @@ describe("AuthContext integration", () => {
       expect(claimRes?.status).toBe("claimed");
       expect(authRef!.user?.foundingPremiumClaimedAt).toBe(claimRes?.claimedAt);
     } finally {
+      vi.useRealTimers();
       unmount();
     }
   });
