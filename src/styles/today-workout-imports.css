@@ -1,0 +1,197 @@
+/* Today Workout imports only. Keep this scoped to the mobile Today widget:
+ * the Train row styles supply the metrics, while this file owns placement,
+ * disclosure motion, and the small/medium grid exceptions. */
+.mike-today .today-workout {
+  --today-workout-ease: cubic-bezier(0.65,0,0.35,1);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+}
+
+.mike-today .today-workout > .tw-card {
+  flex: 1 1 auto;
+}
+
+/* Imports need a whole row. If Streak is the only other compact card,
+ * let it fill its row too. The saved sizes and editing grid stay intact. */
+.mike-today .tw-grid:has(.today-workout[data-has-imports="true"]) .tw-cell[data-widget="workout"],
+.mike-today .tw-grid:has(.today-workout[data-has-imports="true"]):not(:has(.tw-cell[data-size="small"]:not([data-widget="workout"], [data-widget="streak"]))) .tw-cell[data-widget="streak"] {
+  grid-column: 1 / -1;
+  --workout-row-ratio: auto;
+  --workout-row-height: auto;
+}
+.mike-today .tw-grid:has(.today-workout[data-has-imports="true"]) .tw-cell[data-size="small"]:is([data-widget="workout"], [data-widget="streak"]) > .tw-body {
+  aspect-ratio: var(--workout-row-ratio, 1);
+  height: var(--workout-row-height, 100%);
+}
+.mike-today .today-workout[data-has-imports="true"] {
+  height: auto;
+  gap: 0;
+  overflow: hidden;
+  background: var(--v7-card);
+  border: 1px solid var(--v7-rule);
+  border-radius: var(--tw-radius);
+}
+.mike-today .today-workout[data-has-imports="true"] > .tw-card {
+  flex: 0 0 auto;
+  height: auto;
+  border: 0;
+  box-shadow: none;
+  transition-timing-function: var(--today-workout-ease);
+}
+.mike-today .today-workout-imports {
+  margin: 0 16px;
+  border-top: 1px solid var(--v7-rule);
+  min-width: 0;
+}
+.mike-today .today-workout-imports-toggle {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--v7-ink-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 180ms var(--today-workout-ease), color 180ms var(--today-workout-ease), background-color 180ms var(--today-workout-ease);
+}
+
+.mike-today .today-workout-imports-toggle:active {
+  transform: scale(0.98);
+  background: var(--v7-hover);
+  color: var(--v7-ink);
+}
+
+.mike-today .today-workout-imports-toggle-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.mike-today .today-workout-imports-chevron {
+  flex: none;
+  color: var(--v7-ink-3);
+  transition: transform 240ms var(--today-workout-ease);
+}
+
+.mike-today .today-workout-imports-toggle[aria-expanded="true"] .today-workout-imports-chevron {
+  transform: rotate(180deg);
+}
+
+/* 0fr -> 1fr animates the actual content height without measuring or
+ * hard-coding a row count, so zero, one, and many imports all settle cleanly. */
+.mike-today .today-workout-imports-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  min-width: 0;
+  opacity: 0;
+  transition: grid-template-rows 300ms var(--today-workout-ease), opacity 220ms var(--today-workout-ease);
+}
+
+.mike-today .today-workout-imports-panel[data-expanded="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+@starting-style {
+  .mike-today .today-workout-imports-panel[data-expanded="true"] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+.mike-today .today-workout-imports-panel-inner {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mike-today .today-workout-imports-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-bottom: 8px;
+}
+
+/* Preserve the existing Train metric row, but make its Today access a button
+ * without inheriting Train's centered button layout or spring active scale. */
+.mike-today .today-workout .tr-health-today.today-workout-import-row {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--v7-rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--tr-ink);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  scale: none;
+  animation: none;
+  transition: transform 180ms var(--today-workout-ease), background-color 180ms var(--today-workout-ease), opacity 180ms var(--today-workout-ease);
+}
+
+.mike-today .today-workout .tr-health-today.today-workout-import-row:active {
+  scale: none;
+  transform: scale(0.98);
+  background: var(--v7-hover);
+}
+
+.mike-today .today-workout-import-row strong {
+  display: block;
+  font-size: 15px;
+}
+
+.mike-today .today-workout-import-row small {
+  display: block;
+  margin-top: 3px;
+}
+
+/* Reduce Motion removes travel and disclosure animation, not the content or
+ * its expanded state. The data attribute also covers a setting changed live. */
+.mike-today .today-workout-imports[data-reduced="true"] .today-workout-imports-panel,
+.mike-today .today-workout-imports[data-reduced="true"] .today-workout-imports-toggle,
+.mike-today .today-workout-imports[data-reduced="true"] .today-workout-imports-chevron,
+.mike-today .today-workout-imports[data-reduced="true"] .today-workout-import-row {
+  animation: none !important;
+  transition: none !important;
+}
+
+.mike-today .today-workout-imports[data-reduced="true"] .today-workout-imports-toggle:active,
+.mike-today .today-workout-imports[data-reduced="true"] .today-workout-import-row:active {
+  transform: none;
+  scale: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mike-today .today-workout-imports-panel,
+  .mike-today .today-workout-imports-toggle,
+  .mike-today .today-workout-imports-chevron,
+  .mike-today .today-workout .tr-health-today.today-workout-import-row {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .mike-today .today-workout-imports-toggle:active,
+  .mike-today .today-workout .tr-health-today.today-workout-import-row:active {
+    transform: none;
+    scale: none;
+  }
+}

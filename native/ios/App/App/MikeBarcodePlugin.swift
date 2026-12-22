@@ -16,12 +16,8 @@ import VisionKit
 ///                   | `{ status: "cancelled" | "manual" | "unavailable" }`
 ///     ("manual": the person tapped Type barcode; the web shows the typed-barcode page.)
 ///   - `cancelScan()` -> void
-/// Design: Figma EZYeeAQZ3xFsG8owT7WDih (camera 122:3017); viewfinder is a single
-/// black 55% scrim with one clear 280x150 cutout and a teal scan line
-/// (MikeBarcodeScrimView). Under the cutout sit two controls, Cronometer style: a Flashlight
-/// toggle (MikeTorch, only where the camera has a torch) and Type barcode. All titles,
-/// permission failures, manual fallback and confirmation stay in the web
-/// overlay; this file only owns the live platform preview and its Cancel.
+/// The Precision frame and VisionKit share one target. The web layer owns
+/// permission failures, manual fallback, lookup and confirmation.
 ///
 /// Rules this file keeps, on purpose:
 ///   * NOTHING IS ASKED FOR UNTIL `startScan()` IS CALLED. No permission
@@ -177,6 +173,7 @@ public final class MikeBarcodePlugin: CAPPlugin, CAPBridgedPlugin {
 private final class MikeBarcodeScannerContainerViewController: UIViewController {
     var onEscape: (() -> Void)?
     var updateScanRegion: (() -> Void)?
+    weak var alignmentHint: UILabel?
 
     /// Build 158: the container is always opaque. Without a background, any frame where the camera
     /// view is not drawing (starting up, or torn out during dismissal) showed the scrim, scan line,
@@ -189,6 +186,7 @@ private final class MikeBarcodeScannerContainerViewController: UIViewController 
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        alignmentHint?.isHidden = view.bounds.height < 440
         updateScanRegion?()
     }
 
@@ -214,16 +212,13 @@ private final class MikeBarcodeScrimView: UIView {
     /// Mike teal #5CC6CC.
     static let scanLineColor = UIColor(red: 92.0 / 255, green: 198.0 / 255, blue: 204.0 / 255, alpha: 1)
     static let scanLineThickness: CGFloat = 2
-    /// The glow is a soft band drawn above and below the line, inside the cutout. It is never a shadow: a shadow
-    /// is painted outside its layer, which is how it reached the dark surround.
-    static let scanLineGlowHeight: CGFloat = 22
     /// The line stops short of the rounded corners and fades out towards both ends.
     static let scanLineInset: CGFloat = 12
     static let sweepDuration: CFTimeInterval = 1.6
 
     /// Centered 280 x 150 (clamped to the bounds on very small screens).
     static func cutoutRect(in bounds: CGRect) -> CGRect {
-        let width = min(cutoutSize.width, bounds.width)
+        let width = min(cutoutSize.width, 0.78 * bounds.width)
         let height = min(cutoutSize.height, bounds.height)
         return CGRect(
             x: bounds.midX - width / 2,
@@ -234,14 +229,12 @@ private final class MikeBarcodeScrimView: UIView {
     }
 
     private let shape = CAShapeLayer()
-    /// Clips the scan line (and its glow) to the rounded cutout, with the same path that cuts the scrim.
+    private let corners = CAShapeLayer()
+    /// Clips the scan line to the rounded cutout, with the same path that cuts the scrim.
     private let lineClip = CALayer()
     private let lineClipShape = CAShapeLayer()
-    /// Carries the line and its glow; this is the layer that sweeps.
     private let line = CALayer()
     private let lineCore = CAGradientLayer()
-    private let lineGlow = CAGradientLayer()
-    private let lineGlowEnds = CAGradientLayer()
     private var laidOutCutout: CGRect = .zero
 
     override init(frame: CGRect) {
@@ -263,13 +256,11 @@ private final class MikeBarcodeScrimView: UIView {
         lineCore.locations = ends
         lineCore.startPoint = CGPoint(x: 0, y: 0.5)
         lineCore.endPoint = CGPoint(x: 1, y: 0.5)
-        lineGlow.colors = [teal.withAlphaComponent(0), teal.withAlphaComponent(0.4), teal.withAlphaComponent(0)].map(\.cgColor)
-        lineGlowEnds.colors = [UIColor.clear, .black, .black, .clear].map(\.cgColor)
-        lineGlowEnds.locations = ends
-        lineGlowEnds.startPoint = CGPoint(x: 0, y: 0.5)
-        lineGlowEnds.endPoint = CGPoint(x: 1, y: 0.5)
-        lineGlow.mask = lineGlowEnds
-        line.addSublayer(lineGlow)
+        corners.strokeColor = UIColor(red: 1, green: 0.98, blue: 0.95, alpha: 1).cgColor
+        corners.fillColor = nil
+        corners.lineWidth = 2.5
+        corners.lineCap = .round
+        layer.addSublayer(corners)
         line.addSublayer(lineCore)
         lineClip.addSublayer(line)
 
@@ -293,6 +284,9 @@ private final class MikeBarcodeScrimView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         shape.frame = bounds
         let cutout = Self.cutoutRect(in: bounds)
         let path = UIBezierPath(rect: bounds)
@@ -301,19 +295,29 @@ private final class MikeBarcodeScrimView: UIView {
 
         guard cutout != laidOutCutout else { return }
         laidOutCutout = cutout
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
+        corners.frame = cutout
+        // Four short arcs leave the long edges clear for the printed bars.
+        let marks = UIBezierPath()
+        let radius = Self.cutoutCornerRadius
+        for (x, y, start) in [(radius, radius, CGFloat.pi),
+                              (cutout.width - radius, radius, 1.5 * CGFloat.pi),
+                              (cutout.width - radius, cutout.height - radius, 0),
+                              (radius, cutout.height - radius, 0.5 * CGFloat.pi)] {
+            let center = CGPoint(x: x, y: y)
+            let end = start + CGFloat.pi / 2
+            let tail: CGFloat = 13
+            marks.move(to: CGPoint(x: x + radius * cos(start) + tail * sin(start),
+                                   y: y + radius * sin(start) - tail * cos(start)))
+            marks.addArc(withCenter: center, radius: radius, startAngle: start, endAngle: end, clockwise: true)
+            marks.addLine(to: CGPoint(x: x + radius * cos(end) - tail * sin(end),
+                                      y: y + radius * sin(end) + tail * cos(end)))
+        }
+        corners.path = marks.cgPath
         lineClip.frame = cutout
         lineClipShape.frame = lineClip.bounds
         lineClipShape.path = UIBezierPath(roundedRect: lineClip.bounds, cornerRadius: Self.cutoutCornerRadius).cgPath
-        line.bounds = CGRect(x: 0, y: 0, width: max(0, cutout.width - Self.scanLineInset * 2), height: Self.scanLineGlowHeight)
-        lineGlow.frame = line.bounds
-        lineGlowEnds.frame = lineGlow.bounds
-        lineCore.frame = CGRect(
-            x: 0, y: (Self.scanLineGlowHeight - Self.scanLineThickness) / 2,
-            width: line.bounds.width, height: Self.scanLineThickness
-        )
-        CATransaction.commit()
+        line.bounds = CGRect(x: 0, y: 0, width: max(0, cutout.width - Self.scanLineInset * 2), height: Self.scanLineThickness)
+        lineCore.frame = line.bounds
         restartScanLineAnimation()
     }
 
@@ -340,7 +344,7 @@ private final class MikeBarcodeScrimView: UIView {
             pulse.duration = Self.sweepDuration
             pulse.autoreverses = true
             pulse.repeatCount = .infinity
-            pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            pulse.timingFunction = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.35, 1)
             line.add(pulse, forKey: "pulse")
             return
         }
@@ -353,7 +357,7 @@ private final class MikeBarcodeScrimView: UIView {
         sweep.duration = Self.sweepDuration
         sweep.autoreverses = true
         sweep.repeatCount = .infinity
-        sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        sweep.timingFunction = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.35, 1)
         line.add(sweep, forKey: "sweep")
     }
 }
@@ -521,7 +525,7 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
             recognizesMultipleItems: true,
             isHighFrameRateTrackingEnabled: true,
             isPinchToZoomEnabled: true,
-            isGuidanceEnabled: true,
+            isGuidanceEnabled: false,
             // The cutout is the only target mark: no per-barcode highlight box inside it.
             isHighlightingEnabled: false
         )
@@ -614,7 +618,8 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         ])
         spinner.startAnimating()
         // Only a slow camera gets a spinner; a quick one goes straight to the picture.
-        UIView.animate(withDuration: 0.3, delay: 0.45, options: [.curveEaseInOut]) { spinner.alpha = 0.7 }
+        UIViewPropertyAnimator(duration: 0.3, controlPoint1: CGPoint(x: 0.65, y: 0),
+            controlPoint2: CGPoint(x: 0.35, y: 1)) { spinner.alpha = 0.7 }.startAnimation(afterDelay: 0.45)
         self.cover = cover
         self.spinner = spinner
     }
@@ -674,6 +679,7 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         config.background.backgroundInsets = NSDirectionalEdgeInsets(top: 2, leading: 2, bottom: 2, trailing: 2)
         let button = UIButton(configuration: config)
         button.accessibilityLabel = "Close barcode scanner"
+        Self.addPressFeedback(to: button)
         button.translatesAutoresizingMaskIntoConstraints = false
         button.addTarget(self, action: #selector(cancelTapped), for: .touchUpInside)
 
@@ -703,11 +709,11 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
     }
 
     /// Flashlight and Type barcode, side by side under the cutout: quiet translucent capsules with an SF Symbol
-    /// over a short label, a light haptic and a press scale on touch. Flashlight only shows when the camera has a torch.
-    private func addToolButtons(to container: UIViewController) {
+    /// beside a short label, a light haptic and a press scale on touch. Flashlight only shows when the camera has a torch.
+    private func addToolButtons(to container: MikeBarcodeScannerContainerViewController) {
         let stack = UIStackView()
         stack.axis = .horizontal
-        stack.spacing = 12
+        stack.spacing = 10
         stack.alignment = .center
         stack.distribution = .fillEqually
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -730,19 +736,39 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         Self.addPressFeedback(to: manual)
         stack.addArrangedSubview(manual)
 
+        let hint = UILabel()
+        hint.text = "Fit the barcode inside the frame."
+        hint.font = .systemFont(ofSize: 14, weight: .medium)
+        hint.textColor = Self.chromeInk
+        hint.shadowColor = UIColor.black.withAlphaComponent(0.6)
+        hint.shadowOffset = CGSize(width: 0, height: 1)
+        hint.textAlignment = .center
+        hint.adjustsFontSizeToFitWidth = true
+        hint.minimumScaleFactor = 0.8
+        hint.translatesAutoresizingMaskIntoConstraints = false
+        container.view.addSubview(hint)
         container.view.addSubview(stack)
-        let below = MikeBarcodeScrimView.cutoutSize.height / 2 + 28
+        let halfHeight = MikeBarcodeScrimView.cutoutSize.height / 2
+        let guide = container.view.safeAreaLayoutGuide
+        let preferredTop = stack.topAnchor.constraint(equalTo: container.view.centerYAnchor, constant: halfHeight + 28)
+        preferredTop.priority = .defaultHigh
         NSLayoutConstraint.activate([
+            hint.centerXAnchor.constraint(equalTo: container.view.centerXAnchor),
+            hint.widthAnchor.constraint(lessThanOrEqualTo: guide.widthAnchor, constant: -28),
+            hint.bottomAnchor.constraint(equalTo: container.view.centerYAnchor, constant: -halfHeight - 24),
             stack.centerXAnchor.constraint(equalTo: container.view.centerXAnchor),
-            stack.topAnchor.constraint(equalTo: container.view.centerYAnchor, constant: below),
-            stack.widthAnchor.constraint(equalToConstant: stack.arrangedSubviews.count > 1 ? 252 : 120)
+            preferredTop,
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: guide.bottomAnchor, constant: -4),
+            stack.widthAnchor.constraint(equalToConstant: stack.arrangedSubviews.count > 1 ? 290 : 140)
         ])
+        // Short landscape displays already have a title above the frame.
+        container.alignmentHint = hint
     }
 
     private static func toolButton(symbol: String, title: String) -> UIButton {
         var config = UIButton.Configuration.plain()
         config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold))
-        config.imagePlacement = .top
+        config.imagePlacement = .leading
         config.imagePadding = 6
         var label = AttributedString(title)
         label.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
@@ -751,27 +777,26 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         config.background.backgroundColor = Self.chromeFill
         config.background.strokeColor = Self.chromeEdge
         config.background.strokeWidth = 1
-        config.background.cornerRadius = 18
-        config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14)
+        config.background.cornerRadius = 25
+        config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 8, bottom: 10, trailing: 8)
         let button = UIButton(configuration: config)
-        button.heightAnchor.constraint(greaterThanOrEqualToConstant: 64).isActive = true
+        button.heightAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
         return button
     }
 
-    /// Press: scale to 0.96 on touch down, spring back on release (no instant state flips).
     private static func addPressFeedback(to button: UIButton) {
-        button.addAction(UIAction { action in
+        func press(_ action: UIAction, _ down: Bool) {
             guard let view = action.sender as? UIView else { return }
-            UIView.animate(withDuration: 0.12, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
-                view.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
+            let animator = UIViewPropertyAnimator(duration: down ? 0.12 : 0.2,
+                controlPoint1: CGPoint(x: 0.65, y: 0), controlPoint2: CGPoint(x: 0.35, y: 1)) {
+                view.alpha = down ? 0.78 : 1
+                view.transform = down && !UIAccessibility.isReduceMotionEnabled
+                    ? CGAffineTransform(scaleX: 0.96, y: 0.96) : .identity
             }
-        }, for: .touchDown)
-        let release = UIAction { action in
-            guard let view = action.sender as? UIView else { return }
-            UIView.animate(withDuration: 0.28, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
-                view.transform = .identity
-            }
+            animator.startAnimation()
         }
+        button.addAction(UIAction { press($0, true) }, for: .touchDown)
+        let release = UIAction { press($0, false) }
         button.addAction(release, for: .touchUpInside)
         button.addAction(release, for: .touchUpOutside)
         button.addAction(release, for: .touchCancel)
@@ -807,9 +832,12 @@ private final class MikeBarcodeScannerSession: NSObject, DataScannerViewControll
         config?.baseForegroundColor = on ? Self.chromeOnInk : Self.chromeInk
         config?.background.backgroundColor = on ? Self.chromeOn : Self.chromeFill
         config?.background.strokeColor = on ? UIColor.clear : Self.chromeEdge
-        UIView.transition(with: button, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-            button.configuration = config
-        }
+        let dissolve = CATransition()
+        dissolve.type = .fade
+        dissolve.duration = 0.18
+        dissolve.timingFunction = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.35, 1)
+        button.layer.add(dissolve, forKey: "torch")
+        button.configuration = config
         button.accessibilityLabel = on ? "Turn flashlight off" : "Turn flashlight on"
     }
 

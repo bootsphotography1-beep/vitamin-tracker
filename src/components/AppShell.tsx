@@ -37,6 +37,7 @@ import {
   type DockCell,
 } from "./motion/dockPillModel";
 import { clearDockSwipe, isDockSwiping } from "./motion/dockSwipeFollow";
+import "../styles/dock-pill-contrast.css";
 import { useT } from "../i18n";
 
 /* ---------- tab scroll memory ----------

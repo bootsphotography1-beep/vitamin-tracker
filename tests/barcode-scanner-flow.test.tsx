@@ -164,10 +164,11 @@ describe("barcode scanner resolution flow", () => {
   it("matches the approved cutout and scan line contract", () => {
     expect(swift).toMatch(/cutoutSize = CGSize\(width: 280, height: 150\)/);
     expect(swift).toMatch(/cutoutCornerRadius: CGFloat = 16\b/);
-    // Mike teal #5CC6CC, 2 pt line in a 22 pt band of glow.
+    // Mike teal #5CC6CC, 2 pt line with no glow layer or shadow.
     expect(swift).toMatch(/scanLineColor = UIColor\(red: 92\.0 \/ 255, green: 198\.0 \/ 255, blue: 204\.0 \/ 255/);
     expect(swift).toMatch(/scanLineThickness: CGFloat = 2\b/);
-    expect(swift).toMatch(/scanLineGlowHeight: CGFloat = 22\b/);
+    expect(swift).not.toMatch(/scanLineGlowHeight|lineGlow/);
+    expect(swift).toContain("corners.path = marks.cgPath");
     // Build 168: the glow reached the dark surround. It is no longer a shadow (a shadow paints outside its
     // layer), and the line is clipped by the same rounded path that cuts the window.
     expect(swift).not.toMatch(/line\w*\.shadow/);
@@ -178,7 +179,7 @@ describe("barcode scanner resolution flow", () => {
     expect(swift).toContain('keyPath: "position.y"');
     expect(swift).toMatch(/sweep\.autoreverses = true/);
     expect(swift).toMatch(/repeatCount = \.infinity/);
-    expect(swift).toMatch(/sweep\.timingFunction = CAMediaTimingFunction\(name: \.easeInEaseOut\)/);
+    expect(swift).toMatch(/sweep\.timingFunction = CAMediaTimingFunction\(controlPoints: 0\.65, 0, 0\.35, 1\)/);
     // Reduce Motion: static line at 50% opacity, pulsing.
     expect(swift).toContain("UIAccessibility.isReduceMotionEnabled");
     expect(swift).toMatch(/line\.opacity = 0\.5/);
@@ -250,7 +251,8 @@ describe("barcode scanner resolution flow", () => {
     // Rendering is main-thread UI only: no AVCaptureDevice in it.
     const render = swift.slice(swift.indexOf("private func renderTorch(on: Bool)"), swift.indexOf("private func keepScanning()"));
     expect(render).not.toContain("AVCaptureDevice");
-    expect(render).toContain("UIView.transition(with: button");
+    expect(render).toContain('button.layer.add(dissolve, forKey: "torch")');
+    expect(render).toContain("dissolve.type = .fade");
   });
 
   it("Type barcode ends the native scan as manual, and the web opens the typed-barcode page", () => {

@@ -126,8 +126,8 @@
       "part": "core",
       "refs": [
         "components/CustomMealSheet.tsx:605",
-        "components/DiaryScreen.tsx:1273",
-        "components/DiaryScreen.tsx:910"
+        "components/DiaryScreen.tsx:1266",
+        "components/DiaryScreen.tsx:903"
       ]
     },
     "+{count} micros · per serving": {
@@ -292,8 +292,8 @@
     "8-digit barcode type": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:419",
-        "components/BarcodeScan.tsx:423"
+        "components/BarcodeScan.tsx:420",
+        "components/BarcodeScan.tsx:424"
       ]
     },
     "<b>Days in a row:</b> Log any food on consecutive days. Your streak stays active until a full day passes without a log.": {
@@ -329,13 +329,13 @@
     "<b>{top}</b> took the most work in {name}.": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:152"
+        "components/train/MuscleMap.tsx:178"
       ]
     },
     "<b>{top}</b> took the most work, {count, plural, one {# workout} other {# workouts}}.": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:153"
+        "components/train/MuscleMap.tsx:179"
       ]
     },
     "<dataset>Open Exercises Dataset</dataset> by Laurent Wu, licensed under <license>CC BY 4.0</license>.": {
@@ -395,7 +395,7 @@
     "A day counts when it has food logged. Breakfast, lunch and dinner in order make the meal chain.": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:251"
+        "components/today/TodayWidgets.tsx:252"
       ]
     },
     "A familiar food to build the meal around.": {
@@ -563,8 +563,8 @@
     "Account": {
       "part": "core",
       "refs": [
-        "App.tsx:1119",
-        "App.tsx:1143",
+        "App.tsx:1136",
+        "App.tsx:1160",
         "components/AccountScreen.tsx:106"
       ],
       "more": 1
@@ -768,7 +768,7 @@
     "Add custom food": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:529"
+        "components/BarcodeScan.tsx:530"
       ]
     },
     "Add custom meal to {meal}": {
@@ -781,7 +781,7 @@
     "Add custom meal…": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1060"
+        "components/DiaryScreen.tsx:1053"
       ]
     },
     "Add details": {
@@ -815,7 +815,7 @@
     "Add food": {
       "part": "core",
       "refs": [
-        "App.tsx:1102",
+        "App.tsx:1119",
         "components/AddFoodSheet.tsx:743",
         "components/PackageScan.tsx:165"
       ],
@@ -836,7 +836,7 @@
     "Add food to {label}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:941"
+        "components/DiaryScreen.tsx:934"
       ]
     },
     "Add how much is in one unit to count it.": {
@@ -2262,14 +2262,14 @@
     "Barcode number": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:403",
-        "components/BarcodeScan.tsx:505"
+        "components/BarcodeScan.tsx:404",
+        "components/BarcodeScan.tsx:506"
       ]
     },
     "Barcodes have 8, 12, 13 or 14 digits. Check the number and try again.": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:555"
+        "components/BarcodeScan.tsx:556"
       ]
     },
     "Bars view": {
@@ -3133,19 +3133,19 @@
     "Camera access is unavailable here. Enter the digits under the barcode to look up the food.": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:495"
+        "components/BarcodeScan.tsx:496"
       ]
     },
     "Camera is off": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:491"
+        "components/BarcodeScan.tsx:492"
       ]
     },
     "Camera permission is off. Allow camera access in Settings to scan, or enter the digits under the barcode.": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:495"
+        "components/BarcodeScan.tsx:496"
       ]
     },
     "Camera unavailable. Choose a photo from your library.": {
@@ -3745,7 +3745,7 @@
     "Choose an image containing a barcode, or enter the printed digits.": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:369"
+        "components/BarcodeScan.tsx:370"
       ]
     },
     "Choose an option": {
@@ -3763,7 +3763,7 @@
     "Choose barcode image": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:376"
+        "components/BarcodeScan.tsx:377"
       ]
     },
     "Choose date": {
@@ -3824,7 +3824,7 @@
     "Choose the type": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:426"
+        "components/BarcodeScan.tsx:427"
       ]
     },
     "Choose time": {
@@ -3977,7 +3977,7 @@
     "Clear {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1077"
+        "components/DiaryScreen.tsx:1070"
       ]
     },
     "Cleared {meal}": {
@@ -3996,11 +3996,11 @@
     "Close": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:359",
+        "components/BarcodeScan.tsx:360",
         "components/CopyMealSheet.tsx:207",
         "components/CustomFoodScreen.tsx:171"
       ],
-      "more": 30
+      "more": 31
     },
     "Close Mike chat": {
       "part": "core",
@@ -4782,7 +4782,7 @@
     "Copy from another day…": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1044"
+        "components/DiaryScreen.tsx:1037"
       ]
     },
     "Copy items to {meal}": {
@@ -5463,8 +5463,8 @@
     "Custom food": {
       "part": "core",
       "refs": [
-        "App.tsx:1104",
-        "components/AppShell.tsx:643",
+        "App.tsx:1121",
+        "components/AppShell.tsx:644",
         "components/CustomFoodScreen.tsx:180"
       ],
       "more": 2
@@ -5511,8 +5511,8 @@
       "part": "core",
       "refs": [
         "components/CustomMealSheet.tsx:439",
-        "components/DiaryScreen.tsx:1263",
-        "components/DiaryScreen.tsx:1271"
+        "components/DiaryScreen.tsx:1256",
+        "components/DiaryScreen.tsx:1264"
       ],
       "more": 2
     },
@@ -6664,7 +6664,7 @@
     "Drop here": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:988"
+        "components/DiaryScreen.tsx:981"
       ]
     },
     "Drop set": {
@@ -6842,7 +6842,7 @@
       "part": "core",
       "refs": [
         "components/ChartsDetailPages.tsx:135",
-        "components/DiaryScreen.tsx:564",
+        "components/DiaryScreen.tsx:563",
         "components/MikeChatPage.tsx:182"
       ],
       "more": 4
@@ -6850,7 +6850,7 @@
     "Edit Today": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:711",
+        "components/DiaryScreen.tsx:704",
         "components/today/TodayEditBar.tsx:43"
       ]
     },
@@ -7801,7 +7801,7 @@
     "Find food": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:439"
+        "components/BarcodeScan.tsx:440"
       ]
     },
     "Find foods to log": {
@@ -7825,7 +7825,7 @@
     "Finish a workout and the muscles it worked light up here.": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:149"
+        "components/train/MuscleMap.tsx:175"
       ]
     },
     "Finish a workout to see it here": {
@@ -7919,6 +7919,12 @@
         "lib/train/exerciseMedia.ts:729"
       ]
     },
+    "Fit the barcode inside the frame.": {
+      "part": "core",
+      "refs": [
+        "components/BarcodeScan.tsx:370"
+      ]
+    },
     "Fit the whole panel inside the frame": {
       "part": "core",
       "refs": [
@@ -7940,13 +7946,13 @@
     "Flashlight": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:390"
+        "components/BarcodeScan.tsx:391"
       ]
     },
     "Flashlight on": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:390"
+        "components/BarcodeScan.tsx:391"
       ]
     },
     "Flex your elbows to lift the bells toward the front of your shoulders while keeping elbows tucked.": {
@@ -8477,7 +8483,8 @@
     "Front": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:194",
+        "components/train/MuscleMap.tsx:206",
+        "components/train/MuscleMap.tsx:251",
         "components/train/Muscles.tsx:63"
       ]
     },
@@ -9167,8 +9174,8 @@
     "Help": {
       "part": "core",
       "refs": [
-        "App.tsx:1125",
-        "App.tsx:1149",
+        "App.tsx:1142",
+        "App.tsx:1166",
         "components/PreferencesScreen.tsx:569"
       ],
       "more": 1
@@ -10759,8 +10766,8 @@
     "Legend": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:141",
-        "components/train/MuscleMap.tsx:215"
+        "components/train/MuscleMap.tsx:166",
+        "components/train/MuscleMap.tsx:272"
       ]
     },
     "Legs": {
@@ -11010,12 +11017,6 @@
         "lib/recipeTaste.ts:277"
       ]
     },
-    "Line up the barcode in the clear square.": {
-      "part": "core",
-      "refs": [
-        "components/BarcodeScan.tsx:369"
-      ]
-    },
     "Line your knee joint up with the machine pivot and clamp the lap pad snugly over your thighs.": {
       "part": "content",
       "refs": [
@@ -11165,7 +11166,7 @@
     "Log Supplements": {
       "part": "core",
       "refs": [
-        "components/AppShell.tsx:654"
+        "components/AppShell.tsx:655"
       ]
     },
     "Log a meal": {
@@ -11269,7 +11270,7 @@
     "Log food to see it": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:207"
+        "components/today/TodayWidgets.tsx:208"
       ]
     },
     "Log food to see macros": {
@@ -11567,7 +11568,7 @@
     "Looking up product…": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:447"
+        "components/BarcodeScan.tsx:448"
       ]
     },
     "Lose weight": {
@@ -12211,7 +12212,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:442",
-        "components/today/TodayWidgets.tsx:135"
+        "components/today/TodayWidgets.tsx:136"
       ]
     },
     "Magnesium": {
@@ -12249,7 +12250,7 @@
     "Main": {
       "part": "core",
       "refs": [
-        "components/AppShell.tsx:685"
+        "components/AppShell.tsx:686"
       ]
     },
     "Main muscle": {
@@ -12456,8 +12457,8 @@
     "Meal idea": {
       "part": "core",
       "refs": [
-        "App.tsx:1123",
-        "App.tsx:1147"
+        "App.tsx:1140",
+        "App.tsx:1164"
       ]
     },
     "Meal ideas are paused. You can still tell me what you ate to add it to your diary.": {
@@ -12552,7 +12553,7 @@
     "Meals": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:622",
+        "components/DiaryScreen.tsx:621",
         "components/MealsScreen.tsx:165",
         "components/PreferencesScreen.tsx:463"
       ],
@@ -12734,7 +12735,7 @@
       "refs": [
         "components/ChartsDetailPages.tsx:115",
         "components/ChartsRingCards.tsx:243",
-        "components/today/TodayWidgets.tsx:176"
+        "components/today/TodayWidgets.tsx:177"
       ],
       "more": 1
     },
@@ -13372,7 +13373,7 @@
     "More": {
       "part": "core",
       "refs": [
-        "App.tsx:1139",
+        "App.tsx:1156",
         "components/PortionScreen.tsx:1057",
         "components/train/MealReviewScreen.tsx:87"
       ]
@@ -13386,7 +13387,7 @@
     "More options for {label}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:928"
+        "components/DiaryScreen.tsx:921"
       ]
     },
     "More {macro}": {
@@ -13507,13 +13508,13 @@
     "Muscle map": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:110"
+        "components/train/MuscleMap.tsx:134"
       ]
     },
     "Muscle map view": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:113"
+        "components/train/MuscleMap.tsx:137"
       ]
     },
     "Muscles": {
@@ -13786,13 +13787,13 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/GoalCardsV3.tsx:23",
-        "components/today/TodayWidgets.tsx:122"
+        "components/today/TodayWidgets.tsx:123"
       ]
     },
     "No camera here": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:491"
+        "components/BarcodeScan.tsx:492"
       ]
     },
     "No card. No trial. Nothing ever renews.": {
@@ -14067,7 +14068,7 @@
     "No muscles worked": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:170"
+        "components/train/MuscleMap.tsx:201"
       ]
     },
     "No new records today": {
@@ -14256,7 +14257,7 @@
     "No workouts logged this month yet.": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:150"
+        "components/train/MuscleMap.tsx:176"
       ]
     },
     "No workouts logged this week yet": {
@@ -14268,7 +14269,7 @@
     "No workouts logged this week yet.": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:150"
+        "components/train/MuscleMap.tsx:176"
       ]
     },
     "No {word}": {
@@ -14304,7 +14305,7 @@
     "None of these · add custom food": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:484"
+        "components/BarcodeScan.tsx:485"
       ]
     },
     "None selected": {
@@ -14412,7 +14413,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:566",
-        "components/DiaryScreen.tsx:910"
+        "components/DiaryScreen.tsx:903"
       ]
     },
     "Not logged yet.": {
@@ -14562,7 +14563,7 @@
     "Nothing logged today": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:288"
+        "components/today/TodayWidgets.tsx:295"
       ]
     },
     "Nothing logged today yet. Add a meal to see what’s left.": {
@@ -15184,22 +15185,22 @@
     "Opens Train": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:290"
+        "components/today/TodayWidgets.tsx:298"
       ]
     },
     "Opens Trends": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:117",
-        "components/today/TodayWidgets.tsx:134"
+        "components/today/TodayWidgets.tsx:118",
+        "components/today/TodayWidgets.tsx:135"
       ]
     },
     "Opens every micronutrient in Trends": {
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:261",
-        "components/today/TodayWidgets.tsx:176",
-        "components/today/TodayWidgets.tsx:199"
+        "components/today/TodayWidgets.tsx:177",
+        "components/today/TodayWidgets.tsx:200"
       ]
     },
     "Opens every nutrient": {
@@ -15217,7 +15218,7 @@
     "Opens your streak": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:223"
+        "components/today/TodayWidgets.tsx:224"
       ]
     },
     "Option to discuss:": {
@@ -15926,7 +15927,7 @@
     "Portion": {
       "part": "core",
       "refs": [
-        "App.tsx:1103"
+        "App.tsx:1120"
       ]
     },
     "Portion for {name}": {
@@ -16387,7 +16388,7 @@
     "Profile and settings": {
       "part": "core",
       "refs": [
-        "components/AppShell.tsx:238"
+        "components/AppShell.tsx:239"
       ]
     },
     "Program days": {
@@ -16835,7 +16836,7 @@
     "Quick Log": {
       "part": "core",
       "refs": [
-        "components/AppShell.tsx:649",
+        "components/AppShell.tsx:650",
         "components/premium/MikeProPaywall.tsx:30"
       ]
     },
@@ -17474,7 +17475,7 @@
     "Repeat yesterday’s {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1025"
+        "components/DiaryScreen.tsx:1018"
       ]
     },
     "Repeating {meal} from {date}": {
@@ -18391,15 +18392,15 @@
     "Scan again": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:532",
+        "components/BarcodeScan.tsx:533",
         "components/train/WearableConnect.tsx:168"
       ]
     },
     "Scan barcode": {
       "part": "core",
       "refs": [
-        "components/AppShell.tsx:637",
-        "components/BarcodeScan.tsx:440",
+        "components/AppShell.tsx:638",
+        "components/BarcodeScan.tsx:441",
         "components/SearchScreen.tsx:716"
       ],
       "more": 2
@@ -18427,7 +18428,7 @@
       "refs": [
         "components/DiaryNutrientPreview.tsx:301",
         "components/DiaryNutrientPreview.tsx:325",
-        "components/today/TodayWidgets.tsx:199"
+        "components/today/TodayWidgets.tsx:200"
       ],
       "more": 1
     },
@@ -18466,7 +18467,7 @@
     "Search by name": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:535"
+        "components/BarcodeScan.tsx:536"
       ]
     },
     "Search countries": {
@@ -18485,7 +18486,7 @@
     "Search food": {
       "part": "core",
       "refs": [
-        "components/AppShell.tsx:627"
+        "components/AppShell.tsx:628"
       ]
     },
     "Search food to swap…": {
@@ -18497,7 +18498,7 @@
     "Search foods": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:497",
+        "components/BarcodeScan.tsx:498",
         "components/SearchScreen.tsx:678",
         "components/SearchScreen.tsx:689"
       ]
@@ -19187,6 +19188,12 @@
         "components/GlucoseCharts.tsx:575"
       ]
     },
+    "Share of weighted sets": {
+      "part": "core",
+      "refs": [
+        "components/train/MuscleInspector.tsx:29"
+      ]
+    },
     "Share only the summary you review. It replaces your last shared workout.": {
       "part": "core",
       "refs": [
@@ -19306,8 +19313,8 @@
     "Sign in": {
       "part": "core",
       "refs": [
-        "App.tsx:1117",
-        "App.tsx:1145",
+        "App.tsx:1134",
+        "App.tsx:1162",
         "components/SigninScreen.tsx:378"
       ],
       "more": 4
@@ -20707,9 +20714,9 @@
     "Stats": {
       "part": "core",
       "refs": [
-        "App.tsx:1107",
-        "App.tsx:1111",
-        "App.tsx:1135"
+        "App.tsx:1124",
+        "App.tsx:1128",
+        "App.tsx:1152"
       ]
     },
     "Steady": {
@@ -20949,9 +20956,9 @@
     "Streak": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:223",
-        "components/today/TodayWidgets.tsx:234",
-        "components/today/TodayWidgets.tsx:236"
+        "components/today/TodayWidgets.tsx:224",
+        "components/today/TodayWidgets.tsx:235",
+        "components/today/TodayWidgets.tsx:237"
       ],
       "more": 1
     },
@@ -21582,7 +21589,13 @@
     "Tap + next to any meal to add food.": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:749"
+        "components/DiaryScreen.tsx:742"
+      ]
+    },
+    "Tap a muscle to compare this week and month.": {
+      "part": "core",
+      "refs": [
+        "components/train/MuscleInspector.tsx:46"
       ]
     },
     "Tap any food row on Today to adjust its portion or meal, or swipe left to Delete with an instant Undo bar.": {
@@ -21657,7 +21670,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:349",
-        "components/today/TodayWidgets.tsx:178"
+        "components/today/TodayWidgets.tsx:179"
       ]
     },
     "Targets reset": {
@@ -21852,7 +21865,7 @@
     "That number doesn’t look right. Check the digits and try again.": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:553"
+        "components/BarcodeScan.tsx:554"
       ]
     },
     "That one is outside my lane, because I am a daily nutrition and habit coach rather than a coding or writing assistant. A quick practical nudge for whatever you are working on: drink some water and eat something steady first, since focus runs on fuel. {followUp}": {
@@ -21986,7 +21999,7 @@
     "The barcode number works just as well": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:492"
+        "components/BarcodeScan.tsx:493"
       ]
     },
     "The calories do not match the protein, carbs and fat ({rounded} kcal per 100 g). Check the serving amount and the numbers.": {
@@ -22419,6 +22432,12 @@
         "lib/firstMeal.ts:560"
       ]
     },
+    "This month": {
+      "part": "core",
+      "refs": [
+        "components/train/MuscleInspector.tsx:37"
+      ]
+    },
     "This permanently deletes your account and all the diary data synced to our servers: your logged foods, custom foods, preferences and saved settings. It can’t be undone.": {
       "part": "core",
       "refs": [
@@ -22452,7 +22471,7 @@
     "This product isn’t in the food databases yet. Add it once and it comes up every time you scan it.": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:511"
+        "components/BarcodeScan.tsx:512"
       ]
     },
     "This purchase belongs to another Mike account. Sign in to that account to use it.": {
@@ -22500,7 +22519,8 @@
     "This week": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:243",
+        "components/today/TodayWidgets.tsx:244",
+        "components/train/MuscleInspector.tsx:37",
         "components/train/WeeklyStats.tsx:113"
       ]
     },
@@ -22637,9 +22657,9 @@
     "Today": {
       "part": "core",
       "refs": [
-        "App.tsx:1127",
-        "App.tsx:1151",
-        "components/DiaryScreen.tsx:547"
+        "App.tsx:1144",
+        "App.tsx:1168",
+        "components/DiaryScreen.tsx:546"
       ],
       "more": 7
     },
@@ -22864,8 +22884,8 @@
     "Train": {
       "part": "core",
       "refs": [
-        "App.tsx:1113",
-        "App.tsx:1137",
+        "App.tsx:1130",
+        "App.tsx:1154",
         "components/navItems.ts:19"
       ],
       "more": 7
@@ -22880,7 +22900,7 @@
     "Trained today": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:288"
+        "components/today/TodayWidgets.tsx:295"
       ]
     },
     "Training": {
@@ -22993,7 +23013,7 @@
     "Try again": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:520",
+        "components/BarcodeScan.tsx:521",
         "components/ConnectedAgentsScreen.tsx:150",
         "components/DeleteAccountSheet.tsx:433"
       ],
@@ -23002,7 +23022,7 @@
     "Try again later, search by name, or use the nutrition label to create a food.": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:540"
+        "components/BarcodeScan.tsx:541"
       ]
     },
     "Try {food} with {meal}": {
@@ -23044,13 +23064,13 @@
     "Turn flashlight off": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:386"
+        "components/BarcodeScan.tsx:387"
       ]
     },
     "Turn flashlight on": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:386"
+        "components/BarcodeScan.tsx:387"
       ]
     },
     "Turn on": {
@@ -23136,8 +23156,8 @@
       "part": "core",
       "refs": [
         "components/BarcodeScan.tsx:29",
-        "components/BarcodeScan.tsx:395",
-        "components/BarcodeScan.tsx:496"
+        "components/BarcodeScan.tsx:396",
+        "components/BarcodeScan.tsx:497"
       ]
     },
     "Type it in": {
@@ -23173,13 +23193,13 @@
     "Type the barcode number first.": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:550"
+        "components/BarcodeScan.tsx:551"
       ]
     },
     "Type the numbers printed under the barcode.": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:401"
+        "components/BarcodeScan.tsx:402"
       ]
     },
     "Type your weight.": {
@@ -23555,7 +23575,7 @@
     "Use numbers only.": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:551"
+        "components/BarcodeScan.tsx:552"
       ]
     },
     "Use the barcode number": {
@@ -23689,7 +23709,7 @@
     "View logged {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:613"
+        "components/DiaryScreen.tsx:612"
       ]
     },
     "View pass": {
@@ -23987,8 +24007,8 @@
     "Vitamin guide": {
       "part": "core",
       "refs": [
-        "App.tsx:1121",
-        "App.tsx:1141",
+        "App.tsx:1138",
+        "App.tsx:1158",
         "components/EducationScreen.tsx:21"
       ],
       "more": 1
@@ -24213,7 +24233,7 @@
     "We couldn’t reach the food databases. Try again, or add this food yourself.": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:510"
+        "components/BarcodeScan.tsx:511"
       ]
     },
     "We couldn’t read a barcode from that image. Try another image or enter the printed digits.": {
@@ -24287,7 +24307,7 @@
       "part": "core",
       "refs": [
         "components/train/MuscleFocus.tsx:108",
-        "components/train/MuscleMap.tsx:117",
+        "components/train/MuscleMap.tsx:141",
         "lib/glp1Copy.ts:96"
       ]
     },
@@ -24759,11 +24779,11 @@
     "Workout": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:290",
-        "components/train/Completion.tsx:72",
-        "components/train/HealthWorkouts.tsx:30"
+        "components/today/TodayWidgets.tsx:298",
+        "components/today/TodayWorkoutImports.tsx:89",
+        "components/train/Completion.tsx:72"
       ],
-      "more": 13
+      "more": 14
     },
     "Workout completed": {
       "part": "core",
@@ -24801,7 +24821,7 @@
     "Workout in progress": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:288"
+        "components/today/TodayWidgets.tsx:295"
       ]
     },
     "Workout in progress · {tier}": {
@@ -24855,7 +24875,7 @@
       "refs": [
         "components/AgentWorkouts.tsx:43",
         "components/more/AppleHealthSettings.tsx:172",
-        "components/train/MuscleMap.tsx:120"
+        "components/train/MuscleMap.tsx:144"
       ]
     },
     "Would you like to add food?": {
@@ -26353,7 +26373,7 @@
     "kcal left": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:115"
+        "components/today/TodayWidgets.tsx:116"
       ]
     },
     "kcal logged": {
@@ -26361,13 +26381,13 @@
       "refs": [
         "components/DiaryNutrientPreview.tsx:420",
         "components/MacroTotals.tsx:39",
-        "components/today/TodayWidgets.tsx:115"
+        "components/today/TodayWidgets.tsx:116"
       ]
     },
     "kcal over": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:115"
+        "components/today/TodayWidgets.tsx:116"
       ]
     },
     "last used just now": {
@@ -26516,11 +26536,11 @@
     "muscle\u0004Back": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:194",
-        "components/train/Muscles.tsx:63",
-        "components/train/WeeklyStats.tsx:86"
+        "components/train/MuscleMap.tsx:206",
+        "components/train/MuscleMap.tsx:251",
+        "components/train/Muscles.tsx:63"
       ],
-      "more": 1,
+      "more": 2,
       "context": "muscle"
     },
     "never used": {
@@ -26567,7 +26587,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:206",
-        "components/today/TodayWidgets.tsx:204"
+        "components/today/TodayWidgets.tsx:205"
       ]
     },
     "of which saturates": {
@@ -26603,7 +26623,7 @@
     "of {total} met": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:177"
+        "components/today/TodayWidgets.tsx:178"
       ]
     },
     "once": {
@@ -26936,7 +26956,7 @@
     "this workout": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:152"
+        "components/train/MuscleMap.tsx:178"
       ]
     },
     "today": {
@@ -27012,7 +27032,7 @@
     "via {agent}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1272"
+        "components/DiaryScreen.tsx:1265"
       ]
     },
     "vitamin A": {
@@ -27423,7 +27443,7 @@
     "{count, plural, one {# item} other {# items}} · {kcal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1027"
+        "components/DiaryScreen.tsx:1020"
       ]
     },
     "{count, plural, one {# lift} other {# lifts}}": {
@@ -27442,7 +27462,7 @@
     "{count, plural, one {# meal in a row} other {# meals in a row}}": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:231"
+        "components/today/TodayWidgets.tsx:232"
       ]
     },
     "{count, plural, one {# message} other {# messages}}": {
@@ -27481,10 +27501,11 @@
     "{count, plural, one {# workout} other {# workouts}}": {
       "part": "core",
       "refs": [
+        "components/today/TodayWorkoutImports.tsx:41",
         "components/train/MuscleFocus.tsx:172",
-        "components/train/PastLifts.tsx:409",
-        "components/train/TrainScreen.tsx:164"
-      ]
+        "components/train/PastLifts.tsx:409"
+      ],
+      "more": 1
     },
     "{count, plural, one {# workout} other {# workouts}} · {inMonth} in {month}": {
       "part": "core",
@@ -27615,7 +27636,7 @@
     "{count, plural, one {meal in a row} other {meals in a row}}": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:241"
+        "components/today/TodayWidgets.tsx:242"
       ]
     },
     "{count, plural, one {meal} other {meals}} logged in a row": {
@@ -27657,7 +27678,7 @@
     "{count, plural, one {workout this week} other {workouts this week}}": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:291"
+        "components/today/TodayWidgets.tsx:299"
       ]
     },
     "{count} bpm": {
@@ -27711,13 +27732,13 @@
     "{count} matches": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:454"
+        "components/BarcodeScan.tsx:455"
       ]
     },
     "{count} matches for {digits}": {
       "part": "core",
       "refs": [
-        "components/BarcodeScan.tsx:451"
+        "components/BarcodeScan.tsx:452"
       ]
     },
     "{count} of {total}": {
@@ -27870,13 +27891,13 @@
     "{days, plural, one {day in a row} other {days in a row}}": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:240"
+        "components/today/TodayWidgets.tsx:241"
       ]
     },
     "{days, plural, one {day} other {days}}": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:224"
+        "components/today/TodayWidgets.tsx:225"
       ]
     },
     "{days} days a week · {minutes} min": {
@@ -27966,13 +27987,13 @@
     "{eaten} eaten": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:122"
+        "components/today/TodayWidgets.tsx:123"
       ]
     },
     "{eaten} of {target} kcal eaten": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:122"
+        "components/today/TodayWidgets.tsx:123"
       ]
     },
     "{elapsed}  ·  {done} of {total} sets": {
@@ -28460,7 +28481,7 @@
     "{label} options": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1004"
+        "components/DiaryScreen.tsx:997"
       ]
     },
     "{label} per serving": {
@@ -28521,14 +28542,14 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:450",
-        "components/today/TodayWidgets.tsx:144"
+        "components/today/TodayWidgets.tsx:145"
       ]
     },
     "{label} {grams} of {target} grams": {
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:449",
-        "components/today/TodayWidgets.tsx:144"
+        "components/today/TodayWidgets.tsx:145"
       ]
     },
     "{label} {kcal} kcal per day": {
@@ -28585,7 +28606,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:447",
-        "components/today/TodayWidgets.tsx:144"
+        "components/today/TodayWidgets.tsx:145"
       ]
     },
     "{label}, {caption}": {
@@ -28598,7 +28619,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:351",
-        "components/today/TodayWidgets.tsx:180"
+        "components/today/TodayWidgets.tsx:181"
       ]
     },
     "{label}, {pct}% of target, {detail}": {
@@ -29055,13 +29076,13 @@
     "{name}, logged at {time}, via {agent}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1195"
+        "components/DiaryScreen.tsx:1188"
       ]
     },
     "{name}, logged at {time}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1197"
+        "components/DiaryScreen.tsx:1190"
       ]
     },
     "{name}, part {chapter} of 4": {
@@ -29079,7 +29100,7 @@
     "{name}, via {agent}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1199"
+        "components/DiaryScreen.tsx:1192"
       ]
     },
     "{name}, {dose}, logged at {time}. Edit": {
@@ -29103,7 +29124,7 @@
     "{name}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1200"
+        "components/DiaryScreen.tsx:1193"
       ]
     },
     "{name}, {serving}: {kcal} kcal, protein {protein} g, carbs {carbs} g, fat {fat} g.": {
@@ -29461,7 +29482,7 @@
     "{status} · {minutes} min": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:302"
+        "components/today/TodayWidgets.tsx:310"
       ]
     },
     "{status}. Opens glucose details.": {
@@ -29695,13 +29716,13 @@
     "{weekday}, logged": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:245"
+        "components/today/TodayWidgets.tsx:246"
       ]
     },
     "{weekday}, not logged": {
       "part": "core",
       "refs": [
-        "components/today/TodayWidgets.tsx:245"
+        "components/today/TodayWidgets.tsx:246"
       ]
     },
     "{weight} {unit} × {reps} reps": {

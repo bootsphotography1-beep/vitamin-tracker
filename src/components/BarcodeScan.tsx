@@ -346,6 +346,7 @@ export function BarcodeScan({
   return (
     <dialog
       ref={dialog}
+      data-camera={page === "camera" && !desktop ? "precision" : undefined}
       aria-labelledby="barcode-title"
       className={`barcode-dialog${page === "match" ? " barcode-dialog-matches" : ""}`}
       onCancel={(event) => { event.preventDefault(); close(); }}
@@ -366,7 +367,7 @@ export function BarcodeScan({
         </div>
         {page === "camera" ? (
           <>
-            <p className="fm-body barcode-lede">{desktop ? t("Choose an image containing a barcode, or enter the printed digits.") : t("Line up the barcode in the clear square.")}</p>
+            <p className="fm-body barcode-lede">{desktop ? t("Choose an image containing a barcode, or enter the printed digits.") : t("Fit the barcode inside the frame.")}</p>
             {desktop ? null : <div className="barcode-preview" data-ready={cameraReady ? "true" : undefined}>
               <video ref={video} muted playsInline aria-hidden="true" />
               <div className="barcode-cutout" data-testid="barcode-cutout" aria-hidden="true" />

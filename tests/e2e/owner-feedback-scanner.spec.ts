@@ -47,7 +47,7 @@ function nativeBridge(page: Page, result: Record<string, unknown>) {
   }, result);
 }
 
-test("web scanner shows one clear square in a translucent dark scrim and nothing inside it", async ({ page }) => {
+test("web scanner clips its sweep to one clear barcode-shaped window", async ({ page }) => {
   await page.addInitScript(() => {
     // Camera permission never resolves: the viewfinder stays on screen.
     Object.defineProperty(navigator, "mediaDevices", {
@@ -72,7 +72,8 @@ test("web scanner shows one clear square in a translucent dark scrim and nothing
     return {
       shadow: style.boxShadow,
       background: style.backgroundColor,
-      border: parseFloat(style.borderTopWidth),
+      overflow: style.overflow,
+      glow: getComputedStyle(hole, '::after').boxShadow,
       width: h.width, height: h.height, previewWidth: p.width,
       inside: h.left >= p.left && h.right <= p.right && h.top >= p.top && h.bottom <= p.bottom,
     };
@@ -82,16 +83,29 @@ test("web scanner shows one clear square in a translucent dark scrim and nothing
   expect(alpha).toBeGreaterThan(0.3);
   expect(alpha).toBeLessThan(0.9);
   expect(metrics.background).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
-  expect(metrics.border).toBe(0);
-  expect(Math.abs(metrics.width - metrics.height)).toBeLessThan(1);
-  expect(metrics.width / metrics.previewWidth).toBeLessThan(0.7);
+  expect(metrics.overflow).toBe('hidden');
+  expect(metrics.glow).toBe('none');
+  expect(metrics.width / metrics.height).toBeCloseTo(280 / 150, 1);
+  expect(metrics.width / metrics.previewWidth).toBeLessThan(0.85);
   expect(metrics.inside).toBe(true);
 });
 
 test("a native scan of a known code goes straight to the portion page, once", async ({ page }) => {
+  // Mobile scans use the personal catalogue and OFF. Seed a remembered
+  // label so the result does not depend on a live database or desktop USDA.
+  await page.addInitScript(() => {
+    localStorage.setItem("bloom:barcode-foods:v1", JSON.stringify({
+      "label-beef": {
+        id: "label-beef", source: "label", gtinUpc: "021130163502",
+        name: "Ground beef · 96% lean / 4% fat",
+        per100g: { energy: 124, protein: 22, totalFat: 4 },
+        servings: [{ label: "100 g", grams: 100 }],
+      },
+    }));
+  });
   await nativeBridge(page, { status: "matched", digits: "021130163502", format: "upc12" });
   await openScanner(page);
-  await expect(page.getByRole("button", { name: /^Add to breakfast/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Log to breakfast/ })).toBeVisible();
   // No scanner or "Confirm the food" dialog is left: the phone Add food sheet is the one dialog (it is role="dialog").
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await expect(page.getByRole("dialog", { name: "Add food" })).toBeVisible();
@@ -112,17 +126,29 @@ test("cancelling the native scanner returns to search without opening a food", a
   // No scanner or "Confirm the food" dialog is left: the phone Add food sheet is the one dialog (it is role="dialog").
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await expect(page.getByRole("dialog", { name: "Add food" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Add to / })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Log to / })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Scan barcode", exact: true })).toBeVisible();
 });
 
-test("an unknown scanned code offers the label-photo and manual fallbacks instead of a food", async ({ page }) => {
-  await page.route(/^https?:\/\/([^/]*\.)?(openfoodfacts\.org|supabase\.co)\//, (route) => route.abort());
+test("an unknown scanned code offers Add food without opening a portion", async ({ page }) => {
+  await page.route("**/rest/v1/verified_barcode_foods**", route => route.fulfill({ json: [] }));
+  await page.route("**/functions/v1/off-barcode**", route => route.fulfill({ json: { status: "not-found" } }));
+  await page.route("**/api/v2/product/**", route => route.fulfill({ status: 404 }));
+  await nativeBridge(page, { status: "matched", digits: "012345678905", format: "upc12" });
+  await openScanner(page);
+  const notice = page.locator(".mike-undo-toast").filter({ hasText: "Barcode not recognized" });
+  await expect(notice).toBeVisible();
+  await expect(notice.getByRole("button", { name: "Add food" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Log to / })).toHaveCount(0);
+});
+
+test("an unavailable database offers retry and manual entry", async ({ page }) => {
+  await page.route(/^https?:\/\/(?!localhost:)/, route => route.abort());
   await nativeBridge(page, { status: "matched", digits: "012345678905", format: "upc12" });
   await openScanner(page);
   const fallback = page.getByTestId("barcode-not-found");
-  await expect(fallback).toBeVisible();
-  await expect(fallback.getByTestId("barcode-take-label-photo")).toBeVisible();
-  await expect(fallback.getByTestId("barcode-enter-manual-label")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Add to / })).toHaveCount(0);
+  await expect(fallback).toHaveAttribute("data-state", "unavailable");
+  await expect(fallback.getByTestId("barcode-retry")).toBeVisible();
+  await expect(fallback.getByTestId("barcode-add-custom-food")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Log to / })).toHaveCount(0);
 });

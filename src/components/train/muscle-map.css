@@ -10,7 +10,7 @@
   --mm-2: #a8e27c;
   --mm-3: #3fca72;
   --mm-4: #14864a;
-  --mm-spring: cubic-bezier(.34, 1.26, .64, 1);
+  --mm-curve: cubic-bezier(0.65, 0, 0.35, 1);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -41,7 +41,7 @@
   background: var(--tr-field);
   box-shadow: inset 0 0 0 1px var(--tr-line);
   scroll-snap-align: start;
-  transition: background-color 160ms ease-out, box-shadow 160ms ease-out, transform 120ms ease-out;
+  transition: background-color 160ms var(--mm-curve), box-shadow 160ms var(--mm-curve), transform 120ms var(--mm-curve);
   -webkit-tap-highlight-color: transparent;
 }
 .tr .tr-mmap-workouts button:active { transform: scale(.97); }
@@ -65,13 +65,13 @@
   transform-box: fill-box;
   transform-origin: center;
   /* Outgoing: a quick fade back to grey. */
-  transition: opacity 260ms cubic-bezier(.23, 1, .32, 1) var(--d, 0ms), transform 260ms cubic-bezier(.23, 1, .32, 1) var(--d, 0ms);
+  transition: opacity 260ms var(--mm-curve) var(--d, 0ms), transform 260ms var(--mm-curve) var(--d, 0ms);
 }
 .tr-mmap-fill[data-on="true"] {
   opacity: 1;
   transform: scale(1);
   /* Incoming: the fill cross-fades in and the shape settles from 0.96 with a little give. */
-  transition: opacity 320ms cubic-bezier(.23, 1, .32, 1) var(--d, 0ms), transform 520ms var(--mm-spring) var(--d, 0ms);
+  transition: opacity 320ms var(--mm-curve) var(--d, 0ms), transform 520ms var(--mm-curve) var(--d, 0ms);
 }
 .tr-mmap-fill[data-fill="1"] { fill: var(--mm-1); }
 .tr-mmap-fill[data-fill="2"] { fill: var(--mm-2); }
@@ -112,3 +112,71 @@
 
 /* Holds the figures' space while they mount after the tab switch (122:250 each, 40% wide). */
 .tr-mmap-figures-pending { aspect-ratio: 8 / 7; }
+
+.tr .tr-mmap :is(.tr-pilltabs-thumb, .tr-pilltabs button) { transition-timing-function: var(--mm-curve); }
+.tr .tr-mmap .tr-mmap-muscle[data-muscle] {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 180ms var(--mm-curve);
+}
+.tr .tr-mmap .tr-mmap-muscle[data-muscle]:active { opacity: .65; }
+.tr .tr-mmap-muscle:is([data-selected=true], :focus-visible) path {
+  stroke: var(--tr-ink);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.tr .tr-inspector {
+  color: var(--tr-muted);
+  font-size: 12px;
+  text-align: center;
+}
+.tr-inspector-hint { display: block; padding: 6px 0; }
+.tr-inspector-panel {
+  background: var(--tr-field);
+  border-radius: 18px;
+  padding: 12px 14px 15px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.tr-inspector-head {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+  position: relative;
+  padding-right: 30px;
+}
+.tr-inspector-head strong { color: var(--tr-ink); font-size: 16px; }
+.tr .tr-inspector-head button {
+  position: absolute;
+  right: -11px;
+  top: -11px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--tr-muted);
+  transition: transform 150ms var(--mm-curve), color 150ms var(--mm-curve);
+}
+.tr .tr-inspector-head button:active { color: var(--tr-ink); transform: scale(.88); }
+.tr-inspector-periods { display: grid; gap: 16px; grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 14px; }
+.tr-inspector-period { --meter: light-dark(#257b42,#a8e27c); display: grid; gap: 4px; }
+.tr-inspector-period + .tr-inspector-period { --meter: var(--tr-ink); }
+.tr-inspector-period b { font-size: 26px; color: var(--tr-ink); line-height: 1.1; letter-spacing: -.04em; }
+.tr-inspector-period small { font-size: 12px; }
+.tr-inspector-period > i { display: block; background: var(--tr-line); height: 5px; border-radius: 5px; margin-top: 5px; overflow: hidden; }
+.tr-inspector-period i i {
+  display: block;
+  background: var(--meter);
+  height: 100%;
+  border-radius: inherit;
+  transform-origin: left;
+  transform: scaleX(var(--share));
+  transition: transform 360ms var(--mm-curve);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-inspector-panel, .tr-inspector-hint { animation: tr-inspect 260ms var(--mm-curve) both; }
+  .tr-inspector-period i i { animation: tr-meter 420ms var(--mm-curve); }
+}
+@keyframes tr-inspect { from { opacity: 0; transform: translateY(5px); } }
+@keyframes tr-meter { from { transform: scaleX(0); } }

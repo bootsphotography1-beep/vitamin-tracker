@@ -1,0 +1,34 @@
+/* Tab swipe canvas · imported by useInteractiveTabSwipe.ts.
+ *
+ * One ground for every tab page. The app paints its pages transparent over the
+ * fixed depth-glow field (app-depth.css, warm under the Bone Mono skin); the
+ * swipe neighbor used to paint an opaque var(--mike-canvas) slab, so mid-drag
+ * the glow stopped dead at the neighbor's leading edge — a hard warm/flat seam
+ * between the current page and the peeking tab, in both light and dark themes.
+ * Here the neighbor and the tab roots inside it stay transparent as well, so
+ * the current page, the neighbor and the gap between them all show the same
+ * ground while the finger drags.
+ *
+ * This file loads after the app stylesheets (the hook is imported by App.tsx,
+ * which the app chunk loads after main.tsx's styles), so these rules win at
+ * equal specificity. */
+
+.mike-pager-neighbor {
+  background: transparent;
+}
+
+/* Tab page roots inside the peeking neighbor keep the shared ground too,
+ * whichever screen the neighbor cloned (Today, Trends, Train). */
+.mike-pager-neighbor :is(.mike-today, .mike-diary-stack, .mike-stats-stack, .charts-unified-page, .tr-home, .tr-hub) {
+  background: transparent;
+}
+
+/* While a finger drags the pager, promote the two moving pages to their own
+ * compositor layers up front instead of re-deciding layerization every frame.
+ * The hook sets data-tab-swipe-active on the stage for the duration of the
+ * gesture and removes it when the gesture ends, so nothing keeps a layer
+ * alive at rest. */
+.mike-pager-stage[data-tab-swipe-active] .mike-pager-current,
+.mike-pager-stage[data-tab-swipe-active] .mike-pager-neighbor {
+  will-change: transform, opacity;
+}

@@ -329,8 +329,6 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
             if changed {
                 shared?.set(json, forKey: key)
                 standard.set(json, forKey: key)
-                WidgetCenter.shared.reloadTimelines(ofKind: "MikeMealCheckIn")
-                WidgetCenter.shared.reloadAllTimelines()
             }
             if changed && privacyMode == "private" {
                 self.enqueue {
