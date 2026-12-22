@@ -780,6 +780,17 @@ button.mo-row:disabled {
   margin-top: 4px;
 }
 
+/* The region sheet's search field: the same frame as .mo-field, at text size. */
+.mo-region-search {
+  height: 48px;
+  margin-bottom: 12px;
+}
+.mo-region-search input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
 @keyframes mo-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }

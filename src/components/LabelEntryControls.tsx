@@ -3,7 +3,7 @@ import { msg, useT } from "../i18n";
 import type { FormRow } from "../lib/customFoodForm";
 import { basisLocked, editLabelValue, editServing, labelDefaults, labelEntry, labelRow, labelValues, usesAvailableCarbs } from "../lib/labelEntry";
 import type { CustomFoodDraft } from "../lib/labelOcr";
-import { deviceLabelRegion, isLabelRegion, preferredLabelRegion, rememberLabelRegion } from "../lib/labelRegion";
+import { appLabelRegion, isLabelRegion, preferredLabelRegion, rememberLabelRegion } from "../lib/labelRegion";
 import { MikeSelect } from "./ui/MikeSelect";
 import "../styles/label-entry.css";
 
@@ -12,7 +12,7 @@ const STANDARDS = [
   { value: "CA", label: msg("Canada · CFIA") },
   { value: "EU", label: msg("UK / EU") },
   { value: "AU", label: msg("Australia / NZ · NIP") },
-  { value: "auto", label: msg("Use device region") },
+  { value: "auto", label: msg("Use app region") },
 ];
 
 /** Both mobile forms keep a canonical draft so save, validation, preview and Edit all agree. */
@@ -45,7 +45,7 @@ export function useLabelEntry(draft: CustomFoodDraft, mobile: boolean, update: (
         onChange={(value) => {
           const region = isLabelRegion(value) ? value : null;
           rememberLabelRegion(region);
-          change(labelDefaults({ ...draft, ...entry }, region ?? deviceLabelRegion()));
+          change(labelDefaults({ ...draft, ...entry }, region ?? appLabelRegion()));
         }} />
       <div className="label-entry-units">
         <MikeSelect id="food-label-basis" ariaLabel={t("Nutrition amounts")} compact value={entry.labelBasis} disabled={locked}

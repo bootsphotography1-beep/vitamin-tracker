@@ -1,4 +1,5 @@
 import { formatNumber, t } from "../../i18n";
+import { appRegion, detectedRegion, regionFromLocaleTag } from "../region";
 import { LB_TO_KG } from "./progress";
 import type { TypedLoad, WeightUnit } from "./types";
 
@@ -20,21 +21,7 @@ export const POUND_REGIONS = new Set(["US", "LR", "MM"]);
 
 /** The region part of a BCP 47 locale tag, or "" when it has none. */
 export function localeRegion(tag: string | undefined | null): string {
-  if (!tag) return "";
-  try {
-    const Locale = (Intl as unknown as { Locale?: new (tag: string) => { region?: string; maximize?: () => { region?: string } } }).Locale;
-    if (Locale) {
-      const locale = new Locale(tag);
-      // A tag without a region ("en") says nothing about the person's region;
-      // only an explicit region counts, so "en" alone never means pounds.
-      if (locale.region) return locale.region.toUpperCase();
-      return "";
-    }
-  } catch {
-    // Malformed tag: fall through to the manual parse.
-  }
-  const match = /^[a-z]{2,3}(?:[-_][A-Za-z]{4})?[-_]([A-Za-z]{2}|\d{3})(?:$|[-_])/.exec(tag);
-  return match ? match[1].toUpperCase() : "";
+  return regionFromLocaleTag(tag);
 }
 
 /** Default unit for a region: lbs for US, LR and MM, kg everywhere else. */
@@ -43,30 +30,33 @@ export function unitForRegion(region: string): WeightUnit {
 }
 
 /**
- * The device's default weight unit, read from its locale with no permission
- * and no network. iOS hands the web view the person's region in its locale
- * tags (for example "en-US" or "en-GB").
+ * The app's default weight unit: the manual region override when one is set,
+ * otherwise the device's locale, exactly as before. A unit the person chose
+ * (stored on the training settings) always wins over this default.
  */
 export function deviceDefaultUnit(): WeightUnit {
-  return unitForRegion(deviceRegion());
+  return unitForRegion(appRegion());
 }
 
 export function deviceRegion(): string {
-  const tags: string[] = [];
-  try {
-    if (typeof navigator !== "undefined") {
-      if (Array.isArray(navigator.languages)) tags.push(...navigator.languages);
-      if (navigator.language) tags.push(navigator.language);
-    }
-  } catch { /* No navigator: fall back to Intl. */ }
-  try {
-    tags.push(Intl.DateTimeFormat().resolvedOptions().locale);
-  } catch { /* Intl is always there in practice. */ }
-  for (const tag of tags) {
-    const region = localeRegion(tag);
-    if (region) return region;
-  }
-  return "";
+  return detectedRegion();
+}
+
+/** The train unit follow rule, as a pure decision. Train's unit is stored at
+ *  first run with no record of whether the person chose it, so when the region
+ *  changes the stored unit moves to the new region's default ONLY while it
+ *  still equals the old region's default; anything else is treated as an
+ *  explicit choice and kept. Returns the unit to move to, or null when the
+ *  stored unit stays. Logged sets are never converted. */
+export function followedUnitForRegionChange(
+  stored: WeightUnit,
+  oldRegion: string,
+  newRegion: string,
+): WeightUnit | null {
+  if (oldRegion === newRegion) return null;
+  if (stored !== unitForRegion(oldRegion)) return null;
+  const next = unitForRegion(newRegion);
+  return next === stored ? null : next;
 }
 
 /** Label shown after an amount: "kg" or "lbs". */

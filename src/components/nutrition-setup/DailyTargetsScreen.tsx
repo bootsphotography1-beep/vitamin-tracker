@@ -1,13 +1,22 @@
 import { MACRO_COLORS } from "../../lib/macroColors";
 import { MoPageHead } from "../more/MoreUi";
 import { useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
-import { t, useT } from "../../i18n";
+import { formatList, t, useT } from "../../i18n";
+import { useAppState } from "../../state/AppStateContext";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { useUndoToast } from "../motion/UndoToast";
 import { Icon } from "../ui/Icon";
 import { haptic } from "../../lib/haptics";
 import { groupThousands } from "../../lib/format";
-import { GENERAL_REFERENCE_KCAL, resolveEnergyTarget, type MacroSplit } from "../../lib/nutritionTargets";
+import {
+  ACTIVITY_OPTIONS,
+  GENERAL_REFERENCE_KCAL,
+  NUTRITION_ESTIMATE_NOTICE,
+  recommendedCaloriesByActivity,
+  resolveEnergyTarget,
+  type ActivityLevel,
+  type MacroSplit,
+} from "../../lib/nutritionTargets";
 import type { NutritionProfile } from "../../lib/nutrientReference";
 import { MACRO_KEYS, gramsFor, type MacroKey, type PercentSplit } from "./macroSplitEdit";
 import {
@@ -48,7 +57,8 @@ const MACRO_COLOR: Record<MacroKey, string> = MACRO_COLORS;
 
 export function DailyTargetsScreen({ onClose, onOpenGoals }: DailyTargetsScreenProps) {
   const t = useT();
-  const { profile, update, effectiveActivity } = useNutritionProfile();
+  const { dispatch } = useAppState();
+  const { profile, update, effectiveActivity, appleHealthActivity, activityOverrideEnabled } = useNutritionProfile();
   const { showUndoToast } = useUndoToast();
   const [view, setView] = useState<View>("summary");
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +110,54 @@ export function DailyTargetsScreen({ onClose, onOpenGoals }: DailyTargetsScreenP
     : resolution.basis === "personalized"
       ? t("Estimated from your details")
       : t("General reference");
+
+  // ── What each activity level recommends (same estimator, never a second formula) ──
+  const recommendations = recommendedCaloriesByActivity(profile);
+  const appleHealthDecides = activityOverrideEnabled && appleHealthActivity != null;
+  const activityInEffect = effectiveActivity ?? profile.activity ?? null;
+  const manualGoal = resolution.basis === "manual";
+  const missingFields: string[] = [];
+  if (profile.age == null) missingFields.push(t("age"));
+  if (profile.heightCm == null) missingFields.push(t("height"));
+  if (profile.weightKg == null) missingFields.push(t("weight"));
+  // All filled in but unusable (out of range): ask for the same three again.
+  if (!missingFields.length) missingFields.push(t("age"), t("height"), t("weight"));
+
+  const chooseActivity = (activity: ActivityLevel) => {
+    // Apple Health is in charge: say so instead of letting a tap do nothing.
+    if (appleHealthDecides) {
+      dispatch({
+        type: "toast",
+        toast: { kind: "info", message: t("Apple Health is setting your activity right now.") },
+      });
+      return;
+    }
+    haptic("selection");
+    setError(update({ ...profileRef.current, activity, activitySource: "manual" }));
+  };
+
+  /** Leave a manual goal for the recommendation of the level in effect, with Undo. */
+  const applyRecommended = () => {
+    if (!recommendations || !activityInEffect) return;
+    const kcal = recommendations[activityInEffect];
+    const previous = {
+      calorieMode: profileRef.current.calorieMode,
+      manualCalories: profileRef.current.manualCalories,
+    };
+    const message = update({ ...profileRef.current, calorieMode: undefined, manualCalories: undefined });
+    if (message) {
+      setError(message);
+      return;
+    }
+    haptic("light");
+    showUndoToast({
+      message: t("Using the recommended {kcal} kcal", { kcal: groupThousands(kcal) }),
+      variant: "wide",
+      onUndo: () => {
+        update({ ...profileRef.current, calorieMode: previous.calorieMode, manualCalories: previous.manualCalories });
+      },
+    });
+  };
 
   if (view === "presets") {
     return (
@@ -181,6 +239,59 @@ export function DailyTargetsScreen({ onClose, onOpenGoals }: DailyTargetsScreenP
         <span className="dt-goal-value">{trackOnly ? t("Not set") : `${groupThousands(energy)} kcal`}</span>
         <Icon name="arrow" />
       </button>
+
+      {!trackOnly ? (
+        <>
+          <h2 className="dt-section">{t("Recommended for your activity")}</h2>
+          {recommendations == null ? (
+            <div className="dt-card dt-reco" data-testid="dt-reco-missing">
+              <p className="dt-reco-line">
+                {t("Add your {fields} to see what each activity level recommends.", { fields: formatList(missingFields) })}
+              </p>
+              <button type="button" className="dt-reco-button" data-testid="dt-reco-add" onClick={onOpenGoals}>
+                {t("Add details")}
+              </button>
+            </div>
+          ) : (
+            <>
+              <div
+                className="dt-card dt-reco"
+                role="radiogroup"
+                aria-label={t("Recommended for your activity")}
+                data-testid="dt-reco"
+              >
+                {appleHealthDecides ? (
+                  <p className="dt-muted dt-reco-note" data-testid="dt-reco-health">{t("Apple Health sets your activity level.")}</p>
+                ) : null}
+                {ACTIVITY_OPTIONS.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={activityInEffect === option.id}
+                    aria-disabled={appleHealthDecides || undefined}
+                    className="dt-preset"
+                    data-testid={`dt-reco-${option.id}`}
+                    onClick={() => chooseActivity(option.id)}
+                  >
+                    <span className="dt-radio" aria-hidden="true" />
+                    <span className="dt-preset-copy">
+                      <span className="dt-preset-title">{t(option.label)}</span>
+                      <span className="dt-muted">{t("{kcal} kcal", { kcal: groupThousands(recommendations[option.id]) })}</span>
+                    </span>
+                  </button>
+                ))}
+                {manualGoal && activityInEffect ? (
+                  <button type="button" className="dt-reco-button" data-testid="dt-reco-use" onClick={applyRecommended}>
+                    {t("Use {kcal} kcal", { kcal: groupThousands(recommendations[activityInEffect]) })}
+                  </button>
+                ) : null}
+              </div>
+              <p className="mike-note dt-note">{t(NUTRITION_ESTIMATE_NOTICE)}</p>
+            </>
+          )}
+        </>
+      ) : null}
 
       <div className="dt-section-line">
         <h2 className="dt-section">{t("Macro split")}</h2>
