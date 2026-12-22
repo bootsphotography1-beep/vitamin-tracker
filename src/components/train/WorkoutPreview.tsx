@@ -6,6 +6,8 @@ const SET_KIND_LABEL: Record<Exclude<SetKind, "working">, string> = {
   warmup: msg("warmup"),
   drop: msg("drop"),
   failure: msg("failure"),
+  "myo-reps": msg("Myo-reps"),
+  "rest-pause": msg("Rest-pause"),
 };
 
 export function WorkoutPreview({ draft }: { draft: Draft }) {

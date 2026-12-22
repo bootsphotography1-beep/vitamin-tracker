@@ -3,9 +3,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { COACH_STORAGE_KEY } from "../src/lib/coach/types";
 import { exercises } from "../src/lib/train/catalog";
 import {
-  addCustomExercise, byId, customExercise, initialTraining, newLift, newRow,
+  addCustomExercise, byId, customExercise, finishDraft, initialTraining, newLift, newRow,
   readTraining, startDraft, type Draft, type Training,
 } from "../src/lib/train/workout";
+import { SET_KINDS } from "../src/lib/train/types";
+import { newRecords } from "../src/lib/train/progress";
+import { sessionVolume } from "../src/lib/train/stats";
+import { draftFromPlan } from "../src/lib/train/plans";
 import type { CustomPlan } from "../src/lib/train/plans";
 import type { WorkoutSession } from "../src/lib/train/types";
 
@@ -58,6 +62,26 @@ afterEach(() => {
 });
 
 describe("readTraining draft recovery", () => {
+  it("keeps set types through plans, recovery and finish, with working-only records", () => {
+    const plan = storedPlan("mixed");
+    const exercise = plan.exercises[0];
+    exercise.sets = SET_KINDS.map(kind => ({ ...exercise.sets[0], id: kind, kind }));
+    const draft = draftFromPlan(plan, "kg", []);
+    expect(draft.lifts[0].rows.map(r => r.kind)).toEqual(SET_KINDS);
+    for (const row of draft.lifts[0].rows) {
+      row.done = new Date().toISOString();
+      row.weight = row.kind === "working" ? "50" : "100";
+      row.reps = "5";
+    }
+    seed(storedTraining(draft));
+    const session = finishDraft(readTraining().draft!)!;
+    seed({ ...initialTraining(), sessions: [session] });
+    const saved = readTraining().sessions[0];
+    expect(saved.exercises[0].sets.map(s => s.kind)).toEqual(SET_KINDS);
+    expect(sessionVolume(saved, "kg")).toBe(2250);
+    expect(newRecords(saved, []).map(record => record.value)).toEqual([50, 250, 250]);
+  });
+
   it("keeps sessions, settings and plans when one draft lift is malformed (slot missing)", () => {
     const draft = healthyDraft();
     const corrupt = newLift("push-up") as unknown as Record<string, unknown>;

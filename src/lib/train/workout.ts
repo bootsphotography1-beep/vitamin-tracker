@@ -3,6 +3,7 @@ import { COACH_STORAGE_KEY, type CoachSettings, type CoachDismissal } from "../c
 import { DEFAULT_INCREMENTS } from "../coach/rules";
 import { localDateKey, todayKey } from "../dates";
 import { exercises, programs } from "./catalog";
+import { SET_KINDS } from "./types";
 import type { Equipment, Exercise, ExerciseSlot, LoadKind, MovementPattern, MuscleGroup, Program, SetKind, WeightUnit, WorkoutSession } from "./types";
 import { deviceDefaultUnit } from "./units";
 import { startRest } from "./rest";
@@ -108,7 +109,7 @@ function sanitizeRow(value: unknown): Row | undefined {
       typeof r.rest !== "number" || !Number.isFinite(r.rest)) return undefined;
   const hint = r.hint;
   return { ...r,
-    kind: r.kind === "warmup" || r.kind === "drop" || r.kind === "failure" ? r.kind : "working",
+    kind: SET_KINDS.includes(r.kind) ? r.kind : "working",
     done: typeof r.done === "string" ? r.done : undefined,
     pain: typeof r.pain === "boolean" ? r.pain : undefined,
     autoLogged: typeof r.autoLogged === "boolean" ? r.autoLogged : undefined,

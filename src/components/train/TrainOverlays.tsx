@@ -1,5 +1,5 @@
 import { LocalLog } from "./LocalLog";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { useAppState } from "../../state/AppStateContext";
 import { usePremiumOptional } from "../../state/PremiumContext";
@@ -14,13 +14,18 @@ import { CoachChat } from "./CoachChat";
 
 export function TrainOverlays() {
   const {data,page,show,premium}=useTraining();
-  const {state}=useAppState();
+  const {state, dispatch}=useAppState();
+  const completing = page === "summary" || page === "records";
+  // Prepare the destination under the modal, even for a logger resumed from Today.
+  useLayoutEffect(() => {
+    if (completing) dispatch({ type: "navigate", view: "recommendations", immediate: true });
+  }, [completing, dispatch]);
   useEffect(()=>{
     const shell=document.querySelector<HTMLElement>(".phone-shell");
     if(!shell || !page) return;
     shell.inert=true;
     const escape=(e:KeyboardEvent)=>{
-      if(e.key!=="Escape") return;
+      if(e.key!=="Escape" || completing) return;
       // A mounted sheet (pre/open/closing) or an open dialog such as Mike Pro is the
       // topmost layer and handles Escape itself; the page behind stays put.
       if(document.querySelector(".tr-sheet,dialog[open]")) return;
@@ -28,7 +33,7 @@ export function TrainOverlays() {
     };
     document.addEventListener("keydown",escape);
     return ()=>{shell.inert=false;document.removeEventListener("keydown",escape);};
-  },[page,show]);
+  },[page,show,completing]);
   const coachOn=coachEnabled();
   const quickLogOn=quickLogEnabled();
   // Quick Log and Coach are Premium (mike_pro or grandfathered). With upgrades off sale
@@ -39,7 +44,7 @@ export function TrainOverlays() {
   return createPortal(<>
     {(page==="mealEntry" || page==="workoutEntry") && <LocalLog workout={page==="workoutEntry"}/>}
     {data.draft && !state.quickLog.open && !state.portion && <Workout draft={data.draft}/>}
-    {(page==="summary" || page==="records") && <Completion/>}
+    {completing && <Completion/>}
     {page==="quick" && (
       !quickLogOn ? <UnderConstruction source="quick"/> :
       premium ? <LocalLog workout={false}/> :

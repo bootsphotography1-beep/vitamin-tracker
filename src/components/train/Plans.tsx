@@ -1,3 +1,4 @@
+import { SetNumber, useSetTypeMenu } from "./SetType";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { t, useT } from "../../i18n";
 import { PillTabs } from "./PillTabs";
@@ -292,6 +293,7 @@ export function PlanEditorPage() {
   const existing = id ? data.plans.find(p => p.id === id) : undefined;
   const missing = !!id && !existing;
 
+  const setMenu = useSetTypeMenu();
   const [plan, setPlan] = useState<CustomPlan>(() => existing ? planInUnit(clonePlan(existing), data.settings.unit) : newPlan(data.settings.unit));
   const [pickerOpen, setPickerOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -556,7 +558,16 @@ export function PlanEditorPage() {
               </div>
               {exercise.sets.map((set, setIndex) => (
                 <div className="tr-plan-setrow" key={set.id}>
-                  <span className="tr-plan-setno">{setIndex + 1}</span>
+                  <SetNumber index={setIndex + 1} kind={set.kind} onClick={() => setMenu.open({
+                    kind: set.kind,
+                    change: kind => updateExercise(exercise.id, ex => ({
+                      ...ex, sets: ex.sets.map(s => s.id === set.id ? { ...s, kind } : s),
+                    })),
+                    remove: () => {
+                      haptic("warning");
+                      updateExercise(exercise.id, ex => ({ ...ex, sets: ex.sets.filter(s => s.id !== set.id) }));
+                    },
+                  })}/>
                   <label className="tr-plan-field">
                     <input aria-label={t("Weight for {name} set {number}", { name, number: setIndex + 1 })} inputMode="decimal"
                       value={set.weight} placeholder="0"
@@ -635,6 +646,7 @@ export function PlanEditorPage() {
       )}
     </div>
 
+    {setMenu.sheet}
     <Sheet open={pickerOpen} close={() => setPickerOpen(false)} label={t("Add exercise")}>
       <ExercisePicker confirmAdd={addExercises} onClose={() => setPickerOpen(false)} />
     </Sheet>

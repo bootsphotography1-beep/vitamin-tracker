@@ -76,6 +76,18 @@ export function TrainScreen() {
     return () => scroller.removeEventListener("scroll", onScroll);
   }, []);
 
+  // A workout can finish from a pushed page or a previously scrolled tab.
+  const { page } = useTraining();
+  const completing = page === "summary" || page === "records";
+  useLayoutEffect(() => {
+    if (!completing) return;
+    if (stack.length > 1) home();
+    else {
+      const scroller = scrollerOf(anchor.current);
+      if (scroller) scroller.scrollTop = 0;
+    }
+  }, [completing, stack.length, home]);
+
   return <TrainNavContext.Provider value={nav}>
     <div ref={anchor} style={{ display: "contents" }}>
       <SlideStackView viewKey={routeKey(route)} isChild={stack.length > 1} onBack={back}>
@@ -153,6 +165,12 @@ function Hub() {
     haptic("medium");
     show("logger");
   };
+  const loggedToday = last?.date === today;
+  const historyCard = <button className="tr-line tr-card" onClick={() => push({ name: "history" })}>
+      <span className="tr-tile"><Icon name="history"/></span>
+      <span>{health?.byId.size ? t("All workouts") : t("Past lifts")}<small>{last ? t("{name} · {date} · {duration}", { name: lastName, date: weekday(last.date), duration: sessionDurationLabel(last) }) : t("Finish a workout to see it here")}</small></span>
+      <Icon name="chevronRight"/>
+    </button>;
   const narrowWeekdays = weekdayNames("narrow");
   const mondayFirstWeekdays = [...narrowWeekdays.slice(1), narrowWeekdays[0]];
   return <div className="tr tr-home tr-hub" key="train">
@@ -173,6 +191,7 @@ function Hub() {
       </span>
     </button>
     <button className="tr-primary" onClick={start}><Icon name="train"/>{data.draft ? t("Resume workout") : t("Start workout")}</button>
+    {loggedToday && historyCard}
     <button className="tr-card tr-line" onClick={() => { haptic("light"); show("workoutEntry"); }}>
       <span className="tr-tile"><Icon name="edit"/></span><span>{t("Type a workout")}<small>{t("Log exercises, sets and reps after training")}</small></span><Icon name="chevronRight"/>
     </button>
@@ -198,11 +217,7 @@ function Hub() {
       </span>
     </button>
     <MuscleMapCard sessions={data.sessions} today={today}/>
-    <button className="tr-line tr-card" onClick={() => push({ name: "history" })}>
-      <span className="tr-tile"><Icon name="history"/></span>
-      <span>{health?.byId.size ? t("All workouts") : t("Past lifts")}<small>{last ? t("{name} · {date} · {duration}", { name: lastName, date: weekday(last.date), duration: sessionDurationLabel(last) }) : t("Finish a workout to see it here")}</small></span>
-      <Icon name="chevronRight"/>
-    </button>
+    {!loggedToday && historyCard}
     {!coachOn ? <button className="tr-line tr-card" onClick={() => show("chat", "recommendations")}>
       <Coach size={40}/>
       <span>{t("Coach")}<small>{t("Under construction")}</small></span><Icon name="chevronRight"/>

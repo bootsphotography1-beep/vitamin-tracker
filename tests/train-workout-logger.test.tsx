@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AppStateProvider } from "../src/state/AppStateContext";
+import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
 import { UndoToastProvider } from "../src/components/motion/UndoToast";
 import { TrainingProvider, useTraining } from "../src/components/train/TrainingContext";
@@ -72,8 +72,9 @@ function seed(restSeconds?: number) {
 let setUnitPreference: (unit: WeightUnit) => void;
 function UnitPreference() {
   const { setData } = useTraining();
+  const { state } = useAppState();
   setUnitPreference = unit => setData(old => trainingInUnit(old, unit));
-  return createElement("div");
+  return createElement("div", { "data-view": state.view });
 }
 
 function renderLogger(): { host: HTMLElement; root: Root; unmount: () => void } {
@@ -124,6 +125,56 @@ describe("workout logger", () => {
   afterEach(() => {
     document.body.innerHTML = "";
     localStorage.clear();
+  });
+
+  it("retags a checked row without losing its values or restarting rest", () => {
+    const draft = seed(90);
+    const row = draft.lifts[0].rows[0];
+    Object.assign(row, { weight: "50", reps: "8", done: new Date().toISOString() });
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      for (const kind of ["warmup", "drop", "failure", "myo-reps", "rest-pause", "working"]) {
+        const trigger = byLabel("Set 1 actions")!;
+        act(() => trigger.click());
+        const button = document.querySelector<HTMLButtonElement>(`.tr-kind-menu button[data-kind="${kind}"]`)!;
+        act(() => button.click());
+        const saved = JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft;
+        expect(saved.lifts[0].rows[0]).toMatchObject({ kind, weight: "50", reps: "8", done: row.done });
+        expect(saved.timer).toEqual(draft.timer);
+        if (kind === "working") expect(trigger.textContent).toBe("1");
+        else expect(trigger.querySelector(`[data-kind="${kind}"] svg`)).toBeTruthy();
+      }
+    } finally { view.unmount(); }
+  });
+
+  it.each(["summary", "records"])("keeps %s mounted until Done finishes over Train", page => {
+    const draft = seed();
+    for (const row of draft.lifts[0].rows) {
+      Object.assign(row, { weight: "50", reps: "8", done: new Date().toISOString() });
+    }
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      expect(view.host.querySelector("[data-view]")?.getAttribute("data-view")).toBe("diary");
+      act(() => document.querySelector<HTMLButtonElement>(".tr-logger .tr-primary")!.click());
+      const modal = document.querySelector<HTMLElement>(".tr-completion")!;
+      if (page === "records") {
+        act(() => modal.querySelector<HTMLButtonElement>("button.tr-card")!.click());
+        expect(modal.getAttribute("aria-label")).toContain("new records");
+      }
+      const done = modal.querySelector<HTMLButtonElement>(".tr-primary")!;
+      expect(done.textContent).toBe("Done");
+      act(() => done.click());
+      expect(modal.dataset.state).toBe("closing");
+      expect(modal.isConnected).toBe(true);
+      expect(view.host.querySelector("[data-view]")?.getAttribute("data-view")).toBe("recommendations");
+      act(() => { modal.dispatchEvent(Object.assign(new Event("transitionend"), { propertyName: "transform" })); });
+      expect(modal.isConnected).toBe(false);
+      expect(view.host.querySelector("[data-view]")?.getAttribute("data-view")).toBe("recommendations");
+    } finally { view.unmount(); }
   });
 
   it("only offers reordering when there is another exercise to move past", () => {

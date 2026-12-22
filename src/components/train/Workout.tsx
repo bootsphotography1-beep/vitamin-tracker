@@ -23,6 +23,7 @@ import { ExercisePicker } from "./Exercises";
 import { ExerciseDetail } from "./ExerciseDetail";
 import { ExerciseThumb } from "./ExerciseThumb";
 import { Odometer } from "../motion/Odometer";
+import { SetNumber, SetTypeMenu } from "./SetType";
 import { SwipeRow } from "./SwipeRow";
 import { liftInUnit } from "./unitSwitchModel";
 import { KeypadBar } from "./KeypadBar";
@@ -705,7 +706,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
                 onDelete={() => { setSwiped(""); remove(live, r); }}>
               <div className="tr-set" id={r.id} data-done={!!r.done} data-invalid={invalid === r.id}
                 data-just-accepted={accepted === r.id} data-auto-logged={r.autoLogged}>
-                <button aria-label={t("Set {index} actions", { index: liveIndex + 1 })} onClick={() => openPanel({ type: "set", lift: live, row: r })}>{r.kind === "working" ? liveIndex + 1 : r.kind === "warmup" ? t.ctx("set-badge", "W") : t.ctx("set-badge", "D")}</button>
+                <SetNumber index={liveIndex + 1} kind={r.kind} onClick={() => openPanel({ type: "set", lift: live, row: r })}/>
                 {body ? <span>–</span> : <label><input inputMode="decimal" aria-label={t("{exercise} weight {index}", { exercise: exerciseName, index: liveIndex + 1 })}
                   placeholder={hint?.weight ?? ""} value={r.weight}
                   onChange={e => { const weight = e.target.value.replace(",", "."); if (/^\d{0,4}(\.\d{0,3})?$/.test(weight)) edit(live, r, { weight, unit: undefined }); }}/>
@@ -746,7 +747,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
       <RestBar open={!!restRowId} ended={!!restEndedFor} left={left} onAdjust={adjust}
         onOpen={() => { haptic("light"); openRestFor(restRowId); }}/>
     </div>
-    <Sheet open={!!panel} close={close} label={panel?.type === "order" ? t("Reorder exercises") : t("Workout options")}>
+    <Sheet open={!!panel} close={close} label={panel?.type === "set" ? t("Set type") : panel?.type === "order" ? t("Reorder exercises") : t("Workout options")}>
       {panel?.type === "order" && <WorkoutOrder groups={groups} close={close} onMove={(id, target) => {
         if (scroll.current) captureOrder(scroll.current.querySelectorAll<HTMLElement>(":scope > .tr-collapse"));
         save(draft => reorderWorkout(draft, id, target));
@@ -761,15 +762,14 @@ export function Workout({ draft: d }: { draft: Draft }) {
           onAdjust={adjust}
           onApply={(seconds, all, keepOpen) => applyRestLength(selected, row, seconds, all, false, keepOpen)}/>;
       })()}
-      {panel?.type === "set" && selected && <>
-        <h2>{t("Set type")}</h2>
-        {(["working", "warmup", "drop"] as const).map((kind, i) => <button key={kind} className="tr-line" onClick={() => {
-          haptic("selection");
-          const rowId = panel.row.id;
-          patch(selected, l => ({ rows: l.rows.map(r => r.id === rowId ? { ...r, kind } : r) })); close();
-        }}>{[t("Working set"), t("Warm-up"), t("Drop set")][i]}{panel.row.kind === kind && <Icon name="check"/>}</button>)}
-        <button className="tr-danger" onClick={() => remove(selected, selected.rows.find(r => r.id === panel.row.id) ?? panel.row)}>{t("Delete set")}</button>
-      </>}
+      {panel?.type === "set" && selected && <SetTypeMenu kind={panel.row.kind}
+        change={kind => {
+          patch(selected, l => ({ rows: l.rows.map(r => r.id === panel.row.id
+            ? { ...r, kind, hint: (kind === "warmup") === (r.kind === "warmup") ? r.hint : undefined }
+            : r) }));
+          close();
+        }}
+        remove={() => remove(selected, panel.row)}/>}
       {selected && panel?.type === "notes" && (() => {
         const ex = byId.get(selected.slot.exerciseId);
         return <NotesForm key={selected.id} title={t("Notes")} about={ex && t(ex.name)} note={selected.note}
