@@ -6,6 +6,7 @@ import { useTraining } from "./TrainingContext";
 import { coachEnabled } from "../../lib/mikeFeatures";
 import { Burst } from "./shared";
 import { WorkoutMuscleMap } from "./MuscleMap";
+import { RoutineUpdate } from "./RoutineUpdate";
 import { Icon } from "../ui/Icon";
 import { useEffect, useState } from "react";
 import { usePresence } from "../motion/usePresence";
@@ -99,6 +100,7 @@ export function Completion() {
       <div className="tr-scroll tr-center" {...(back ? { inert: "", "aria-hidden": true } : {})}>
         <h1>{t("Workout completed")}</h1>
         <p>{meta}</p>
+        <RoutineUpdate session={session}/>
         <article className="tr-card tr-body tr-mmap" data-testid="workout-muscle-map"><h3>{t("Muscles worked")}</h3><WorkoutMuscleMap session={session}/><small>{[...worked].map(m=>t(MUSCLE_LABELS[m])).join(", ")}</small></article>
         {coaching && <NutritionReview/>}
         {records.length ? (

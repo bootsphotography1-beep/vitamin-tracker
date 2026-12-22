@@ -30,6 +30,7 @@ import { createSleepNightLoader } from "../lib/sleepAnalysis";
 import { haptic } from "../lib/haptics";
 import { WeightLogScreen } from "./WeightLogScreen";
 import { PushedPage } from "./ui/PushedPage";
+import { ConsistencyCard, LiftsCard, TrainingOverlayCard } from "./train/TrendsTraining";
 import { MuscleFocusCard } from "./train/MuscleFocus";
 import { useTrainingOptional } from "./train/TrainingContext";
 import { SleepAnalysisPage } from "./SleepAnalysisScreen";
@@ -261,6 +262,10 @@ export function NutrientsScreen() {
       />
       {training ? (
         <div className="tr trends-focus">
+          <LiftsCard weight={weightSeries} />
+          <TrainingOverlayCard weight={weightSeries} history={history} healthOn={healthOn && !preview} end={date}
+            targets={{ protein: targets?.protein, energy: diaryTargets.energy }} imperial={units === "imperial"} />
+          <ConsistencyCard />
           <MuscleFocusCard sessions={training.data.sessions} today={training.today} />
         </div>
       ) : null}

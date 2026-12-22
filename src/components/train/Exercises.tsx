@@ -285,8 +285,8 @@ function matchesSearch(e: Exercise, query: string) {
   return needle.split(/\s+/).every(token => haystack.includes(token));
 }
 
-export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
-  { original?: string; choose?: (id: string) => void; confirmAdd?: (ids: string[]) => void;
+export function ExercisePicker({ original, choose, confirmAdd, pain, onClose, title }:
+  { original?: string; title?: string; choose?: (id: string) => void; confirmAdd?: (ids: string[]) => void;
     pain?: boolean; onClose?: () => void }) {
   const t = useT();
   const { data, today, setData } = useTraining();
@@ -408,7 +408,7 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose }:
   return <div className="tr-picker">
     <div className="tr-picker-head">
       {onClose && <button type="button" className="tr-picker-x" aria-label={t("Close")} onClick={onClose}><Icon name="close" size={20}/></button>}
-      <h2>{multiple ? t("Add exercise") : source ? t("Swap exercise") : t("Add exercise")}</h2>
+      <h2>{title ?? (multiple ? t("Add exercise") : source ? t("Swap exercise") : t("Add exercise"))}</h2>
       <span className="tr-picker-spacer" aria-hidden="true"/>
     </div>
     {pain && <p>{t("Stop this movement. If it hurts, check in with a professional.")}</p>}

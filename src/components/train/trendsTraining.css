@@ -1,0 +1,87 @@
+/* Training on the Trends tab: lifts, training next to body and food, twelve months. */
+.tr.trends-focus { display: grid; gap: 12px; }
+.tr.trends-focus > *, .tr-trend > * { min-width: 0; }
+.tr .tr-trend { padding: 16px; }
+.tr .tr-trend.tr-focus .tr-pilltabs { align-self: stretch; margin: 0; max-width: 100%; background: var(--hd-well, var(--tr-field)); }
+.tr-trend-title { display: block; font-size: 17px; font-weight: 650; letter-spacing: -.02em; }
+.tr .tr-trend-value { margin: 6px 0 0; padding: 0; color: var(--tr-muted); font-size: 16px; font-weight: 600; }
+.tr-trend-value strong { color: var(--tr-ink); font-size: 30px; font-weight: 750; letter-spacing: -.045em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tr .tr-trend-note { margin: 2px 0 0; padding: 0; color: var(--tr-muted); font-size: 14px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.tr-trend-note [data-up=true], .tr-trend-now [data-up=true] { color: var(--tr-green); }
+.tr .tr-trend-empty { padding: 26px 8px; text-align: center; }
+
+.tr-trend-bars { display: flex; align-items: stretch; height: 96px; margin-inline: -3px; }
+.tr .tr-trend-bars button { flex: 1; min-width: 0; min-height: 0; height: 100%; padding: 0 3px; display: flex; align-items: flex-end; border-radius: 6px; }
+.tr-trend-bars i { flex: 1; height: 100%; border-radius: 5px; background: var(--tr-green); opacity: .34; transform-origin: bottom; transition: transform 520ms cubic-bezier(.65,0,.35,1), opacity 220ms cubic-bezier(.65,0,.35,1); }
+.tr-trend-bars button[aria-pressed=true] i { opacity: 1; }
+
+.tr-trend-lifts { list-style: none; margin: 0; padding: 0; }
+.tr .tr-trend-lifts button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 58px; padding: 6px 0; text-align: left; justify-content: flex-start; border-radius: 12px; }
+@media (max-width: 350px) { .tr-trend-lifts .tr-spark { display: none; } }
+.tr-trend-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.tr-trend-now { flex: none; min-width: 74px; text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; }
+.tr-trend-now b { display: block; font-weight: 650; }
+.tr .tr-trend-now small { display: block; margin-top: 1px; font-size: 13px; }
+.tr-spark { flex: none; width: 56px; height: 24px; overflow: visible; }
+.tr-spark path, .tr-line-path { fill: none; stroke: var(--tr-green); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: tr-draw 700ms cubic-bezier(.65,0,.35,1) both; }
+@keyframes tr-draw { from { stroke-dashoffset: 1; opacity: 0; } to { stroke-dashoffset: 0; opacity: 1; } }
+.tr-trend-under { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-top: -8px; }
+.tr .tr-trend-under small { font-size: 13px; }
+.tr .tr-trend-all { min-height: 44px; font-size: 14px; font-weight: 600; color: var(--tr-ink); }
+
+.tr-line-chart { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; cursor: crosshair; }
+.tr-line-path { stroke: var(--tr-ink); stroke-width: 2.2; }
+.tr-lift-page .tr-line-path { stroke: var(--tr-green); }
+.tr-line-dot { fill: var(--tr-green); transform-box: fill-box; transform-origin: center; animation: tr-dot 260ms cubic-bezier(.65,0,.35,1) both; }
+@keyframes tr-dot { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
+.tr-line-target { stroke: var(--tr-faint); stroke-width: 1.2; stroke-dasharray: 3 5; stroke-linecap: round; }
+.tr-line-pick { transition: transform 140ms cubic-bezier(.65,0,.35,1); }
+.tr-line-pick line { stroke: var(--tr-faint); stroke-width: 1; }
+.tr-line-pick circle { fill: var(--tr-ink); }
+.tr-trend-axis { display: flex; justify-content: space-between; gap: 10px; margin-top: -6px; color: var(--tr-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.tr-overlay-weeks { display: flex; gap: 4px; height: 34px; }
+.tr-overlay-weeks i { flex: 1; display: flex; align-items: flex-end; }
+.tr-overlay-weeks b { flex: 1; height: 100%; border-radius: 4px; background: var(--tr-green); opacity: .5; transform-origin: bottom; transition: transform 520ms cubic-bezier(.65,0,.35,1); }
+.tr-overlay-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.tr .tr-overlay-sides small { display: block; font-size: 13px; }
+.tr-overlay-sides b { display: block; margin: 2px 0; font-size: 18px; font-weight: 700; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+
+.tr-year { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 18px; }
+.tr-year-month { opacity: 0; transform: translateY(8px); transition: opacity 320ms cubic-bezier(.65,0,.35,1), transform 320ms cubic-bezier(.65,0,.35,1); }
+[data-seen=true] .tr-year-month { opacity: 1; transform: none; }
+.tr .tr-year-month small { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.tr-year-month > div { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.tr-year-month i, .tr .tr-year-month button { display: block; width: 100%; min-width: 0; min-height: 0; padding: 0; aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, var(--tr-ink) 9%, transparent); }
+.tr-year-month i[data-later] { opacity: .45; }
+.tr .tr-year-month [data-mark=lift], .tr-year-key [data-mark=lift] { background: var(--tr-green); }
+.tr .tr-year-month [data-mark=other], .tr-year-key [data-mark=other] { background: color-mix(in srgb, var(--tr-green) 38%, transparent); }
+.tr .tr-year-month [data-today] { box-shadow: 0 0 0 1.5px var(--tr-ink); }
+.tr .tr-year-month button { transition: transform 200ms cubic-bezier(.65,0,.35,1); }
+.tr .tr-year-month button:active, .tr .tr-year-month button[data-tapped] { transform: scale(1.35); }
+.tr-year-key { display: flex; gap: 18px; color: var(--tr-muted); font-size: 13px; }
+.tr-year-key span { display: inline-flex; align-items: center; gap: 7px; }
+.tr-year-key i { width: 10px; height: 10px; border-radius: 50%; }
+
+.tr.tr-lift-page { margin: 0; padding: 4px 0 28px; }
+.tr-lift-page-name { display: flex; align-items: center; gap: 14px; }
+.tr .tr-lift-page-name h3 { margin: 0; min-width: 0; font-size: 24px; font-weight: 750; letter-spacing: -.035em; line-height: 1.15; overflow-wrap: anywhere; }
+.tr.tr-lift-page > .tr-pilltabs { margin: 4px 0 0; background: var(--hd-card, var(--tr-field)); }
+.tr-lift-page .tr-pilltabs[data-testid=lift-trend-range] > button { flex: 1 1 0; }
+.tr .tr-lift-page h4, .tr.tr-lift-page h4 { margin: 12px 0 0; font-size: 17px; font-weight: 700; letter-spacing: -.02em; }
+.tr .tr-lift-sessions { list-style: none; margin: 0; padding: 4px 16px; gap: 0; }
+.tr .tr-lift-sessions button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; font-size: 15px; font-weight: 500; }
+.tr-lift-sessions button > span { flex: 1; text-align: left; }
+.tr-lift-sessions b { font-weight: 650; font-variant-numeric: tabular-nums; }
+.tr .tr-lift-sessions small { color: var(--tr-green); font-size: 13px; font-weight: 600; order: -1; }
+.tr-lift-sessions button > span { order: -2; }
+.tr-lift-sessions svg { color: var(--tr-faint); }
+
+.tr-pushed-workout { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--safe-top, 0px) 0 calc(28px + var(--safe-bottom, 0px)); background: var(--mike-canvas); color: var(--mike-ink); }
+.tr-pushed-workout .tr-page .tr-hist-sticky { bottom: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-spark path, .tr-line-path, .tr-line-dot { animation: none; }
+  .tr-trend-bars i, .tr-overlay-weeks b, .tr-line-pick { transition: none; }
+  .tr-year-month { transform: none; transition: opacity 150ms linear; }
+}

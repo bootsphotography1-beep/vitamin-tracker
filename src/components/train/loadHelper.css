@@ -1,0 +1,55 @@
+/* Plates, pin or hands under a lift's sets (LoadHelper.tsx): one quiet line that
+   opens in place. It sits on the card itself, so nothing here fills darker. */
+.tr .tr-load-wrap { margin-top: 6px; }
+.tr .tr-load {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 4px 8px;
+  border-radius: 12px; text-align: left; font-size: 14px; font-weight: 600; color: var(--tr-ink); justify-content: flex-start;
+}
+.tr .tr-load-still { margin-top: 6px; font-weight: 600; }
+.tr .tr-load-still > small { margin-left: auto; text-align: right; }
+.tr .tr-load small { color: var(--tr-muted); font-size: 13px; font-weight: 500; }
+.tr-load-wrap .tr-load-art { width: 62px; }
+.tr-load-art { flex: none; overflow: visible; }
+.tr-load-bar { fill: var(--tr-faint); opacity: .55; }
+.tr-load-plate { fill: var(--tr-muted); transform-box: fill-box; transform-origin: center; animation: tr-load-plate 260ms cubic-bezier(.65,0,.35,1) both; }
+.tr-load-pin { stroke: var(--tr-green); stroke-width: 2.4; stroke-linecap: round; }
+@keyframes tr-load-plate { from { opacity: 0; transform: translateX(10px) scaleY(.7); } to { opacity: 1; transform: none; } }
+.tr-load-text { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tr-load-text small { display: block; margin-top: 1px; }
+.tr-load-still .tr-load-text { flex: 0 1 auto; }
+.tr-load-pick { flex: none; max-width: 42%; display: inline-flex; align-items: center; gap: 3px; color: var(--tr-muted); font-size: 13px; font-weight: 550; text-align: right; }
+.tr-load-pick svg { flex: none; transition: transform 240ms cubic-bezier(.65,0,.35,1); }
+.tr-load[aria-expanded=true] .tr-load-pick svg { transform: rotate(180deg); }
+.tr .tr-load-wrap .tr-collapse { transition: grid-template-rows 280ms cubic-bezier(.65,0,.35,1), visibility 0s 280ms; }
+.tr .tr-load-wrap .tr-collapse[data-open=true] { transition-delay: 0s; }
+.tr .tr-load-wrap .tr-collapse > div { transition: opacity 220ms cubic-bezier(.65,0,.35,1), transform 280ms cubic-bezier(.65,0,.35,1); }
+
+.tr-load-options { padding: 2px 8px 8px; }
+.tr .tr-load-options [role=radio] {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0; justify-content: flex-start;
+  font-size: 15px; font-weight: 550; text-align: left; color: var(--tr-ink); border-radius: 10px;
+}
+.tr .tr-load-options [role=radio] > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tr .tr-load-options [role=radio] small { color: var(--tr-muted); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.tr .tr-load-options [role=radio] > svg { flex: none; color: var(--tr-green); opacity: 0; transform: scale(.6); transition: opacity 200ms cubic-bezier(.65,0,.35,1), transform 200ms cubic-bezier(.65,0,.35,1); }
+.tr .tr-load-options [role=radio][aria-checked=true] > svg { opacity: 1; transform: none; }
+.tr .tr-load-options [role=radio][aria-checked=true] { font-weight: 650; }
+.tr-load-brands { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
+.tr-load-models { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--tr-line); }
+.tr-load-line { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-top: 4px; font-size: 15px; font-weight: 550; }
+.tr-load-line > span { flex: 1; min-width: 0; }
+.tr .tr-load-field { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 76px; height: 40px; padding: 0 12px; border-radius: 12px; background: var(--tr-field); }
+.tr .tr-load-field:focus-within, .tr .tr-load-name:focus { box-shadow: inset 0 0 0 1.5px var(--tr-ink); }
+.tr .tr-load-field input { min-width: 0; height: 38px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: 600 16px Inter, sans-serif; text-align: right; font-variant-numeric: tabular-nums; }
+.tr .tr-load-field input::placeholder, .tr .tr-load-name::placeholder { color: var(--tr-faint); opacity: 1; }
+.tr .tr-load-field span { color: var(--tr-muted); font-size: 13px; }
+.tr .tr-load-name { flex: 0 1 58%; min-width: 0; height: 40px; margin: 0; padding: 0 12px; border: 0; outline: 0; border-radius: 12px; background: var(--tr-field); color: inherit; font: 600 16px Inter, sans-serif; }
+.tr .tr-load-side { flex: none; min-height: 44px; gap: 4px; font-size: 14px; font-weight: 550; color: var(--tr-muted); }
+.tr .tr-lift .tr-load-note { margin: 0; padding: 0 0 4px; font-size: 13px; line-height: 1.4; color: var(--tr-muted); }
+
+/* The next target, under the lift's name. */
+.tr .tr-lift .tr-next { margin: 0; padding: 1px 0 3px; color: var(--tr-muted); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .tr-load-plate { animation: none; }
+  .tr-load-pick svg, .tr .tr-load-options [role=radio] > svg { transition: none; }
+}

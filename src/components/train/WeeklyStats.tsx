@@ -13,7 +13,7 @@ import { useReducedMotion } from "../motion/useReducedMotion";
 import { Muscles } from "./Muscles";
 import { useTrainNav } from "./nav";
 import { useTraining } from "./TrainingContext";
-import { weekRange } from "./TrainScreen";
+import { weekRange } from "./weekRange";
 import "./stats.css";
 
 export { layoutWeeklyChart } from "../../lib/train/chartLayout";

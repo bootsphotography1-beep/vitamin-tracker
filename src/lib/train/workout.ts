@@ -10,6 +10,9 @@ import { startRest } from "./rest";
 import type { DetectedSet } from "./heartRateStream";
 import { acceptHint, hintFromSets, lastSets, withHints } from "./suggestions";
 import type { CustomPlan } from "./plans";
+import type { LoadingPreferences } from "./engines/loading";
+import { nextTarget } from "./progress";
+import { nextHint } from "./nextHint";
 
 export const byId = new Map(exercises.map(e => [e.id, e]));
 export const equipment = [...new Set(exercises.flatMap(e => e.equipment))];
@@ -85,6 +88,11 @@ export interface Training {
   plans: CustomPlan[];
   /** Exercises the person added from the picker. Ids start with "custom-"; no media. */
   customExercises?: Exercise[];
+  /** Device-local choices: bar, machine and quick swap per exercise or plan slot. Never synced. */
+  loadingByExercise?: Record<string, LoadingPreferences>;
+  quickSwapBySlot?: Record<string, string>;
+  /** The "bring your history" prompt was closed or used. */
+  importPromptSeen?: boolean;
   /** Storage schema marker: 1 means Start workout opens blank (drops stale pre-156 untouched program drafts). */
   blankStartVersion?: number;
 }
@@ -251,11 +259,28 @@ export function heartRateTargets(d: Draft): { rowId: string; rest: number }[] {
   }
 }
 
-export function withRowHint(d: Draft, sessions: Training["sessions"], lift: Lift, row: Row): Row {
-  if (row.hint) return row;
-  const sets = lastSets(lift.slot.exerciseId, sessions, d.sourceSessionId);
-  const index = lift.rows.findIndex(r => r.id === row.id);
-  return sets ? { ...row, hint: hintFromSets(sets, Math.max(0, index), d.unit, row.kind) } : row;
+/** The next target for a lift, or null when last time's values are the better suggestion. */
+export function liftTarget(data: Pick<Training, "sessions" | "settings" | "resets">, d: Draft, lift: Lift) {
+  const exercise = byId.get(lift.slot.exerciseId);
+  // "Copy and start" repeats one workout on purpose, so its values stay as they were.
+  if (!exercise || d.sourceSessionId) return null;
+  const by = jump(exercise, data.settings);
+  const step = data.settings.unit === d.unit ? by : d.unit === "kg" ? by / 2 : by * 2;
+  return nextTarget(lift.slot, data.sessions, step, d.unit, data.resets[exercise.id] ?? 0);
+}
+/** The grey values a row shows and ✓ accepts: last time's, nudged to the next target. */
+export function rowHint(data: Pick<Training, "sessions" | "settings" | "resets">, d: Draft, lift: Lift, row: Row, target = liftTarget(data, d, lift)): Hint | undefined {
+  let hint = row.hint;
+  if (!hint) {
+    const sets = lastSets(lift.slot.exerciseId, data.sessions, d.sourceSessionId);
+    hint = sets ? hintFromSets(sets, Math.max(0, lift.rows.findIndex(r => r.id === row.id)), d.unit, row.kind) : undefined;
+  }
+  return row.kind === "working" ? nextHint(hint, target) : hint;
+}
+/** Pass `target` null to accept last time's values without the step up. */
+export function withRowHint(data: Pick<Training, "sessions" | "settings" | "resets">, d: Draft, lift: Lift, row: Row, target?: ReturnType<typeof liftTarget>): Row {
+  const hint = rowHint(data, d, lift, row, target);
+  return hint ? { ...row, hint } : row;
 }
 
 export function completeSet(d: Draft, lift: Lift, row: Row, at: number, now = at): Draft {
@@ -278,8 +303,9 @@ export function logDetectedSet(data: Training, draftId: string, rowId: string, a
   const target = heartRateTarget(d);
   if (!target || target.row.id !== rowId) return data;
   const { lift, row } = target;
-  // A pulse cannot tell us the weight or reps. Use only entered values and visible hints.
-  const accepted = acceptHint(withRowHint(d, data.sessions, lift, row));
+  // A pulse cannot tell us the weight or reps. Use entered values or last time's, never the next target:
+  // nobody confirmed the extra weight or rep.
+  const accepted = acceptHint(withRowHint(data, d, lift, row, null));
   return { ...data, draft: completeSet(d, lift, { ...accepted, autoLogged: true }, Math.max(at, d.start), now) };
 }
 
@@ -308,7 +334,7 @@ export function mergeDetectedSets(data: Training, sets: readonly DetectedSet[], 
     const row = lift?.rows.find(r => r.id === set.rowId);
     // A row checked by hand or removed since: acknowledge the id, change nothing else.
     if (!lift || !row || row.done) continue;
-    const accepted = acceptHint(withRowHint(draft, data.sessions, lift, row));
+    const accepted = acceptHint(withRowHint(data, draft, lift, row, null));
     const at = Math.max(set.at, draft.start);
     const started = startRest(row.id, row.rest, at);
     const timer = started && started.endAt > now ? started : undefined;

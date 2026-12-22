@@ -8,12 +8,16 @@ import { usePresence } from "../motion/usePresence";
 import { useTodayEditing } from "../../lib/todayEditing";
 import { haptic } from "../../lib/haptics";
 import { setVisibleInterval } from "../../lib/visibleInterval";
-import { byId, canComplete, clock, completeSet, finishDraft, heartRateTarget, needsSetDetails, withRowHint, jump, newLift, newRow, plans, restInput, type Draft, type Lift, type Row } from "../../lib/train/workout";
+import { byId, canComplete, clock, completeSet, finishDraft, heartRateTarget, needsSetDetails, withRowHint, jump, liftTarget, rowHint, newLift, newRow, plans, restInput, type Draft, type Lift, type Row } from "../../lib/train/workout";
 import { nextTarget, trend } from "../../lib/train/progress";
 import { reorderWorkout, workoutGroups } from "../../lib/train/workoutOrder";
 import { useOrderMotion, WorkoutOrder } from "./WorkoutOrder";
 import type { Exercise, ExerciseSlot, WorkoutSession } from "../../lib/train/types";
-import { acceptHint, countedSets, hintForNewRow, hintFromSets, lastSets, withHints } from "../../lib/train/suggestions";
+import { acceptHint, countedSets, hintForNewRow, withHints } from "../../lib/train/suggestions";
+import { isStepUp } from "../../lib/train/nextHint";
+import { exerciseLabel } from "../../lib/train/exerciseLabel";
+import { loadingForExercise, setExerciseLoading, setQuickSwap } from "../../lib/train/engines";
+import { quickSwapIdeas, quickSwapSlotFor, quickSwapStyle, quickSwapTarget, swapLift, unswapLift } from "../../lib/train/quickSwap";
 import { adjustRest, REST_STEP, restProgress, secondsLeft, startRest } from "../../lib/train/rest";
 import { playRestCue, preloadRestSounds, restStarted } from "../../lib/train/restSound";
 import { unitLabel } from "../../lib/train/units";
@@ -28,13 +32,15 @@ import { SwipeRow } from "./SwipeRow";
 import { liftInUnit } from "./unitSwitchModel";
 import { SetKeypad } from "./SetKeypad";
 import { ExerciseMenu } from "./ExerciseMenu";
+import { quickSwapAction } from "./QuickSwap";
+import { LoadHelper } from "./LoadHelper";
 import { useDiscardWorkout } from "./HubDock";
 import "./workout.css";
 import "./polish.css";
 import "./heartRate.css";
 
 type Panel = { type: "rest" | "set"; lift: Lift; row: Row } |
-  { type: "notes" | "detail" | "swap" | "pain" | "target"; lift: Lift } | { type: "add" | "order" };
+  { type: "notes" | "detail" | "swap" | "pain" | "target" | "backup"; lift: Lift } | { type: "add" | "order" };
 
 /** Slot for an exercise added mid-workout: three planned sets at 90s rest. */
 function addedSlot(exerciseId: string): ExerciseSlot {
@@ -522,17 +528,18 @@ export function Workout({ draft: d }: { draft: Draft }) {
       });
       return;
     }
-    const acceptedRow = acceptHint(withRowHint(d, data.sessions, l, r));
+    const acceptedRow = acceptHint(withRowHint(data, d, l, r));
     if (!canComplete(acceptedRow, exercise, acceptedRow.unit ?? d.unit)) { highlight(r); return; }
     const at = Date.now(); tick(at); mark("");
-    save(draft => {
-      const lift = draft.lifts.find(a => a.id === l.id);
+    setData(old => {
+      const draft = old.draft;
+      const lift = draft?.lifts.find(a => a.id === l.id);
       const row = lift?.rows.find(x => x.id === r.id);
       // A batched HR auto-log or delete already settled this row: keep theirs.
-      if (!lift || !row || row.done) return draft;
-      const accepted = acceptHint(withRowHint(draft, data.sessions, lift, row));
-      if (!canComplete(accepted, exercise, accepted.unit ?? draft.unit)) return draft;
-      return completeSet(draft, lift, accepted, at);
+      if (!draft || !lift || !row || row.done) return old;
+      const accepted = acceptHint(withRowHint(old, draft, lift, row));
+      if (!canComplete(accepted, exercise, accepted.unit ?? draft.unit)) return old;
+      return { ...old, draft: completeSet(draft, lift, accepted, at) };
     });
     setRestEndedFor("");
     setAccepted(r.id);
@@ -552,6 +559,24 @@ export function Workout({ draft: d }: { draft: Draft }) {
       : t("Aim for {reps} reps", { reps: target.reps.min });
   }
   const close = () => present(undefined);
+  /** Put another exercise on the card, straight away, with a way back. */
+  const quickSwap = (l: Lift, id: string) => {
+    const replacement = withHints(newLift(id, l.slot), data.sessions, d.unit, { sourceSessionId: d.sourceSessionId });
+    const unitThen = d.unit;
+    save(draft => swapLift(draft, l.id, replacement));
+    showUndoToast({ variant: "train", message: t("Swapped to {exercise}", { exercise: exerciseLabel(id) }), durationMs: 6000, onUndo: () => {
+      haptic("light");
+      save(draft => unswapLift(draft, unitThen === draft.unit ? l : liftInUnit(l, unitThen, draft.unit), replacement.id));
+    } });
+  };
+  const saveQuickSwap = (l: Lift, id: string) => {
+    const slot = quickSwapSlotFor(data, d, l);
+    const before = data.quickSwapBySlot;
+    setData(old => setQuickSwap(old, slot, id));
+    haptic("success");
+    showUndoToast({ variant: "train", message: t("Quick swap saved"), durationMs: 5000,
+      onUndo: () => { haptic("light"); setData(old => ({ ...old, quickSwapBySlot: before })); } });
+  };
   const menuLift = menu ? d.lifts.find(l => l.id === menu.liftId) : undefined;
   const menuExercise = menuLift && byId.get(menuLift.slot.exerciseId);
   const selected = panel && "lift" in panel ? d.lifts.find(l => l.id === panel.lift.id) : undefined;
@@ -666,7 +691,16 @@ export function Workout({ draft: d }: { draft: Draft }) {
           const live = real ?? l;
           const exercise = byId.get(live.slot.exerciseId)!;
           const exerciseName = t(exercise.name);
-          const suggestionSets = lastSets(exercise.id, data.sessions, d.sourceSessionId);
+          const target = liftTarget(data, d, live);
+          // The next target stays until this lift has a number of its own.
+          const untouched = live.rows.every(r => !r.done && !r.weight && !r.reps);
+          const step = untouched && !coaching ? live.rows.map(r => ({ last: rowHint(data, d, live, r, null), next: rowHint(data, d, live, r, target) }))
+            .find(h => isStepUp(h.last, h.next))?.next : undefined;
+          // The set being worked on decides the plates.
+          const current = live.rows.find(r => !r.done) ?? live.rows.at(-1);
+          const currentHint = current && rowHint(data, d, live, current, target);
+          const load = current?.weight ? { amount: +current.weight, unit: current.unit ?? d.unit }
+            : currentHint?.weight ? { amount: +currentHint.weight, unit: currentHint.unit } : null;
           const body = exercise.loadKind === "bodyweight";
           const hrActive = !!real && !!activeLift && activeLift.id === real.id;
           // The leaving row is merged into the display list for the collapse
@@ -681,6 +715,9 @@ export function Workout({ draft: d }: { draft: Draft }) {
               <ExerciseThumb exerciseId={exercise.id} size={38}/>
               <div className="tr-lift-head-text">
                 <button className="tr-title" onClick={() => openPanel({ type: "detail", lift: live })}>{exerciseName}</button>
+                <InlineReveal>{step && <p className="tr-next" data-testid="next-target">{step.weight
+                  ? t("Next {amount} {unit} × {reps}", { amount: step.weight, unit: unitLabel(step.unit), reps: step.reps })
+                  : t("Next {reps} reps", { reps: step.reps })}</p>}</InlineReveal>
               </div>
               {data.settings.heartRate && <button type="button" className="tr-hr-target"
                 disabled={!live.rows.some(r => r.kind === "working" && !r.done)}
@@ -699,7 +736,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
               // hints and handlers always use the latest real lift positions.
               const isGhost = !!ghostRow && r.id === ghostRow.id;
               const liveIndex = isGhost ? (leaving?.rowIndex ?? i) : real ? real.rows.findIndex(x => x.id === r.id) : i;
-              const hint = r.hint ?? (suggestionSets ? hintFromSets(suggestionSets, liveIndex, d.unit, r.kind) : undefined);
+              const hint = rowHint(data, d, live, r, target);
               const running = timer?.id === r.id && left > 0;
               const rowLeaving = isGhost;
               return <div key={r.id} className="tr-collapse" data-open={!rowLeaving}
@@ -731,6 +768,9 @@ export function Workout({ draft: d }: { draft: Draft }) {
               </InlineReveal>
               </div></div>;
             })}
+            <LoadHelper exercise={exercise} weight={load && load.amount > 0 ? load : null} unit={d.unit}
+              step={data.settings.unit === d.unit ? jump(exercise, data.settings) : jump(exercise, data.settings) * (d.unit === "kg" ? .5 : 2)}
+              prefs={loadingForExercise(data, exercise.id)} onChange={next => setData(old => setExerciseLoading(old, exercise.id, next))}/>
             <div className="tr-lift-actions">
               <button onClick={() => { haptic("light"); const row = newRow(live.rows.at(-1)?.rest ?? live.slot.restSeconds); const hint = hintForNewRow(live, data.sessions, d.unit, d.sourceSessionId);
                 patch(live, l => { const rest = l.rows.at(-1)?.rest ?? l.slot.restSeconds;
@@ -753,6 +793,10 @@ export function Workout({ draft: d }: { draft: Draft }) {
     </div>
     <ExerciseMenu open={open && menuOpen && !!menuLift} anchor={menu?.anchor ?? null} onClose={() => setMenuOpen(false)}
       label={menuExercise ? t(menuExercise.name) : t("Workout options")} actions={!menuLift ? [] : [
+        quickSwapAction(quickSwapStyle(), { current: menuLift.slot.exerciseId, target: quickSwapTarget(data, d, menuLift)?.id,
+          ideas: quickSwapIdeas(data, d, menuLift.slot.exerciseId).map(e => e.id),
+          onSwap: id => quickSwap(menuLift, id), onSave: id => saveQuickSwap(menuLift, id),
+          onChoose: () => openPanel({ type: "backup", lift: menuLift }) }),
         { id: "detail", label: t("How to and history"), icon: "book", run: () => openPanel({ type: "detail", lift: menuLift }) },
         { id: "swap", label: t("Swap exercise"), icon: "swap", run: () => openPanel({ type: "swap", lift: menuLift }) },
         { id: "pain", label: t("This hurt"), icon: "hurt", run: () => {
@@ -800,20 +844,17 @@ export function Workout({ draft: d }: { draft: Draft }) {
             save(draft => ({ ...draft, lifts: [...draft.lifts, ...added] })); close();
             setTimeout(() => scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: reduce ? "auto" : "smooth" }), 80);
           }}/>
+        : panel?.type === "backup" && selected
+        ? <ExercisePicker title={t("Quick swap for {exercise}", { exercise: exerciseLabel(quickSwapSlotFor(data, d, selected).exerciseId) })}
+            original={quickSwapSlotFor(data, d, selected).exerciseId} onClose={close}
+            choose={id => { saveQuickSwap(selected, id); close(); }}/>
         : (panel?.type === "swap" || panel?.type === "pain") &&
           <ExercisePicker pain={panel.type === "pain"} original={selected?.slot.exerciseId} onClose={close} choose={id => {
             const replacement = withHints(newLift(id, selected?.slot), data.sessions, d.unit, { sourceSessionId: d.sourceSessionId });
             const targetId = selected?.id;
-            save(draft => {
-              // Replace against the latest lifts; a lift deleted in the same
-              // batch is not resurrected — the pick lands as a new lift.
-              const lifts = targetId && draft.lifts.some(l => l.id === targetId)
-                ? draft.lifts.flatMap(l => l.id === targetId ? [
-                    ...(l.rows.some(r => r.done) ? [{ ...l, rows: l.rows.filter(r => r.done) }] : []), replacement
-                  ] : [l])
-                : [...draft.lifts, replacement];
-              return { ...draft, lifts };
-            });
+            // Replace against the latest lifts; a lift deleted in the same
+            // batch is not resurrected: the pick lands as a new lift.
+            save(draft => swapLift(draft, targetId, replacement));
             close();
             if (!selected) setTimeout(() => scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: reduce ? "auto" : "smooth" }), 80);
           }}/>}

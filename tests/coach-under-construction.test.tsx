@@ -119,14 +119,14 @@ describe("Coach and Quick Log under-construction gating", () => {
     }
   });
 
-  it("opens Under construction from the Train Coach card and supports left-edge swipe back", () => {
+  it("opens Under construction from the Coach button and supports left-edge swipe back", () => {
     setCoachEnabled(false);
     setQuickLogEnabled(false);
     const view = renderApp(createElement(TrainScreen));
     try {
-      const coachCard = Array.from(view.host.querySelectorAll<HTMLButtonElement>("button.tr-card")).find(
-        (btn) => btn.textContent?.includes("Coach") && btn.textContent?.includes("Under construction"),
-      );
+      const coachCard = view.host.querySelector<HTMLButtonElement>('button[aria-label="Coach"]');
+      // The header is the one way in: no second Coach card on the hub.
+      expect(view.host.textContent).not.toContain("Under construction");
       expect(coachCard).toBeTruthy();
 
       act(() => {

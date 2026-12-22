@@ -1,0 +1,58 @@
+/* Train home: three blocks. Start, history, this week. */
+.tr-home > .tr-start { padding: 18px 16px 6px; }
+.tr-start h2 { margin: 0; font-size: 26px; font-weight: 750; letter-spacing: -.035em; line-height: 1.15; overflow-wrap: anywhere; }
+.tr-start p { margin: 3px 0 0; color: var(--tr-muted); font-size: 15px; font-weight: 500; }
+.tr .tr-start .tr-primary { margin-top: 16px; }
+.tr-start-more { display: flex; margin-top: 8px; }
+.tr .tr-start-more button {
+  flex: 1 1 0; min-width: 0; min-height: 68px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 5px;
+  border-radius: 14px; color: var(--tr-ink); font-size: 13px; font-weight: 600; line-height: 1.2; text-align: center;
+}
+.tr .tr-start-more button > svg { color: var(--tr-muted); }
+.tr-start-more span { min-width: 0; max-width: 100%; overflow-wrap: break-word; hyphens: auto; }
+
+.tr-home .tr-history-card { display: block; width: 100%; padding: 14px 16px; text-align: left; }
+.tr-history-card b, .tr-week b { font-size: 18px; font-weight: 750; letter-spacing: -.025em; }
+.tr-history-card .tr-between small, .tr-week .tr-between small { display: inline; font-size: 14px; font-weight: 500; letter-spacing: 0; }
+.tr-history-card .tr-between > svg { color: var(--tr-faint); }
+.tr-history-last { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.tr .tr-history-last b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.tr .tr-history-last small { flex: none; font-size: 14px; }
+
+.tr-home > .tr-week { padding: 0; }
+.tr .tr-week .tr-hub-stats { width: 100%; padding: 14px 16px 10px; align-items: stretch; text-align: left; border-radius: 26px; }
+.tr .tr-week .tr-hub-row { gap: clamp(12px, 5vw, 22px); }
+.tr .tr-week .tr-hub-row strong, .tr .tr-week .tr-hub-row small { white-space: nowrap; }
+.tr .tr-week .tr-hub-bars { min-width: 0; gap: clamp(3px, 1.6vw, 7px); }
+/* The names drop under the figures on a very narrow phone. */
+.tr .tr-week-muscles.tr-mmap { flex-flow: row wrap; align-items: center; justify-content: center; gap: 14px 18px; width: 100%; padding: 8px 16px 16px; text-align: left; border-radius: 26px; }
+/* Smaller figures, so no captions: the shapes say front and back. */
+.tr .tr-week-muscles.tr-mmap .tr-mmap-figures { flex: 0 0 158px; gap: 8px; margin: 0; background: none; }
+.tr .tr-week-muscles .tr-mmap-figures figure { width: 50%; }
+.tr .tr-week-muscles .tr-mmap-figures figcaption { display: none; }
+.tr .tr-week-muscles .tr-mmap-figures-pending { aspect-ratio: 158 / 160; }
+.tr-week-top { flex: 1 1 128px; min-width: 0; display: grid; gap: 7px; font-size: 14px; font-weight: 600; }
+.tr-week-top > span { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tr-week-top > span > span:first-child { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+.tr .tr-week-top small { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.tr-muscles-page .tr-mmap-head { display: none; }
+
+/* Bring your history: sits over the list like the workout dock, until it is used or closed. */
+.tr-import-prompt {
+  position: sticky; z-index: 6; bottom: calc(96px + var(--safe-bottom, 0px)); margin-top: 14px;
+  display: flex; align-items: center; gap: 4px; padding: 8px 6px 8px 12px; min-height: 68px; border-radius: 26px;
+  background: light-dark(#fff, var(--hd-raised, #282623)); color: var(--tr-ink);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .22), inset 0 0 0 1px var(--tr-line);
+  transition: opacity 280ms cubic-bezier(.65,0,.35,1), transform 340ms cubic-bezier(.65,0,.35,1);
+}
+.tr-import-prompt:not([data-state=open]) { opacity: 0; transform: translateY(28px) scale(.96); pointer-events: none; }
+.tr .tr-import-prompt-main { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; justify-content: flex-start; gap: 12px; text-align: left; font-size: 16px; font-weight: 650; letter-spacing: -.015em; }
+.tr-import-prompt-main > span:last-child { min-width: 0; }
+.tr .tr-import-prompt-main small { display: block; margin-top: 1px; font-size: 13.5px; font-weight: 500; letter-spacing: 0; }
+.tr .tr-import-prompt .tr-tile { border-radius: 999px; background: #25be84; color: #fff; }
+.tr .tr-import-prompt-x { flex: none; width: 44px; height: 44px; border-radius: 999px; color: var(--tr-muted); }
+@media (prefers-reduced-motion: reduce) {
+  .tr-import-prompt { transition: opacity 120ms linear; }
+  .tr-import-prompt:not([data-state=open]) { transform: none; }
+}

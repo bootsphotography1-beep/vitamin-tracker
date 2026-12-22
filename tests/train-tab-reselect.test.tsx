@@ -59,11 +59,11 @@ describe("Train tab reselect", () => {
     const view = renderTrain();
     try {
       await flush();
-      expect(view.host.textContent).toContain("Start workout");
+      expect(view.host.textContent).toContain("Empty workout");
 
-      // Push Past lifts from the hub.
+      // Push History from the hub.
       act(() => {
-        view.host.querySelector<HTMLButtonElement>('button[aria-label="Past lifts"]')!.click();
+        view.host.querySelector<HTMLButtonElement>('button[aria-label="Workout history"]')!.click();
       });
       await flush();
       expect(view.host.textContent).toContain("No past lifts yet");
@@ -80,7 +80,7 @@ describe("Train tab reselect", () => {
         window.dispatchEvent(new CustomEvent("mike:tab-reselect", { detail: { view: "recommendations" } }));
       });
       await flush();
-      expect(view.host.textContent).toContain("Start workout");
+      expect(view.host.textContent).toContain("Empty workout");
       expect(view.host.textContent).not.toContain("No past lifts yet");
     } finally { view.unmount(); }
   });

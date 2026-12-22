@@ -13,7 +13,8 @@ import { Icon } from "../ui/Icon";
 import { useUndoToast } from "../motion/UndoToast";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { ExerciseThumb } from "./ExerciseThumb";
-import { HealthRow, healthMetrics } from "./HealthWorkouts";
+import { HealthRow, HealthStatus, healthMetrics } from "./HealthWorkouts";
+import { PillTabs } from "./PillTabs";
 import { useTrainNav } from "./nav";
 import { useTraining } from "./TrainingContext";
 import "./history.css";
@@ -252,7 +253,13 @@ export function PastLiftsPage() {
 
   // Live (non-deleted) sessions drive stats, PRs, weeks and the subtitle.
   const timeline = health?.sessions ?? data.sessions;
-  const live = useMemo(() => liveSessions(timeline).sort(byEndedAtDesc), [timeline]);
+  const everything = useMemo(() => liveSessions(timeline).sort(byEndedAtDesc), [timeline]);
+  // Apple Health sits behind a source pill, on phones that have it.
+  const sources = !!health && health.status !== "hidden";
+  const [source, setSource] = useState<"all" | "mike" | "health">("all");
+  const fromHealth = health?.byId;
+  const live = useMemo(() => source === "all" ? everything
+    : everything.filter(s => (source === "health") === !!fromHealth?.has(s.id)), [everything, source, fromHealth]);
 
   // The render list also keeps recently-deleted sessions just long enough to
   // play their cosmetic exit; they are inert and excluded from all stats.
@@ -363,24 +370,19 @@ export function PastLiftsPage() {
     setOpenMenuId(id);
   };
 
-  if (!live.length) {
-    return <div className="tr tr-page tr-history">
-      <header className="tr-hist-head">
-        <button type="button" className="tr-hist-back" onClick={() => back()}>
-          <Icon name="chevronLeft" size={20} /> {t("Train")}
-        </button>
-        <h1>{t("Past lifts")}</h1>
-      </header>
-      <div className="tr-scroll">
-        <section className="tr-card tr-hist-empty">
-          <span className="tr-hist-empty-tile" aria-hidden="true"><Icon name="history" size={24} /></span>
-          <h2>{t("No past lifts yet")}</h2>
-          <p>{t("Finish your first workout and it will show up here. You can repeat or delete any session anytime.")}</p>
-          <button type="button" className="tr-primary" onClick={() => home()}>{t("Start workout")}</button>
-        </section>
-      </div>
-    </div>;
-  }
+  // The list grows as its end comes near, whichever element is scrolling.
+  const end = useRef<HTMLDivElement>(null);
+  const total = sessions.length;
+  useEffect(() => {
+    const el = end.current;
+    if (!el || visibleCount >= total) return;
+    if (typeof IntersectionObserver !== "function") { setVisibleCount(total); return; }
+    const io = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) setVisibleCount(c => c + PAGE_SIZE);
+    }, { rootMargin: "0px 0px 900px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visibleCount, total]);
 
   let remaining = visibleCount;
 
@@ -389,13 +391,21 @@ export function PastLiftsPage() {
       <button type="button" className="tr-hist-back" onClick={() => back()}>
         <Icon name="chevronLeft" size={20} /> {t("Train")}
       </button>
-      <h1>{health?.byId.size ? t("All workouts") : t("Past lifts")}</h1>
-      <p className="tr-hist-sub">{subtitle}</p>
+      <h1>{t("History")}</h1>
+      {subtitle && <p className="tr-hist-sub">{subtitle}</p>}
     </header>
-    <div className="tr-scroll" onScroll={(event) => {
-      const el = event.currentTarget;
-      if (el.scrollHeight - el.scrollTop - el.clientHeight < 480) setVisibleCount(c => c + PAGE_SIZE);
-    }}>
+    {sources && <PillTabs label={t("Source")} testId="train-history-source" value={source}
+      onChange={next => { setSource(next); setVisibleCount(PAGE_SIZE); setOpenMenuId(null); }}
+      items={[{ id: "all", label: t("All") }, { id: "mike", label: "Mike" }, { id: "health", label: "Apple Health" }]}/>}
+    <div className="tr-scroll tr-hist-list" key={source}>
+      {source === "health" && <HealthStatus/>}
+      {!live.length && source !== "health" && <section className="tr-card tr-hist-empty">
+        <span className="tr-hist-empty-tile" aria-hidden="true"><Icon name="history" size={24} /></span>
+        <h2>{t("No past lifts yet")}</h2>
+        <p>{t("Finish your first workout and it will show up here. You can repeat or delete any session anytime.")}</p>
+        <button type="button" className="tr-primary" onClick={() => home()}>{t("Start workout")}</button>
+        <button type="button" className="tr-hist-import" onClick={() => { haptic("selection"); push({ name: "import" }); }}>{t("Import workouts")}</button>
+      </section>}
       {weeks.map(week => {
         const shown = week.sessions.slice(0, Math.max(0, remaining));
         remaining -= shown.length;
@@ -484,6 +494,7 @@ export function PastLiftsPage() {
           })}
         </section>;
       })}
+      <div ref={end} aria-hidden="true"/>
     </div>
   </div>;
 }
@@ -517,7 +528,7 @@ export function SessionPage() {
     return <div className="tr tr-page tr-history">
       <header className="tr-hist-head">
         <button type="button" className="tr-hist-back" onClick={() => back()}>
-          <Icon name="chevronLeft" size={20} /> {t("Past lifts")}
+          <Icon name="chevronLeft" size={20} /> {nav.backLabel ?? t("History")}
         </button>
       </header>
       <div className="tr-scroll"><p className="tr-hist-missing">{t("This workout is no longer here.")}</p></div>
@@ -575,7 +586,7 @@ export function SessionPage() {
     <header className="tr-hist-head">
       <div className="tr-hist-headrow">
         <button type="button" className="tr-hist-back" onClick={() => back()}>
-          <Icon name="chevronLeft" size={20} /> {t("Past lifts")}
+          <Icon name="chevronLeft" size={20} /> {nav.backLabel ?? t("History")}
         </button>
         <span className="tr-hist-headrow-actions">
           <button type="button" className="tr-hist-edit-btn" onClick={() => { haptic("selection"); push({ name: "edit-session", id: session.id }); }}>

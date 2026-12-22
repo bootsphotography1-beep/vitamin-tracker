@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { haptic } from "../../lib/haptics";
 import { Icon, type IconName } from "../ui/Icon";
@@ -25,6 +25,16 @@ export interface ExerciseMenuAction {
   icon: IconName;
   danger?: boolean;
   run: () => void;
+  /** A row that draws itself. Its buttons use `tr-exmenu-item` and call `choose` to close the menu and act. */
+  render?: (menu: ExerciseMenuRow) => ReactNode;
+  /** The tallest a drawn row gets, so the menu opens toward the side with room for it. */
+  height?: number;
+}
+export interface ExerciseMenuRow {
+  live: boolean;
+  /** Place in the stagger, for `--exmenu-i`. */
+  style: CSSProperties;
+  choose: (run: () => void) => void;
 }
 
 type Phase = "closed" | "pre" | "open" | "closing";
@@ -50,6 +60,9 @@ interface Snapshot {
   /** CSS `bottom` value when opening upward, else 0. */
   cssBottom: number;
 }
+
+/** Room drawn rows can take beyond a plain 48 px row. */
+const extraHeight = (actions: readonly ExerciseMenuAction[]) => actions.reduce((sum, a) => sum + Math.max(0, (a.height ?? 48) - 48), 0);
 
 function readSafeBottom(): number {
   try {
@@ -105,7 +118,7 @@ export function ExerciseMenu({ open, anchor, label, actions, onClose }: {
     // Estimate panel height to decide direction before mount.
     const rowCount = actions.length;
     const dangerCount = actions.filter(a => a.danger).length;
-    const estHeight = 12 + rowCount * 48 + (dangerCount > 0 ? 4 + Math.max(0, dangerCount - 1) * 4 : 0);
+    const estHeight = 12 + rowCount * 48 + extraHeight(actions) + (dangerCount > 0 ? 4 + Math.max(0, dangerCount - 1) * 4 : 0);
 
     const fitsBelow = r.bottom + GAP + estHeight <= bottomLimit;
     const upward = !fitsBelow;
@@ -185,7 +198,8 @@ export function ExerciseMenu({ open, anchor, label, actions, onClose }: {
     const bottomLimit = vh - BOTTOM_CLEARANCE - safeBottom;
     const r = snap.anchorRect;
 
-    const fitsBelow = r.bottom + GAP + rect.height <= bottomLimit;
+    const tallest = Math.max(rect.height, 12 + snap.actions.length * 48 + extraHeight(snap.actions));
+    const fitsBelow = r.bottom + GAP + (extraHeight(snap.actions) ? tallest : rect.height) <= bottomLimit;
     const upward = !fitsBelow;
     let cssRight = snap.cssRight;
     if (rect.left < EDGE) {
@@ -283,7 +297,13 @@ export function ExerciseMenu({ open, anchor, label, actions, onClose }: {
         style={panelStyle}
         onKeyDown={onKeyDown}
       >
-        {snap.actions.map((action, i) => (
+        {snap.actions.map((action, i) => action.render ? <Fragment key={action.id}>{action.render({
+          live, style: { "--exmenu-i": i } as CSSProperties, choose: run => {
+            if (phaseRef.current === "closing" || phaseRef.current === "closed") return;
+            haptic("selection");
+            onCloseRef.current();
+            run();
+          } })}</Fragment> : (
           <button
             key={action.id}
             type="button"

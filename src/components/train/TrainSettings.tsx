@@ -181,6 +181,10 @@ export function TrainSettingsPage() {
           <span>{t("Export your workouts")}<small>{t("JSON or spreadsheet")}</small></span>
           <Icon name="chevronRight" size={20} />
         </button>
+        <button type="button" className="tr-tset-row tr-tset-row-divided" onClick={() => { haptic("selection"); nav.push({ name: "import" }); }}>
+          <span>{t("Import workouts")}<small>{t("From Strong, Hevy or FitNotes")}</small></span>
+          <Icon name="chevronRight" size={20} />
+        </button>
         <button type="button" className="tr-tset-row tr-tset-row-divided" onClick={() => nav.push({ name: "acknowledgements" })}>
           <span>{t("Acknowledgements")}<small>Open Exercises Dataset (CC BY 4.0)</small></span>
           <Icon name="chevronRight" size={20} />
