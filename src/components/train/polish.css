@@ -35,7 +35,7 @@
 
 /* ---- Sliding pill tabs (PillTabs.tsx) ---- */
 .tr .tr-pilltabs {
-  position: relative; display: flex; gap: 2px; margin: 12px 0; padding: 4px;
+  position: relative; isolation: isolate; display: flex; gap: 2px; margin: 12px 0; padding: 4px;
   border-radius: 999px; background: var(--tr-card); overflow-x: auto; scrollbar-width: none;
 }
 .tr .tr-pilltabs::-webkit-scrollbar { display: none; }
@@ -51,7 +51,18 @@
   font-size: 14px; font-weight: 650; letter-spacing: -.015em; white-space: nowrap; color: var(--tr-muted);
   transition: color 200ms ease, scale 175ms var(--tr-ease);
 }
-.tr .tr-pilltabs > button[aria-pressed="true"] { color: var(--tr-bg); }
+.tr .tr-pilltabs > button[aria-pressed="true"] { color: var(--hd-pill-on-ink, var(--tr-bg)); }
+/* The picked label, drawn on the pill itself: fill and ink always come as one pair (PillTabs.tsx). */
+.tr-pilltabs-ink {
+  position: absolute; top: 0; left: 0; z-index: 2; height: 100%; pointer-events: none;
+  background: var(--hd-pill-on, var(--tr-ink)); color: var(--hd-pill-on-ink, var(--tr-bg));
+  transition: clip-path var(--tr-spring-ms) var(--tr-spring), opacity 160ms ease;
+}
+.tr-pilltabs-ink > i {
+  position: absolute; display: grid; place-items: center; font-style: normal; font-size: 14px; font-weight: 650;
+  letter-spacing: -.015em; white-space: nowrap;
+}
+.tr-pilltabs-ink > i::before { content: attr(data-label); }
 
 /* The units toggle keeps its own thumb, now a pill on the same spring. */
 .tr-tset-seg, .tr-tset-seg button { border-radius: 999px; }
@@ -140,6 +151,6 @@ body:has(.phone-shell[data-route=recommendations] .tr-hub-dock) .tr.tr-bubble {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tr-pilltabs-thumb, .tr-tset-seg-thumb { transition-duration: 0ms; }
+  .tr-pilltabs-thumb, .tr-pilltabs-ink, .tr-tset-seg-thumb { transition-duration: 0ms; }
   .tr-hub-dock { animation: tr-fade 160ms linear both; }
 }
