@@ -1,5 +1,7 @@
 # Mike Build 180 sweeping fix pass: handoff (2026-12-23)
 
+This covers round 1. Round 2 (Trends, widget, custom foods) is in `docs/build-180-round-2-handoff.md`.
+
 Branch `fix/build-180-sweeping-pass-2026-12-23`, cut from `main` at 06ee0cbb (Build 180). Local commits only: nothing is pushed,
 deployed, or shipped to TestFlight. Remote Supabase, Cloudflare and the prod DB were not changed.
 Lead: Claude Opus 5.5 (high). Workers: Claude Sonnet 5.6, 8 slices at low/medium/high effort.
@@ -79,10 +81,12 @@ done and it gets the same treatment.
 - **Graph:** shows the newest 16 sessions only (it says so when there are more). OK, or add "show all"?
 - **Motion assist (item 8):** fund the watch build? Suggested as opt-in "Set assist", off by default, suggestions only,
   never auto-logged.
-- **Widgets bug found (not fixed):** the widget's macro colours don't match Today (widget protein blue/carbs amber, app
-  protein green/carbs blue).
+- **Widget colours:** the mismatch with Today (protein blue/carbs amber) is fixed in round 2.
 
-## Group B: pick one per item (nothing staged into the app)
+## Group B: variations
+
+**Round 2 update:** Fin picked widget v3, Paper Light, without the cut-paper art. It is built; see
+`docs/build-180-round-2-handoff.md`.
 
 ### 9. Widgets + aesthetic backgrounds: `docs/build-180-variations/widgets/` (open `index.html`)
 | Variation | Pitch | PNGs |
@@ -95,28 +99,6 @@ Notes: Large would be a new widget size (today only small and medium exist). Bac
 `today-v7-restyle` "no gradients/shadows" rule, so they are proposed as opt-in, and they push content down about 118 pt.
 None of it has run in WidgetKit yet.
 
-### 10. Strength levels, per-lift ranks, city boards: `docs/build-180-variations/strength/` (open `index.html`)
-The engine is built and tested (`src/lib/train/strength/`, 32 tests) but not wired into any screen:
-- **Tiers:** Wood, Stone, Bronze, Silver, Gold, Platinum, Diamond, Titan, each with III/II/I divisions (Titan has none),
-  on a 0–1000 score.
-- **Per lift:** Epley e1RM, reused from Train, from the best set of 12 reps or fewer in the last 90 days.
-- **Overall rank:** provisional until 3 lifts across 2 movement patterns are ranked.
-- **City boards:** opt-in, need 10 people, show name, tier and score only, and ignore CSV-imported sessions.
-
-The proposed SQL is in `proposed-schema.sql`; it is not a migration and was tried only in a throwaway PGlite database.
-
-| Variation | Pitch | PNGs |
-|---|---|---|
-| v1 Crest | Weight-plate badges, calm premium; includes the opt-in sheet. | `v1/overall.png`, `v1/lifts.png`, `v1/leaderboard.png`, `v1/optin.png`, `v1/rankup.png` |
-| v2 Ladder | Minimal typographic, one vertical tier ladder. | `v2/overall.png`, `v2/lifts.png`, `v2/leaderboard.png`, `v2/rankup.png` |
-| v3 Arena | Bolder, a barbell that gains plates; "closest rank-ups". | `v3/overall.png`, `v3/lifts.png`, `v3/leaderboard.png`, `v3/rankup.png` |
-
-Decisions needed:
-1. Direction. The worker suggests Crest plus Arena's "closest rank-ups".
-2. Tier names, and "Titan" as the top tier.
-3. Ranks and city boards free or Pro. Suggested free; `PAYWALLS_LIVE` stays false either way.
-4. Opt-in through a sheet or a settings switch.
-5. City picked from a list, with no location permission?
-6. 18+ only for boards?
-
-A real board needs server-side scoring, so other people's bodyweights never reach a phone.
+### 10. Strength levels, per-lift ranks, city boards: moved out of this branch
+This is now a post-launch thread. Commit 0f97fe48 removes the engine, tests and mockups from this branch. Nothing in the app
+used them, and the work can be recovered in full from commit 320dc555.
