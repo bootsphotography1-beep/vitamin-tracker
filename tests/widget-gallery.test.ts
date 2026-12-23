@@ -52,6 +52,30 @@ describe("widget style picker", () => {
   });
 });
 
+describe("every Show and Style pair fills the widget", () => {
+  const body = (name: string) => todayWidget.split(new RegExp(`private (?:var|func) ${name}\\b`))[1].split(/\n    }\r?\n/)[0];
+
+  it("sets the fill frame and the 16 pt margin once, for all layouts", () => {
+    // Bands used to have neither, so its content shrank and floated mid-widget after an edit.
+    expect(todayWidget).toMatch(/layout\s*\.frame\(maxWidth: \.infinity, maxHeight: \.infinity, alignment: \.topLeading\)\s*\.padding\(16\)/);
+    expect(todayWidget.match(/\.padding\(16\)/g)).toHaveLength(1);
+  });
+
+  it("shows calories in Bands, and the score meter when there are none", () => {
+    expect(body("bandsMiddle")).toMatch(/calorieFigure\(calories[\s\S]*else[\s\S]*bandsMeter/);
+    for (const name of ["bandsBothMedium", "bandsBothSmall"]) expect(body(name)).toContain("bandsMiddle");
+    for (const name of ["bandsMicroMedium", "bandsMicroSmall"]) expect(body(name)).toContain("bandsMeter");
+  });
+
+  it("spreads macro rows over the height, so rows without a target bar leave no gap", () => {
+    expect(body("macroRowsStacked")).toContain("Spacer(minLength: 4)");
+  });
+
+  it("says so when no nutrient is below target, instead of leaving a hole", () => {
+    expect(todayWidget).toContain("Nothing below target");
+  });
+});
+
 describe("obsolete meal check-in widget removed", () => {
   it("no longer exists as a source file", () => {
     expect(() => readWidget("MikeWidgets.swift")).toThrow();
