@@ -1,6 +1,7 @@
 import { t } from "../i18n";
 import { effectiveServingGrams } from "./cookedWeight";
 import { customToFood } from "./foods";
+import { rawAmounts } from "./rawFood";
 import { MAX_KCAL_PER_100G_ONLINE, energyProblem, energyProblemMessage } from "./nutritionPlausibility";
 import { groupThousands } from "./format";
 import {
@@ -61,23 +62,32 @@ export function customFoodFromDraft(draft: CustomFoodDraft, now = Date.now()): C
   const servingInput = Number(draft.servingGrams);
   // With a cooked weight the serving fields describe the cooked amount, and the typed serving is kept beside them.
   const cooked = cookedWeightOf(draft);
+  // Calculated from a raw food: not a label, so it takes no barcode and never goes to the public database.
+  const raw = draft.rawFood;
+  const perServing = parsePerServing(draft.values);
+  if (raw) {
+    // Every nutrient the source has, including those the form has no row for; typed ones stay as typed (or blank).
+    const all = rawAmounts(raw.per100g, servingGramsOf(draft));
+    for (const id of raw.typed) delete all[id];
+    Object.assign(perServing, { ...all, ...perServing });
+  }
   return {
     id: `custom-${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
     name: draft.name.trim(),
     ...(draft.brand?.trim() ? { brand: draft.brand.trim() } : {}),
-    ...(draft.gtinUpc?.trim() ? { gtinUpc: draft.gtinUpc.trim() } : {}),
+    ...(!raw && draft.gtinUpc?.trim() ? { gtinUpc: draft.gtinUpc.trim() } : {}),
     ...(draft.labelRegion ? { labelRegion: draft.labelRegion } : {}),
     ...(draft.supplement ? { supplement: true } : {}),
-    ...(draft.sourceLabelPhotoScanned ? { sourceLabelPhotoScanned: true } : {}),
+    ...(!raw && draft.sourceLabelPhotoScanned ? { sourceLabelPhotoScanned: true } : {}),
     ...(draft.category?.trim() ? { category: draft.category.trim() } : {}),
     // Typed foods only: the barcode flow has no opt-out (barcode foods are always checked).
-    ...(!draft.gtinUpc && draft.shareOptOut === true ? { shareOptOut: true } : {}),
+    ...(raw || (!draft.gtinUpc && draft.shareOptOut === true) ? { shareOptOut: true } : {}),
     servingGrams: effectiveServingGrams(servingGramsOf(draft), cooked),
     servingLabel: cooked ? `${cooked.amount} ${cooked.unit}` : `${servingInput} ${servingUnitOf(servingUnitId).shortLabel}`,
     servingAmount: cooked ? cooked.amount : servingInput,
     servingUnitId: cooked ? cooked.unit : servingUnitId,
     ...(cooked ? { uncookedServing: { amount: servingInput, unitId: servingUnitId, grams: servingGramsOf(draft) } } : {}),
-    perServing: parsePerServing(draft.values),
+    perServing,
     createdAt: now,
   };
 }

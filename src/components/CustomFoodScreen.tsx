@@ -12,6 +12,10 @@ import { Icon } from "./ui/Icon";
 import { FoodRowIcon } from "./ui/FoodRowIcon";
 import { MikeSelect } from "./ui/MikeSelect";
 import { useLabelEntry } from "./LabelEntryControls";
+import { RawFoodPicker } from "./RawFoodPicker";
+import { applyRawFood, attachRawFood, detachRawFood, shownRawAmount } from "../lib/rawFood";
+import { kcalToKj } from "../lib/labelRegion";
+import type { Food } from "../data/foodTypes";
 import { CUSTOM_FOOD_UNITS } from "../lib/portionUnits";
 import { CREATE_NOTE, OPT_OUT_LABEL } from "../lib/foodVerification/status";
 import { readFoodVerifyEnabled } from "../lib/foodVerification/config";
@@ -87,8 +91,16 @@ export function CustomFoodScreen({
     }
   }, [saving, state.storageError]);
 
+  // With a raw food attached, every change recalculates what the person has not typed.
   const update = (patch: Partial<NonNullable<typeof state.customDraft>>) =>
-    dispatch({ type: "setCustomDraft", draft: { ...draft, ...patch } });
+    dispatch({ type: "setCustomDraft", draft: applyRawFood({ ...draft, ...patch }) });
+  const raw = mobile ? draft.rawFood : undefined;
+  const [picking, setPicking] = useState(false);
+  const rawChangeButton = useRef<HTMLButtonElement>(null);
+  const rawStartButton = useRef<HTMLButtonElement>(null);
+  // The name stays on its row while that row folds away; the label fades only once a food has been picked.
+  const rawName = useRef("");
+  if (raw) rawName.current = raw.name;
   const label = useLabelEntry(draft, mobile, update);
   const clearError = (...keys: FormErrorKey[]) =>
     setErrors((prev) => {
@@ -98,8 +110,26 @@ export function CustomFoodScreen({
       return next;
     });
 
+  const pickRawFood = (food: Food) => {
+    dispatch({ type: "setCustomDraft", draft: attachRawFood(draft, food) });
+    setErrors({});
+    setPicking(false);
+    haptic("selection");
+    requestAnimationFrame(() => rawChangeButton.current?.focus({ preventScroll: true }));
+  };
+  const removeRawFood = () => {
+    dispatch({ type: "setCustomDraft", draft: detachRawFood(draft) });
+    setErrors({});
+    haptic("selection");
+    requestAnimationFrame(() => rawStartButton.current?.focus({ preventScroll: true }));
+  };
+  const openRawPicker = () => {
+    haptic("selection");
+    setPicking(true);
+  };
+
   const setValue = (id: NutrientId, value: string) => {
-    label.setValue(id, value);
+    label.setValue(id, value, raw && !raw.typed.includes(id) ? { rawFood: { ...raw, typed: [...raw.typed, id] } } : undefined);
     if (id === "saturatedFat" || id === "totalFat") clearError("saturatedFat");
   };
 
@@ -129,15 +159,36 @@ export function CustomFoodScreen({
   // Half the cooked weight is half of the serving: the plainest way to say what the field does. The last line is kept
   // while it folds away, so it fades with its words still in it.
   const cookedHelp = useRef("");
-  if (cooked) {
+  const rawAmount = Number(draft.servingGrams);
+  if (cooked && raw && rawAmount > 0) {
+    const shown = (value: number, digits = 2) =>
+      isEnglish() ? String(Number(value.toFixed(digits))) : formatNumber(value, { useGrouping: false, maximumFractionDigits: digits });
+    // No line break between a number and its unit.
+    const weights = { raw: `${shown(rawAmount)}\u00a0${servingUnitId}`, cooked: `${shown(cooked.amount)}\u00a0${cooked.unit}` };
+    const kcal = draft.values.energy?.trim() ? Number(draft.values.energy) : NaN;
+    const per100 = (kcal / cooked.grams) * 100;
+    cookedHelp.current = Number.isFinite(per100)
+      ? t("{raw} raw → {cooked} cooked · {energy} per {amount} cooked", {
+          ...weights,
+          amount: "100\u00a0g",
+          energy: `${shown(label.energyUnit === "kJ" ? kcalToKj(per100) : per100, 0)}\u00a0${label.energyUnit}`,
+        })
+      : t("{raw} raw → {cooked} cooked", weights);
+  } else if (cooked && !raw) {
     const half = Math.round(cooked.amount * 50) / 100;
     const text = isEnglish() ? String(half) : formatNumber(half, { useGrouping: false, maximumFractionDigits: 2 });
     cookedHelp.current = t("{amount} cooked = half of this serving", { amount: `${text} ${cooked.unit}` });
   }
 
+  // The result needs both weights; the plain form only the cooked one.
+  const resultOpen = Boolean(cooked && (!raw || rawAmount > 0));
+
   const renderRow = (row: FormRow) => {
     if (row.derived && label.available) return null;
     const r = label.row(row);
+    const field = label.input(r.id);
+    // A calculated amount is shown rounded; the draft keeps the whole number.
+    if (raw && !raw.typed.includes(r.id)) field.value = shownRawAmount(field.value);
     const inputId = `custom-${r.id}`;
     const errId = `${inputId}-error`;
     const err = r.id === "saturatedFat" ? errors.saturatedFat : undefined;
@@ -164,7 +215,7 @@ export function CustomFoodScreen({
               className="cf-value"
               inputMode="decimal"
               placeholder="—"
-              {...label.input(r.id)}
+              {...field}
               onChange={(e) => setValue(r.id, e.target.value)}
               autoComplete="off"
               aria-label={label.fieldLabel(t(r.label), r.unit)}
@@ -261,8 +312,12 @@ export function CustomFoodScreen({
         ) : null}
 
         {draft.gtinUpc ? (
-          <div className="mike-custom-meta-bar">
-            <span className="barcode-digits mike-barcode-pill" data-testid="custom-food-gtin">{draft.gtinUpc}</span>
+          <div className="cooked-unfold" data-open={raw ? "false" : "true"} aria-hidden={raw ? true : undefined}>
+            <div>
+              <div className="mike-custom-meta-bar">
+                <span className="barcode-digits mike-barcode-pill" data-testid="custom-food-gtin">{draft.gtinUpc}</span>
+              </div>
+            </div>
           </div>
         ) : null}
 
@@ -281,6 +336,34 @@ export function CustomFoodScreen({
 
         <h2 className="cf-section">{t("Basics")}</h2>
         <section className="cf-card">
+          {mobile && (
+            <div className="cf-row-wrap" data-testid="custom-raw">
+              <div className="cooked-unfold" data-open={raw ? "false" : "true"} aria-hidden={raw ? true : undefined}>
+                <div>
+                  <button ref={rawStartButton} type="button" className="cf-raw-start" aria-haspopup="dialog"
+                    data-testid="custom-raw-start" onClick={openRawPicker}>
+                    <span>{t("Start from a raw food")}</span>
+                    <Icon name="plus" size={16} />
+                  </button>
+                </div>
+              </div>
+              <div className="cooked-unfold" data-open={raw ? "true" : "false"} aria-hidden={raw ? undefined : true}>
+                <div>
+                  <div className="cf-raw-picked">
+                    <span className="cf-raw-name" data-testid="custom-raw-name">{rawName.current}</span>
+                    <button ref={rawChangeButton} type="button" className="cf-raw-change" aria-haspopup="dialog"
+                      data-testid="custom-raw-change" onClick={openRawPicker}>
+                      {t("Change")}
+                    </button>
+                    <button type="button" className="cf-raw-remove" aria-label={t("Remove raw food")}
+                      data-testid="custom-raw-remove" onClick={removeRawFood}>
+                      <Icon name="close" size={16} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
           <div className="cf-row-wrap">
             <div className="cf-row">
               <span className="cf-label"><label htmlFor="custom-name">{t("Name")}</label></span>
@@ -330,7 +413,11 @@ export function CustomFoodScreen({
           )}
           <div className="cf-row-wrap">
             <div className="cf-row" data-serving="true">
-              <span className="cf-label"><label htmlFor="custom-serving">{mobile ? t("Serving size") : t("Amount")}</label></span>
+              <span className="cf-label">
+                <label key={raw ? "raw" : "serving"} htmlFor="custom-serving" className={rawName.current ? "cf-row-swap" : undefined}>
+                  {raw ? t("Raw weight") : mobile ? t("Serving size") : t("Amount")}
+                </label>
+              </span>
               <input
                 id="custom-serving"
                 className="cf-value"
@@ -342,7 +429,7 @@ export function CustomFoodScreen({
                   clearError("serving", "cookedWeight");
                 }}
                 autoComplete="off"
-                aria-label={t("Serving amount")}
+                aria-label={raw ? t("Raw weight") : t("Serving amount")}
                 aria-invalid={errors.serving ? true : undefined}
                 aria-describedby={errors.serving ? "custom-serving-error" : undefined}
               />
@@ -353,7 +440,7 @@ export function CustomFoodScreen({
                   compact
                   value={servingUnitId}
                   // Short units ("g", "oz", "lb", "fl oz") in the trigger and the menu: a detail column squeezed "fl oz" to "f".
-                  options={CUSTOM_FOOD_UNITS.map((u) => ({ value: u.id, label: u.shortLabel }))}
+                  options={CUSTOM_FOOD_UNITS.filter((u) => !raw || u.id === "g" || u.id === "oz").map((u) => ({ value: u.id, label: u.shortLabel }))}
                   onChange={(next) => {
                     label.setServing({ servingUnitId: next });
                     clearError("serving", "cookedWeight");
@@ -382,7 +469,7 @@ export function CustomFoodScreen({
                     }}
                     autoComplete="off"
                     aria-invalid={errors.cookedWeight ? true : undefined}
-                    aria-describedby={errors.cookedWeight ? "custom-cooked-error" : cooked ? "custom-cooked-help" : undefined}
+                    aria-describedby={errors.cookedWeight ? "custom-cooked-error" : resultOpen ? "custom-cooked-help" : undefined}
                   />
                 </label>
                 <span className="cf-unit cf-unit-select">
@@ -400,7 +487,7 @@ export function CustomFoodScreen({
                 </span>
               </div>
               {errors.cookedWeight ? <p className="cf-error" id="custom-cooked-error">{errors.cookedWeight}</p> : null}
-              <div className="cooked-unfold" data-open={cooked ? "true" : "false"} aria-hidden={cooked ? undefined : true}>
+              <div className="cooked-unfold" data-open={resultOpen ? "true" : "false"} aria-hidden={resultOpen ? undefined : true}>
                 <div>
                   <p className="cf-help" id="custom-cooked-help" data-testid="custom-cooked-help">{cookedHelp.current}</p>
                 </div>
@@ -419,7 +506,9 @@ export function CustomFoodScreen({
         <section className="cf-card">{OTHER_ROWS.map(renderRow)}</section>
 
         {readFoodVerifyEnabled() && !draft.gtinUpc ? (
-          <>
+          // A calculated food is never shared, so the choice does not apply to it.
+          <div className="cooked-unfold" data-testid="custom-food-share" data-open={raw ? "false" : "true"} aria-hidden={raw ? true : undefined}>
+          <div>
             <button
               type="button"
               role="switch"
@@ -436,7 +525,8 @@ export function CustomFoodScreen({
               </span>
             </button>
             <p className="card-body muted-note mike-vcreate-note" data-testid="custom-food-verify-note">{t(CREATE_NOTE)}</p>
-          </>
+          </div>
+          </div>
         ) : null}
       </div>
 
@@ -457,6 +547,10 @@ export function CustomFoodScreen({
           t("Save custom food")
         )}
       </button>
+
+      {mobile && (
+        <RawFoodPicker open={picking} customFoods={state.customFoods} onPick={pickRawFood} onClose={() => setPicking(false)} />
+      )}
     </div>
   );
 }

@@ -184,6 +184,8 @@ export interface AppState {
     /** Optional weight of the serving after cooking, as typed, and its unit (lib/cookedWeight.ts). */
     cookedWeight?: string;
     cookedUnit?: "g" | "oz";
+    /** The raw food this one is calculated from (lib/rawFood.ts). */
+    rawFood?: import("../lib/rawFood").RawFoodSource;
     values: Record<string, string>;
   } | null;
   quickLog: QuickLogState;

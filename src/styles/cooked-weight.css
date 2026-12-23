@@ -33,3 +33,85 @@
 .mike-cooked-portion { padding-top: 8px; }
 /* The sheet scrolls: without this its rows are squeezed below their own text on a small phone. */
 .mike-custom-meal-sheet .mike-custom-scroll > * { flex-shrink: 0; }
+
+/* Start from a raw food: one quiet row at the top of Basics, then the picked food with Change and remove. */
+.cf-raw-start, .cf-raw-change, .cf-raw-remove {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 180ms var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1)), transform 180ms var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1));
+}
+.cf-raw-start {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  color: var(--mike-ink);
+  font-size: 16px;
+  line-height: 1.25;
+  text-align: left;
+}
+.cf-raw-start .mike-icon, .cf-raw-start svg { flex: none; color: var(--mike-ink-3); }
+.cf-raw-picked { display: flex; align-items: center; gap: 4px; min-height: 52px; }
+.cf-raw-name {
+  flex: 1;
+  min-width: 0;
+  /* Margin, not padding: padding would show a slice of the clamped third line. */
+  margin-block: 6px;
+  font-size: 16px;
+  line-height: 1.25;
+  color: var(--mike-ink);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cf-raw-change { flex: none; min-width: 44px; min-height: 44px; padding: 0 8px; color: var(--mike-ink-2); font-size: 15px; font-weight: 600; }
+.cf-raw-remove { display: grid; flex: none; width: 44px; height: 44px; margin-right: -10px; place-items: center; padding: 0; color: var(--mike-ink-2); }
+.cf-raw-start:active, .cf-raw-change:active, .cf-raw-remove:active { opacity: 0.6; }
+.cf-raw-start:focus-visible, .cf-raw-change:focus-visible, .cf-raw-remove:focus-visible { outline: 2px solid var(--cf-focus); outline-offset: -2px; border-radius: 8px; }
+.cf-row-swap { animation: cf-raw-swap 320ms var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1)); }
+@keyframes cf-raw-swap { from { opacity: 0; } }
+
+/* The picker is the shared bottom sheet, moving on the S-curve. Above the first-meal overlay (z 60), which hosts this
+   form too. */
+.mike-motion-sheet-root.raw-picker { z-index: 70; }
+.raw-picker .mike-motion-sheet, .raw-picker .mike-motion-sheet-backdrop { transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+.raw-picker .mike-motion-sheet__body { display: flex; flex-direction: column; gap: 10px; }
+.raw-picker .mike-motion-sheet__body > * { flex: none; }
+.raw-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.raw-picker-title { margin: 0; min-width: 0; font-size: 17px; font-weight: 600; line-height: 1.3; }
+.raw-picker-head .mike-close-btn { flex: none; margin: 0; }
+/* Stays put while the results scroll under it. */
+.raw-picker .mike-ing-search.raw-picker-search {
+  position: sticky;
+  top: -8px;
+  z-index: 1;
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 16px;
+  background: color-mix(in srgb, var(--mike-motion-sheet-ink) 8%, var(--mike-motion-sheet-fill));
+  color: var(--mike-motion-sheet-ink);
+}
+.raw-picker-none { margin: 0; font-size: 14px; opacity: 0.7; }
+.raw-picker-results { display: flex; flex-direction: column; }
+.raw-picker .raw-picker-result { color: var(--mike-motion-sheet-ink); text-align: left; transition: opacity 180ms cubic-bezier(0.65, 0, 0.35, 1); }
+.raw-picker .raw-picker-result:active { opacity: 0.6; }
+.raw-picker-name { min-width: 0; overflow-wrap: anywhere; }
+.raw-picker-name small { display: block; font-size: 12px; opacity: 0.65; }
+.raw-picker-kcal { flex: none; font-size: 13px; opacity: 0.65; font-variant-numeric: tabular-nums; }
+/* A 320 px phone: the energy goes under the name, so the name keeps the whole width. */
+@media (max-width: 340px) {
+  .raw-picker .raw-picker-result { flex-direction: column; align-items: flex-start; gap: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cf-raw-start, .cf-raw-change, .cf-raw-remove, .raw-picker .raw-picker-result { transition: none; }
+  .cf-row-swap { animation-duration: 160ms; }
+}

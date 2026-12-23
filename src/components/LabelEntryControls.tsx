@@ -74,10 +74,10 @@ export function useLabelEntry(draft: CustomFoodDraft, mobile: boolean, update: (
       value: typing?.id === id ? typing.raw : values[id] ?? "",
       onBlur: mobile ? () => setTyping(undefined) : undefined,
     }),
-    setValue(id: string, raw: string) {
+    setValue(id: string, raw: string, extra?: Partial<CustomFoodDraft>) {
       if (mobile) {
         setTyping({ id, raw });
-        update({ ...entry, values: editLabelValue(draft, entry, id, raw) });
+        update({ ...entry, ...extra, values: editLabelValue(draft, entry, id, raw) });
       } else {
         const next = { ...draft.values };
         if (raw === "") delete next[id];
