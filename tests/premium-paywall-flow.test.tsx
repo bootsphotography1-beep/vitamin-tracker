@@ -212,6 +212,12 @@ describe("PremiumPaywallController end-to-end flow", () => {
   }
 
   beforeEach(() => {
+    // happy-dom keeps a MutationObserver's callback only through a WeakRef, so a garbage collection mid-test silently
+    // stops the observer the offer waits on (browsers keep it alive). Hold it strongly here.
+    vi.stubGlobal("WeakRef", class {
+      constructor(private value: unknown) {}
+      deref() { return this.value; }
+    });
     events = [];
     resetAnalyticsForTests();
     unsub = onAnalyticsEvent((record) => events.push(record));
@@ -227,6 +233,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     unsub?.();
     unsub = null;
     for (const entry of roots) {
