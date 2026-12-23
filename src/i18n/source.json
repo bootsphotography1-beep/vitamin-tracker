@@ -422,10 +422,16 @@
         "components/MealIdeaScreen.tsx:134"
       ]
     },
+    "A few sips now keeps the day flowing.": {
+      "part": "core",
+      "refs": [
+        "lib/waterReminders.ts:105"
+      ]
+    },
     "A few times a week": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:54"
+        "components/nudges/NotificationSettings.tsx:60"
       ]
     },
     "A food log shows reported intake. It cannot diagnose a deficiency.": {
@@ -446,6 +452,12 @@
         "components/DataExportPanel.tsx:260"
       ]
     },
+    "A gentle nudge to drink water, roughly every hour.": {
+      "part": "core",
+      "refs": [
+        "components/nudges/NotificationSettings.tsx:51"
+      ]
+    },
     "A gentle weekly check-in.": {
       "part": "core",
       "refs": [
@@ -461,13 +473,19 @@
     "A late-day check on what’s left toward today’s targets, based on your logged meals.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:24"
+        "components/nudges/NotificationSettings.tsx:25"
       ]
     },
     "A little protein to start, plus one micronutrient-rich food.": {
       "part": "core",
       "refs": [
         "lib/glp1Copy.ts:35"
+      ]
+    },
+    "A little water goes a long way.": {
+      "part": "core",
+      "refs": [
+        "lib/waterReminders.ts:112"
       ]
     },
     "A matching row already exists{detail}.": {
@@ -492,6 +510,12 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/MikeActivitySpeech.tsx:20"
+      ]
+    },
+    "A quick water break?": {
+      "part": "core",
+      "refs": [
+        "lib/waterReminders.ts:108"
       ]
     },
     "A related row is not on the server yet{detail}.": {
@@ -575,8 +599,8 @@
     "Account": {
       "part": "core",
       "refs": [
-        "App.tsx:1165",
-        "App.tsx:1189",
+        "App.tsx:1168",
+        "App.tsx:1192",
         "components/AccountScreen.tsx:109"
       ],
       "more": 1
@@ -827,7 +851,7 @@
     "Add food": {
       "part": "core",
       "refs": [
-        "App.tsx:1148",
+        "App.tsx:1151",
         "components/AddFoodSheet.tsx:743",
         "components/PackageScan.tsx:166"
       ],
@@ -1330,7 +1354,7 @@
     "Allow notifications for Mike in your browser’s site settings.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:120"
+        "components/nudges/NotificationSettings.tsx:127"
       ]
     },
     "Allow notifications in Settings for rest alerts.": {
@@ -1797,7 +1821,7 @@
     "Arrives in 5 seconds. Lock your iPhone to see it there.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:45"
+        "components/nudges/NotificationSettings.tsx:46"
       ]
     },
     "Ask": {
@@ -5553,7 +5577,7 @@
     "Custom food": {
       "part": "core",
       "refs": [
-        "App.tsx:1150",
+        "App.tsx:1153",
         "components/AppShell.tsx:644",
         "components/CustomFoodScreen.tsx:180"
       ],
@@ -5679,7 +5703,7 @@
       "part": "core",
       "refs": [
         "components/charts/TrendChart.tsx:103",
-        "components/nudges/NotificationSettings.tsx:51",
+        "components/nudges/NotificationSettings.tsx:57",
         "lib/glp1Copy.ts:97"
       ]
     },
@@ -6362,6 +6386,12 @@
       "part": "core",
       "refs": [
         "components/firstmeal/firstMealFormat.ts:94"
+      ]
+    },
+    "Don't forget to hydrate.": {
+      "part": "core",
+      "refs": [
+        "lib/waterReminders.ts:109"
       ]
     },
     "Don't show streak pop-ups": {
@@ -7515,7 +7545,7 @@
       "part": "core",
       "refs": [
         "components/nudges/FirstRunNotifications.tsx:69",
-        "components/nudges/NotificationSettings.tsx:290",
+        "components/nudges/NotificationSettings.tsx:345",
         "components/nudges/NudgeExplainerSheet.tsx:58"
       ]
     },
@@ -8549,7 +8579,7 @@
     "From": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:220"
+        "components/nudges/NotificationSettings.tsx:227"
       ]
     },
     "From Apple Health": {
@@ -9330,8 +9360,8 @@
     "Help": {
       "part": "core",
       "refs": [
-        "App.tsx:1171",
-        "App.tsx:1195",
+        "App.tsx:1174",
+        "App.tsx:1198",
         "components/PreferencesScreen.tsx:562"
       ],
       "more": 1
@@ -9733,6 +9763,12 @@
         "components/WeightLogPicker.tsx:333"
       ]
     },
+    "How about some water?": {
+      "part": "core",
+      "refs": [
+        "lib/waterReminders.ts:111"
+      ]
+    },
     "How active are you?": {
       "part": "core",
       "refs": [
@@ -9797,7 +9833,7 @@
     "How often": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:30",
+        "components/nudges/NotificationSettings.tsx:31",
         "lib/glp1Copy.ts:87"
       ]
     },
@@ -9883,6 +9919,12 @@
       "part": "core",
       "refs": [
         "data/measuringGuides.ts:63"
+      ]
+    },
+    "Hydration check": {
+      "part": "core",
+      "refs": [
+        "lib/waterReminders.ts:106"
       ]
     },
     "I am really sorry you are hurting this much, and I am glad you said it out loud. Please reach out to someone right now: call or text 988 if you are in the US, or your local emergency number or a crisis line elsewhere, and tell a person you trust. You deserve real support, and I am here for the food side whenever you want it.": {
@@ -10314,7 +10356,7 @@
     "Iron, calcium and potassium need your age and sex for a fair target. Add them in Profile › Daily targets.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:37"
+        "components/nudges/NotificationSettings.tsx:38"
       ]
     },
     "It is dropped rather than sent late. Nothing is replayed later in the day.": {
@@ -11286,7 +11328,7 @@
     "Lock Screen": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:38"
+        "components/nudges/NotificationSettings.tsx:39"
       ]
     },
     "Lock out directly over your mid-foot without leaning your ribs back.": {
@@ -12621,8 +12663,8 @@
     "Meal idea": {
       "part": "core",
       "refs": [
-        "App.tsx:1169",
-        "App.tsx:1193"
+        "App.tsx:1172",
+        "App.tsx:1196"
       ]
     },
     "Meal ideas are paused. You can still tell me what you ate to add it to your diary.": {
@@ -13216,7 +13258,7 @@
     "Mike only nudges about what you pick. A nutrient with no food data never counts as low.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:36"
+        "components/nudges/NotificationSettings.tsx:37"
       ]
     },
     "Mike plans every session, spots plateaus and suggests meals for training days.": {
@@ -13521,7 +13563,7 @@
     "More": {
       "part": "core",
       "refs": [
-        "App.tsx:1185",
+        "App.tsx:1188",
         "components/PortionScreen.tsx:1057",
         "components/train/MealReviewScreen.tsx:87"
       ]
@@ -14735,7 +14777,7 @@
     "Nothing about your nudges is sent to Mike’s servers or to analytics.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:42"
+        "components/nudges/NotificationSettings.tsx:43"
       ]
     },
     "Nothing logged today": {
@@ -14792,19 +14834,19 @@
     "Notifications": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:23"
+        "components/nudges/NotificationSettings.tsx:24"
       ]
     },
     "Notifications are off for Mike": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:27"
+        "components/nudges/NotificationSettings.tsx:28"
       ]
     },
     "Notifications aren’t available in this browser.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:142"
+        "components/nudges/NotificationSettings.tsx:149"
       ]
     },
     "Now": {
@@ -14836,7 +14878,7 @@
     "Nudges are paused. Choose a time from 4 PM onward.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:209"
+        "components/nudges/NotificationSettings.tsx:216"
       ]
     },
     "Number keypad": {
@@ -14880,14 +14922,14 @@
       "part": "core",
       "refs": [
         "components/PreferencesScreen.tsx:488",
-        "components/nudges/NotificationSettings.tsx:25"
+        "components/nudges/NotificationSettings.tsx:26"
       ]
     },
     "Nutrients": {
       "part": "core",
       "refs": [
         "components/DataExportPanel.tsx:48",
-        "components/nudges/NotificationSettings.tsx:35"
+        "components/nudges/NotificationSettings.tsx:36"
       ]
     },
     "Nutrients in this draft": {
@@ -15113,7 +15155,7 @@
     "On its way. Lock your iPhone now.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:46"
+        "components/nudges/NotificationSettings.tsx:47"
       ]
     },
     "On this browser and not on any account yet: {list}.": {
@@ -15303,7 +15345,7 @@
     "Open Settings": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:29"
+        "components/nudges/NotificationSettings.tsx:30"
       ]
     },
     "Open Today": {
@@ -15757,6 +15799,12 @@
         "lib/train/catalog.ts:1191"
       ]
     },
+    "Pause when goal is met": {
+      "part": "core",
+      "refs": [
+        "components/nudges/NotificationSettings.tsx:52"
+      ]
+    },
     "Peanuts": {
       "part": "core",
       "refs": [
@@ -16154,7 +16202,7 @@
     "Portion": {
       "part": "core",
       "refs": [
-        "App.tsx:1149"
+        "App.tsx:1152"
       ]
     },
     "Portion for {name}": {
@@ -16549,7 +16597,7 @@
     "Preview": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:41"
+        "components/nudges/NotificationSettings.tsx:42"
       ]
     },
     "Preview latest workout": {
@@ -17193,13 +17241,13 @@
     "Quiet hours": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:33"
+        "components/nudges/NotificationSettings.tsx:34"
       ]
     },
     "Quiet hours apply to every Mike notification.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:34"
+        "components/nudges/NotificationSettings.tsx:35"
       ]
     },
     "Quiet hours are on": {
@@ -17535,7 +17583,8 @@
         "components/ConnectedAgentsScreen.tsx:160",
         "components/nutrition-setup/AppleHealthPanel.tsx:358",
         "components/train/HealthWorkouts.tsx:49"
-      ]
+      ],
+      "more": 1
     },
     "Refresh workouts": {
       "part": "core",
@@ -17604,6 +17653,12 @@
       "part": "core",
       "refs": [
         "components/PreferencesScreen.tsx:460"
+      ]
+    },
+    "Reminders arrive at random intervals, never on the hour.": {
+      "part": "core",
+      "refs": [
+        "components/nudges/NotificationSettings.tsx:54"
       ]
     },
     "Remove": {
@@ -18988,13 +19043,13 @@
     "Send a test notification": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:44"
+        "components/nudges/NotificationSettings.tsx:45"
       ]
     },
     "Send around": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:32"
+        "components/nudges/NotificationSettings.tsx:33"
       ]
     },
     "Send your AI a picture of your plate": {
@@ -19584,7 +19639,7 @@
     "Show names and amounts": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:39"
+        "components/nudges/NotificationSettings.tsx:40"
       ]
     },
     "Show recipe for {title}": {
@@ -19638,8 +19693,8 @@
     "Sign in": {
       "part": "core",
       "refs": [
-        "App.tsx:1163",
-        "App.tsx:1191",
+        "App.tsx:1166",
+        "App.tsx:1194",
         "components/SigninScreen.tsx:378"
       ],
       "more": 4
@@ -19918,6 +19973,12 @@
       "part": "core",
       "refs": [
         "lib/train/catalog.ts:1200"
+      ]
+    },
+    "Sip sip": {
+      "part": "core",
+      "refs": [
+        "lib/waterReminders.ts:108"
       ]
     },
     "Sip some water with lunch, whenever it feels right.": {
@@ -21045,9 +21106,9 @@
     "Stats": {
       "part": "core",
       "refs": [
-        "App.tsx:1153",
-        "App.tsx:1157",
-        "App.tsx:1181"
+        "App.tsx:1156",
+        "App.tsx:1160",
+        "App.tsx:1184"
       ]
     },
     "Steady": {
@@ -21216,6 +21277,12 @@
       "part": "core",
       "refs": [
         "components/train/Exercises.tsx:414"
+      ]
+    },
+    "Stop today’s reminders once you’ve reached your water goal.": {
+      "part": "core",
+      "refs": [
+        "components/nudges/NotificationSettings.tsx:53"
       ]
     },
     "Stop when your hips are extended and your torso lines up with your thighs.": {
@@ -21468,7 +21535,7 @@
     "Sunday’s targets at your chosen time": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:56"
+        "components/nudges/NotificationSettings.tsx:62"
       ]
     },
     "Sunflower seeds, almonds, hazelnuts, and vegetable oils.": {
@@ -22147,7 +22214,7 @@
     "That didn’t send. Check Mike’s notifications in iOS Settings.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:47"
+        "components/nudges/NotificationSettings.tsx:48"
       ]
     },
     "That entry couldn't be restored.": {
@@ -22396,7 +22463,7 @@
     "The last 3 nudges went unopened, so Mike slowed to a weekly check-in. Pick how often to change it back.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:43"
+        "components/nudges/NotificationSettings.tsx:44"
       ]
     },
     "The meal ideas from this reply are hidden because they no longer fit your current food preferences.": {
@@ -22931,6 +22998,12 @@
         "components/SleepAnalysisScreen.tsx:381"
       ]
     },
+    "Time for a glass of water.": {
+      "part": "core",
+      "refs": [
+        "lib/waterReminders.ts:107"
+      ]
+    },
     "Time logged": {
       "part": "core",
       "refs": [
@@ -22990,7 +23063,7 @@
     "To get nudges, allow notifications for Mike in iOS Settings. Everything else in Mike keeps working.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:28"
+        "components/nudges/NotificationSettings.tsx:29"
       ]
     },
     "Toast the whole-wheat bread until deeply crisp so it holds up to the topping.": {
@@ -23008,8 +23081,8 @@
     "Today": {
       "part": "core",
       "refs": [
-        "App.tsx:1173",
-        "App.tsx:1197",
+        "App.tsx:1176",
+        "App.tsx:1200",
         "components/DiaryScreen.tsx:541"
       ],
       "more": 7
@@ -23247,8 +23320,8 @@
     "Train": {
       "part": "core",
       "refs": [
-        "App.tsx:1159",
-        "App.tsx:1183",
+        "App.tsx:1162",
+        "App.tsx:1186",
         "components/navItems.ts:19"
       ],
       "more": 7
@@ -23747,7 +23820,7 @@
     "Until": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:226"
+        "components/nudges/NotificationSettings.tsx:233"
       ]
     },
     "Up": {
@@ -23760,13 +23833,13 @@
     "Up to 1 a day, only when something is low": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:51"
+        "components/nudges/NotificationSettings.tsx:57"
       ]
     },
     "Up to 3 nudges, never two days in a row": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:54"
+        "components/nudges/NotificationSettings.tsx:60"
       ]
     },
     "Up to date": {
@@ -24373,8 +24446,8 @@
     "Vitamin guide": {
       "part": "core",
       "refs": [
-        "App.tsx:1167",
-        "App.tsx:1187",
+        "App.tsx:1170",
+        "App.tsx:1190",
         "components/EducationScreen.tsx:21"
       ],
       "more": 1
@@ -24576,6 +24649,24 @@
       ],
       "more": 1
     },
+    "Water break": {
+      "part": "core",
+      "refs": [
+        "lib/waterReminders.ts:105"
+      ]
+    },
+    "Water o'clock": {
+      "part": "core",
+      "refs": [
+        "lib/waterReminders.ts:110"
+      ]
+    },
+    "Water reminders": {
+      "part": "core",
+      "refs": [
+        "components/nudges/NotificationSettings.tsx:50"
+      ]
+    },
     "Water settings": {
       "part": "core",
       "refs": [
@@ -24696,7 +24787,7 @@
     "Weekly check-in": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:56",
+        "components/nudges/NotificationSettings.tsx:62",
         "lib/glp1Copy.ts:59"
       ]
     },
@@ -24986,7 +25077,7 @@
     "When": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:31"
+        "components/nudges/NotificationSettings.tsx:32"
       ]
     },
     "When a target is still open, you'll see the nutrient and amount left here.": {
@@ -25010,7 +25101,7 @@
     "When off, nudges say “You have a gentle nutrient note.”": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:40"
+        "components/nudges/NotificationSettings.tsx:41"
       ]
     },
     "When should I add more weight?": {
@@ -25047,7 +25138,7 @@
     "While Mike is open in your browser.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:142"
+        "components/nudges/NotificationSettings.tsx:149"
       ]
     },
     "Whipped Cottage Cheese, Avocado & Egg Toast": {
@@ -25137,7 +25228,7 @@
     "Worked out on your iPhone.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:26"
+        "components/nudges/NotificationSettings.tsx:27"
       ]
     },
     "Working…": {
@@ -25599,6 +25690,12 @@
         "components/nutrition-setup/NutritionSetup.tsx:1109"
       ]
     },
+    "Your body will thank you for a glass right about now.": {
+      "part": "core",
+      "refs": [
+        "lib/waterReminders.ts:110"
+      ]
+    },
     "Your changes are saved here and will go out once sync starts again.": {
       "part": "core",
       "refs": [
@@ -25809,6 +25906,12 @@
         "data/catalogAccess.ts:52"
       ]
     },
+    "Your future self says thanks for the water.": {
+      "part": "core",
+      "refs": [
+        "lib/waterReminders.ts:106"
+      ]
+    },
     "Your goal": {
       "part": "core",
       "refs": [
@@ -25976,7 +26079,7 @@
     "Your send time is inside quiet hours, so nudges skip those days. Move one of them to start again.": {
       "part": "core",
       "refs": [
-        "components/nudges/NotificationSettings.tsx:48"
+        "components/nudges/NotificationSettings.tsx:49"
       ]
     },
     "Your sign-in expired. Sign in again to keep syncing.": {
