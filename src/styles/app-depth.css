@@ -273,15 +273,13 @@ body::after {
    dependence and no per-card measurement. */
 .mike-today .mike-today-hero.is-bento .mike-bento-card,
 .phone-shell .chart-bento-card,
-.chart-detail-card,
-.sa-card {
+.chart-detail-card {
   isolation: isolate;
 }
 
 .mike-today .mike-today-hero.is-bento .mike-bento-card::after,
 .phone-shell .chart-bento-card::after,
-.chart-detail-card::after,
-.sa-card::after {
+.chart-detail-card::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -320,8 +318,7 @@ body::after {
   :root .tle-pill::before,
   .mike-today .mike-today-hero.is-bento .mike-bento-card::after,
   .phone-shell .chart-bento-card::after,
-  .chart-detail-card::after,
-  .sa-card::after {
+  .chart-detail-card::after {
     display: none;
   }
 }

@@ -12,6 +12,7 @@ import { SessionGraph } from "../src/components/train/SessionGraph";
 import { MacroChart } from "../src/components/MacroChart";
 import { GlucoseDayChart } from "../src/components/GlucoseCharts";
 import { SleepLandscape } from "../src/components/SleepLandscape";
+import { SleepHero } from "../src/components/sleep/SleepHero";
 import { SleepStagesGraph } from "../src/components/TodaySleepStages";
 import { WeeklyStatsPage } from "../src/components/train/WeeklyStats";
 import { TrainNavContext } from "../src/components/train/nav";
@@ -96,6 +97,11 @@ const CHARTS: [string, () => ReactNode, string][] = [
     if (night.kind !== "ready") throw new Error(night.kind);
     return <SleepLandscape analysis={night} date={FIXTURE_DATE} onClose={() => {}} />;
   }, ".sl-svg"],
+  ["SleepHero (Sleep Details)", () => {
+    const night = analyzeSleepNight(FIXTURE_FULL);
+    if (night.kind !== "ready") throw new Error(night.kind);
+    return <SleepHero a={night} onFullNight={() => {}} />;
+  }, "[data-testid='sa-surface']"],
   ["WeeklyStats volume (swipes between weeks)", () => (
     <TrainNavContext.Provider value={{ route: { name: "stats" }, push: vi.fn(), back: vi.fn(), replace: vi.fn(), home: vi.fn() }}>
       <WeeklyStatsPage />

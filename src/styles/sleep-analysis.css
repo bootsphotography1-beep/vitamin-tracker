@@ -1,72 +1,80 @@
-/* Sleep page: the stages-only portrait card (D2, 2026-12-05; round 10 makes it
- * one button that opens the landscape night) plus the cards below it.
- *
- * Glass is the same reduced recipe as the Today bento: dark rgba(255,255,255,
- * 0.045), blur 14px saturate 120%, border 0.07; light 0.75. Stage colours are
- * the Today sleep stage ink (--mike-sleep-*), heart rate is the app's fat pink
- * (--mike-fat: #F28A9C dark / #CF5F5F light). Colour never carries a stage
- * alone: lane position, labels and the lists name it too. */
+/* Sleep page, "Layered night" (approved 2026-12-23): glass panes over a still
+ * wash of the stage colours; the stages sit in translucent lanes with the
+ * heart-rate chart beneath. Only the panes blur (three at most); lanes, badge
+ * and cards inside them are plain fills. Colour never carries a stage alone:
+ * every lane is named. */
 
 /* ---- Tokens: light first, dark under the same two selectors the app uses ---- */
 
 .sa-screen {
-  --sa-glass: rgba(255, 255, 255, 0.75);
-  --sa-sheen: none;
-  --sa-edge: rgba(17, 20, 23, 0.06);
-  --sa-shadow: 0 6px 18px rgba(17, 20, 23, 0.05);
-  --sa-highlight: rgba(255, 255, 255, 0.9);
-  --sa-track: rgba(17, 20, 23, 0.08);
-  --sa-grid: rgba(17, 20, 23, 0.07);
-  --sa-lane: rgba(17, 20, 23, 0.035);
-  --sa-step: rgba(17, 20, 23, 0.22);
-  --sa-halo: rgba(255, 255, 255, 0.75);
-  --sa-hr: var(--mike-fat, #cf5f5f);
+  --sa-ease: cubic-bezier(0.65, 0, 0.35, 1);
   --sa-awake: var(--mike-sleep-awake, var(--mike-carbs));
-  --sa-rem: var(--mike-sleep-rem, var(--mike-protein));
-  --sa-core: var(--mike-sleep-core, var(--mike-accent));
+  --sa-rem: color-mix(in srgb, var(--mike-sleep-rem, var(--mike-protein)) 82%, #14210c);
+  /* The light theme's accent is black, too close to Deep: Core keeps the approved warm brown. */
+  --sa-core: #a4572c;
   --sa-deep: var(--mike-sleep-deep, var(--mike-ink-2));
+  --sa-hr: #b8403d;
+  --sa-fill: rgba(255, 253, 250, 0.62);
+  --sa-inner: rgba(255, 255, 255, 0.55);
+  --sa-edge: rgba(70, 50, 30, 0.12);
+  --sa-rim: rgba(255, 255, 255, 0.95);
+  --sa-drop: 0 1px 2px rgba(60, 40, 20, 0.05), 0 18px 40px -18px rgba(60, 40, 20, 0.22);
+  --sa-line: rgba(28, 23, 18, 0.09);
+  --sa-orb: 0.38;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .sa-screen {
-    --sa-glass: rgba(255, 255, 255, 0.045);
-    --sa-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 30%);
-    --sa-edge: rgba(255, 255, 255, 0.07);
-    --sa-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-    --sa-highlight: rgba(255, 255, 255, 0.19);
-    --sa-track: rgba(255, 255, 255, 0.08);
-    --sa-grid: rgba(255, 255, 255, 0.07);
-    --sa-lane: rgba(255, 255, 255, 0.035);
-    --sa-step: rgba(255, 255, 255, 0.24);
-    --sa-halo: rgba(12, 14, 16, 0.6);
+    --sa-rem: var(--mike-sleep-rem, var(--mike-protein));
+    --sa-core: color-mix(in srgb, var(--mike-sleep-core, var(--mike-accent)) 92%, #000);
+    --sa-deep: color-mix(in srgb, var(--mike-sleep-deep, var(--mike-ink-2)) 68%, #000);
+    --sa-hr: #f28a9c;
+    --sa-fill: rgba(34, 32, 29, 0.56);
+    --sa-inner: rgba(255, 255, 255, 0.045);
+    --sa-edge: rgba(255, 255, 255, 0.09);
+    --sa-rim: rgba(255, 244, 230, 0.16);
+    --sa-drop: 0 1px 2px rgba(0, 0, 0, 0.45), 0 22px 44px -18px rgba(0, 0, 0, 0.85);
+    --sa-line: rgba(255, 255, 255, 0.09);
+    --sa-orb: 0.3;
   }
 }
 
 :root[data-theme="dark"] .sa-screen {
-  --sa-glass: rgba(255, 255, 255, 0.045);
-  --sa-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 30%);
-  --sa-edge: rgba(255, 255, 255, 0.07);
-  --sa-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-  --sa-highlight: rgba(255, 255, 255, 0.19);
-  --sa-track: rgba(255, 255, 255, 0.08);
-  --sa-grid: rgba(255, 255, 255, 0.07);
-  --sa-lane: rgba(255, 255, 255, 0.035);
-  --sa-step: rgba(255, 255, 255, 0.24);
-  --sa-halo: rgba(12, 14, 16, 0.6);
+  --sa-rem: var(--mike-sleep-rem, var(--mike-protein));
+  --sa-core: color-mix(in srgb, var(--mike-sleep-core, var(--mike-accent)) 92%, #000);
+  --sa-deep: color-mix(in srgb, var(--mike-sleep-deep, var(--mike-ink-2)) 68%, #000);
+  --sa-hr: #f28a9c;
+  --sa-fill: rgba(34, 32, 29, 0.56);
+  --sa-inner: rgba(255, 255, 255, 0.045);
+  --sa-edge: rgba(255, 255, 255, 0.09);
+  --sa-rim: rgba(255, 244, 230, 0.16);
+  --sa-drop: 0 1px 2px rgba(0, 0, 0, 0.45), 0 22px 44px -18px rgba(0, 0, 0, 0.85);
+  --sa-line: rgba(255, 255, 255, 0.09);
+  --sa-orb: 0.3;
 }
 
 /* ---- Page ---- */
 
 .sa-screen {
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
   width: 100%;
   min-height: 100%;
-  padding: 0 16px calc(32px + env(safe-area-inset-bottom, 0px));
   color: var(--mike-ink);
   font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-screen *,
+.sa-screen *::before { box-sizing: border-box; }
+
+.sa-sheet {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 100%;
+  padding: 0 16px calc(32px + env(safe-area-inset-bottom, 0px));
 }
 
 /* Page layer: the same full-screen band as Log weight (.weight-log-screen),
@@ -96,13 +104,37 @@
 .sa-page > .sa-screen {
   flex: 1;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
 
-/* Header: back chevron + centred title, the 56px band every page header uses
- * (same as .weight-log-head). It reaches past the screen's 16px side padding. */
+.sa-field {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sa-field i {
+  position: absolute;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  opacity: var(--sa-orb);
+  background: radial-gradient(closest-side, var(--c) 0 34%, color-mix(in srgb, var(--c) 40%, transparent) 68%, transparent);
+}
+
+.sa-field .is-deep { --c: var(--mike-sleep-awake, var(--mike-carbs)); top: 60px; left: -120px; }
+.sa-field .is-core { --c: var(--sa-core); top: 360px; left: -60px; opacity: calc(var(--sa-orb) * 0.55); }
+.sa-field .is-rem { --c: var(--mike-sleep-rem, var(--mike-protein)); top: 140px; right: -110px; }
+.sa-field .is-awake { --c: var(--mike-sleep-awake, var(--mike-carbs)); top: 560px; right: -110px; }
+.sa-field .is-rem2 { --c: var(--mike-sleep-rem, var(--mike-protein)); top: 920px; left: -150px; opacity: calc(var(--sa-orb) * 0.7); }
+
+/* ---- Header and night navigation ---- */
+
 .sa-header {
   position: sticky;
   top: 0;
@@ -112,47 +144,16 @@
   align-items: center;
   justify-content: center;
   height: 56px;
-  margin: 0 -16px;
+  margin: 0 -16px -14px;
   padding: 0 56px;
   background: var(--mike-canvas);
 }
 
-.sa-header .sa-back {
-  position: absolute;
-  left: 8px;
-  top: 6px;
-  border-radius: var(--mike-radius-pill);
-}
+.sa-screen .sa-header .sa-back { position: absolute; left: 6px; top: 6px; }
 
-.sa-back,
-.sa-arrow {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
+.sa-screen .sa-title {
   margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 14px;
-  background: transparent;
-  color: var(--mike-ink);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.sa-arrow:disabled { opacity: 0.28; cursor: default; }
-.sa-back:focus-visible,
-.sa-arrow:focus-visible,
-.sa-cta:focus-visible,
-.sa-week-night:focus-visible,
-.sa-stages:focus-visible {
-  outline: 2px solid var(--mike-accent);
-  outline-offset: 2px;
-}
-
-.sa-title {
-  margin: 0;
+  font-family: inherit;
   font-size: 17px;
   line-height: 22px;
   font-weight: 600;
@@ -160,216 +161,293 @@
   color: var(--mike-ink);
 }
 
+.sa-screen button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 220ms var(--sa-ease), background-color 320ms var(--sa-ease), opacity 320ms var(--sa-ease);
+}
+
+.sa-screen button:active:not(:disabled) { transform: scale(0.96); }
+.sa-screen button:disabled { opacity: 0.3; cursor: default; }
+.sa-screen button:focus-visible,
+.sa-scrub:focus-visible { outline: 2px solid var(--mike-ink); outline-offset: 2px; }
+
+.sa-screen .sa-back,
+.sa-screen .sa-arrow {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
 .sa-selector {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: -4px -8px 0;
+  margin: 0 -8px -6px;
 }
 
-.sa-selector-label {
-  flex: 1;
-  text-align: center;
-  font-size: 15px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
+.sa-selector-label { flex: 1; text-align: center; font-size: 15px; font-weight: 600; text-wrap: balance; }
 
-/* ---- Glass card ---- */
+/* ---- Panes ---- */
 
-.sa-card {
+.sa-pane {
   position: relative;
-  box-sizing: border-box;
   min-width: 0;
   border: 1px solid var(--sa-edge);
-  border-radius: 24px;
-  background-color: var(--sa-glass);
-  background-image: var(--sa-sheen);
-  box-shadow: var(--sa-shadow);
-  -webkit-backdrop-filter: blur(14px) saturate(120%);
-  backdrop-filter: blur(14px) saturate(120%);
-  color: var(--mike-ink);
+  border-radius: 28px;
+  background: linear-gradient(180deg, var(--sa-inner), transparent 38%), var(--sa-fill);
+  -webkit-backdrop-filter: blur(30px) saturate(1.5);
+  backdrop-filter: blur(30px) saturate(1.5);
+  box-shadow: inset 0 1px 0 var(--sa-rim), var(--sa-drop);
 }
 
-.sa-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 14px;
-  right: 14px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--sa-highlight), transparent);
-  pointer-events: none;
-}
+.sa-hero { padding: 18px 12px 8px; }
+.sa-quiet { padding: 16px; border-radius: 22px; box-shadow: inset 0 1px 0 var(--sa-rim); }
 
-/* ---- Summary row ---- */
+.sa-screen .sa-pane h2,
+.sa-screen .sa-pane h3,
+.sa-screen .sa-pane p { margin: 0; font-family: inherit; }
 
-.sa-summary {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1.3fr;
-  gap: 8px;
-}
+.sa-screen .sa-hero-title { font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.sa-screen .sa-pane .sa-quiet-title { margin-bottom: 8px; font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0; color: var(--mike-ink-2); }
 
-.sa-stat {
+/* ---- Title, badge and its explanation ---- */
+
+.sa-title-row {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 12px 12px 12px;
-  border-radius: 20px;
-}
-
-.sa-stat-label {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--mike-ink-2);
-}
-
-.sa-stat-value {
-  font-size: 19px;
-  font-weight: 700;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-
-.sa-stat-value.is-time {
-  font-size: 14px;
-  font-weight: 650;
-  line-height: 1.3;
-}
-
-.sa-stat-sub {
-  font-size: 11px;
-  color: var(--mike-ink-2);
-  white-space: nowrap;
-}
-
-/* ---- Stages card (portrait): one button, stages only ---- */
-
-.sa-stages {
-  display: block;
-  width: 100%;
-  margin: 0;
-  padding: 14px 14px 12px;
-  border-radius: 24px;
-  background-color: var(--sa-glass);
-  background-image: var(--sa-sheen);
-  color: var(--mike-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  appearance: none;
-}
-
-.sa-stages:active { transform: scale(0.995); }
-
-.sa-stages-top {
-  display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
+  margin: -4px 0 10px;
+  padding-left: 4px;
 }
 
-.sa-stages-title { font-size: 15px; font-weight: 700; letter-spacing: -0.005em; }
-
-.sa-expand {
+.sa-screen .sa-badge {
   display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--mike-accent-text);
-}
-
-.sa-hyp {
-  display: block;
-  width: 100%;
-  margin-top: 8px;
-  line-height: 0;
-}
-
-.sa-stage-legend {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-  margin-top: 10px;
-  font-size: 11px;
-  color: var(--mike-ink-2);
-}
-
-.sa-stage-legend-item { display: block; min-width: 0; }
-
-.sa-stage-legend-name {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
-
-.sa-stage-legend-item b {
-  display: block;
-  margin-top: 2px;
-  color: var(--mike-ink);
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.sa-stage-dot {
-  display: inline-block;
   flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 2px;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 3px 14px 3px 9px;
+  border: 1px solid var(--sa-edge);
+  border-radius: 22px;
+  background: var(--sa-inner);
+  box-shadow: inset 0 1px 0 var(--sa-rim);
+  font-size: 13px;
+  text-align: left;
 }
 
-.sa-stage-dot.is-awake { background: var(--sa-awake); }
-.sa-stage-dot.is-rem { background: var(--sa-rem); }
-.sa-stage-dot.is-core { background: var(--sa-core); }
-.sa-stage-dot.is-deep { background: var(--sa-deep); }
+.sa-badge b { font-size: 15px; }
+.sa-badge-text { display: flex; flex-direction: column; line-height: 17px; }
+.sa-badge-text small { font-size: 11px; line-height: 13px; color: var(--mike-ink-2); }
+.sa-badge-chevron { display: inline-flex; transition: transform 450ms var(--sa-ease); }
+.sa-badge[aria-expanded="true"] .sa-badge-chevron { transform: rotate(180deg); }
+
+.sa-ring {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: conic-gradient(var(--mike-ink) calc(var(--p) * 1%), var(--sa-line) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent 66%, #000 69%);
+  mask: radial-gradient(closest-side, transparent 66%, #000 69%);
+}
+
+.sa-why {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 450ms var(--sa-ease), opacity 450ms var(--sa-ease);
+}
+
+.sa-why.is-open { grid-template-rows: 1fr; opacity: 1; }
+.sa-why > div { min-height: 0; overflow: hidden; }
+
+.sa-why-card {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--sa-edge);
+  border-radius: 16px;
+  background: var(--sa-inner);
+}
+
+.sa-screen .sa-why-card h3 { font-size: 13px; line-height: 18px; font-weight: 600; letter-spacing: 0; }
+.sa-screen .sa-why-card p { margin-top: 4px; font-size: 13px; line-height: 18px; color: var(--mike-ink-2); text-wrap: pretty; }
+
+.sa-screen .sa-pane .sa-note { margin: 0 4px 14px; font-size: 13px; line-height: 18px; color: var(--mike-ink-2); }
+
+/* ---- Readout ---- */
+
+.sa-readout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 2px 4px 12px; }
+.sa-readout > span { display: flex; flex-direction: column; min-width: 0; }
+.sa-readout small { font-size: 11px; line-height: 14px; color: var(--mike-ink-2); }
+.sa-readout b { font-size: 19px; line-height: 26px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+
+.sa-dot { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 3px; vertical-align: 1px; }
+.sa-dot.is-awake { background: var(--sa-awake); }
+.sa-dot.is-rem { background: var(--sa-rem); }
+.sa-dot.is-core { background: var(--sa-core); }
+.sa-dot.is-deep { background: var(--sa-deep); }
+.sa-dot.is-unspecified { background: var(--mike-ink-3); }
+
+/* ---- Lanes, heart rate and the scrub across both ---- */
+
+.sa-surface { position: relative; }
+
+/* Takes the finger for the whole drawing; touch-action comes from chartScrub.css. */
+.sa-scrub { position: absolute; inset: 0; border-radius: 16px; cursor: crosshair; }
 
 .sa-svg { display: block; overflow: visible; }
 
-.sa-lane { fill: var(--sa-lane); }
-.sa-grid { stroke: var(--sa-grid); stroke-width: 1; }
-.sa-step { stroke: var(--sa-step); stroke-width: 1; }
-
-.sa-lane-label,
-.sa-axis-label {
-  fill: var(--mike-ink-2);
-  font-size: 10px;
-  font-weight: 500;
+.sa-lane {
+  margin-bottom: 5px;
+  padding: 5px 0 4px;
+  border: 1px solid var(--sa-edge);
+  border-radius: 14px;
+  background: var(--sa-inner);
+  box-shadow: inset 0 1px 0 var(--sa-rim);
+  transition: background-color 300ms var(--sa-ease);
 }
 
-.sa-seg.is-awake { fill: var(--sa-awake); }
-.sa-seg.is-rem { fill: var(--sa-rem); }
-.sa-seg.is-core { fill: var(--sa-core); }
-.sa-seg.is-deep { fill: var(--sa-deep); }
-.sa-seg.is-unspecified { fill: var(--mike-ink-3); opacity: 0.6; }
+.sa-lane.is-on { background: var(--sa-line); }
+.sa-lane svg { margin-left: -1px; }
 
-.sa-note {
-  margin: 8px 4px 0;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--mike-ink-2);
-}
-
-.sa-legend {
+.sa-lane-head {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 8px 4px 0;
-  font-size: 11px;
+  justify-content: space-between;
+  gap: 0 6px;
+  margin-bottom: 4px;
+  padding: 0 9px;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--mike-ink-2);
 }
 
-.sa-legend-bar { width: 10px; height: 10px; border-radius: 3px; background: var(--mike-accent); }
-.sa-legend-dot { width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: var(--sa-hr); }
+.sa-lane-head > span { white-space: nowrap; }
+.sa-lane-head b { color: var(--mike-ink); font-size: 13px; font-weight: 700; }
+
+.sa-seg.is-awake, .sa-band.is-awake { fill: var(--sa-awake); }
+.sa-seg.is-rem, .sa-band.is-rem { fill: var(--sa-rem); }
+.sa-seg.is-core, .sa-band.is-core { fill: var(--sa-core); }
+.sa-seg.is-deep, .sa-band.is-deep { fill: var(--sa-deep); }
+.sa-seg.is-unspecified, .sa-band.is-unspecified { fill: var(--mike-ink-3); }
+
+.sa-hr-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 14px 4px 6px; }
+.sa-unit { flex: none; font-size: 12px; font-weight: 600; color: var(--mike-ink-2); }
+
+.sa-hr-plot { display: grid; }
+.sa-hr-plot > * { grid-area: 1 / 1; min-width: 0; }
+
+.sa-screen .sa-pane .sa-hr-note {
+  align-self: center;
+  justify-self: center;
+  max-width: 270px;
+  margin: 8px 16px 14px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mike-ink-2);
+  text-wrap: balance;
+}
+
+.sa-grid { stroke: var(--sa-line); stroke-width: 1; }
+.sa-axis-label { fill: var(--mike-ink-2); font-size: 11px; font-weight: 500; }
+.sa-callout { fill: var(--mike-ink); font-size: 12px; font-weight: 700; paint-order: stroke; stroke: var(--mike-canvas); stroke-width: 3; stroke-linejoin: round; }
+.sa-hr { fill: none; stroke: var(--sa-hr); stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+.sa-hr-point { fill: var(--sa-hr); }
+.sa-low { fill: var(--mike-canvas); stroke: var(--sa-hr); stroke-width: 2.5; }
+.sa-scrub-line { stroke: var(--mike-ink); stroke-width: 1.5; opacity: 0.6; }
+.sa-scrub-dot { fill: var(--mike-ink); stroke: var(--mike-canvas); stroke-width: 2; }
+
+.sa-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 8px; padding: 0 4px; }
+.sa-screen .sa-pane .sa-caption { font-size: 12px; line-height: 16px; color: var(--mike-ink-2); }
+
+.sa-screen .sa-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mike-ink-2);
+}
+
+/* ---- Night details ---- */
+
+.sa-facts { margin: 0; }
+
+.sa-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--sa-line);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.sa-facts > div:last-child { padding-bottom: 2px; }
+.sa-facts dt { color: var(--mike-ink-2); }
+.sa-facts dd { margin: 0 0 0 auto; font-weight: 600; text-align: right; }
+
+/* ---- Last 7 nights ---- */
+
+.sa-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+
+.sa-screen .sa-week-night {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 0;
+  border-radius: 14px;
+}
+
+.sa-screen .sa-week-night[aria-pressed="true"] { background: var(--sa-line); }
+.sa-week-hours { font-size: 11px; color: var(--mike-ink-2); }
+.sa-week-track { display: flex; align-items: flex-end; width: 8px; height: 52px; overflow: hidden; border-radius: 4px; background: var(--sa-line); }
+.sa-week-bar { width: 100%; border-radius: 4px; background: var(--mike-ink-2); }
+.sa-week-night[aria-pressed="true"] .sa-week-bar { background: var(--mike-ink); }
+.sa-week-day { font-size: 11px; font-weight: 600; }
+.sa-screen .sa-pane .sa-week + .sa-caption { margin-top: 6px; }
+
+/* ---- States ---- */
+
+.sa-state { padding: 26px 20px; text-align: center; }
+.sa-screen .sa-pane .sa-state-title { margin: 0 0 6px; font-size: 18px; line-height: 24px; font-weight: 700; }
+.sa-screen .sa-pane .sa-state-text { font-size: 14px; line-height: 20px; color: var(--mike-ink-2); text-wrap: balance; }
+
+.sa-screen .sa-cta {
+  min-height: 44px;
+  margin-top: 16px;
+  padding: 0 22px;
+  border-radius: 22px;
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Still outlines of the four lanes while the night is read. */
+.sa-ghost { display: flex; flex-direction: column; gap: 5px; margin: 20px -8px -14px; }
+.sa-ghost i { height: 47px; border: 1px solid var(--sa-edge); border-radius: 14px; background: var(--sa-inner); }
 
 .sa-sr {
   position: absolute;
@@ -383,212 +461,62 @@
   border: 0;
 }
 
-/* ---- Blocks ---- */
+/* ---- Small phones and large text ---- */
 
-.sa-block { padding: 16px; }
-
-.sa-block-title {
-  margin: 0 0 12px;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: -0.005em;
+@media (max-width: 359px) {
+  .sa-sheet { padding-left: 12px; padding-right: 12px; }
+  .sa-header { margin-left: -12px; margin-right: -12px; }
+  .sa-hero { padding-left: 10px; padding-right: 10px; }
+  .sa-quiet { padding: 14px 10px; }
+  .sa-screen .sa-hero-title { font-size: 15px; }
+  .sa-readout { gap: 4px; }
+  .sa-readout b { font-size: 16px; }
+  .sa-lane-head { padding: 0 7px; font-size: 11px; }
 }
 
-.sa-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+html[data-mike-large-text] .sa-readout { display: flex; flex-wrap: wrap; justify-content: space-between; }
+
+/* ---- Motion ---- */
+
+/* After "Loading sleep…" the panes rise in; a night already in memory is simply there. */
+.sa-screen.is-arriving .sa-pane:not(.is-loading) { animation: sa-arrive 500ms var(--sa-ease) backwards; }
+.sa-screen.is-arriving .sa-details { animation-delay: 70ms; }
+.sa-screen.is-arriving .sa-week-pane { animation-delay: 140ms; }
+/* Another night crosses over calmly. The week stays where it is. */
+.sa-screen.is-changed .sa-hero,
+.sa-screen.is-changed .sa-details { animation: sa-cross 360ms var(--sa-ease) backwards; }
+
+.sa-screen:is(.is-arriving, .is-changed) .sa-wipe { animation: sa-wipe 900ms var(--sa-ease) backwards; }
+
+@keyframes sa-arrive { from { opacity: 0; transform: translateY(12px); } }
+@keyframes sa-cross { from { opacity: 0.15; } }
+@keyframes sa-wipe {
+  from { clip-path: inset(-12px 100% -12px -12px); }
+  to { clip-path: inset(-12px -12px -12px -12px); }
 }
 
-.sa-row {
-  display: grid;
-  grid-template-columns: 64px 1fr auto;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
+@media (prefers-reduced-motion: reduce) {
+  .sa-screen.is-arriving .sa-pane:not(.is-loading),
+  .sa-screen.is-changed .sa-hero,
+  .sa-screen.is-changed .sa-details { animation-name: sa-cross; animation-delay: 0ms; }
+  .sa-screen:is(.is-arriving, .is-changed) .sa-wipe { animation: none; }
+  .sa-screen button { transition-property: opacity; }
+  .sa-screen button:active:not(:disabled) { transform: none; }
+  .sa-badge-chevron,
+  .sa-lane { transition: none; }
+  .sa-why { transition-property: opacity; }
 }
 
-.sa-row-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
+/* ---- Reduce Transparency / engines without backdrop-filter: solid panes ---- */
+
+@media (prefers-reduced-transparency: reduce) {
+  .sa-screen .sa-pane {
+    background: var(--mike-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
-.sa-row-value {
-  min-width: 56px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.sa-track {
-  position: relative;
-  display: block;
-  height: 10px;
-  border-radius: 5px;
-  background: var(--sa-track);
-  overflow: hidden;
-}
-
-.sa-track.is-thin { height: 5px; border-radius: 3px; }
-
-.sa-fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-}
-
-.sa-fill.is-awake, .sa-swatch.is-awake { background: var(--sa-awake); }
-.sa-fill.is-rem, .sa-swatch.is-rem { background: var(--sa-rem); }
-.sa-fill.is-core, .sa-swatch.is-core { background: var(--sa-core); }
-.sa-fill.is-deep, .sa-swatch.is-deep { background: var(--sa-deep); }
-.sa-swatch.is-unspecified { background: var(--mike-ink-3); opacity: 0.6; }
-
-.sa-swatch {
-  display: inline-block;
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 3px;
-}
-
-.sa-rows.is-breakdown .sa-row { grid-template-columns: 74px 1fr; align-items: start; }
-
-.sa-row-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-
-.sa-row-meta {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  font-variant-numeric: tabular-nums;
-}
-
-.sa-row-meta span { font-size: 12px; color: var(--mike-ink-2); text-align: right; }
-
-.sa-facts {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 16px 0 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--sa-edge);
-}
-
-.sa-fact { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
-.sa-fact dt { color: var(--mike-ink-2); }
-.sa-fact dd { margin: 0; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
-
-.sa-counts {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--sa-edge);
-}
-
-.sa-count { display: flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--mike-ink-2); }
-.sa-count strong { font-size: 20px; color: var(--mike-ink); font-variant-numeric: tabular-nums; }
-
-/* ---- Last 7 nights ---- */
-
-.sa-week {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
-}
-
-.sa-week-night {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  margin: 0;
-  padding: 6px 0 4px;
-  border: 1px solid transparent;
-  border-radius: 14px;
-  background: transparent;
-  color: var(--mike-ink);
-  font: inherit;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.sa-week-night.is-selected { border-color: var(--sa-edge); background: var(--sa-track); }
-.sa-week-night.is-loading { opacity: 0.5; }
-
-.sa-week-track {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  width: 22px;
-  height: 84px;
-}
-
-.sa-week-bar {
-  display: block;
-  width: 100%;
-  border-radius: 6px;
-  background: var(--mike-accent);
-  opacity: 0.55;
-}
-
-.sa-week-night.is-selected .sa-week-bar { opacity: 1; }
-
-.sa-week-dot {
-  position: absolute;
-  left: 50%;
-  width: 9px;
-  height: 9px;
-  margin: 0 0 -4.5px -4.5px;
-  border-radius: 50%;
-  background: var(--sa-hr);
-  box-shadow: 0 0 0 2px var(--sa-halo);
-}
-
-.sa-week-hours { font-size: 10px; font-variant-numeric: tabular-nums; color: var(--mike-ink-2); white-space: nowrap; }
-.sa-week-day { font-size: 11px; font-weight: 600; }
-
-/* ---- States ---- */
-
-.sa-state { padding: 22px 20px; text-align: center; }
-.sa-state-title { margin: 0 0 6px; font-size: 18px; font-weight: 700; }
-.sa-state-text { margin: 0; font-size: 14px; line-height: 1.45; color: var(--mike-ink-2); }
-
-.sa-cta {
-  margin: 16px auto 0;
-  min-height: 44px;
-  padding: 0 22px;
-  border: 0;
-  border-radius: 22px;
-  background: var(--mike-cta);
-  color: var(--mike-on-cta);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 650;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* ---- Arriving after "Loading sleep…" ---- */
-
-.sa-hr-slot { display: flex; flex-direction: column; gap: 12px; }
-
-.sa-screen.is-arriving .sa-summary,
-.sa-screen.is-arriving .sa-stages,
-.sa-screen.is-arriving .sa-hr-slot,
-.sa-screen.is-arriving .sa-block,
-.sa-screen.is-arriving .sa-week-bar,
-.sa-screen.is-arriving .sa-week-dot {
-  animation: sa-arrive 240ms cubic-bezier(0.65, 0, 0.35, 1) backwards;
-}
-
-@keyframes sa-arrive {
-  from { opacity: 0; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sa-screen .sa-pane { background: var(--mike-surface); }
 }

@@ -262,19 +262,10 @@
   --cb-down: var(--mike-fat);
 }
 
-:root[data-skin="bone-mono"] .sa-screen {
-  --sa-track: var(--mike-track);
-  --sa-grid: var(--mike-rule);
-  --sa-lane: var(--mike-sunken);
-  --sa-step: var(--mike-ink-3);
-  --sa-halo: var(--mike-surface);
-}
-
 :root[data-skin="bone-mono"] .phone-shell .chart-bento-card,
 :root[data-skin="bone-mono"] .phone-shell .phone-trend-charts > .mike-trend,
 :root[data-skin="bone-mono"] .chart-detail-card,
-:root[data-skin="bone-mono"] .mike-trend-insights__card,
-:root[data-skin="bone-mono"] .sa-card {
+:root[data-skin="bone-mono"] .mike-trend-insights__card {
   border: 1px solid var(--mike-rule);
   border-radius: 20px;
   background: var(--mike-surface);
@@ -284,8 +275,7 @@
 }
 
 :root[data-skin="bone-mono"] .phone-shell .chart-bento-card::before,
-:root[data-skin="bone-mono"] .chart-detail-card::before,
-:root[data-skin="bone-mono"] .sa-card::before {
+:root[data-skin="bone-mono"] .chart-detail-card::before {
   content: none;
 }
 

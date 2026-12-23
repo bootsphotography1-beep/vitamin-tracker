@@ -56,50 +56,59 @@ const q = (host: HTMLElement, id: string) => host.querySelector<HTMLElement>(`[d
 describe("SleepAnalysisScreen: full night", () => {
   const markup = html(props({}));
 
-  it("shows the summary row", () => {
-    expect(markup).toContain("Asleep");
-    expect(markup).toContain("8h 23m"); // 502.5 min rounds up
-    expect(markup).toContain("8h 55m");
-    expect(markup).toContain("94% efficient");
-    expect(markup).not.toContain("94% efficiency");
-    expect(markup).toContain(`${clockLabel(X.startMs)} – ${clockLabel(X.endMs)}`);
+  it("shows effectiveness instead of the three old top cards", () => {
+    expect(markup).toContain('data-testid="sa-badge"');
+    expect(markup).toContain("<b>94%</b> Good");
+    // Asleep and in-bed time live in the explanation.
+    expect(markup).toContain("8h\u00a023m asleep of 8h\u00a055m"); // 502.5 min rounds up
+    expect(markup).not.toContain('data-testid="sa-summary"');
+    expect(markup).not.toContain("94% efficient");
+    expect(markup).not.toContain("Bed–Wake");
   });
 
-  it("draws the stages-only card and no heart-rate line, axis or scrub", () => {
-    expect(markup).toContain('data-testid="sa-stages-button"');
-    expect(markup).toContain("Stages");
-    expect(markup).toContain("Full night");
-    expect(markup).toContain("Awake");
-    expect(markup).toContain("REM");
+  it("draws the four lanes with their time, share of the night and average, over the heart rate", () => {
+    const host = mount(props({}));
+    const lane = (stage: string) => q(host, `sa-lane-${stage}`)!.querySelector(".sa-lane-head")!.textContent;
+    expect(lane("awake")).toBe("Awake 33m · 6%avg 70 bpm");
+    expect(lane("rem")).toBe("REM 2h 20m · 26%avg 64 bpm");
+    expect(lane("core")).toBe("Core 4h 13m · 47%avg 59 bpm");
+    expect(lane("deep")).toBe("Deep 1h 50m · 21%avg 53 bpm");
     expect((markup.match(/data-stage="(awake|rem|core|deep)"/g) ?? []).length).toBeGreaterThan(10);
-    expect(markup).toContain("1h 50m"); // Deep
-    expect(markup).toContain("2h 20m"); // REM
-    expect(markup).not.toContain('data-testid="sa-hr-line"');
-    expect(markup).not.toContain('data-testid="sa-surface"');
-    expect(markup).not.toContain('role="slider"');
-    expect(markup).not.toContain('data-testid="sa-readout"');
+    expect(markup).toContain("Heart rate through stages");
+    expect(markup).toContain('data-testid="sa-hr-line"');
+    expect(markup).toContain('role="slider"');
+    expect(markup).toContain("Full night");
   });
 
-  it("lists heart rate by stage, the lowest reading and the asleep average", () => {
-    expect(markup).toContain("Heart rate × stage");
-    expect(markup).toContain("53 bpm"); // deep 53.4
-    expect(markup).toContain("64 bpm"); // rem 64.4
-    expect(markup).toContain("70 bpm"); // awake
-    expect(markup).toContain(`52 bpm at ${clockLabel(X.lowest.ms)} (Deep)`);
-    expect(markup).toContain("59 bpm"); // average while asleep 58.9
-    expect(markup).toContain("54 bpm"); // resting
+  it("has none of the old cards", () => {
+    for (const gone of ["Heart rate × stage", "Stage breakdown", 'data-testid="sa-stages-button"', 'data-testid="sa-breakdown"']) {
+      expect(markup).not.toContain(gone);
+    }
   });
 
-  it("shows the stage breakdown with REM cycles and awakenings", () => {
-    expect(markup).toContain("Stage breakdown");
-    expect(markup).toMatch(/<strong>4<\/strong><span>REM cycles<\/span>/);
-    expect(markup).toMatch(/<strong>4<\/strong><span>awakenings<\/span>/);
+  it("lists the night's details", () => {
+    const host = mount(props({}));
+    const row = (id: string) => q(host, id)!.textContent;
+    expect(row("sa-rem-cycles")).toBe("REM cycles4");
+    expect(row("sa-awakenings")).toBe("Awakenings4");
+    expect(row("sa-lowest")).toBe(`Lowest heart rate52 bpm at ${clockLabel(X.lowest.ms)}`);
+    expect(row("sa-asleep-avg")).toBe("Average while asleep59 bpm");
+    expect(row("sa-resting")).toBe("Resting (Apple Health)54 bpm");
   });
 
   it("shows seven nights and no future night", () => {
     expect((markup.match(/data-testid="sa-week-night-/g) ?? []).length).toBe(7);
     expect(markup).toMatch(/aria-label="Next night"[^>]*disabled|disabled=""[^>]*aria-label="Next night"/);
     expect(markup).toContain("Last night");
+    expect(markup).toContain("Hours asleep");
+  });
+
+  it("renders without a duplicate key warning, also after changing night", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mount(props({}));
+    act(() => mounted!.root.render(createElement(SleepAnalysisScreen, props({ date: "2026-12-04" }))));
+    expect(error.mock.calls.filter((c) => String(c[0]).includes("same key"))).toEqual([]);
+    error.mockRestore();
   });
 });
 
@@ -107,7 +116,7 @@ describe("SleepAnalysisScreen: empty states", () => {
   it("not connected offers Connect Apple Health", () => {
     const m = html(props({ night: FIXTURE_NOT_CONNECTED }));
     expect(m).toContain("Connect Apple Health");
-    expect(m).not.toContain("Stage breakdown");
+    expect(m).not.toContain("Night details");
   });
 
   it("the CTA calls the injected callback", () => {
@@ -121,8 +130,8 @@ describe("SleepAnalysisScreen: empty states", () => {
     const m = html(props({ night: FIXTURE_NO_HR }));
     expect(m).toContain("Heart rate during sleep needs an Apple Watch worn to bed.");
     expect(m).not.toContain('data-testid="sa-hr-line"');
-    expect(m).not.toContain("Heart rate × stage");
-    expect(m).toContain("Stage breakdown");
+    expect(m).not.toContain('data-testid="sa-lowest"');
+    expect(m).toContain("Night details");
     expect(m).toContain('data-stage="deep"');
   });
 
@@ -142,17 +151,17 @@ describe("SleepAnalysisScreen: empty states", () => {
     await act(async () => {
       for (let i = 0; i < 5; i += 1) await Promise.resolve();
     });
-    expect(q(host, "sa-summary")).not.toBeNull();
+    expect(q(host, "sa-hero")).not.toBeNull();
     expect(q(host, "sa-no-hr-note")).toBeNull();
     expect(q(host, "sa-hr-card")).not.toBeNull();
     expect(q(host, "sa-lowest")!.textContent).toContain("52 bpm");
-    expect(q(host, "sa-lowest")!.textContent).toContain("Deep");
+    expect(q(host, "sa-readout-stage")!.textContent).toBe("Deep"); // the line starts on the lowest reading
   });
 
   it("no sleep says so", () => {
     const m = html(props({ night: FIXTURE_NO_SLEEP }));
     expect(m).toContain("No sleep recorded for this night.");
-    expect(m).not.toContain("Stage breakdown");
+    expect(m).not.toContain("Night details");
   });
 
   it("shows loading until an injected loader resolves, then the night", async () => {
@@ -163,7 +172,7 @@ describe("SleepAnalysisScreen: empty states", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(q(host, "sa-summary")).not.toBeNull();
+    expect(q(host, "sa-hero")).not.toBeNull();
     // The selected night and the seven-night window, each loaded once.
     expect(loadNight).toHaveBeenCalledTimes(7);
   });
@@ -182,9 +191,9 @@ describe("SleepAnalysisScreen: interaction", () => {
     expect(onChangeNight.mock.calls).toEqual([["2026-12-04"], ["2026-12-03"]]);
   });
 
-  it("the whole stages card opens the landscape view, which closes back to the page", async () => {
+  it("Full night opens the landscape view, which closes back to the page", async () => {
     const host = mount(props({}));
-    const card = q(host, "sa-stages-button")!;
+    const card = q(host, "sa-full-night")!;
     expect(card.tagName).toBe("BUTTON");
     act(() => card.click());
 

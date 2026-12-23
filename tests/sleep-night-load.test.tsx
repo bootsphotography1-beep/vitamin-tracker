@@ -69,8 +69,8 @@ describe("Sleep Details first content", () => {
       loadNight: nights.load("a"), peekNight: nights.peek("a"),
     })));
     await tick();
-    expect(host.querySelector('[data-testid="sa-summary"]')).not.toBeNull();
-    // The heart-rate card holds its place; nothing claims there is no heart rate yet.
+    expect(host.querySelector('[data-testid="sa-hero"]')).not.toBeNull();
+    // The heart-rate area holds its place; nothing claims there is no heart rate yet.
     expect(host.querySelector('[data-testid="sa-hr-card"]')?.getAttribute("aria-busy")).toBe("true");
     expect(host.querySelector('[data-testid="sa-no-hr-note"]')).toBeNull();
     await act(async () => { hr.resolve(heartRate(today)); });

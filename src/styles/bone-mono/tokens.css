@@ -63,7 +63,6 @@
   --cb-glow-green: transparent;
   --cb-up: var(--mike-accent-text);
   --cb-down: var(--mike-fat);
-  --sa-sheen: none;
 
   /* Motion, distilled from the owner's Marked "Animations" saves. */
   --bm-ease-out: cubic-bezier(0.22, 1, 0.36, 1);   /* settle: card reveal, pill travel */
