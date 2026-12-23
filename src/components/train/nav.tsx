@@ -13,6 +13,9 @@ export type TrainRoute =
   /** Weekly stats; `week` is the Monday (YYYY-MM-DD), default this week. */
   | { name: "stats"; week?: string }
   | { name: "history" }
+  | { name: "muscles" }
+  /** Bring workouts over from another app. */
+  | { name: "import" }
   | { name: "session"; id: string }
   /** Edit a finished session (past-session menu, "Edit workout"). */
   | { name: "edit-session"; id: string }
@@ -28,6 +31,8 @@ export interface TrainNav {
   back: () => void;
   /** Replace the current page (e.g. after Save on a new plan). */
   replace: (route: TrainRoute) => void;
+  /** Where the first page goes back to, when that is not Train. */
+  backLabel?: string;
   /** Back to the Train hub. */
   home: () => void;
 }

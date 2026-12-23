@@ -147,7 +147,7 @@ for (const [width, height, dark] of [[320, 568, false], [390, 844, true]] as con
     await expect(page.locator(".tr-completion")).not.toContainText("1 min");
     await checkLayout(page, width + "-complete");
     await page.locator(".tr-completion").getByRole("button", { name:"Close", exact:true }).click();
-    await page.getByRole("button", { name:"Past lifts", exact:true }).first().click();
+    await page.getByRole("button", { name:"Workout history", exact:true }).first().click();
     await expect(page.getByText("Quick log", { exact:true }).first()).toBeVisible();
     await checkLayout(page, width + "-history");
     await page.reload();
@@ -258,7 +258,7 @@ test("a heart rate recovery logs once, starts rest and supports Undo", async ({ 
   await expect(page.locator(".tr-completion")).toBeVisible();
 });
 
-test("Start workout connects Apple Watch and logs heart rate recovery on an added exercise", async ({ page }) => {
+test("Empty workout connects Apple Watch and logs heart rate recovery on an added exercise", async ({ page }) => {
   await seed(page, 390, 844);
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await page.evaluate(() => {
@@ -282,7 +282,7 @@ test("Start workout connects Apple Watch and logs heart rate recovery on an adde
   await page.getByRole("switch", { name: "Detect sets from heart rate" }).click();
   await page.getByRole("radio", { name: "Apple Watch" }).click();
   await page.locator(".tr-detail-back").click();
-  await button("Start workout").click();
+  await button("Empty workout").click();
   await expect(page.locator(".tr-hr-status")).toHaveText("Waiting for Apple Watch");
   await page.getByTestId("workout-add-exercise").click();
   await page.getByPlaceholder("Search exercises").fill("bench press");

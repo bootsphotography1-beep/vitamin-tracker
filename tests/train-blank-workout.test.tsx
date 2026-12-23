@@ -62,7 +62,7 @@ function buttonByText(root: ParentNode, text: string): HTMLButtonElement | undef
   return [...root.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === text);
 }
 
-/** The hub's day label for today's program day, as the plans card and its start button show it. */
+/** The hub's day label for today's program day, as the start card and its button show it. */
 function todaysName(): string {
   const program = plans.find(p => p.id === initialTraining().planId) ?? plans[3];
   const day = program.days[initialTraining().day] ?? program.days[0];
@@ -72,12 +72,12 @@ function todaysName(): string {
 describe("Train blank workout", () => {
   afterEach(() => { document.body.innerHTML = ""; });
 
-  it("Start workout opens a completely blank draft", async () => {
+  it("Empty workout opens a completely blank draft", async () => {
     const view = renderTrain();
     try {
       await flush();
       const startBefore = view.data().planId;
-      act(() => { buttonByText(view.host, "Start workout")!.click(); });
+      act(() => { buttonByText(view.host, "Empty workout")!.click(); });
       await flush();
 
       const draft = view.data().draft;
@@ -92,15 +92,15 @@ describe("Train blank workout", () => {
       // A blank workout leaves the program the person is on unchanged.
       expect(view.data().planId).toBe(startBefore);
 
-      // One workout at a time: Resume replaces Start, and the plan start goes while it is under way.
+      // One workout at a time: Resume replaces both ways to start while it is under way.
       expect(buttonByText(view.host, "Resume workout")).toBeTruthy();
-      expect(buttonByText(view.host, "Start workout")).toBeUndefined();
+      expect(buttonByText(view.host, "Empty workout")).toBeUndefined();
       expect(buttonByText(view.host, "Start " + todaysName())).toBeUndefined();
       expect(buttonByText(view.host, "Just log a workout")).toBeUndefined();
     } finally { view.unmount(); }
   });
 
-  it("Start Day A on the plans card loads today's program day with empty rows and hints", async () => {
+  it("Start Day A, the main button, loads today's program day with empty rows and hints", async () => {
     const view = renderTrain();
     try {
       await flush();
@@ -129,11 +129,11 @@ describe("Train blank workout", () => {
     } finally { view.unmount(); }
   });
 
-  it("the plans card still opens Plans & programs from its name", async () => {
+  it("Plans & programs opens from the start card", async () => {
     const view = renderTrain();
     try {
       await flush();
-      const open = view.host.querySelector<HTMLButtonElement>(".tr-plan-open");
+      const open = buttonByText(view.host, "Plans & programs");
       expect(open).toBeTruthy();
       act(() => { open!.click(); });
       await flush();

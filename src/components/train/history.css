@@ -87,3 +87,9 @@
 /* Volume reads right-aligned, like the frame (09). */
 .tr-hist-trow > :last-child { justify-self: end; }
 .tr-hist-meta > span { white-space: nowrap; }
+
+/* Switching the source swaps the list with one short rise, never a cut. */
+.tr-hist-list { animation: tr-hist-list 260ms cubic-bezier(.65,0,.35,1) both; }
+@keyframes tr-hist-list { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.tr .tr-hist-import { min-height: 48px; margin-top: 4px; color: var(--tr-muted); font-size: 15px; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .tr-hist-list { animation: tr-fade 150ms linear both; } }

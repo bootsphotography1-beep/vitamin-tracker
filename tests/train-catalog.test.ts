@@ -73,9 +73,8 @@ const ALL_LOAD_KINDS: LoadKind[] = [
 const ALL_DIFFICULTIES: Difficulty[] = ["beginner", "intermediate", "advanced"];
 
 describe("train exercise catalogue", () => {
-  it("bundles roughly 100 unique lifts with required stable ids and null media", () => {
-    expect(exercises.length).toBeGreaterThanOrEqual(90);
-    expect(exercises.length).toBeLessThanOrEqual(115);
+  it("bundles the expanded catalog of unique lifts with required stable ids and null media", () => {
+    expect(exercises.length).toBeGreaterThanOrEqual(151);
 
     const ids = new Set<string>();
     const names = new Set<string>();

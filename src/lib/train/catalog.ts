@@ -1,4 +1,5 @@
 import type { Exercise, Program } from "./types";
+import { additionalExercises } from "./additionalExercises";
 
 export const exercises: Exercise[] = [
   /* ── Squat ──────────────────────────────────────────────────────────── */
@@ -1736,6 +1737,7 @@ export const exercises: Exercise[] = [
     ],
     media: null,
   },
+  ...additionalExercises,
 ];
 
 export const programs: Program[] = [

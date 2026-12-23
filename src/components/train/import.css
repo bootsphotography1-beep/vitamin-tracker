@@ -1,0 +1,49 @@
+/* Import workouts: app, steps, what was found, done. Each step slides the way it goes. */
+.tr-import-step { animation: tr-import-in 300ms cubic-bezier(.65,0,.35,1) both; }
+.tr-import-step[data-forward=false] { animation-name: tr-import-back; }
+@keyframes tr-import-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes tr-import-back { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+.tr-import h1 { margin: 4px 0 0; }
+.tr-import h2 { margin: 26px 0 0; font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
+.tr-import section > p { margin: 4px 0 0; color: var(--tr-muted); font-size: 14px; line-height: 1.45; }
+.tr-import .tr-pilltabs { margin: 16px 0 0; }
+.tr-import .tr-pilltabs > button { flex: 1 1 0; }
+
+.tr .tr-import-apps { margin-top: 20px; padding: 4px 16px; }
+.tr .tr-import-apps button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 64px; font-size: 18px; font-weight: 650; letter-spacing: -.02em; text-align: left; border-radius: 0; }
+.tr .tr-import-apps button + button { border-top: 1px solid var(--tr-line); }
+.tr-import-apps svg { color: var(--tr-faint); }
+
+.tr .tr-import-steps { list-style: none; margin: 16px 0 20px; padding: 8px 16px; }
+.tr-import-steps li { display: flex; align-items: flex-start; gap: 14px; padding: 14px 0; animation: tr-hist-list 280ms cubic-bezier(.65,0,.35,1) both; }
+.tr-import-steps li > span { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--hd-raised, var(--tr-field)); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tr .tr-import-steps p { margin: 2px 0 0; color: var(--tr-ink); font-size: 16px; line-height: 1.4; }
+.tr-import-steps b { font-weight: 700; }
+.tr .tr-import-error { padding: 0 2px 16px; color: var(--tr-red); font-size: 15px; line-height: 1.45; }
+
+.tr-import-counts { display: flex; gap: 28px; margin-top: 18px; }
+.tr-import-counts strong { display: block; font-size: 30px; font-weight: 800; letter-spacing: -.045em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tr-import-unit { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; font-size: 16px; font-weight: 600; }
+.tr-import-unit .tr-pilltabs { flex: none; margin: 0; }
+.tr-import-unit .tr-pilltabs > button { min-width: 60px; }
+.tr .tr-import-lifts { list-style: none; margin: 12px 0 0; padding: 4px 16px; }
+.tr-import-lifts li { display: flex; align-items: center; gap: 12px; min-height: 52px; font-size: 16px; font-weight: 550; }
+.tr-import-lifts li > span:not(.tr-thumb) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tr-import-lifts button { min-height: 44px; min-width: 44px; justify-content: flex-end; font-size: 15px; }
+.tr .tr-import-lifts small { flex: none; font-size: 14px; }
+.tr .tr-import-lifts-more { margin-top: 8px; }
+.tr .tr-import-quiet { width: 100%; min-height: 48px; color: var(--tr-muted); font-size: 15px; font-weight: 600; }
+.tr .tr-import-match { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.tr-import-match button { min-height: 44px; }
+.tr .tr-import-skipped { margin: 18px 0 0; color: var(--tr-muted); font-size: 14px; line-height: 1.45; }
+.tr .tr-import-other { margin-top: 22px; }
+
+.tr-import-done { display: flex; flex-direction: column; align-items: center; padding-top: 72px; text-align: center; }
+.tr-import-done p { margin: 8px 0 28px; color: var(--tr-muted); font-size: 16px; line-height: 1.45; }
+.tr-import-tick { display: grid; place-items: center; width: 84px; height: 84px; margin-bottom: 22px; border-radius: 50%; background: var(--tr-green); color: var(--tr-bg); animation: tr-import-tick 420ms cubic-bezier(.65,0,.35,1) both; }
+.tr-import-tick path { stroke-dasharray: 25; animation: wl-check 360ms cubic-bezier(.65,0,.35,1) 260ms both; }
+@keyframes tr-import-tick { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .tr-import-step, .tr-import-steps li, .tr-import-tick { animation: tr-fade 150ms linear both; }
+  .tr-import-tick path { animation: none; }
+}

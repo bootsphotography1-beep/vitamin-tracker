@@ -17,6 +17,9 @@ import { loadProfile } from "../../lib/nutrientReference";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { MuscleInspector } from "./MuscleInspector";
 import { PillTabs } from "./PillTabs";
+import { Icon } from "../ui/Icon";
+import { useTrainNav } from "./nav";
+import { useTraining } from "./TrainingContext";
 import { FIGURE_H, FIGURE_W, figureBodyFor, figureShapes, type FigureBody } from "./muscleFigure";
 import "./muscle-map.css";
 
@@ -58,6 +61,25 @@ function useFigureBody(): FigureBody {
   return body;
 }
 
+/** The figures mount once the tab switch has settled (idle, or after 600 ms),
+ *  so a few hundred SVG paths never land in the frames that move the dock. */
+function useIdleReady(): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    let idle: number | undefined;
+    let timer: number | undefined;
+    const go = () => setReady(true);
+    if (w.requestIdleCallback) idle = w.requestIdleCallback(go, { timeout: 600 });
+    else timer = window.setTimeout(go, 480);
+    return () => {
+      if (idle != null) w.cancelIdleCallback?.(idle);
+      if (timer != null) window.clearTimeout(timer);
+    };
+  }, []);
+  return ready;
+}
+
 export function MuscleMapCard({ sessions, today }: { sessions: readonly WorkoutSession[]; today: string }) {
   const t = useT();
   const body = useFigureBody();
@@ -92,21 +114,7 @@ export function MuscleMapCard({ sessions, today }: { sessions: readonly WorkoutS
     setSelected((current) => (current === muscle ? null : muscle));
   }, []);
   const host = useRef<HTMLElement>(null);
-  /** The figures mount once the tab switch has settled (idle, or after 600 ms),
-   *  so a few hundred SVG paths never land in the frames that move the dock. */
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
-    let idle: number | undefined;
-    let timer: number | undefined;
-    const go = () => setReady(true);
-    if (w.requestIdleCallback) idle = w.requestIdleCallback(go, { timeout: 600 });
-    else timer = window.setTimeout(go, 480);
-    return () => {
-      if (idle != null) w.cancelIdleCallback?.(idle);
-      if (timer != null) window.clearTimeout(timer);
-    };
-  }, []);
+  const ready = useIdleReady();
   /** The muscles stay grey until the card is on screen, then fill in. */
   const [shown, setShown] = useState(false);
   useEffect(() => {
@@ -180,6 +188,42 @@ export function MuscleMapCard({ sessions, today }: { sessions: readonly WorkoutS
       </p>
     </section>
   );
+}
+
+/** The hub's small map: the week's figures and the muscles that worked most. Opens the full map. */
+export function WeekMuscles({ sessions, onOpen }: { sessions: readonly WorkoutSession[]; onOpen: () => void }) {
+  const t = useT();
+  const body = useFigureBody();
+  const reduced = useReducedMotion();
+  const ready = useIdleReady();
+  const data = useMemo(() => muscleMap(sessions, "week"), [sessions]);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!ready) return undefined;
+    let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => setShown(true)); });
+    return () => cancelAnimationFrame(raf);
+  }, [ready]);
+  return <button type="button" className="tr-week-muscles tr-mmap" data-testid="train-week-muscles" onClick={onOpen} aria-label={t("Muscle map")}>
+    {ready ? <MuscleFigures data={shown ? data : UNWORKED} body={body} reduced={reduced}/>
+      : <span className="tr-mmap-figures tr-mmap-figures-pending" aria-hidden="true"/>}
+    <span className="tr-week-top">{data.ranking.length
+      ? data.ranking.slice(0, 4).map(m => <span key={m}><span>{muscleName(m)}</span><small>{formatFocusSets(data.muscles[m]!.sets)}</small></span>)
+      : <small>{t("Finish a workout and the muscles it worked light up here.")}</small>}</span>
+  </button>;
+}
+
+/** The full map on its own page, from the hub's small one. */
+export function MusclesPage() {
+  const t = useT();
+  const { data, today } = useTraining();
+  const { back } = useTrainNav();
+  return <div className="tr tr-page tr-history tr-muscles-page">
+    <header className="tr-hist-head">
+      <button type="button" className="tr-hist-back" onClick={() => back()}><Icon name="chevronLeft" size={20}/> {t("Train")}</button>
+      <h1>{t("Muscle map")}</h1>
+    </header>
+    <div className="tr-scroll"><MuscleMapCard sessions={data.sessions} today={today}/></div>
+  </div>;
 }
 
 /** Front and back figures for a map. Also used on the workout summary.
