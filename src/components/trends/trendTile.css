@@ -27,8 +27,9 @@
 }
 .tt-tile:active { scale: 0.965; }
 .tt-tile:focus-visible { outline: 2px solid var(--mike-focus, var(--mike-accent)); outline-offset: 2px; }
-/* The card is out: it carries the square's face, so the square itself stays blank until it lands. */
+/* The card is out, so the square is blank. It is back the moment the card starts to leave, so the close ends on it. */
 .tt-tile[data-away] { visibility: hidden; }
+.tt-tile[data-away="late"] { transition: scale 200ms var(--tt-ease), visibility 0s linear 160ms; }
 
 .tt-face { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; height: 100%; padding: 14px; }
 .tt-title { flex: none; font-size: 15px; line-height: 20px; font-weight: 650; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -48,7 +49,7 @@
 
 /* ---- The frosted glass ---- */
 .tt-overlay.tt-overlay { position: fixed; inset: 0; z-index: 74; display: block; margin: 0; padding: 0; color: var(--mike-ink); }
-.tt-overlay[data-phase="closing"] { pointer-events: none; }
+.tt-overlay[data-phase="closing"], .tt-overlay[data-phase="closing"] .tt-card { pointer-events: none; }
 .tt-glass {
   position: absolute; inset: 0; touch-action: none;
   /* Foggy, not covered: the page's shapes and colours stay readable as soft light behind the card. */
@@ -75,7 +76,7 @@
 .tt-overlay[data-pose="open"] .tt-card {
   transform: translate3d(0, var(--tt-y, 0), 0);
   clip-path: inset(0 0 0 0 round var(--tt-card-radius));
-  transition-duration: var(--tt-open);
+  transition: transform var(--tt-open) var(--tt-ease), clip-path var(--tt-open) var(--tt-ease), opacity 160ms var(--tt-ease);
 }
 .tt-overlay[data-phase="start"] :is(.tt-card, .tt-glass, .tt-head.tt-head h2, .tt-close, .tt-scroll, .tt-ghost) { transition: none; }
 
@@ -86,7 +87,7 @@
   min-width: 0; margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.03em;
   transform-origin: 0 0; transform: translate(-6px, -4px) scale(0.68); transition: transform var(--tt-close) var(--tt-ease);
 }
-.tt-overlay[data-pose="open"] .tt-head.tt-head h2 { transform: none; transition-duration: var(--tt-open); }
+.tt-overlay[data-pose="open"] .tt-head.tt-head h2 { transform: none; transition: transform var(--tt-open) var(--tt-ease), opacity 160ms var(--tt-ease); }
 .tt-close {
   position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%;
   background: var(--hd-raised, var(--mike-sunken)); color: var(--mike-ink-2); cursor: pointer; -webkit-tap-highlight-color: transparent;
@@ -99,15 +100,33 @@
 
 .tt-scroll {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none;
-  padding: 2px 20px 20px; opacity: 0; transition: opacity 180ms var(--tt-ease);
+  padding: 2px 0 20px; opacity: 0; transition: opacity 180ms var(--tt-ease);
 }
 .tt-scroll::-webkit-scrollbar { display: none; }
+/* A chart's dot rides on a full-width layer moved by transform; unclipped, that lets the card scroll sideways. */
+.tt-clip { min-width: 0; padding-inline: 20px; overflow-x: clip; }
 .tt-overlay[data-pose="open"] .tt-scroll { opacity: 1; transition: opacity 300ms var(--tt-ease) 130ms; }
 
 /* The square's face, riding on the card's corner until the full content has taken over. */
 .tt-ghost { position: absolute; top: 0; left: 0; width: var(--tt-face-w); height: var(--tt-face-h); pointer-events: none; opacity: 1; transition: opacity 240ms var(--tt-ease) 110ms; }
 .tt-overlay[data-pose="open"] .tt-ghost { opacity: 0; transition: opacity 200ms var(--tt-ease); }
-.tt-ghost .tt-title { visibility: hidden; }
+.tt-grid.tt-grid--ghost { display: contents; }
+.tt-ghost[data-done] { visibility: hidden; }
+/* Opening, the card's own title stands in for the square's. */
+.tt-overlay:not([data-phase="closing"]) .tt-ghost .tt-title { visibility: hidden; }
+
+/* ---- Closing ----
+ * The card's content crossfades into the square's face, then the card itself fades once its window is nearly
+ * home on the real square under it. The glass clears a little early so the square comes through sharp.
+ * Everything is gone by --tt-close. */
+.tt-overlay[data-phase="closing"] .tt-glass { transition: opacity 300ms var(--tt-ease); }
+.tt-overlay[data-phase="closing"] .tt-card {
+  opacity: 0;
+  transition: transform var(--tt-close) var(--tt-ease), clip-path var(--tt-close) var(--tt-ease), opacity 100ms var(--tt-ease) 280ms;
+}
+.tt-overlay[data-phase="closing"] .tt-head.tt-head h2 { opacity: 0; transition: transform var(--tt-close) var(--tt-ease), opacity 160ms var(--tt-ease); }
+.tt-overlay[data-phase="closing"] .tt-scroll { opacity: 0; transition: opacity 200ms var(--tt-ease); }
+.tt-overlay[data-phase="closing"] .tt-ghost { opacity: 1; border-radius: var(--tt-radius); box-shadow: inset 0 0 0 1px var(--tt-edge); transition: opacity 200ms var(--tt-ease) 50ms; }
 
 /* ---- Inside a card ---- */
 .tt-stack { display: grid; gap: 16px; min-width: 0; }
@@ -133,11 +152,14 @@
 @media (prefers-reduced-motion: reduce) {
   .tt-overlay .tt-card, .tt-overlay[data-pose="open"] .tt-card { transform: translate3d(0, var(--tt-y, 0), 0); clip-path: none; opacity: 0; transition: opacity 120ms linear; }
   .tt-overlay[data-pose="open"] .tt-card { opacity: 1; }
+  .tt-overlay[data-phase="closing"] .tt-card { opacity: 0; transition: opacity 120ms linear; }
+  .tt-overlay[data-phase="closing"] :is(.tt-head.tt-head h2, .tt-scroll, .tt-glass) { transition: opacity 120ms linear; }
+  .tt-overlay[data-phase="closing"] :is(.tt-head.tt-head h2, .tt-scroll) { opacity: 1; }
   .tt-overlay .tt-head.tt-head h2 { transform: none; transition: none; }
   .tt-overlay .tt-close, .tt-overlay[data-pose="open"] .tt-close { scale: 1; opacity: 1; transition: none; }
   .tt-overlay .tt-scroll, .tt-overlay[data-pose="open"] .tt-scroll { opacity: 1; transition: none; }
   .tt-overlay .tt-ghost { display: none; }
   .tt-overlay .tt-glass, .tt-overlay[data-pose="open"] .tt-glass { transition: opacity 120ms linear; }
-  .tt-tile[data-away] { visibility: visible; }
+  .tt-tile[data-away] { visibility: visible; transition: none; }
   .tt-tile, .tt-link { transition: none; }
 }

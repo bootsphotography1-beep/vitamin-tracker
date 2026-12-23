@@ -47,10 +47,14 @@ describe("a Trends square", () => {
     expect(document.querySelector('[role="dialog"][aria-label="Sleep"]')).toBe(document.activeElement);
     expect(byId("tile-overlay")!.dataset.pose).toBe("open");
     expect(shell.hasAttribute("inert")).toBe(true);
-    // The square's copy that travels with the card is gone once it has landed.
-    expect(document.querySelectorAll(".tt-ghost")).toHaveLength(0);
+    // The square's copy that travels with the card is put away once it has landed, and the square is blank.
+    expect(document.querySelector(".tt-ghost")!.hasAttribute("data-done")).toBe(true);
+    expect(byId("tile")!.dataset.away).toBe("now");
     click(button("Close"));
     expect(byId("tile-overlay")!.dataset.phase).toBe("closing");
+    // Closing: the real square is back under the card, and its face crossfades in on the card.
+    expect(byId("tile")!.hasAttribute("data-away")).toBe(false);
+    expect(document.querySelector(".tt-ghost")!.hasAttribute("data-done")).toBe(false);
     expect(shell.hasAttribute("inert")).toBe(false);
     settle();
     expect(byId("tile-overlay")).toBeNull();
@@ -74,6 +78,7 @@ describe("a Trends square", () => {
     act(() => { vi.advanceTimersByTime(120); });
     click(byId("tile")!); settle();
     expect(byId("tile-overlay")!.dataset.phase).toBe("open");
+    expect(byId("tile")!.dataset.away).toBe("late");
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
@@ -85,6 +90,43 @@ describe("a Trends square", () => {
     document.body.classList.add("mike-pushed-page");
     key({ key: "Escape" }); settle();
     expect(byId("tile-overlay")!.dataset.pose).toBe("open");
+  });
+
+  const touch = (type: string, x: number, y: number, at: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, { touches: { value: type === "touchend" ? [] : [{ clientX: x, clientY: y }] }, timeStamp: { value: at } });
+    act(() => { byId("tile-expanded")!.dispatchEvent(event); });
+    return event;
+  };
+  const drag = (dx: number, dy: number, ms = 400) => {
+    touch("touchstart", 100, 100, 0);
+    const move = touch("touchmove", 100 + dx, 100 + dy, ms);
+    touch("touchend", 0, 0, ms);
+    return move;
+  };
+
+  it("closes on a swipe down, and springs back from a short one", () => {
+    show(); open();
+    drag(0, 30);
+    expect(byId("tile-overlay")!.dataset.phase).toBe("open");
+    expect(byId("tile-expanded")!.style.transform).toBe("");
+    drag(0, 160);
+    expect(byId("tile-overlay")!.dataset.phase).toBe("closing");
+    settle();
+    expect(byId("tile-overlay")).toBeNull();
+  });
+
+  it("leaves a sideways drag and a scrolled card alone", () => {
+    show(); open();
+    expect(drag(160, 40).defaultPrevented).toBe(false);
+    document.querySelector(".tt-scroll")!.scrollTop = 40;
+    const start = new Event("touchstart", { bubbles: true });
+    Object.defineProperty(start, "touches", { value: [{ clientX: 100, clientY: 100 }] });
+    act(() => { withText("Everything about sleep")[0].dispatchEvent(start); });
+    const move = touch("touchmove", 100, 300, 200);
+    touch("touchend", 0, 0, 200);
+    expect(move.defaultPrevented).toBe(false);
+    expect(byId("tile-overlay")!.dataset.phase).toBe("open");
   });
 
   it("keeps a swipe on the glass from switching tabs behind the card", () => {
@@ -134,13 +176,24 @@ describe("the stock line", () => {
 });
 
 describe("the active pill", () => {
-  afterEach(cleanup);
-  it("carries its own label in the pill's ink, hidden from readers and never read twice", () => {
-    const container = render(<PillTabs label="Compare" value="sleep" onChange={() => undefined} items={[{ id: "weight", label: "Weight" }, { id: "sleep", label: "Sleep" }]}/>);
-    const ink = container.querySelector(".tr-pilltabs-ink")!;
-    expect(ink.getAttribute("aria-hidden")).toBe("true");
-    expect([...ink.children].map(c => c.getAttribute("data-label"))).toEqual(["Weight", "Sleep"]);
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); });
+  const tabs = (value: string) => <PillTabs label="Compare" value={value} onChange={() => undefined} items={[{ id: "weight", label: "Weight" }, { id: "sleep", label: "Sleep" }]}/>;
+
+  it("is the picked button itself at rest, with each label drawn once", () => {
+    const container = render(tabs("sleep"));
+    expect(container.querySelector(".tr-pilltabs")!.hasAttribute("data-sliding")).toBe(false);
+    expect(container.querySelector(".tr-pilltabs-ink")).toBeNull();
     expect(withText("Sleep")).toHaveLength(1);
     expect(button("Sleep").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("travels as a thumb on a new pick, then hands back to the button", () => {
+    render(tabs("sleep"));
+    const list = document.querySelector(".tr-pilltabs")!;
+    render(tabs("weight"));
+    expect(list.hasAttribute("data-sliding")).toBe(true);
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(list.hasAttribute("data-sliding")).toBe(false);
   });
 });
