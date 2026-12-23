@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useT } from "../i18n";
+import { formatNumber, isEnglish, useT } from "../i18n";
 import { useAppState } from "../state/AppStateContext";
 import { type NutrientId } from "../data/nutrients";
 import { submitBarcodeLabel, type CustomFoodDraft } from "../lib/labelOcr";
@@ -20,6 +20,8 @@ import {
   MINERAL_ROWS,
   OTHER_ROWS,
   VITAMIN_ROWS,
+  cookedUnitOfDraft,
+  cookedWeightOf,
   countFilled,
   errorSummary,
   formatAmount,
@@ -31,6 +33,12 @@ import {
 } from "../lib/customFoodForm";
 import "../styles/verification-chip.css";
 import "../styles/custom-food-form.css";
+import "../styles/cooked-weight.css";
+
+const COOKED_UNIT_OPTIONS = [
+  { value: "g", label: "g" },
+  { value: "oz", label: "oz" },
+];
 
 /** Custom food form (Figma "Custom food form", Dec 12): every tracked nutrient, grouped, with collapsible vitamins and
  *  minerals. Blank values are not stored (unknown), never zero. */
@@ -116,6 +124,16 @@ export function CustomFoodScreen({
   const total = liveTotal(label.values);
   const netCarbs = liveNetCarbs(label.values);
   const trimmedName = draft.name.trim();
+  const cookedUnit = cookedUnitOfDraft(draft);
+  const cooked = cookedWeightOf(draft);
+  // Half the cooked weight is half of the serving: the plainest way to say what the field does. The last line is kept
+  // while it folds away, so it fades with its words still in it.
+  const cookedHelp = useRef("");
+  if (cooked) {
+    const half = Math.round(cooked.amount * 50) / 100;
+    const text = isEnglish() ? String(half) : formatNumber(half, { useGrouping: false, maximumFractionDigits: 2 });
+    cookedHelp.current = t("{amount} cooked = half of this serving", { amount: `${text} ${cooked.unit}` });
+  }
 
   const renderRow = (row: FormRow) => {
     if (row.derived && label.available) return null;
@@ -321,7 +339,7 @@ export function CustomFoodScreen({
                 value={draft.servingGrams}
                 onChange={(e) => {
                   label.setServing({ servingGrams: e.target.value });
-                  clearError("serving");
+                  clearError("serving", "cookedWeight");
                 }}
                 autoComplete="off"
                 aria-label={t("Serving amount")}
@@ -336,12 +354,59 @@ export function CustomFoodScreen({
                   value={servingUnitId}
                   // Short units ("g", "oz", "lb", "fl oz") in the trigger and the menu: a detail column squeezed "fl oz" to "f".
                   options={CUSTOM_FOOD_UNITS.map((u) => ({ value: u.id, label: u.shortLabel }))}
-                  onChange={(next) => label.setServing({ servingUnitId: next })}
+                  onChange={(next) => {
+                    label.setServing({ servingUnitId: next });
+                    clearError("serving", "cookedWeight");
+                  }}
                 />
               </span>
             </div>
             {errors.serving ? <p className="cf-error" id="custom-serving-error">{errors.serving}</p> : null}
           </div>
+          {mobile && (
+            <div className="cf-row-wrap">
+              <div className="cf-row" data-serving="true" data-cooked="true">
+                <span className="cf-label"><label htmlFor="custom-cooked">{t("Cooked weight")}</label></span>
+                {/* The wrapping label widens the tap target to 44 px without changing how the field looks. */}
+                <label className="cf-hit">
+                  <input
+                    id="custom-cooked"
+                    className="cf-value"
+                    inputMode="decimal"
+                    placeholder={t("Optional")}
+                    value={draft.cookedWeight ?? ""}
+                    onChange={(e) => {
+                      // The unit on screen is pinned with the number, so a later serving unit change can't move it.
+                      update({ cookedWeight: e.target.value, cookedUnit });
+                      clearError("cookedWeight");
+                    }}
+                    autoComplete="off"
+                    aria-invalid={errors.cookedWeight ? true : undefined}
+                    aria-describedby={errors.cookedWeight ? "custom-cooked-error" : cooked ? "custom-cooked-help" : undefined}
+                  />
+                </label>
+                <span className="cf-unit cf-unit-select">
+                  <MikeSelect
+                    id="custom-cooked-unit"
+                    ariaLabel={t("Cooked weight unit")}
+                    compact
+                    value={cookedUnit}
+                    options={COOKED_UNIT_OPTIONS}
+                    onChange={(next) => {
+                      update({ cookedUnit: next === "oz" ? "oz" : "g" });
+                      clearError("cookedWeight");
+                    }}
+                  />
+                </span>
+              </div>
+              {errors.cookedWeight ? <p className="cf-error" id="custom-cooked-error">{errors.cookedWeight}</p> : null}
+              <div className="cooked-unfold" data-open={cooked ? "true" : "false"} aria-hidden={cooked ? undefined : true}>
+                <div>
+                  <p className="cf-help" id="custom-cooked-help" data-testid="custom-cooked-help">{cookedHelp.current}</p>
+                </div>
+              </div>
+            </div>
+          )}
         </section>
 
         <h2 className="cf-section">{mobile ? t("Energy and macros · {basis}", { basis: label.basis }) : t("Energy and macros")}</h2>

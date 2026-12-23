@@ -1,5 +1,6 @@
 import { isEligible } from "../../../supabase/functions/_shared/food-verify/eligibility.ts";
 import type { CustomFood } from "../storage";
+import { labelServingOf } from "../cookedWeight";
 import {
   getAccessCredentials,
   readSupabaseConfig,
@@ -134,8 +135,8 @@ export function buildVerificationPayload(food: CustomFood): VerificationPayload 
       name: food.name,
       ...(food.brand ? { brand: food.brand } : {}),
       ...(food.gtinUpc ? { gtinUpc: food.gtinUpc } : {}),
-      servingGrams: food.servingGrams,
-      servingLabel: food.servingLabel,
+      // Public data states the label's serving, never a cooked weight.
+      ...labelServingOf(food),
       perServing,
     },
   };

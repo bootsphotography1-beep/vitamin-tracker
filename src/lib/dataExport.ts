@@ -411,7 +411,8 @@ function mealsAndFoodsSectionLines(
       "Saved meal",
       recipe.name,
       "",
-      totalGrams / servings,
+      // A cooked weight is what the meal actually weighs on the plate.
+      (recipe.cookedGrams ?? totalGrams) / servings,
       "",
       recipe.servings,
       ingredients,

@@ -43,6 +43,7 @@ import { isLabelRegion } from "../labelRegion";
  *  store BEFORE the shadow records it (the cursor has not moved, so the pull replays). */
 
 import type { CustomFood, DiaryEntry } from "../storage";
+import { sanitizeUncookedServing } from "../cookedWeight";
 import { agentMarkerFromSnapshot } from "../agentSource";
 import { GRAMS_UNIT, loggedAmountOf, rescaleLoggedAmount, type LoggedAmount } from "../loggedAmount";
 import type { Food } from "../../data/foodTypes";
@@ -828,7 +829,7 @@ const CUSTOM_KEYS = Object.keys(CUSTOM_FOOD_COLUMNS) as CustomNutrientKey[];
 const COLUMN_KEYS: ReadonlySet<string> = new Set(CUSTOM_KEYS);
 /** `extra` entries that are NOT per-serving amounts. Every other `extra` key is an amount outside the 10 columns, kept
  *  locally for as long as the server has no `per_serving` column (see SyncCustomFood.fullPerServing). */
-const EXTRA_META_KEYS: ReadonlySet<string> = new Set(["brand", "gtinUpc", "labelRegion", "supplement", "sourceLabelPhotoScanned", "category", "quickMacro", "shareOptOut", "archived"]);
+const EXTRA_META_KEYS: ReadonlySet<string> = new Set(["brand", "gtinUpc", "labelRegion", "supplement", "sourceLabelPhotoScanned", "category", "quickMacro", "shareOptOut", "archived", "uncookedServing"]);
 
 function finite(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -859,6 +860,7 @@ export function customToSync(food: CustomFood, base: { editVersion: number; upda
   if (food.quickMacro) extra.quickMacro = true;
   if (food.shareOptOut) extra.shareOptOut = true;
   if (food.archived) extra.archived = true;
+  if (food.uncookedServing) extra.uncookedServing = food.uncookedServing;
   for (const [key, value] of Object.entries(amounts)) {
     if (finite(value)) fullPerServing[key] = value;
     if (!COLUMN_KEYS.has(key) && value !== undefined && (value === null || finite(value))) extra[key] = value;
@@ -895,6 +897,7 @@ export function customFromSync(food: SyncCustomFood): CustomFood {
     }
   }
   const created = parseTime(food.createdAt);
+  const uncookedServing = sanitizeUncookedServing(extra.uncookedServing);
   return {
     id: food.clientId,
     name: food.name,
@@ -909,6 +912,7 @@ export function customFromSync(food: SyncCustomFood): CustomFood {
     ...(extra.quickMacro === true ? { quickMacro: true } : {}),
     ...(extra.shareOptOut === true ? { shareOptOut: true } : {}),
     ...(extra.archived === true ? { archived: true } : {}),
+    ...(uncookedServing ? { uncookedServing } : {}),
     perServing: perServing as CustomFood["perServing"],
     createdAt: Number.isFinite(created) ? created : 0,
   };

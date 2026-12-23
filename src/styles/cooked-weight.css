@@ -1,0 +1,35 @@
+/* Cooked weight, in the custom food form and the meal builder. The unfold grows and fades on the S-curve; reduced
+   motion keeps only the fade. */
+.cooked-unfold {
+  --cooked-s: var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1));
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows 320ms var(--cooked-s), opacity 320ms var(--cooked-s), visibility 0s 320ms;
+}
+.cooked-unfold[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition: grid-template-rows 320ms var(--cooked-s), opacity 320ms var(--cooked-s), visibility 0s;
+}
+.cooked-unfold > div { min-height: 0; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .cooked-unfold { transition: opacity 160ms linear, visibility 0s 160ms; }
+  .cooked-unfold[data-open="true"] { transition: opacity 160ms linear, visibility 0s; }
+}
+
+/* Meal builder: the same row as Servings, with the unit beside the number. */
+.mike-cooked-controls { display: inline-flex; align-items: center; gap: 8px; }
+.mike-cooked .mike-servings-input,
+.mike-servings-input.mike-servings-aligned { min-height: 44px; width: 92px; }
+/* Servings has no unit: it leaves the unit column empty so the three numbers line up. */
+.mike-servings-input.mike-servings-aligned { margin-right: 76px; }
+.mike-cooked .mike-cooked-unit { flex: none; width: 68px; }
+.mike-cooked span.mike-cooked-unit { padding-left: 12px; box-sizing: border-box; font-size: 14.5px; color: var(--mike-ink-2); }
+.mike-cooked .mike-dropdown { min-width: 0; }
+.mike-cooked .mike-dropdown-trigger { min-height: 44px; }
+.mike-cooked-portion { padding-top: 8px; }
+/* The sheet scrolls: without this its rows are squeezed below their own text on a small phone. */
+.mike-custom-meal-sheet .mike-custom-scroll > * { flex-shrink: 0; }

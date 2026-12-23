@@ -49,6 +49,10 @@ export interface CustomFood {
   servingAmount?: number;
   /** The unit id the serving was entered in (e.g. "tbsp", "oz", "g"). Preserved so the portion screen opens in the food's own unit. */
   servingUnitId?: string;
+  /** Present when a cooked weight was given: the serving as typed (e.g. 400 g raw). The serving fields above then hold
+   *  the cooked weight the typed amounts now weigh (lib/cookedWeight.ts). Local detail: a device without it still
+   *  scales the food correctly. */
+  uncookedServing?: { amount: number; unitId: string; grams: number };
   /** True for fast macro-only quick logs so Search & My foods don't clutter. */
   quickMacro?: boolean;
   /** Per-food opt-out from shared custom-food verification (typed foods; default false/absent). */
@@ -140,6 +144,10 @@ export interface CustomRecipe {
   name: string;
   servings: number;
   ingredients: CustomRecipeIngredient[];
+  /** Optional total weight of the finished meal, so portions can be logged by cooked weight. */
+  cookedGrams?: number;
+  /** The unit that weight was typed in. */
+  cookedUnit?: "g" | "oz";
   createdAt: number;
 }
 
@@ -381,6 +389,9 @@ export function sanitizeCustomRecipes(raw: unknown): CustomRecipe[] {
       name: item.name.trim(),
       servings,
       ingredients,
+      ...(typeof item.cookedGrams === "number" && Number.isFinite(item.cookedGrams) && item.cookedGrams > 0
+        ? { cookedGrams: item.cookedGrams, cookedUnit: item.cookedUnit === "oz" ? ("oz" as const) : ("g" as const) }
+        : {}),
       createdAt: typeof item.createdAt === "number" && Number.isFinite(item.createdAt) ? item.createdAt : 0,
     });
   }

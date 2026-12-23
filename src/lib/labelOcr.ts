@@ -7,6 +7,7 @@ import { LABEL_NUTRIENTS } from "../../services/llm-gateway/src/shared/labelScan
 import { aiRoute, cloudRoute, consentedAiRoute, fetchJson } from "./mikeRecipeAssistant";
 import { AI_CONSENT_DECLINED } from "./aiConsent";
 import type { CustomFood } from "./storage";
+import { labelServingOf } from "./cookedWeight";
 import type { AppState } from "../state/AppStateContext";
 
 export interface LabelOcrResponsePayload {
@@ -149,8 +150,8 @@ export async function submitBarcodeLabel(
         gtinUpc: food.gtinUpc,
         name: food.name,
         brand: food.brand ?? null,
-        servingGrams: food.servingGrams,
-        servingLabel: food.servingLabel,
+        // Public data states the label's serving, never a cooked weight.
+        ...labelServingOf(food),
         perServing: food.perServing,
         ocrMetadata: {
           sourceLabelPhotoScanned: Boolean(food.sourceLabelPhotoScanned),

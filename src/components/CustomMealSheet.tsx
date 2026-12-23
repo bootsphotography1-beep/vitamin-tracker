@@ -1,5 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { lowerInSentence, useT } from "../i18n";
+import {
+  cookedAmountFromGrams,
+  cookedWeightInvalid,
+  defaultPortion,
+  parseCookedWeight,
+  parsePortion,
+  recipeShare,
+  takeShare,
+  type CookedUnit,
+} from "../lib/cookedWeight";
 import { displayMealName } from "../lib/mealDisplay";
 import { loadCatalog, loadedCatalogFoods } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
@@ -17,6 +27,7 @@ import type { NutrientId } from "../data/nutrients";
 import { customToFood, useFoodResolver } from "../lib/foods";
 import { formatNumber } from "../lib/format";
 import { haptic } from "../lib/haptics";
+import { useDismissOverlays } from "../lib/dismissOverlays";
 import { computeTotals, scaleFood } from "../lib/nutrition";
 import { filterFoods } from "../lib/search";
 import type { CustomFood, CustomRecipe, CustomRecipeIngredient, DiaryEntry } from "../lib/storage";
@@ -29,6 +40,8 @@ import { WhenControl } from "./v7/WhenControl";
 import { whenTimestamp, type LogWhen } from "../lib/logWhen";
 import { Icon } from "./ui/Icon";
 import { InputField } from "./ui/InputField";
+import { MikeSelect } from "./ui/MikeSelect";
+import "../styles/cooked-weight.css";
 import { useExitGhost } from "./motion/exitGhost";
 
 export interface CustomMealSheetProps {
@@ -118,6 +131,16 @@ export function CustomMealSheet({
   const [servings, setServings] = useState(1);
   /** Servings as typed; `servings` keeps the last usable number while the field is mid-edit. */
   const [servingsText, setServingsText] = useState("1");
+  /** Optional weight of the finished meal: as typed, and the last usable number (null = servings maths). */
+  const [cookedText, setCookedText] = useState("");
+  const [cookedAmount, setCookedAmount] = useState<number | null>(null);
+  const [cookedUnit, setCookedUnit] = useState<CookedUnit>("g");
+  /** The person's own portion of that weight; null follows cooked weight / servings. */
+  const [portion, setPortion] = useState<number | null>(null);
+  const [portionText, setPortionText] = useState<string | null>(null);
+  /** The saved meal that was tapped, so saving it again under its name updates it. */
+  const appliedRecipe = useRef<CustomRecipe | null>(null);
+  const shownPortion = useRef("");
   const [saveRecipe, setSaveRecipe] = useState(false);
   const [pickingIngredient, setPickingIngredient] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -165,6 +188,12 @@ export function CustomMealSheet({
     setIngredients([]);
     setServings(1);
     setServingsText("1");
+    setCookedText("");
+    setCookedAmount(null);
+    setCookedUnit("g");
+    setPortion(null);
+    setPortionText(null);
+    appliedRecipe.current = null;
     setSaveRecipe(false);
     setPickingIngredient(false);
     setSearchQuery("");
@@ -191,6 +220,8 @@ export function CustomMealSheet({
     };
   }, [open, pickingIngredient, catalogFoods]);
 
+  useDismissOverlays(open, onClose);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -211,6 +242,9 @@ export function CustomMealSheet({
   );
 
   const { profile } = useNutritionProfile();
+  // A typed portion wins while it fits the cooked weight; otherwise the meal splits by servings.
+  const ownPortion = cookedAmount !== null && portion !== null ? parsePortion(String(portion), cookedAmount) : null;
+  const share = recipeShare(servings, cookedAmount, ownPortion);
   // Totals for ingredients per 1 serving
   const perServingSummary = useMemo(() => {
     if (ingredients.length === 0) {
@@ -220,7 +254,7 @@ export function CustomMealSheet({
       id: `ing-${i}`,
       date,
       foodId: ing.foodId,
-      grams: ing.grams / servings,
+      grams: takeShare(ing.grams, share),
       name: ing.name,
       meal,
       addedAt: 0,
@@ -237,7 +271,7 @@ export function CustomMealSheet({
       per100g,
       micros: coveredMicros,
     };
-  }, [ingredients, servings, date, meal, getFood, profile]);
+  }, [ingredients, share.eaten, share.whole, date, meal, getFood, profile]);
 
   const parsedP = parseNonNeg(proteinText);
   const parsedC = parseNonNeg(carbsText);
@@ -253,6 +287,20 @@ export function CustomMealSheet({
   const exitRef = useExitGhost<HTMLDivElement>("sheet", { panel: ".mike-add-sheet" });
 
   if (!open) return null;
+
+  // Kept while the row folds away, so it never fades out empty.
+  if (cookedAmount !== null) shownPortion.current = portionText ?? String(ownPortion ?? defaultPortion(cookedAmount, servings));
+
+  const typeCookedWeight = (raw: string) => {
+    setCookedText(raw);
+    const typed = parseCookedWeight(raw, cookedUnit);
+    if (typed) setCookedAmount(typed.amount);
+    else if (!raw.trim()) {
+      setCookedAmount(null);
+      setPortion(null);
+      setPortionText(null);
+    }
+  };
 
   const addIngredient = (food: Food) => {
     setIngredients((prev) => [...prev, defaultIngredient(food)]);
@@ -295,6 +343,14 @@ export function CustomMealSheet({
     setServings(recipe.servings);
     setServingsText(String(recipe.servings));
     setIngredients(recipe.ingredients.map(migrateRowUnits));
+    const unit = recipe.cookedUnit ?? "g";
+    const amount = recipe.cookedGrams ? cookedAmountFromGrams(recipe.cookedGrams, unit) : null;
+    setCookedUnit(unit);
+    setCookedAmount(amount);
+    setCookedText(amount === null ? "" : String(amount));
+    setPortion(null);
+    setPortionText(null);
+    appliedRecipe.current = recipe;
   };
 
   const handleLogIngredients = () => {
@@ -303,14 +359,19 @@ export function CustomMealSheet({
     haptic("light");
     const now = whenTimestamp(when.date, when.time);
     if (saveRecipe) {
+      const name = mealName.trim() || t("Custom {meal}", { meal: lowerInSentence(displayMealName(labelMeal(when.meal))) });
+      // Saving a tapped saved meal under the same name is an edit of it, not a second copy.
+      const edited = state.customRecipes.find((r) => r.id === appliedRecipe.current?.id && r.name === name);
+      const cooked = cookedAmount === null ? null : parseCookedWeight(String(cookedAmount), cookedUnit);
       dispatch({
         type: "saveCustomRecipe",
         recipe: {
-          id: `recipe-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-          name: mealName.trim() || t("Custom {meal}", { meal: lowerInSentence(displayMealName(labelMeal(when.meal))) }),
+          id: edited?.id ?? `recipe-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          name,
           servings,
           ingredients: validIngredients,
-          createdAt: now,
+          ...(cooked ? { cookedGrams: cooked.grams, cookedUnit } : {}),
+          createdAt: edited?.createdAt ?? now,
         },
       });
     }
@@ -318,9 +379,9 @@ export function CustomMealSheet({
       id: `entry-${now.toString(36)}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
       date: when.date,
       foodId: ing.foodId,
-      grams: Math.max(0.1, Math.round((ing.grams / servings) * 10) / 10),
+      grams: Math.max(0.1, Math.round(takeShare(ing.grams, share) * 10) / 10),
       // The same share of the typed amount, in the unit the ingredient was entered in.
-      amount: Math.max(0.001, Math.round((loggedAmountOf(ing).amount / servings) * 1000) / 1000),
+      amount: Math.max(0.001, Math.round(takeShare(loggedAmountOf(ing).amount, share) * 1000) / 1000),
       unit: loggedAmountOf(ing).unit,
       name: ing.name,
       meal: when.meal,
@@ -600,7 +661,7 @@ export function CustomMealSheet({
                   {/* Only nutrients this meal brings to their daily target; nothing when none do. */}
                   {perServingSummary.micros > 0 ? (
                     <span className="mike-ing-total-micros">
-                      {servings > 1
+                      {servings > 1 && ownPortion === null
                         ? t("+{count} micros · per serving", { count: perServingSummary.micros })
                         : t("+{count} micros", { count: perServingSummary.micros })}
                     </span>
@@ -613,7 +674,7 @@ export function CustomMealSheet({
                 <label className="field-label" htmlFor="custom-meal-servings-input">{t("Servings")}</label>
                 <input
                   id="custom-meal-servings-input"
-                  className="mike-servings-input"
+                  className="mike-servings-input mike-servings-aligned"
                   data-testid="custom-meal-servings"
                   inputMode="decimal"
                   autoComplete="off"
@@ -626,6 +687,63 @@ export function CustomMealSheet({
                   }}
                   onBlur={() => setServingsText(String(servings))}
                 />
+              </div>
+
+              <div className="mike-cooked">
+                <div className="mike-servings-row">
+                  <label className="field-label" htmlFor="custom-meal-cooked">{t("Cooked weight")}</label>
+                  <span className="mike-cooked-controls">
+                    <input
+                      id="custom-meal-cooked"
+                      className="mike-servings-input"
+                      data-testid="custom-meal-cooked"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder={t("Optional")}
+                      value={cookedText}
+                      aria-invalid={cookedWeightInvalid(cookedText, cookedUnit) ? true : undefined}
+                      onChange={(event) => typeCookedWeight(event.target.value)}
+                      onBlur={() => {
+                        if (cookedWeightInvalid(cookedText, cookedUnit)) setCookedText(cookedAmount === null ? "" : String(cookedAmount));
+                      }}
+                    />
+                    <MikeSelect
+                      id="custom-meal-cooked-unit"
+                      ariaLabel={t("Cooked weight unit")}
+                      className="mike-cooked-unit"
+                      compact
+                      value={cookedUnit}
+                      options={[{ value: "g", label: "g" }, { value: "oz", label: "oz" }]}
+                      onChange={(next) => setCookedUnit(next === "oz" ? "oz" : "g")}
+                    />
+                  </span>
+                </div>
+                <div className="cooked-unfold" data-open={cookedAmount !== null ? "true" : "false"} aria-hidden={cookedAmount !== null ? undefined : true}>
+                  <div>
+                    <div className="mike-servings-row mike-cooked-portion">
+                      <label className="field-label" htmlFor="custom-meal-portion">{t("Your portion")}</label>
+                      <span className="mike-cooked-controls">
+                        <input
+                          id="custom-meal-portion"
+                          className="mike-servings-input"
+                          data-testid="custom-meal-portion"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          value={shownPortion.current}
+                          aria-invalid={portionText !== null && cookedAmount !== null && parsePortion(portionText, cookedAmount) === null ? true : undefined}
+                          aria-describedby="custom-meal-portion-unit"
+                          onChange={(event) => {
+                            setPortionText(event.target.value);
+                            const typed = cookedAmount === null ? null : parsePortion(event.target.value, cookedAmount);
+                            if (typed !== null) setPortion(typed);
+                          }}
+                          onBlur={() => setPortionText(null)}
+                        />
+                        <span className="mike-cooked-unit" id="custom-meal-portion-unit">{cookedUnit}</span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <button

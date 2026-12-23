@@ -180,6 +180,9 @@ export interface AppState {
     shareOptOut?: boolean;
     servingGrams: string;
     servingUnitId?: string;
+    /** Optional weight of the serving after cooking, as typed, and its unit (lib/cookedWeight.ts). */
+    cookedWeight?: string;
+    cookedUnit?: "g" | "oz";
     values: Record<string, string>;
   } | null;
   quickLog: QuickLogState;

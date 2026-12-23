@@ -256,13 +256,13 @@ export function formatConvertedAmount(raw: number, isUniversal: boolean): string
 }
 
 /** Units supported when entering a custom nutrition label. */
-export const CUSTOM_FOOD_UNITS: ReadonlyArray<{ id: string; label: string; shortLabel: string; gramsPerUnit: number }> = [
-  { id: "g", label: "g (grams)", shortLabel: "g", gramsPerUnit: 1 },
-  { id: "oz", label: "oz (ounces)", shortLabel: "oz", gramsPerUnit: 28.3495 },
-  { id: "lb", label: "lb (pounds)", shortLabel: "lb", gramsPerUnit: 453.592 },
-  { id: "ml", label: "ml (milliliters)", shortLabel: "ml", gramsPerUnit: 1 },
-  { id: "fl_oz", label: "fl oz (fluid ounces)", shortLabel: "fl oz", gramsPerUnit: 29.5735 },
-  { id: "tsp", label: "tsp (teaspoon)", shortLabel: "tsp", gramsPerUnit: 4.9289 },
-  { id: "tbsp", label: "tbsp (tablespoon)", shortLabel: "tbsp", gramsPerUnit: 14.7868 },
-  { id: "cup", label: "cup (US cup)", shortLabel: "cup", gramsPerUnit: 236.588 },
+export const CUSTOM_FOOD_UNITS: ReadonlyArray<{ id: string; label: string; shortLabel: string; gramsPerUnit: number; kind: "mass" | "volume" }> = [
+  { id: "g", label: "g (grams)", shortLabel: "g", gramsPerUnit: 1, kind: "mass" },
+  { id: "oz", label: "oz (ounces)", shortLabel: "oz", gramsPerUnit: 28.3495, kind: "mass" },
+  { id: "lb", label: "lb (pounds)", shortLabel: "lb", gramsPerUnit: 453.592, kind: "mass" },
+  { id: "ml", label: "ml (milliliters)", shortLabel: "ml", gramsPerUnit: 1, kind: "volume" },
+  { id: "fl_oz", label: "fl oz (fluid ounces)", shortLabel: "fl oz", gramsPerUnit: 29.5735, kind: "volume" },
+  { id: "tsp", label: "tsp (teaspoon)", shortLabel: "tsp", gramsPerUnit: 4.9289, kind: "volume" },
+  { id: "tbsp", label: "tbsp (tablespoon)", shortLabel: "tbsp", gramsPerUnit: 14.7868, kind: "volume" },
+  { id: "cup", label: "cup (US cup)", shortLabel: "cup", gramsPerUnit: 236.588, kind: "volume" },
 ];

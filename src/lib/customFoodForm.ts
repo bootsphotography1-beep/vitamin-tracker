@@ -1,5 +1,6 @@
 import { NUTRIENTS, NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import { CUSTOM_FOOD_UNITS } from "./portionUnits";
+import { cookedWeightInvalid, isCookedUnit, parseCookedWeight, type CookedUnit } from "./cookedWeight";
 import { netCarbsOf } from "./netCarbs";
 import type { CustomFood } from "./storage";
 import { msg, t } from "../i18n";
@@ -108,7 +109,7 @@ export function parsePerServing(values: Record<string, string | undefined>): Cus
   return perServing;
 }
 
-export type FormErrorKey = "name" | "serving" | "saturatedFat";
+export type FormErrorKey = "name" | "serving" | "cookedWeight" | "saturatedFat";
 export type FormErrors = Partial<Record<FormErrorKey, string>>;
 
 export const ERR_NAME = msg("Give this food a name.");
@@ -116,15 +117,30 @@ export const ERR_SERVING = msg("Enter an amount greater than 0.");
 export const ERR_SERVING_MIN = msg("Enter an amount of at least 0.01 g.");
 export const ERR_SATURATED = msg("Saturated fat can’t be more than total fat.");
 
+export const ERR_COOKED = msg("Enter a cooked weight greater than 0, or leave it blank.");
+export const ERR_COOKED_DENSITY = msg("That cooked weight works out to {rounded} kcal per 100 g, which is not possible. Check the cooked weight.");
+
 export interface FormInput {
   name: string;
   servingGrams: string;
   servingUnitId?: string;
+  cookedWeight?: string;
+  cookedUnit?: string;
   values: Record<string, string | undefined>;
 }
 
 export function servingUnitOf(unitId: string | undefined) {
   return CUSTOM_FOOD_UNITS.find((u) => u.id === (unitId ?? "g")) ?? CUSTOM_FOOD_UNITS[0];
+}
+
+/** The cooked field's unit: the one chosen, else ounces for a serving weighed in ounces or pounds. */
+export function cookedUnitOfDraft(draft: Pick<FormInput, "cookedUnit" | "servingUnitId">): CookedUnit {
+  if (isCookedUnit(draft.cookedUnit)) return draft.cookedUnit;
+  return draft.servingUnitId === "oz" || draft.servingUnitId === "lb" ? "oz" : "g";
+}
+
+export function cookedWeightOf(draft: Pick<FormInput, "cookedWeight" | "cookedUnit" | "servingUnitId">) {
+  return parseCookedWeight(draft.cookedWeight, cookedUnitOfDraft(draft));
 }
 
 /** Serving amount in grams (rounded to 2 places), 0 when the amount is unusable. */
@@ -140,6 +156,7 @@ export function validateForm(draft: FormInput): FormErrors {
   const servingInput = Number(draft.servingGrams);
   if (!draft.servingGrams.trim() || !Number.isFinite(servingInput) || servingInput <= 0) errs.serving = t(ERR_SERVING);
   else if (servingGramsOf(draft) <= 0) errs.serving = t(ERR_SERVING_MIN);
+  if (cookedWeightInvalid(draft.cookedWeight, cookedUnitOfDraft(draft))) errs.cookedWeight = t(ERR_COOKED);
   const sat = parseAmount(draft.values.saturatedFat);
   const fat = parseAmount(draft.values.totalFat);
   if (sat !== null && fat !== null && sat > fat) errs.saturatedFat = t(ERR_SATURATED);

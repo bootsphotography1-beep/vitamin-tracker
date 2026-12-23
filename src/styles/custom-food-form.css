@@ -230,3 +230,16 @@
   .cf-spinner { animation-duration: 1800ms; }
   .cf-chevron, .cf-form { transition: none; }
 }
+
+/* Cooked weight: the same row as Serving size, with a value column wide enough for "Optional". The line under it
+   unfolds once a weight is in. */
+.cf-row[data-cooked="true"] { grid-template-columns: minmax(0, 1fr) minmax(84px, 22%) 92px; min-height: 44px; }
+.cf-hit { display: block; margin-block: -6px; padding-block: 6px; min-width: 0; }
+.cf-row[data-cooked="true"] .mike-dropdown-trigger { position: relative; }
+.cf-row[data-cooked="true"] .mike-dropdown-trigger::after { content: ""; position: absolute; inset: -6px 0; }
+.cf-help { margin: 0; padding: 0 0 10px; font-size: 13px; line-height: 1.4; color: var(--mike-ink-2); }
+/* A 320 px phone: give the room back to the row labels ("Portionsgröße" ran into the number). */
+@media (max-width: 340px) {
+  .cf-row[data-serving="true"] { grid-template-columns: minmax(0, 1fr) minmax(52px, 18%) 68px; column-gap: 4px; }
+  .cf-row[data-cooked="true"] { grid-template-columns: minmax(0, 1fr) minmax(76px, 18%) 68px; }
+}
