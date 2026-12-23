@@ -872,6 +872,8 @@ export function customToSync(food: CustomFood, base: { editVersion: number; upda
     servingLabel: food.servingLabel,
     perServing,
     fullPerServing,
+    // Quick macro entries are never submitted either, and other devices cannot tell that they are quick entries.
+    shareOptOut: food.shareOptOut === true || food.quickMacro === true ? true : food.shareUnknown ? null : false,
     createdAt: base.createdAt ?? (finite(food.createdAt) ? toIso(food.createdAt) : toIso(Date.now())),
     updatedAt: base.updatedAt,
     editVersion: base.editVersion,
@@ -898,6 +900,9 @@ export function customFromSync(food: SyncCustomFood): CustomFood {
   }
   const created = parseTime(food.createdAt);
   const uncookedServing = sanitizeUncookedServing(extra.uncookedServing);
+  // Private once, private always: neither the account nor this device can turn the other's opt-out off.
+  const shareOptOut = extra.shareOptOut === true || (food.shareOptOut === true && extra.quickMacro !== true);
+  const shareUnknown = !shareOptOut && extra.quickMacro !== true && typeof food.shareOptOut !== "boolean";
   return {
     id: food.clientId,
     name: food.name,
@@ -910,7 +915,8 @@ export function customFromSync(food: SyncCustomFood): CustomFood {
     servingGrams: food.servingGrams,
     servingLabel: food.servingLabel,
     ...(extra.quickMacro === true ? { quickMacro: true } : {}),
-    ...(extra.shareOptOut === true ? { shareOptOut: true } : {}),
+    ...(shareOptOut ? { shareOptOut: true } : {}),
+    ...(shareUnknown ? { shareUnknown: true } : {}),
     ...(extra.archived === true ? { archived: true } : {}),
     ...(uncookedServing ? { uncookedServing } : {}),
     perServing: perServing as CustomFood["perServing"],
@@ -1065,13 +1071,14 @@ export function observeLocal(shadow: ShadowState, prev: LocalSnapshot | null, ne
       continue;
     }
     const mapped = customToSync(food, { editVersion: known.editVersion, updatedAt: known.updatedAt, deletedAt: null, createdAt: known.createdAt });
-    if (customContentDiffers(known, mapped)) {
+    // An opt-out the account does not have yet (made before the column existed) is an edit: other devices need it.
+    if (customContentDiffers(known, mapped) || (food.shareOptOut === true && known.shareOptOut !== true)) {
       const edited = { ...mapped, editVersion: known.editVersion + 1, updatedAt: toIso(now) };
       shadow.customs[food.id] = edited;
       changes.customFoods.push(edited);
-    } else if (!sameJson(known.extra ?? {}, mapped.extra ?? {})) {
+    } else if (!sameJson(known.extra ?? {}, mapped.extra ?? {}) || (known.shareOptOut ?? null) !== (mapped.shareOptOut ?? null)) {
       // Local-only fields change nothing on the server: remember them, bump nothing.
-      shadow.customs[food.id] = { ...known, ...(mapped.extra ? { extra: mapped.extra } : { extra: undefined }) };
+      shadow.customs[food.id] = { ...known, shareOptOut: mapped.shareOptOut, ...(mapped.extra ? { extra: mapped.extra } : { extra: undefined }) };
     }
   }
   const goneFoods = prevFoods ? [...prevFoods.keys()].filter((id) => !nextFoodIds.has(id)) : Object.keys(shadow.customs).filter((id) => !nextFoodIds.has(id));
@@ -1245,7 +1252,12 @@ export function applyRemoteBatch(shadow: ShadowState, local: LocalSnapshot, batc
       continue;
     }
     const result = mergeCustomFood(known, remote);
-    if (result.source !== "remote") continue; // local wins (it is queued) or identical
+    if (result.source !== "remote") {
+      // Local wins (it is queued) or identical. The one gap: the account has the column but not this opt-out, because it was
+      // sent before the migration. Forget that it was sent, and the next start-up read sends it again.
+      if (result.source === "same" && remote.shareOptOut === null && known.shareOptOut === true) shadow.customs[remote.clientId] = { ...known, shareOptOut: null };
+      continue;
+    }
     shadow.customs[remote.clientId] = result.value;
     if (result.value.deletedAt != null) {
       // Entries that still use the food keep it: a deleted food must not blank their nutrients.

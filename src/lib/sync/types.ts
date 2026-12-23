@@ -94,6 +94,9 @@ export interface SyncCustomFood {
    *  only: a blank amount is simply absent. `undefined` = this row did not carry the map (a server without the column, or
    *  a row written by an older client), so only the 10 columns are comparable and the rest stays in `extra`. */
   fullPerServing?: Record<string, number>;
+  /** "Don't add to public database": true = never submit, false = shareable, null = the account has no answer.
+   *  `undefined` = this row came from a server without the column (before migration 20261223010000). */
+  shareOptOut?: boolean | null;
   createdAt: string;
   updatedAt: string;
   editVersion: number;
@@ -157,6 +160,8 @@ export interface CustomFoodRow {
   folate_dfe: number | null;
   /** jsonb, the full per-serving map (migration 202612120003). Absent on a server without the column. */
   per_serving?: Record<string, number> | null;
+  /** Migration 20261223010000. Absent on a server without the column; never sent while the choice is unknown. */
+  share_opt_out?: boolean | null;
   created_at: string;
   updated_at: string;
   edit_version: number;
@@ -233,12 +238,15 @@ export class SyncError extends Error {
   readonly kind: SyncErrorKind;
   readonly status: number;
   readonly code: string | null;
-  constructor(kind: SyncErrorKind, message: string, status = 0, code: string | null = null) {
+  /** The column a write named that the server does not have (PGRST204): a schema name, never row data. */
+  readonly missingColumn: string | null;
+  constructor(kind: SyncErrorKind, message: string, status = 0, code: string | null = null, missingColumn: string | null = null) {
     super(message);
     this.name = "SyncError";
     this.kind = kind;
     this.status = status;
     this.code = code;
+    this.missingColumn = missingColumn;
   }
   /** Worth retrying later without anyone changing anything. */
   get retryable(): boolean {

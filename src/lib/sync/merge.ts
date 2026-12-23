@@ -127,6 +127,8 @@ export function sameCustomContent(a: SyncCustomFood, b: SyncCustomFood): boolean
   }
   // The rest of the amounts only count when both sides carry the full map (one from a server without the column has none).
   if (a.fullPerServing && b.fullPerServing && !sameAmounts(a.fullPerServing, b.fullPerServing)) return false;
+  // So does the sharing choice: a side that does not know it is not a different food.
+  if (typeof a.shareOptOut === "boolean" && typeof b.shareOptOut === "boolean" && a.shareOptOut !== b.shareOptOut) return false;
   return true;
 }
 
@@ -144,8 +146,9 @@ export function mergeCustomFood(local: SyncCustomFood, remote: SyncCustomFood): 
   if (order > 0) {
     return { value: local, source: "local", overridden: { loser: remote, winner: local, material: true } };
   }
-  // Remote wins: take its columns but KEEP the local-only extras.
-  const value: SyncCustomFood = { ...remote, ...(local.extra ? { extra: local.extra } : {}) };
+  // Remote wins: take its columns but KEEP the local-only extras, and a sharing choice the remote row does not have.
+  const shareOptOut = remote.shareOptOut ?? local.shareOptOut;
+  const value: SyncCustomFood = { ...remote, ...(shareOptOut !== undefined ? { shareOptOut } : {}), ...(local.extra ? { extra: local.extra } : {}) };
   return { value, source: "remote", overridden: { loser: local, winner: value, material: true } };
 }
 

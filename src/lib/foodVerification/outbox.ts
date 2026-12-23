@@ -142,9 +142,22 @@ export function buildVerificationPayload(food: CustomFood): VerificationPayload 
   };
 }
 
+/** Whether this device may ever submit the food. A food that arrived from the account without a sharing choice is private
+ *  here, barcode or not: only the device that made it knows what the person chose. */
+function maySubmit(food: CustomFood, barcodeFoodsRequireConsent: boolean): boolean {
+  return food.shareUnknown !== true && isEligible({
+    quickMacro: food.quickMacro,
+    signedIn: true,
+    gtinUpc: food.gtinUpc,
+    shareOptOut: food.shareOptOut,
+    barcodeFoodsRequireConsent,
+  });
+}
+
 export function verificationFingerprint(food: CustomFood): string {
   return JSON.stringify({
     quickMacro: Boolean(food.quickMacro),
+    ...(food.shareUnknown ? { shareUnknown: true } : {}),
     payload: buildVerificationPayload(food),
   });
 }
@@ -176,15 +189,7 @@ function reconcileStoreInPlace(
   if (customFoods) {
     const requireConsent = readBarcodeFoodsRequireConsent(barcodeFoodsRequireConsent);
     for (const food of customFoods) {
-      if (
-        !isEligible({
-          quickMacro: food.quickMacro,
-          signedIn: true,
-          gtinUpc: food.gtinUpc,
-          shareOptOut: food.shareOptOut,
-          barcodeFoodsRequireConsent: requireConsent,
-        })
-      ) {
+      if (!maySubmit(food, requireConsent)) {
         if (dropIfPresent(store, food.id)) dirty = true;
       }
     }
@@ -244,15 +249,7 @@ export function enqueueCustomFoodVerification(
   const now = (options?.now ?? Date.now)();
   const barcodeFoodsRequireConsent = readBarcodeFoodsRequireConsent(options?.barcodeFoodsRequireConsent);
 
-  if (
-    !isEligible({
-      quickMacro: food.quickMacro,
-      signedIn: true,
-      gtinUpc: food.gtinUpc,
-      shareOptOut: food.shareOptOut,
-      barcodeFoodsRequireConsent,
-    })
-  ) {
+  if (!maySubmit(food, barcodeFoodsRequireConsent)) {
     if (storage && storage.getItem(FOOD_VERIFY_STORAGE_KEY)) {
       const store = readStore(storage);
       if (dropIfPresent(store, food.id)) writeStore(storage, store);

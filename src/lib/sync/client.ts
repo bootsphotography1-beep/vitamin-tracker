@@ -92,10 +92,12 @@ function amount(value: number | null | undefined): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-function withoutPerServing(row: CustomFoodRow): CustomFoodRow {
-  const { per_serving: _perServing, ...rest } = row;
-  void _perServing;
-  return rest;
+/** `custom_foods` columns added after launch: a server that predates their migration refuses a write that names them. */
+const LATER_CUSTOM_COLUMNS = ["per_serving", "share_opt_out"] as const;
+
+function withoutColumns(row: CustomFoodRow, missing: ReadonlySet<string>): CustomFoodRow {
+  if (!missing.size) return row;
+  return Object.fromEntries(Object.entries(row).filter(([key]) => !missing.has(key))) as unknown as CustomFoodRow;
 }
 
 export function entryToRow(entry: SyncEntry, ownerId: string, dayId: string, foodRefId: string | null, updatedAt: string): EntryRow {
@@ -161,6 +163,8 @@ export function customFoodToRow(food: SyncCustomFood, ownerId: string, updatedAt
     vitamin_b12: null,
     folate_dfe: null,
     per_serving: fullPerServingOf(food),
+    // Left out while unknown, so a device that does not know the choice can never overwrite one that does.
+    ...(typeof food.shareOptOut === "boolean" ? { share_opt_out: food.shareOptOut } : {}),
     created_at: food.createdAt,
     updated_at: updatedAt,
     edit_version: food.editVersion,
@@ -194,6 +198,7 @@ export function customFoodFromRow(row: CustomFoodRow): SyncCustomFood {
     servingLabel: row.serving_label,
     perServing,
     ...fullPerServingFromRow(row, perServing),
+    ...(row.share_opt_out !== undefined ? { shareOptOut: row.share_opt_out } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     editVersion: Number(row.edit_version),
@@ -256,7 +261,8 @@ function errorFromResponse(status: number, body: unknown): SyncError {
   if (code === "23503") return new SyncError("dependency", t("A related row is not on the server yet{detail}.", { detail }), status, code);
   if (status === 409 || code === "23505") return new SyncError("conflict", t("A matching row already exists{detail}.", { detail }), status, code);
   if (status === 404 || code?.startsWith("PGRST2")) {
-    return new SyncError("client", t("A sync table is missing on the server — its migration may not be applied{detail}.", { detail }), status, code);
+    const column = code === "PGRST204" && typeof obj.message === "string" ? /'([a-z_]+)' column/.exec(obj.message)?.[1] ?? null : null;
+    return new SyncError("client", t("A sync table is missing on the server — its migration may not be applied{detail}.", { detail }), status, code, column);
   }
   return new SyncError("client", t("The server rejected this change{detail}.", { detail }), status, code);
 }
@@ -387,19 +393,25 @@ export function createSyncClient(config: SyncClientConfig): SyncClient & { rest:
     return ((await rows)[0] as T | undefined) ?? null;
   }
 
-  /** Whether `custom_foods` has the `per_serving` column. Unknown until a write is refused for it; a server that predates the
-   *  migration answers PostgREST's "column not found in the schema cache" (PGRST204). Then every write drops the key and the
-   *  10 columns carry what they always did, so nothing breaks before the migration is applied. Re-learned on every new client. */
-  let perServingColumn = true;
+  /** Later columns this server turned out not to have. Learned when a write is refused with PostgREST's "column not found in
+   *  the schema cache" (PGRST204), which names one column at a time. Then every write leaves the key out and the older
+   *  columns carry what they always did, so nothing breaks before a migration is applied. Re-learned on every new client. */
+  const missingColumns = new Set<string>();
 
   async function writeCustomFood(row: CustomFoodRow, run: (sent: CustomFoodRow) => Promise<CustomFoodRow | null>): Promise<CustomFoodRow | null> {
-    if (!perServingColumn || row.per_serving === undefined) return run(withoutPerServing(row));
-    try {
-      return await run(row);
-    } catch (error) {
-      if (!(error instanceof SyncError) || error.code !== "PGRST204") throw error;
-      perServingColumn = false;
-      return run(withoutPerServing(row));
+    for (;;) {
+      const sent = withoutColumns(row, missingColumns);
+      try {
+        return await run(sent);
+      } catch (error) {
+        if (!(error instanceof SyncError) || error.code !== "PGRST204") throw error;
+        const present = LATER_CUSTOM_COLUMNS.filter((column) => sent[column] !== undefined);
+        if (!present.length) throw error;
+        const named = present.filter((column) => column === error.missingColumn);
+        // No name in the message: drop the newest one only, so an older column that does exist keeps its data. Each pass drops
+        // at least one column, so this ends.
+        for (const column of named.length ? named : present.slice(-1)) missingColumns.add(column);
+      }
     }
   }
 
