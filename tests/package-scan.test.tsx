@@ -185,6 +185,19 @@ describe("label scan reply → editable food", () => {
 /* -------------------------------- Reading -------------------------------- */
 
 describe("reading the photos", () => {
+  it("reads both photos without a barcode on builds using mike-chat", async () => {
+    seams.gatewayAvailable = false;
+    seams.configured = false;
+    seams.cloudAvailable = true;
+    const cloudRead = vi.fn(async () => ({ name: "Oats", submitToDb: true, servingGrams: "40", values: { energy: "160", protein: "3" } }));
+    seams.cloudRead = cloudRead;
+    const draft = await readPackage(PHOTOS);
+    expect(cloudRead).toHaveBeenCalledWith(PHOTOS.label, undefined, undefined, { front: PHOTOS.front });
+    expect(draft.gtinUpc).toBeUndefined();
+    expect(draft.submitToDb).toBeFalsy();
+    expect(draft.values.protein).toBe("3");
+  });
+
   it("sends both photos and the barcode to the gateway and returns the draft", async () => {
     const labelScan = vi.fn(async () => reply());
     seams.labelScan = labelScan;
@@ -289,14 +302,20 @@ function Probe() {
   return null;
 }
 
-async function mountScan(spies: Spies, options: { strict?: boolean } = {}): Promise<HTMLElement> {
+async function mountScan(spies: Spies, options: {
+  strict?: boolean;
+  source?: "camera" | "library";
+  onScanned?: (draft: CustomFoodDraft) => void;
+} = {}): Promise<HTMLElement> {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   mounted = { root, host };
   const node: ReactNode = createElement(AuthProvider, null, createElement(AppStateProvider, null,
     createElement(Probe),
-    createElement(PackageScan, { barcode: "016000275287", onClose: spies.onClose, onTypeIn: spies.onTypeIn, onSaved: spies.onSaved })));
+    createElement(PackageScan, options.onScanned
+      ? { source: options.source ?? "camera", onClose: spies.onClose, onScanned: options.onScanned }
+      : { barcode: "016000275287", onClose: spies.onClose, onTypeIn: spies.onTypeIn, onSaved: spies.onSaved })));
   await act(async () => { root.render(options.strict ? createElement(StrictMode, null, node) : node); });
   await flush();
   // The screen is portalled to <body> (it must not live inside the Add food sheet).
@@ -326,6 +345,41 @@ const captured = { status: "captured", photos: [
 ] };
 
 describe("package scan screen", () => {
+  it("opens the photo picker without starting either camera, even when native capture is available", async () => {
+    const capture = nativeCapture(captured);
+    const getUserMedia = vi.fn();
+    const media = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
+    try {
+      const host = await mountScan(spies(), { source: "library", onScanned: vi.fn() });
+      expect(capture).not.toHaveBeenCalled();
+      expect(getUserMedia).not.toHaveBeenCalled();
+      expect(host.querySelector(".package-stage")?.getAttribute("data-live")).toBe("off");
+      expect(button(host, "Choose photo")).toBeTruthy();
+    } finally {
+      if (media) Object.defineProperty(navigator, "mediaDevices", media);
+      else Reflect.deleteProperty(navigator, "mediaDevices");
+    }
+  });
+
+  it("returns the native two-photo scan to the open form once, ignoring any barcode in the reply", async () => {
+    const capture = nativeCapture(captured);
+    const onScanned = vi.fn();
+    seams.labelScan = vi.fn(async () => reply({ region: "CA" }));
+    const host = await mountScan(spies(), { strict: true, onScanned });
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(seams.labelScan).toHaveBeenCalledWith(expect.objectContaining({
+      confirmedScan: true, label: captured.photos[0].uploadDataUrl, front: captured.photos[1].uploadDataUrl, barcode: undefined,
+    }));
+    expect(onScanned).toHaveBeenCalledTimes(1);
+    const draft = onScanned.mock.calls[0][0] as CustomFoodDraft;
+    expect(draft).toMatchObject({ name: "Honey oat clusters", labelRegion: "CA", values: { iron: "3.6", saturatedFat: "0" } });
+    expect(draft.gtinUpc).toBeUndefined();
+    expect(draft.submitToDb).toBeFalsy();
+    expect(host.querySelector('[data-testid="package-review"]')).toBeNull();
+    expect(savedFoods).toHaveLength(0);
+  });
+
   it("lets iOS review a printed EU column and carries edits into the full form per serving", async () => {
     vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "ios" });
     try {

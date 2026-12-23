@@ -63,7 +63,7 @@ async function seed(page: Page, width: number, height: number): Promise<Seen> {
   });
   // Open Food Facts doesn't know the product either.
   await page.route(/openfoodfacts\.org/, route => route.fulfill({ status: 404, headers: cors, contentType: "application/json", body: JSON.stringify({ status: 0, status_verbose: "product not found" }) }));
-  // The first read can't make out the label; Retaking reads it.
+  // Exercise a retake on a barcode miss. Direct custom food scans succeed on the first read.
   await page.route(GATEWAY + "/**", async (route: Route) => {
     const request = route.request();
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
@@ -71,7 +71,7 @@ async function seed(page: Page, width: number, height: number): Promise<Seen> {
     const body = JSON.parse(request.postData() ?? "{}") as Record<string, unknown>;
     seen.labelScan.push(body);
     await new Promise(r => setTimeout(r, 900));
-    return seen.labelScan.length === 1
+    return body.barcode && seen.labelScan.length === 1
       ? route.fulfill({ status: 422, headers: cors, contentType: "application/json", body: JSON.stringify(UNREADABLE) })
       : route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify(LABEL_REPLY) });
   });
@@ -96,7 +96,7 @@ async function seed(page: Page, width: number, height: number): Promise<Seen> {
 async function checkLayout(page: Page, label: string) {
   await page.waitForTimeout(500);
   // Scroll areas and clipped boxes only: the front-of-package photo hangs over the frame corner on purpose.
-  const overflow = await page.locator("html, .package-scan, .package-scan .tr-scroll, .package-stage, .package-controls, .package-heading, .package-review, .mc-detail-scroll, .package-macros, .package-section, .package-row, .package-actions, .review-footer, .plate-frame-still, .mike-undo-toast")
+  const overflow = await page.locator("html, .cf-screen, .cf-scan, .package-scan, .package-scan .tr-scroll, .package-stage, .package-controls, .package-heading, .package-review, .mc-detail-scroll, .package-macros, .package-section, .package-row, .package-actions, .review-footer, .plate-frame-still, .mike-undo-toast")
     .evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.className));
   expect(overflow, `${label}: nothing overflows sideways`).toEqual([]);
   const offscreen = await page.locator(".package-scan button:visible, .mike-undo-toast button:visible").evaluateAll(nodes =>
@@ -111,6 +111,79 @@ async function scanByNumber(page: Page) {
   await page.getByRole("dialog", { name: "Use the barcode number" }).getByRole("button", { name: "Type barcode" }).click();
   await page.getByRole("textbox", { name: "Barcode number" }).fill(BARCODE);
   await page.getByRole("button", { name: "Find food" }).click();
+}
+
+for (const source of ["camera", "library"] as const) {
+  test(`Custom food → ${source} → edit scanned fields before saving without a barcode`, async ({ page }) => {
+    const camera = source === "camera";
+    await page.emulateMedia({ colorScheme: camera ? "dark" : "light", reducedMotion: camera ? "no-preference" : "reduce" });
+    const seen = await seed(page, camera ? 390 : 320, camera ? 844 : 568);
+    await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), async dialog => {
+      await dialog.getByRole("button", { name: "Close" }).click();
+    });
+    await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).click();
+    await page.getByTestId("search-tab-custom").click();
+    await page.getByTestId("search-create-food").click();
+    const scan = page.getByRole("button", { name: "Take a picture", exact: true });
+    await expect(scan).toBeInViewport({ ratio: 1 });
+    await checkLayout(page, camera ? "custom-food-390-dark" : "custom-food-320-light");
+    const optOut = page.getByTestId("custom-food-share-opt-out");
+    const canOptOut = await optOut.isVisible();
+    if (canOptOut) await optOut.click();
+    if (camera) {
+      await expect(scan).toHaveCSS("transition-timing-function", "cubic-bezier(0.65, 0, 0.35, 1), cubic-bezier(0.65, 0, 0.35, 1)");
+      await page.evaluate(() => { (window as unknown as { __mikeCamera?: boolean }).__mikeCamera = true; });
+    } else {
+      await page.locator("#custom-name").fill("Unfinished");
+      await scan.click();
+      await page.getByTestId("package-camera").getByRole("button", { name: "Back" }).click();
+      await expect(page.locator("#custom-name")).toHaveValue("Unfinished");
+      await scan.click();
+      await page.getByTestId("package-camera").getByRole("button", { name: "Type it in" }).click();
+      await expect(page.locator("#custom-name")).toHaveValue("Unfinished");
+    }
+    const start = camera ? scan : page.getByRole("button", { name: "Choose photo", exact: true });
+    await start.click();
+    for (const title of ["Take picture of nutrition label", "Now take a picture of the front of the package"]) {
+      await expect(page.getByTestId("package-camera-title")).toHaveText(title);
+      expect(seen.labelScan).toHaveLength(0);
+      if (camera) await page.getByTestId("package-shutter").click();
+      else {
+        const chooser = page.waitForEvent("filechooser");
+        await page.getByTestId("package-camera").getByRole("button", { name: "Choose photo" }).click();
+        await (await chooser).setFiles("public/mike-icon.png");
+      }
+    }
+    await expect(page.locator("#custom-name")).toHaveValue(LABEL_REPLY.name);
+    await expect(start).toBeFocused();
+    expect(seen.labelScan).toHaveLength(1);
+    expect(seen.labelScan[0]).not.toHaveProperty("barcode");
+    expect(seen.labelScan[0]).toMatchObject({ label: { data: expect.stringMatching(/^data:image\//) }, front: { data: expect.stringMatching(/^data:image\//) } });
+    await expect(page.getByTestId("custom-food-gtin")).toHaveCount(0);
+    await expect(page.getByTestId("package-review")).toHaveCount(0);
+    await expect(page.getByTestId("custom-food-total-kcal")).toHaveText("160");
+    if (canOptOut) await expect(optOut).toHaveAttribute("aria-checked", "true");
+    await checkLayout(page, camera ? "custom-food-filled-390-dark" : "custom-food-filled-320-light");
+    expect(await page.locator("#custom-brand").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await page.getByTestId("custom-group-vitamins").getByRole("button").click();
+    await page.getByTestId("custom-group-minerals").getByRole("button").click();
+    for (const [field, value] of Object.entries({
+      brand: LABEL_REPLY.brand, category: LABEL_REPLY.category, serving: "40", energy: "160", protein: "3",
+      carbohydrates: "33", totalFat: "2", saturatedFat: "0", sodium: "140", vitaminD: "2", iron: "3.6",
+    })) {
+      await expect(page.locator(`#custom-${field}`)).toHaveValue(value);
+      await expect(page.locator(`#custom-${field}`)).toBeEditable();
+    }
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).customFoods);
+    expect(await saved()).toHaveLength(0);
+    await page.locator("#custom-name").fill("Oat clusters");
+    await page.locator("#custom-protein").fill("4");
+    await page.locator("#custom-iron").fill("5");
+    await page.getByTestId("custom-food-save").click();
+    await expect(page.getByTestId("search-tab-custom")).toBeVisible();
+    expect(await saved()).toMatchObject([{ name: "Oat clusters", sourceLabelPhotoScanned: true, perServing: { protein: 4, iron: 5 } }]);
+    expect((await saved())[0]).not.toHaveProperty("gtinUpc");
+  });
 }
 
 for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 844, false], [390, 844, true]] as const) {

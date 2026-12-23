@@ -24,6 +24,8 @@ import { CUSTOM_FOOD_UNITS } from "../lib/portionUnits";
 import type { CustomFood } from "../lib/storage";
 import { useAppState } from "../state/AppStateContext";
 import { useReducedMotion } from "./motion/useReducedMotion";
+import { useExitGhost } from "./motion/exitGhost";
+import { MOTION_S_CURVE } from "./motion/motionTokens";
 import { Icon } from "./ui/Icon";
 import { MikeSelect } from "./ui/MikeSelect";
 import { useLabelEntry } from "./LabelEntryControls";
@@ -35,14 +37,13 @@ import "../styles/package-scan.css";
 import { msg, useT } from "../i18n";
 
 /**
- * Add a food the barcode databases don't know (Fin, 2026-12-20). Two photos (the nutrition label, then the front of
- * the package), Mike reads them, and the person checks an editable food that is saved under the barcode, so the next
- * scan of that product opens it straight away. Looks and moves like Quick Log. "Type it in" is on every step.
+ * Both entry points capture the nutrition label, then the package front. A barcode miss has its own review.
+ * An open Custom food form is already the review, so it receives the draft directly.
  *
  * On the iPhone the camera is native (MikeFoodVision.capturePackage); elsewhere it is the web camera, or a photo
  * picker when no camera is available.
  */
-export interface PackageScanProps {
+interface BarcodeScanProps {
   /** The scanned barcode (digits). */
   barcode: string;
   fromFirstMeal?: boolean;
@@ -52,6 +53,13 @@ export interface PackageScanProps {
   /** The food is saved on this iPhone: open it. */
   onSaved: (food: CustomFood) => void;
 }
+
+export type PackageScanProps = BarcodeScanProps | {
+  source: "camera" | "library";
+  barcode?: string;
+  onClose: () => void;
+  onScanned: (draft: CustomFoodDraft) => void;
+};
 
 type Phase =
   | { kind: "native" }
@@ -72,9 +80,14 @@ export function PackageScan(props: PackageScanProps) {
   return layer(<PackageScanPages {...props} />);
 }
 
-function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, onSaved }: PackageScanProps) {
+function PackageScanPages(props: PackageScanProps) {
+  const { barcode, onClose } = props;
   const t = useT();
-  const [phase, setPhase] = useState<Phase>(() => (nativeFoodVisionPlugin()?.capturePackage ? { kind: "native" } : { kind: "camera" }));
+  const exitRef = useExitGhost("fade", { easing: MOTION_S_CURVE });
+  // The native camera has no library picker. Choosing saved photos must never ask for camera access.
+  const library = "source" in props && props.source === "library";
+  const capturePhase = (): Phase => !library && nativeFoodVisionPlugin()?.capturePackage ? { kind: "native" } : { kind: "camera" };
+  const [phase, setPhase] = useState<Phase>(capturePhase);
   const [photos, setPhotos] = useState<PackagePhotos>();
   const [draft, setDraft] = useState<CustomFoodDraft>();
   const [attempt, setAttempt] = useState(0);
@@ -92,11 +105,11 @@ function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, o
   // One native camera session per attempt, even when the effect below runs twice for one mount (StrictMode).
   const session = useRef<{ attempt: number; result: Promise<NativePackageCaptureResult> } | null>(null);
 
-  const blank = (): CustomFoodDraft => ({ name: "", gtinUpc: barcode, submitToDb: true, servingGrams: "", servingUnitId: "g", values: {} });
   const typeIn = (from?: CustomFoodDraft) => {
     reading.current?.abort();
     haptic("selection");
-    onTypeIn(from ?? blank());
+    if ("onScanned" in props) return onClose();
+    props.onTypeIn(from ?? { name: "", gtinUpc: props.barcode, submitToDb: true, servingGrams: "", servingUnitId: "g", values: {} });
   };
 
   const read = (next: PackagePhotos) => {
@@ -108,6 +121,7 @@ function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, o
     void readPackage(next, barcode, request.signal).then((result) => {
       if (!alive.current || request.signal.aborted) return;
       haptic("success");
+      if ("onScanned" in props) return props.onScanned(result);
       setDraft(result);
       setPhase({ kind: "review" });
     }, (err: unknown) => {
@@ -158,7 +172,7 @@ function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, o
     reading.current?.abort();
     haptic("selection");
     setAttempt((n) => n + 1);
-    setPhase(nativeFoodVisionPlugin()?.capturePackage ? { kind: "native" } : { kind: "camera" });
+    setPhase(capturePhase());
   };
 
   if (phase.kind === "native") {
@@ -166,13 +180,14 @@ function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, o
     return <div className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-label={t("Add food")} data-testid="package-scan-native" />;
   }
   if (phase.kind === "camera") {
-    return <PackageCamera key={attempt} notice={phase.notice} onClose={onClose} onTypeIn={() => typeIn()} onCaptured={read} />;
+    return <PackageCamera key={attempt} source={"source" in props ? props.source : undefined}
+      notice={phase.notice} onClose={onClose} onTypeIn={() => typeIn()} onCaptured={read} />;
   }
   if ((phase.kind === "reading" || phase.kind === "failed") && photos) {
     const failed = phase.kind === "failed" ? phase.error : null;
     const unreadable = failed?.code === "unreadable";
     return (
-      <div className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-label={failed ? t("Label not read") : t("Reading label")} data-testid="package-scan-reading">
+      <div ref={exitRef} className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-label={failed ? t("Label not read") : t("Reading label")} data-testid="package-scan-reading">
         <header className="tr-between">
           <button className="tr-back" onClick={retake}><Icon name="chevronLeft" />{t("Retake")}</button>
           <button className="tr-accent package-type-in" onClick={() => typeIn()}><Icon name="keypad" size={20} />{t(TYPE_IT_IN)}</button>
@@ -200,18 +215,18 @@ function PackageScanPages({ barcode, fromFirstMeal = false, onClose, onTypeIn, o
       </div>
     );
   }
-  if (phase.kind === "review" && draft && photos) {
+  if (phase.kind === "review" && draft && photos && "onSaved" in props) {
     return (
       <PackageReview
         draft={draft}
         photos={photos}
-        fromFirstMeal={fromFirstMeal}
+        fromFirstMeal={props.fromFirstMeal ?? false}
         onChange={setDraft}
         onClose={onClose}
         onRetake={retake}
         onReadAgain={() => read(photos)}
         onEditAll={() => typeIn(draft)}
-        onSaved={onSaved}
+        onSaved={props.onSaved}
       />
     );
   }
@@ -272,7 +287,8 @@ function cropFrame(video: HTMLVideoElement, stage: DOMRect, frame: DOMRect): HTM
   return canvas;
 }
 
-function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: {
+function PackageCamera({ source, notice, onClose, onTypeIn: onTypeInProp, onCaptured }: {
+  source?: "camera" | "library";
   notice?: string;
   onClose: () => void;
   onTypeIn: () => void;
@@ -280,11 +296,12 @@ function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: 
 }) {
   const t = useT();
   const reduced = useReducedMotion();
+  const exitRef = useExitGhost("fade", { easing: MOTION_S_CURVE });
   const [step, setStep] = useState(0);
   const [shownStep, setShownStep] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [shots, setShots] = useState<Shot[]>([]);
-  const [live, setLive] = useState<"starting" | "live" | "off">("starting");
+  const [live, setLive] = useState<"starting" | "live" | "off">(source === "library" ? "off" : "starting");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(notice ?? "");
   const video = useRef<HTMLVideoElement>(null);
@@ -307,7 +324,7 @@ function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: 
 
   useEffect(() => {
     const media = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
-    if (!media?.getUserMedia) {
+    if (source === "library" || !media?.getUserMedia) {
       setLive("off");
       return undefined;
     }
@@ -346,7 +363,7 @@ function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: 
       cancelled = true;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [source]);
 
   // The instruction leaves (up and out) before the next one arrives (up and in), like the native camera.
   // A reversal (Back during the 150ms exit) or a switch to reduced motion mid-exit clears `leaving` again,
@@ -358,7 +375,7 @@ function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: 
     const timer = window.setTimeout(() => { setShownStep(step); setLeaving(false); }, 150);
     return () => window.clearTimeout(timer);
   }, [step, shownStep, reduced]);
-  useEffect(() => { if (shownStep > 0) heading.current?.focus({ preventScroll: true }); }, [shownStep]);
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [shownStep]);
 
   const accept = async (source: string | Blob | HTMLCanvasElement) => {
     const edge = shots.length === 0 ? LABEL_UPLOAD_EDGE : FRONT_UPLOAD_EDGE;
@@ -423,9 +440,9 @@ function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: 
   };
 
   return (
-    <div className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="package-camera">
+    <div ref={exitRef} className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="package-camera">
       <header className="tr-between">
-        <button className="tr-back" onClick={back}><Icon name="chevronLeft" />{step > 0 ? t("Back") : t("Search")}</button>
+        <button className="tr-back" onClick={back}><Icon name="chevronLeft" />{source || step > 0 ? t("Back") : t("Search")}</button>
         <button className="tr-accent package-type-in" onClick={onTypeIn}><Icon name="keypad" size={20} />{t(TYPE_IT_IN)}</button>
       </header>
       <div className="tr-scroll package-camera">
@@ -456,7 +473,7 @@ function PackageCamera({ notice, onClose, onTypeIn: onTypeInProp, onCaptured }: 
           <button className="tr-primary package-choose" disabled={busy || shownStep !== step} onClick={() => picker.current?.click()}>{t("Choose photo")}</button>
         )}
         {live !== "off" ? (
-          <button className="package-library" aria-label={t("Choose photo")} disabled={busy || shownStep !== step} onClick={() => picker.current?.click()}><Icon name="library" /></button>
+          <button className="package-library" aria-label={t("Choose photo")} disabled={busy || shownStep !== step} onClick={() => picker.current?.click()}><Icon name="photo" /></button>
         ) : <span />}
       </div>
       <input ref={picker} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" data-testid="package-photo-input" onChange={choose} />
