@@ -2423,6 +2423,10 @@ p, .card-body, .fm-body {
 
 /* Navigation chrome */
 html { -webkit-text-size-adjust: var(--mike-text-adjust, 100%); }
+/* iOS magnifies the page around a focused field whose rendered text is under 16px, and it stays magnified
+   and panned when no system keyboard follows (the workout number pad). A small text size took the 16px
+   fields under that line, so fields grow with the text size but never shrink with it. */
+input, textarea, select, [contenteditable] { -webkit-text-size-adjust: var(--mike-field-adjust, 100%); }
 
 .phone-shell {
   max-width: 560px;

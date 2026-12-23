@@ -684,6 +684,8 @@ final class MikeBridgeViewController: CAPBridgeViewController {
                     window.webkit.messageHandlers.mikeAccessibility.postMessage(null).then((settings) => {
                         const root = document.documentElement;
                         root.style.setProperty("--mike-text-adjust", settings.textPercent + "%");
+                        // Fields only ever grow: under 16px, iOS zooms the page when one is focused (app.css).
+                        root.style.setProperty("--mike-field-adjust", Math.max(100, settings.textPercent) + "%");
                         root.toggleAttribute("data-mike-large-text", settings.largeText);
                         root.toggleAttribute("data-mike-voice-over", settings.voiceOver);
                     }).catch(() => {});
