@@ -1286,6 +1286,9 @@ export type AppleHealthSleepStagesStatus = "ready" | "no_data" | "unavailable";
 export interface AppleHealthSleepStages {
   status: AppleHealthSleepStagesStatus;
   segments: AppleHealthSleepSegment[];
+  /** Apple Health's "In Bed" records for the night, as they are. Absent when it has none, or on a native build
+   *  that does not send them. */
+  inBed?: { startMs: number; endMs: number }[];
 }
 
 const SLEEP_STAGE_IDS: ReadonlySet<string> = new Set(["awake", "rem", "core", "deep", "unspecified"]);
@@ -1308,7 +1311,15 @@ export function sanitizeAppleHealthSleepStages(raw: unknown): AppleHealthSleepSt
     segments.push({ stage: seg.stage as AppleHealthSleepStage, startMs, endMs });
   }
   segments.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
-  return { status: segments.length > 0 ? "ready" : "no_data", segments };
+  const inBed: { startMs: number; endMs: number }[] = [];
+  for (const item of Array.isArray(r.inBed) ? r.inBed : []) {
+    if (!item || typeof item.startIso !== "string" || typeof item.endIso !== "string") continue;
+    const startMs = Date.parse(item.startIso);
+    const endMs = Date.parse(item.endIso);
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) inBed.push({ startMs, endMs });
+  }
+  inBed.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+  return { status: segments.length > 0 ? "ready" : "no_data", segments, ...(inBed.length ? { inBed } : {}) };
 }
 
 /** The sleep stage segments for the night that ends on `date`.

@@ -335,7 +335,7 @@ export const SLEEP_STAGE_ORDER: readonly SleepStageId[] = ["awake", "rem", "core
 export const SLEEP_STAGE_LABELS: Record<SleepStageId, string> = {
   get awake() { return t("Awake"); },
   get rem() { return t("REM"); },
-  get core() { return t("Core"); },
+  get core() { return t.ctx("sleep stage", "Core"); },
   get deep() { return t("Deep"); },
 };
 

@@ -669,7 +669,8 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Samples are returned as they are: overlapping samples from two
     /// sources (Apple Watch + iPhone) are NOT merged here. The web side
     /// resolves overlaps so the stage totals and the legacy asleep total
-    /// come from one rule. "In bed" samples are not sleep and are dropped.
+    /// come from one rule. "In bed" samples are not sleep: they come back on
+    /// their own in `inBed`, clipped the same way, for the sleep score.
     /// No samples -> `status: "no_data"` with an empty list; the plugin
     /// never invents a stage.
     @objc func sleepStages(_ call: CAPPluginCall) {
@@ -716,10 +717,20 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
             }
 
             var segments: [[String: Any]] = []
+            var inBed: [[String: Any]] = []
             for sample in (samples as? [HKCategorySample]) ?? [] {
-                guard let stage = MikeHealthPlugin.sleepStageName(sample.value) else { continue }
                 let clippedStart = max(sample.startDate, windowStart)
                 let clippedEnd = min(sample.endDate, windowEnd)
+                if sample.value == HKCategoryValueSleepAnalysis.inBed.rawValue {
+                    if clippedEnd > clippedStart {
+                        inBed.append([
+                            "startIso": MikeHealthPlugin.isoString(clippedStart),
+                            "endIso": MikeHealthPlugin.isoString(clippedEnd)
+                        ])
+                    }
+                    continue
+                }
+                guard let stage = MikeHealthPlugin.sleepStageName(sample.value) else { continue }
                 if clippedEnd > clippedStart {
                     segments.append([
                         "stage": stage,
@@ -733,7 +744,8 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
                 "status": segments.isEmpty ? "no_data" : "ready",
                 "windowStartIso": MikeHealthPlugin.isoString(windowStart),
                 "windowEndIso": MikeHealthPlugin.isoString(windowEnd),
-                "segments": segments
+                "segments": segments,
+                "inBed": inBed
             ])
         }
         healthStore.execute(query)

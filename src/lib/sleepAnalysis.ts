@@ -28,6 +28,8 @@ export interface SleepSegmentInput {
 export interface SleepStagesInput {
   status: "ready" | "no_data" | "unavailable";
   segments: SleepSegmentInput[];
+  /** Apple Health's "In Bed" records, if it has any for the night. */
+  inBed?: readonly { startMs: number; endMs: number }[];
 }
 
 /** One heart-rate sample. The bridge (`readAppleHealthSleepHeartRate`) emits
@@ -60,7 +62,7 @@ export const SLEEP_LIST_ORDER: readonly SleepStageKey[] = ["deep", "core", "rem"
 export const SLEEP_STAGE_NAMES: Record<SleepStageKey, string> = {
   get awake() { return t("Awake"); },
   get rem() { return t("REM"); },
-  get core() { return t("Core"); },
+  get core() { return t.ctx("sleep stage", "Core"); },
   get deep() { return t("Deep"); },
 };
 
@@ -71,6 +73,8 @@ export const HR_GAP_MS = 30 * MIN_MS;
 export const HR_NEAR_MS = HR_GAP_MS / 2;
 /** An awake block shorter than this is not an awakening. */
 export const AWAKENING_MIN_MS = MIN_MS;
+/** An "In Bed" record further than this from the night's sleep belongs to something else, such as an evening lie-down. */
+export const IN_BED_JOIN_MS = 30 * MIN_MS;
 /** Same-stage segments closer than this are one block. */
 const MERGE_TOLERANCE_MS = 1000;
 const MAX_PLAUSIBLE_BPM = 250;
@@ -110,7 +114,10 @@ export interface ReadySleepAnalysis {
   endMs: number;
   /** Non-overlapping, sorted, same-stage neighbours merged. */
   segments: SleepSegmentInput[];
+  /** Time in bed (`timeInBed`). */
   inBedMs: number;
+  /** "record": from Apple Health's In Bed records. "span": it has none for this night, so first to last sleep stage. */
+  inBedSource: "record" | "span";
   asleepMs: number;
   /** asleep / in bed, 0–1. */
   efficiency: number;
@@ -248,6 +255,42 @@ function analyzeHeartRate(
   };
 }
 
+type Interval = { startMs: number; endMs: number };
+
+/** Overlapping (or nearly touching) intervals joined; `gapMs` is how far apart two may be and still join. */
+function joinIntervals(list: readonly Interval[], gapMs = 0): Interval[] {
+  const out: Interval[] = [];
+  for (const next of [...list].sort((a, b) => a.startMs - b.startMs)) {
+    const last = out[out.length - 1];
+    if (last && next.startMs - last.endMs <= gapMs) last.endMs = Math.max(last.endMs, next.endMs);
+    else out.push({ startMs: next.startMs, endMs: next.endMs });
+  }
+  return out;
+}
+
+/** Time in bed: Apple Health's In Bed records for this night, plus any tracked time they miss. The iPhone writes them and
+ *  the Watch writes the stages, so a record can be shorter than the sleep itself. Counting the tracked time too means
+ *  the score can never pass 100%. With no record for the night, first to last stage. */
+export function timeInBed(segments: readonly Interval[], inBed: readonly Interval[] | undefined): { ms: number; source: "record" | "span" } {
+  const first = segments[0].startMs;
+  const last = segments[segments.length - 1].endMs;
+  const usable = (inBed ?? []).filter((r) => r && Number.isFinite(r.startMs) && Number.isFinite(r.endMs) && r.endMs > r.startMs);
+  const nights = joinIntervals([...usable, { startMs: first, endMs: last }], IN_BED_JOIN_MS);
+  const night = nights.find((n) => n.startMs <= first && n.endMs >= last)!;
+  const records = usable.filter((r) => r.startMs < night.endMs && r.endMs > night.startMs);
+  if (records.length === 0) return { ms: last - first, source: "span" };
+  return { ms: joinIntervals([...records, ...segments]).reduce((sum, r) => sum + r.endMs - r.startMs, 0), source: "record" };
+}
+
+export type SleepEffectiveness = { percent: number; rating: "good" | "fair" | "low" };
+
+/** Sleep effectiveness: the share of the time in bed spent asleep. 85% and up is good, 75 to 84% fair, below that low.
+ *  The rating follows the rounded number on screen, so "85%" never reads "Fair". */
+export function sleepEffectiveness(a: Pick<ReadySleepAnalysis, "efficiency">): SleepEffectiveness {
+  const percent = Math.round(Math.min(1, Math.max(0, a.efficiency)) * 100);
+  return { percent, rating: percent >= 85 ? "good" : percent >= 75 ? "fair" : "low" };
+}
+
 export function analyzeSleepNight(data: SleepNightData): SleepNightAnalysis {
   if (!data.connected) return { kind: "not_connected" };
   if (data.stages.status === "unavailable") return { kind: "unavailable" };
@@ -270,7 +313,7 @@ export function analyzeSleepNight(data: SleepNightData): SleepNightAnalysis {
   const asleepMs = stageMs.rem + stageMs.core + stageMs.deep + unspecifiedMs;
   // A night that is only "awake" is not sleep.
   if (asleepMs <= 0) return { kind: "no_sleep" };
-  const inBedMs = endMs - startMs;
+  const { ms: inBedMs, source: inBedSource } = timeInBed(segments, data.stages.inBed);
 
   const heartRate = analyzeHeartRate(data.heartRate, segments, startMs, endMs);
   const heartRateState: HeartRateState = heartRate ? "ok" : data.heartRatePending ? "pending" : data.heartRate.status === "denied" ? "denied" : "none";
@@ -280,6 +323,7 @@ export function analyzeSleepNight(data: SleepNightData): SleepNightAnalysis {
     endMs,
     segments,
     inBedMs,
+    inBedSource,
     asleepMs,
     efficiency: inBedMs > 0 ? asleepMs / inBedMs : 0,
     stageMs,
@@ -295,6 +339,12 @@ export function analyzeSleepNight(data: SleepNightData): SleepNightAnalysis {
 export function stageShare(a: ReadySleepAnalysis, stage: SleepStageKey): number {
   if (stage === "awake") return a.inBedMs > 0 ? a.stageMs.awake / a.inBedMs : 0;
   return a.asleepMs > 0 ? a.stageMs[stage] / a.asleepMs : 0;
+}
+
+/** Share of the tracked night (0–1). The four stages and any unstaged sleep add up to 1. */
+export function nightShare(a: ReadySleepAnalysis, stage: SleepStageKey): number {
+  const tracked = a.asleepMs + a.stageMs.awake;
+  return tracked > 0 ? a.stageMs[stage] / tracked : 0;
 }
 
 /* ── Scrubber reading ─────────────────────────────────────────────────────── */
