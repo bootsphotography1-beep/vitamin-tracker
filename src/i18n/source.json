@@ -524,7 +524,7 @@
     "A matching row already exists{detail}.": {
       "part": "core",
       "refs": [
-        "lib/sync/client.ts:257"
+        "lib/sync/client.ts:262"
       ]
     },
     "A meal is either on this day or the next day.": {
@@ -554,7 +554,7 @@
     "A related row is not on the server yet{detail}.": {
       "part": "core",
       "refs": [
-        "lib/sync/client.ts:256"
+        "lib/sync/client.ts:261"
       ]
     },
     "A reminder on your first meal each day": {
@@ -578,7 +578,7 @@
     "A sync table is missing on the server — its migration may not be applied{detail}.": {
       "part": "core",
       "refs": [
-        "lib/sync/client.ts:259"
+        "lib/sync/client.ts:265"
       ]
     },
     "A synced entry points at a day or custom food that is not readable yet.": {
@@ -765,7 +765,7 @@
     "Add a food from its nutrition label and it shows up here.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1265"
+        "components/SearchScreen.tsx:1266"
       ]
     },
     "Add a food to log this meal.": {
@@ -899,7 +899,7 @@
     "Add food by": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:103"
+        "components/QuickLogScreen.tsx:104"
       ]
     },
     "Add food to see your vitamins and minerals.": {
@@ -991,7 +991,7 @@
     "Add to {meal}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:897",
+        "components/SearchScreen.tsx:898",
         "components/orbit/OrbitDetail.tsx:305"
       ]
     },
@@ -1342,7 +1342,7 @@
     "All results": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1078"
+        "components/SearchScreen.tsx:1079"
       ]
     },
     "All sets done": {
@@ -1392,7 +1392,7 @@
     "Allow camera access in Settings or choose a photo from your library.": {
       "part": "core",
       "refs": [
-        "lib/localMeal.ts:194"
+        "lib/localMeal.ts:195"
       ]
     },
     "Allow heart rate access for automatic set logging.": {
@@ -1488,7 +1488,7 @@
     "Also low this week": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:19"
+        "components/nudges/GapsSheet.tsx:20"
       ]
     },
     "Alternate legs quickly but keep your hips level and shoulders over your wrists.": {
@@ -1525,7 +1525,7 @@
     "Amount": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:333",
+        "components/CustomFoodScreen.tsx:418",
         "components/GramsAmountInput.tsx:38",
         "components/orbit/OrbitDetail.tsx:328"
       ],
@@ -1560,7 +1560,7 @@
     "Amounts left based on the meals logged today.": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:127"
+        "components/nudges/GapsSheet.tsx:128"
       ]
     },
     "An account with this email already exists. Sign in instead.": {
@@ -2190,7 +2190,7 @@
     "Average of the last 7 days, from what you logged.": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:17"
+        "components/nudges/GapsSheet.tsx:18"
       ]
     },
     "Average of the last 7 nights": {
@@ -2477,7 +2477,7 @@
       "part": "core",
       "refs": [
         "components/PackageScan.tsx:729",
-        "components/QuickLogScreen.tsx:105"
+        "components/QuickLogScreen.tsx:106"
       ]
     },
     "Barcode foods that aren’t already in our database are added after verification.": {
@@ -2501,7 +2501,7 @@
     "Barcode not recognized": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:682"
+        "components/SearchScreen.tsx:683"
       ]
     },
     "Barcode number": {
@@ -2550,7 +2550,7 @@
     "Basics": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:282"
+        "components/CustomFoodScreen.tsx:337"
       ]
     },
     "Basketball": {
@@ -3126,7 +3126,7 @@
     "Brand": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:305",
+        "components/CustomFoodScreen.tsx:388",
         "components/PackageScan.tsx:716"
       ]
     },
@@ -3475,7 +3475,7 @@
     "Camera unavailable. Choose a photo from your library.": {
       "part": "core",
       "refs": [
-        "lib/localMeal.ts:195"
+        "lib/localMeal.ts:196"
       ]
     },
     "Can I track in grams, ounces, ml, or cups for any food?": {
@@ -3578,7 +3578,7 @@
     "Category": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:319",
+        "components/CustomFoodScreen.tsx:402",
         "components/PackageScan.tsx:540",
         "components/PackageScan.tsx:724"
       ]
@@ -3599,6 +3599,12 @@
       "part": "core",
       "refs": [
         "lib/train/workout.ts:37"
+      ]
+    },
+    "Change": {
+      "part": "core",
+      "refs": [
+        "components/CustomFoodScreen.tsx:356"
       ]
     },
     "Change it later in Profile › Privacy · <a>Privacy policy</a>": {
@@ -3649,7 +3655,7 @@
     "Changed in another tab": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1717"
+        "state/AppStateContext.tsx:1722"
       ]
     },
     "Changes apply right away. Food names from the food database stay as they are.": {
@@ -3730,7 +3736,7 @@
     "Check your connection and try again, or enter the label from your package.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1221"
+        "components/SearchScreen.tsx:1222"
       ]
     },
     "Check your email to confirm your address, then sign in.": {
@@ -4163,7 +4169,7 @@
     "Choose photo": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:246",
+        "components/CustomFoodScreen.tsx:297",
         "components/PackageScan.tsx:473",
         "components/PackageScan.tsx:476"
       ]
@@ -4335,7 +4341,7 @@
     "Clear search": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:959",
+        "components/SearchScreen.tsx:960",
         "components/train/Exercises.tsx:418"
       ]
     },
@@ -4354,8 +4360,8 @@
     "Cleared {meal}": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1195",
-        "state/AppStateContext.tsx:1198"
+        "state/AppStateContext.tsx:1198",
+        "state/AppStateContext.tsx:1201"
       ]
     },
     "Climbing": {
@@ -4369,9 +4375,9 @@
       "refs": [
         "components/BarcodeScan.tsx:360",
         "components/CopyMealSheet.tsx:210",
-        "components/CustomFoodScreen.tsx:218"
+        "components/CustomFoodScreen.tsx:269"
       ],
-      "more": 36
+      "more": 37
     },
     "Close Mike chat": {
       "part": "core",
@@ -4820,7 +4826,7 @@
       "part": "core",
       "refs": [
         "components/ConnectedAgentsScreen.tsx:126",
-        "components/QuickLogScreen.tsx:154"
+        "components/QuickLogScreen.tsx:155"
       ]
     },
     "Connect my AI agent": {
@@ -4950,8 +4956,8 @@
     "Contains {list}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1131",
-        "components/SearchScreen.tsx:1378",
+        "components/SearchScreen.tsx:1132",
+        "components/SearchScreen.tsx:1379",
         "components/orbit/OrbitResultRow.tsx:95"
       ]
     },
@@ -5138,14 +5144,14 @@
     "Cooked weight": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:369",
+        "components/CustomFoodScreen.tsx:456",
         "components/CustomMealSheet.tsx:694"
       ]
     },
     "Cooked weight unit": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:391",
+        "components/CustomFoodScreen.tsx:478",
         "components/CustomMealSheet.tsx:712"
       ]
     },
@@ -5442,7 +5448,7 @@
     "Couldn’t mark this day complete. Try again.": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1798"
+        "state/AppStateContext.tsx:1803"
       ]
     },
     "Couldn’t match a verified food automatically": {
@@ -5454,19 +5460,19 @@
     "Couldn’t prepare that photo for the check. Here are quick matches instead.": {
       "part": "core",
       "refs": [
-        "lib/localMeal.ts:265"
+        "lib/localMeal.ts:266"
       ]
     },
     "Couldn’t reach the online food databases.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1220"
+        "components/SearchScreen.tsx:1221"
       ]
     },
     "Couldn’t reach the photo check. Here are quick matches instead.": {
       "part": "core",
       "refs": [
-        "lib/localMeal.ts:266"
+        "lib/localMeal.ts:267"
       ]
     },
     "Couldn’t reach the server, so we can’t confirm anything was deleted. Check your connection and try again. Retrying is safe.": {
@@ -5484,7 +5490,7 @@
     "Couldn’t reach the sync service.": {
       "part": "core",
       "refs": [
-        "lib/sync/client.ts:367"
+        "lib/sync/client.ts:373"
       ]
     },
     "Couldn’t reach this connection. Check your permissions and try again.": {
@@ -5509,7 +5515,7 @@
     "Couldn’t read that photo. Try another image or type your meal.": {
       "part": "core",
       "refs": [
-        "lib/localMeal.ts:192"
+        "lib/localMeal.ts:193"
       ]
     },
     "Couldn’t read the label. Try again, or type it in.": {
@@ -5540,7 +5546,7 @@
     "Couldn’t reopen this day. Try again.": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1798"
+        "state/AppStateContext.tsx:1803"
       ]
     },
     "Couldn’t request access. Check Apple Health settings.": {
@@ -5712,18 +5718,18 @@
     "Create custom food": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1038",
-        "components/SearchScreen.tsx:1231",
-        "components/SearchScreen.tsx:1281"
+        "components/SearchScreen.tsx:1039",
+        "components/SearchScreen.tsx:1232",
+        "components/SearchScreen.tsx:1282"
       ],
       "more": 2
     },
     "Create custom meal": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1256",
-        "components/SearchScreen.tsx:1295",
-        "components/SearchScreen.tsx:879"
+        "components/SearchScreen.tsx:1257",
+        "components/SearchScreen.tsx:1296",
+        "components/SearchScreen.tsx:880"
       ]
     },
     "Create your account": {
@@ -5952,39 +5958,39 @@
       "refs": [
         "App.tsx:1178",
         "components/AppShell.tsx:644",
-        "components/CustomFoodScreen.tsx:227"
+        "components/CustomFoodScreen.tsx:278"
       ],
       "more": 3
     },
     "Custom food deleted": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:657"
+        "components/SearchScreen.tsx:658"
       ]
     },
     "Custom food saved": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1104"
+        "state/AppStateContext.tsx:1107"
       ]
     },
     "Custom food · per serving": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:236"
+        "components/CustomFoodScreen.tsx:287"
       ]
     },
     "Custom food · per {amount}": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:236"
+        "components/CustomFoodScreen.tsx:287"
       ]
     },
     "Custom foods": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1042",
-        "components/SearchScreen.tsx:1068"
+        "components/SearchScreen.tsx:1043",
+        "components/SearchScreen.tsx:1069"
       ]
     },
     "Custom foods go through verification before they’re added to our public database.": {
@@ -6004,21 +6010,21 @@
       "refs": [
         "components/CustomMealSheet.tsx:500",
         "components/DiaryScreen.tsx:1234",
-        "components/SearchScreen.tsx:1135"
+        "components/SearchScreen.tsx:1136"
       ],
       "more": 2
     },
     "Custom meal deleted": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:657"
+        "components/SearchScreen.tsx:658"
       ]
     },
     "Custom meals": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1042",
-        "components/SearchScreen.tsx:1068"
+        "components/SearchScreen.tsx:1043",
+        "components/SearchScreen.tsx:1069"
       ]
     },
     "Custom split": {
@@ -6442,14 +6448,14 @@
     "Delete custom food {name}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1416",
+        "components/SearchScreen.tsx:1417",
         "components/orbit/OrbitResultRow.tsx:141"
       ]
     },
     "Delete custom meal {name}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1416",
+        "components/SearchScreen.tsx:1417",
         "components/orbit/OrbitResultRow.tsx:140"
       ]
     },
@@ -7396,7 +7402,7 @@
     "Easy ideas": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:20"
+        "components/nudges/GapsSheet.tsx:21"
       ]
     },
     "Eat well. Lift smarter.": {
@@ -7639,13 +7645,13 @@
     "Energy and macros": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:412"
+        "components/CustomFoodScreen.tsx:499"
       ]
     },
     "Energy and macros · {basis}": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:412"
+        "components/CustomFoodScreen.tsx:499"
       ]
     },
     "Energy needs are individualized; no general reference value is applied.": {
@@ -7868,14 +7874,14 @@
     "Entries removed": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:657"
+        "state/AppStateContext.tsx:660"
       ]
     },
     "Entry removed": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1024",
-        "state/AppStateContext.tsx:1026"
+        "state/AppStateContext.tsx:1027",
+        "state/AppStateContext.tsx:1029"
       ]
     },
     "Equipment": {
@@ -8355,8 +8361,8 @@
     "Favorites": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:292",
-        "components/QuickLogScreen.tsx:293"
+        "components/QuickLogScreen.tsx:295",
+        "components/QuickLogScreen.tsx:296"
       ]
     },
     "Favourite {name}": {
@@ -8437,6 +8443,7 @@
     "Find a food": {
       "part": "core",
       "refs": [
+        "components/RawFoodPicker.tsx:80",
         "components/train/IngredientPicker.tsx:28"
       ]
     },
@@ -8718,7 +8725,7 @@
     "Food amounts shown per 100 g.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1314"
+        "components/SearchScreen.tsx:1315"
       ]
     },
     "Food and supplement timing": {
@@ -8780,7 +8787,7 @@
     "Food results": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1068"
+        "components/SearchScreen.tsx:1069"
       ]
     },
     "Food scale": {
@@ -8798,7 +8805,7 @@
     "Food search results": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1041",
+        "components/SearchScreen.tsx:1042",
         "components/orbit/OrbitSearchTabs.tsx:59"
       ]
     },
@@ -8866,13 +8873,13 @@
     "Foods you log show up here.": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:319"
+        "components/QuickLogScreen.tsx:322"
       ]
     },
     "Foods you made": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1084"
+        "components/SearchScreen.tsx:1085"
       ]
     },
     "For anything about the allergy itself, a doctor is the right person.": {
@@ -9112,7 +9119,7 @@
     "From foods you’ve logged before.": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:21"
+        "components/nudges/GapsSheet.tsx:22"
       ]
     },
     "From the label": {
@@ -9212,7 +9219,7 @@
     "Full catalog · Foods matching your exclusions are marked.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1053"
+        "components/SearchScreen.tsx:1054"
       ]
     },
     "Full guide in Help": {
@@ -9296,7 +9303,7 @@
       "part": "core",
       "refs": [
         "components/WeeklySupplementSection.tsx:39",
-        "components/nudges/GapsSheet.tsx:16"
+        "components/nudges/GapsSheet.tsx:17"
       ]
     },
     "Garlic-Herb Chicken, Roasted Broccoli & Sweet Potato": {
@@ -9968,7 +9975,7 @@
     "Hide Log with your agent": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:162"
+        "components/QuickLogScreen.tsx:163"
       ]
     },
     "Hide foods": {
@@ -10004,13 +10011,13 @@
     "Hide {list}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1062"
+        "components/SearchScreen.tsx:1063"
       ]
     },
     "Hiding foods with {list}.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1052"
+        "components/SearchScreen.tsx:1053"
       ]
     },
     "High in {nutrient} · {pct}%": {
@@ -10742,7 +10749,7 @@
     "In your {time} nudge": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:30"
+        "components/nudges/GapsSheet.tsx:31"
       ]
     },
     "In-app purchases are turned off in Screen Time. Allow them in Settings, then try again.": {
@@ -11479,8 +11486,8 @@
     "Latest": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:314",
-        "components/QuickLogScreen.tsx:315"
+        "components/QuickLogScreen.tsx:317",
+        "components/QuickLogScreen.tsx:318"
       ]
     },
     "Lats": {
@@ -12070,7 +12077,7 @@
     "Loading foods…": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1206"
+        "components/SearchScreen.tsx:1207"
       ]
     },
     "Loading plans": {
@@ -12194,7 +12201,7 @@
       "part": "core",
       "refs": [
         "components/ConnectedAgentsScreen.tsx:68",
-        "components/nudges/GapsSheet.tsx:22"
+        "components/nudges/GapsSheet.tsx:23"
       ]
     },
     "Log food and nutrients, no calorie or weight target.": {
@@ -12212,7 +12219,7 @@
     "Log food in 2 or more meals on 4 of the last 7 days. You have {count} of 4 so far.": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:153"
+        "components/nudges/GapsSheet.tsx:154"
       ]
     },
     "Log food to fill these in": {
@@ -12300,7 +12307,7 @@
     "Log this {meal} again?": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:357"
+        "components/QuickLogScreen.tsx:360"
       ]
     },
     "Log to {meal}": {
@@ -12321,8 +12328,8 @@
     "Log to {meal} · {date}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:905",
-        "components/SearchScreen.tsx:926"
+        "components/SearchScreen.tsx:906",
+        "components/SearchScreen.tsx:927"
       ]
     },
     "Log up to 100 sets at a time.": {
@@ -12355,7 +12362,7 @@
     "Log with your agent": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:152"
+        "components/QuickLogScreen.tsx:153"
       ]
     },
     "Log without nutrients": {
@@ -12429,7 +12436,7 @@
     "Log {count, plural, one {# selected food} other {# selected foods}}?": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:358"
+        "components/QuickLogScreen.tsx:361"
       ]
     },
     "Log {meal}": {
@@ -12441,7 +12448,7 @@
     "Log {name}": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:175"
+        "components/nudges/GapsSheet.tsx:176"
       ]
     },
     "Log {name} as a supplement": {
@@ -12602,7 +12609,7 @@
     "Low this week": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:18"
+        "components/nudges/GapsSheet.tsx:19"
       ]
     },
     "Lower A": {
@@ -13580,7 +13587,7 @@
       "refs": [
         "components/PortionScreen.tsx:894",
         "components/PortionScreen.tsx:899",
-        "components/SearchScreen.tsx:1468"
+        "components/SearchScreen.tsx:1469"
       ],
       "more": 6
     },
@@ -13687,7 +13694,7 @@
     "Meal: {meal}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1453",
+        "components/SearchScreen.tsx:1454",
         "components/v7/WhenControl.tsx:337"
       ]
     },
@@ -13723,7 +13730,7 @@
     "Meals you made": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1085"
+        "components/SearchScreen.tsx:1086"
       ]
     },
     "Measurement system": {
@@ -13809,7 +13816,7 @@
     "Merged backup into your diary": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1239"
+        "state/AppStateContext.tsx:1242"
       ]
     },
     "Message Coach": {
@@ -14182,7 +14189,7 @@
     "Mike looks at the last 7 full days. Today can only help.": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:25"
+        "components/nudges/GapsSheet.tsx:26"
       ]
     },
     "Mike looks up each food in USDA data. You confirm portions next.": {
@@ -14396,7 +14403,7 @@
       "part": "core",
       "refs": [
         "components/ChartsRingCards.tsx:71",
-        "components/CustomFoodScreen.tsx:416",
+        "components/CustomFoodScreen.tsx:503",
         "components/DiaryNutrientPreview.tsx:307"
       ],
       "more": 3
@@ -14700,7 +14707,7 @@
     "Name": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:286",
+        "components/CustomFoodScreen.tsx:369",
         "components/more/YouScreen.tsx:182",
         "components/more/YouScreen.tsx:234"
       ],
@@ -14709,7 +14716,7 @@
     "Name a food and its amount, like 2 eggs.": {
       "part": "core",
       "refs": [
-        "lib/localMeal.ts:104"
+        "lib/localMeal.ts:105"
       ]
     },
     "Name it Mike, paste your Mike link and choose Create as a plugin": {
@@ -14727,7 +14734,7 @@
     "Name your food": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:235"
+        "components/CustomFoodScreen.tsx:286"
       ]
     },
     "Nearby wearables": {
@@ -15019,19 +15026,19 @@
     "No custom foods yet": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1264"
+        "components/SearchScreen.tsx:1265"
       ]
     },
     "No custom meals match this search.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1248"
+        "components/SearchScreen.tsx:1249"
       ]
     },
     "No custom meals yet": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1248"
+        "components/SearchScreen.tsx:1249"
       ]
     },
     "No custom plans yet": {
@@ -15104,13 +15111,13 @@
     "No favorites match this search.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1243"
+        "components/SearchScreen.tsx:1244"
       ]
     },
     "No favorites yet": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1239"
+        "components/SearchScreen.tsx:1240"
       ]
     },
     "No finished workout to summarise yet.": {
@@ -15140,7 +15147,7 @@
     "No food recognized. Try a closer photo in good light or type your meal.": {
       "part": "core",
       "refs": [
-        "lib/localMeal.ts:182"
+        "lib/localMeal.ts:183"
       ]
     },
     "No foods logged in this range.": {
@@ -15170,7 +15177,7 @@
     "No foods match this search.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1269"
+        "components/SearchScreen.tsx:1270"
       ]
     },
     "No foods yet": {
@@ -15182,7 +15189,7 @@
     "No gaps to show right now": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:158"
+        "components/nudges/GapsSheet.tsx:159"
       ]
     },
     "No glucose readings in Apple Health yet": {
@@ -15242,12 +15249,13 @@
     "No match for “{spoken}”. Try a simpler food name.": {
       "part": "core",
       "refs": [
-        "lib/localMeal.ts:107"
+        "lib/localMeal.ts:108"
       ]
     },
     "No matches. Try another name.": {
       "part": "core",
       "refs": [
+        "components/RawFoodPicker.tsx:85",
         "components/train/IngredientPicker.tsx:33"
       ]
     },
@@ -15612,7 +15620,7 @@
     "Not enough logged days yet": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:26"
+        "components/nudges/GapsSheet.tsx:27"
       ]
     },
     "Not enough readings in the 2 hours after to compare": {
@@ -15713,7 +15721,7 @@
       "refs": [
         "lib/supabaseAuth.ts:683",
         "lib/supabaseAuth.ts:731",
-        "lib/sync/client.ts:326"
+        "lib/sync/client.ts:332"
       ]
     },
     "Not specified": {
@@ -15832,7 +15840,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:486",
-        "components/nudges/GapsSheet.tsx:24"
+        "components/nudges/GapsSheet.tsx:25"
       ]
     },
     "Nothing’s recorded in Apple Health in the last {days} days yet. Your level updates on its own as soon as it is.": {
@@ -15895,7 +15903,7 @@
     "Nudge settings": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:23"
+        "components/nudges/GapsSheet.tsx:24"
       ]
     },
     "Nudges are paused. Choose a time from 4 PM onward.": {
@@ -16076,7 +16084,7 @@
     "Off": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:435",
+        "components/CustomFoodScreen.tsx:524",
         "components/CustomMealSheet.tsx:762",
         "components/PreferencesScreen.tsx:489"
       ],
@@ -16127,7 +16135,7 @@
     "Often at {meal}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1077"
+        "components/SearchScreen.tsx:1078"
       ]
     },
     "Often included in a balanced B-complex; ask your clinician about dosing if you could become pregnant.": {
@@ -16157,7 +16165,7 @@
     "On": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:435",
+        "components/CustomFoodScreen.tsx:524",
         "components/CustomMealSheet.tsx:762",
         "components/PreferencesScreen.tsx:489"
       ],
@@ -16311,7 +16319,7 @@
     "Only nutrients with data for every logged food are included.": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:159"
+        "components/nudges/GapsSheet.tsx:160"
       ]
     },
     "Only one complete day logged: {date}": {
@@ -16564,9 +16572,9 @@
     "Optional": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:309",
-        "components/CustomFoodScreen.tsx:323",
-        "components/CustomFoodScreen.tsx:376"
+        "components/CustomFoodScreen.tsx:392",
+        "components/CustomFoodScreen.tsx:406",
+        "components/CustomFoodScreen.tsx:463"
       ],
       "more": 5
     },
@@ -16612,7 +16620,7 @@
     "Other nutrients": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:418"
+        "components/CustomFoodScreen.tsx:505"
       ]
     },
     "Other services Mike uses": {
@@ -17047,7 +17055,7 @@
     "Photo logging needs the Mike iPhone app. You can still type your meal.": {
       "part": "core",
       "refs": [
-        "lib/localMeal.ts:189"
+        "lib/localMeal.ts:190"
       ]
     },
     "Photo of {name}": {
@@ -18368,7 +18376,7 @@
     "Quick Add": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:113"
+        "components/QuickLogScreen.tsx:114"
       ]
     },
     "Quick Log": {
@@ -18611,6 +18619,13 @@
       ],
       "more": 1
     },
+    "Raw weight": {
+      "part": "core",
+      "refs": [
+        "components/CustomFoodScreen.tsx:418",
+        "components/CustomFoodScreen.tsx:432"
+      ]
+    },
     "Reach back out slowly until your shoulder blade stretches forward.": {
       "part": "content",
       "refs": [
@@ -18827,7 +18842,7 @@
     "Recent": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1042",
+        "components/SearchScreen.tsx:1043",
         "components/train/Exercises.tsx:433"
       ]
     },
@@ -18841,7 +18856,7 @@
     "Recent · {amount}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1185"
+        "components/SearchScreen.tsx:1186"
       ]
     },
     "Recipe": {
@@ -19002,6 +19017,12 @@
         "components/MealsScreen.tsx:352"
       ]
     },
+    "Remove raw food": {
+      "part": "core",
+      "refs": [
+        "components/CustomFoodScreen.tsx:358"
+      ]
+    },
     "Remove {amount} {unit}": {
       "part": "core",
       "refs": [
@@ -19038,7 +19059,7 @@
     "Removed from saved portions": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1382"
+        "state/AppStateContext.tsx:1385"
       ]
     },
     "Removes your diary, foods and meals.": {
@@ -19100,7 +19121,7 @@
     "Repeating {meal} from {date}": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:371"
+        "components/QuickLogScreen.tsx:374"
       ]
     },
     "Replace everything": {
@@ -19175,7 +19196,7 @@
     "Required": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:290"
+        "components/CustomFoodScreen.tsx:373"
       ]
     },
     "Research has established no chromium deficiency syndrome in healthy people. The older adequate-intake values reflect limited evidence.": {
@@ -19379,7 +19400,7 @@
     "Restore entry": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1030"
+        "state/AppStateContext.tsx:1033"
       ]
     },
     "Restore from backup": {
@@ -19429,7 +19450,7 @@
     "Restored backup": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1218"
+        "state/AppStateContext.tsx:1221"
       ]
     },
     "Restored from backup.": {
@@ -19453,13 +19474,13 @@
     "Results": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1042"
+        "components/SearchScreen.tsx:1043"
       ]
     },
     "Results for {amount}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1068"
+        "components/SearchScreen.tsx:1069"
       ]
     },
     "Resume workout": {
@@ -19644,7 +19665,7 @@
     "Review up to 15 foods at a time.": {
       "part": "core",
       "refs": [
-        "lib/localMeal.ts:105"
+        "lib/localMeal.ts:106"
       ]
     },
     "Review workout": {
@@ -19869,7 +19890,7 @@
     "Sample diary cleared": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1255"
+        "state/AppStateContext.tsx:1258"
       ]
     },
     "Saturated": {
@@ -19945,7 +19966,7 @@
     "Save custom food": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:457"
+        "components/CustomFoodScreen.tsx:547"
       ]
     },
     "Save food": {
@@ -20031,7 +20052,7 @@
     "Saved changes": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1120"
+        "state/AppStateContext.tsx:1123"
       ]
     },
     "Saved chats": {
@@ -20044,7 +20065,7 @@
     "Saved data was unreadable. Your entries here are kept for this session.": {
       "part": "core",
       "refs": [
-        "lib/storage.ts:210"
+        "lib/storage.ts:212"
       ]
     },
     "Saved for later · {meal} · {count, plural, one {# food} other {# foods}} in your draft": {
@@ -20080,13 +20101,13 @@
     "Saved portion · {amount}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1189"
+        "components/SearchScreen.tsx:1190"
       ]
     },
     "Saved portions": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1042"
+        "components/SearchScreen.tsx:1043"
       ]
     },
     "Saved reminder settings were unreadable.": {
@@ -20099,7 +20120,7 @@
     "Saved this portion": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1368"
+        "state/AppStateContext.tsx:1371"
       ]
     },
     "Saved to My plans": {
@@ -20148,7 +20169,7 @@
     "Saving…": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:454",
+        "components/CustomFoodScreen.tsx:544",
         "components/PackageScan.tsx:757",
         "components/firstmeal/FirstMealReview.tsx:227"
       ],
@@ -20179,7 +20200,7 @@
       "refs": [
         "components/AppShell.tsx:638",
         "components/BarcodeScan.tsx:441",
-        "components/SearchScreen.tsx:971"
+        "components/SearchScreen.tsx:972"
       ],
       "more": 3
     },
@@ -20232,7 +20253,7 @@
       "part": "core",
       "refs": [
         "components/PackageScan.tsx:445",
-        "components/QuickLogScreen.tsx:109",
+        "components/QuickLogScreen.tsx:110",
         "components/VoiceFoodLogCard.tsx:309"
       ]
     },
@@ -20277,14 +20298,15 @@
       "part": "core",
       "refs": [
         "components/BarcodeScan.tsx:498",
-        "components/SearchScreen.tsx:933",
-        "components/SearchScreen.tsx:944"
+        "components/SearchScreen.tsx:934",
+        "components/SearchScreen.tsx:945"
       ]
     },
     "Search foods…": {
       "part": "core",
       "refs": [
-        "components/CustomMealSheet.tsx:623"
+        "components/CustomMealSheet.tsx:623",
+        "components/RawFoodPicker.tsx:79"
       ]
     },
     "Search for a food": {
@@ -20315,7 +20337,7 @@
     "Searching more foods…": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1194"
+        "components/SearchScreen.tsx:1195"
       ]
     },
     "Searching online recipes for {query}{goal}…": {
@@ -20327,7 +20349,7 @@
     "Searching…": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1216"
+        "components/SearchScreen.tsx:1217"
       ]
     },
     "Season chicken with garlic, paprika, salt, and pepper; roast or pan-sear until juicy and golden.": {
@@ -20560,13 +20582,13 @@
     "Serving amount": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:345"
+        "components/CustomFoodScreen.tsx:432"
       ]
     },
     "Serving size": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:333",
+        "components/CustomFoodScreen.tsx:418",
         "components/orbit/OrbitDetail.tsx:355"
       ]
     },
@@ -21137,7 +21159,7 @@
     "Show all": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1062"
+        "components/SearchScreen.tsx:1063"
       ]
     },
     "Show all reported micronutrients ({count} more)": {
@@ -21211,7 +21233,7 @@
     "Showing the first {shown} of {total} matches. Keep typing to narrow it down.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1200"
+        "components/SearchScreen.tsx:1201"
       ]
     },
     "Shows when there is something to show": {
@@ -22720,6 +22742,14 @@
         "lib/train/catalog.ts:827"
       ]
     },
+    "Start from a raw food": {
+      "part": "core",
+      "refs": [
+        "components/CustomFoodScreen.tsx:345",
+        "components/RawFoodPicker.tsx:67",
+        "components/RawFoodPicker.tsx:71"
+      ]
+    },
     "Start in a downward-dog shape with your hips high and hands under your shoulders.": {
       "part": "content",
       "refs": [
@@ -22963,7 +22993,7 @@
     "Still open today": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:141"
+        "components/nudges/GapsSheet.tsx:142"
       ]
     },
     "Still to cover": {
@@ -23330,7 +23360,7 @@
       "part": "core",
       "refs": [
         "components/supplements/SupplementsSection.tsx:42",
-        "state/AppStateContext.tsx:1028"
+        "state/AppStateContext.tsx:1031"
       ]
     },
     "Support the sled with your legs nearly straight and keep your knees slightly bent.": {
@@ -23587,7 +23617,7 @@
     "Sync failed.": {
       "part": "core",
       "refs": [
-        "lib/sync/types.ts:255"
+        "lib/sync/types.ts:263"
       ]
     },
     "Sync is waiting to retry.": {
@@ -23680,7 +23710,7 @@
     "Take a picture": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:244"
+        "components/CustomFoodScreen.tsx:295"
       ]
     },
     "Take a shoulder-width underhand grip and brace your legs gently in front of you.": {
@@ -23822,7 +23852,7 @@
     "Tap the star on any food and it shows up here.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1240"
+        "components/SearchScreen.tsx:1241"
       ]
     },
     "Tap to log": {
@@ -24037,7 +24067,7 @@
     "That entry couldn't be restored. Try again.": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1756"
+        "state/AppStateContext.tsx:1761"
       ]
     },
     "That file doesn’t look like a {app} export. Choose the CSV file {app} saved.": {
@@ -24220,7 +24250,7 @@
     "The account was refused this change{detail}.": {
       "part": "core",
       "refs": [
-        "lib/sync/client.ts:251"
+        "lib/sync/client.ts:256"
       ]
     },
     "The barcode number works just as well": {
@@ -24250,7 +24280,7 @@
     "The day row is not readable yet.": {
       "part": "core",
       "refs": [
-        "lib/sync/client.ts:428"
+        "lib/sync/client.ts:440"
       ]
     },
     "The diary data inside this backup file is missing or damaged.": {
@@ -24268,7 +24298,7 @@
     "The food catalogue couldn’t open.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1206"
+        "components/SearchScreen.tsx:1207"
       ]
     },
     "The food you type or say to log it (the words, never the audio), and the hour of the day": {
@@ -24328,7 +24358,7 @@
     "The server rejected this change{detail}.": {
       "part": "core",
       "refs": [
-        "lib/sync/client.ts:261"
+        "lib/sync/client.ts:267"
       ]
     },
     "The seven days to switch between": {
@@ -24340,7 +24370,7 @@
     "The signed-in account changed.": {
       "part": "core",
       "refs": [
-        "lib/sync/client.ts:328",
+        "lib/sync/client.ts:334",
         "lib/sync/engine.ts:371"
       ]
     },
@@ -24359,25 +24389,25 @@
     "The sync service asked us to slow down.": {
       "part": "core",
       "refs": [
-        "lib/sync/client.ts:253"
+        "lib/sync/client.ts:258"
       ]
     },
     "The sync service did not answer in time.": {
       "part": "core",
       "refs": [
-        "lib/sync/client.ts:367"
+        "lib/sync/client.ts:373"
       ]
     },
     "The sync service had a problem ({status}).": {
       "part": "core",
       "refs": [
-        "lib/sync/client.ts:254"
+        "lib/sync/client.ts:259"
       ]
     },
     "The sync service timed out.": {
       "part": "core",
       "refs": [
-        "lib/sync/client.ts:252"
+        "lib/sync/client.ts:257"
       ]
     },
     "The thyroid uses iodine to make hormones that regulate metabolism and support growth and development.": {
@@ -24437,7 +24467,7 @@
     "These foods will go into {destination} · {meal}": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:385"
+        "components/QuickLogScreen.tsx:388"
       ]
     },
     "These verified meals fit your request and preferences.": {
@@ -24494,7 +24524,7 @@
     "This account is only stored here.": {
       "part": "core",
       "refs": [
-        "lib/sync/client.ts:327"
+        "lib/sync/client.ts:333"
       ]
     },
     "This account was already deleted on our servers, so nothing new was removed there. Data saved here was erased too.": {
@@ -24981,7 +25011,7 @@
     "Today’s targets": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:126"
+        "components/nudges/GapsSheet.tsx:127"
       ]
     },
     "Today’s targets with this food": {
@@ -25118,13 +25148,13 @@
     "Total per serving": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:270"
+        "components/CustomFoodScreen.tsx:325"
       ]
     },
     "Total per {amount}": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:270"
+        "components/CustomFoodScreen.tsx:325"
       ]
     },
     "Total polyunsaturated fatty acids. No Daily Value is established.": {
@@ -25305,7 +25335,7 @@
     "Try a different name or enter the label from your package.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1271"
+        "components/SearchScreen.tsx:1272"
       ]
     },
     "Try a food and amount, like one banana.": {
@@ -25622,13 +25652,13 @@
     "Undo · {count} items": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:663"
+        "state/AppStateContext.tsx:666"
       ]
     },
     "Unit": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:352",
+        "components/CustomFoodScreen.tsx:439",
         "components/more/MoSheets.tsx:135",
         "components/more/MoSheets.tsx:209"
       ],
@@ -26336,7 +26366,7 @@
       "part": "core",
       "refs": [
         "components/ChartsRingCards.tsx:70",
-        "components/CustomFoodScreen.tsx:415",
+        "components/CustomFoodScreen.tsx:502",
         "components/DiaryNutrientPreview.tsx:306"
       ],
       "more": 2
@@ -27305,7 +27335,7 @@
     "Would you like to add food?": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:683"
+        "components/SearchScreen.tsx:684"
       ]
     },
     "Wrap up your log and see what you recorded.": {
@@ -27828,13 +27858,13 @@
     "Your entry couldn't be saved. Your draft is still here.": {
       "part": "core",
       "refs": [
-        "lib/storage.ts:450"
+        "lib/storage.ts:452"
       ]
     },
     "Your favorites": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1081"
+        "components/SearchScreen.tsx:1082"
       ]
     },
     "Your first name": {
@@ -28066,7 +28096,7 @@
     "Your sign-in expired{detail}.": {
       "part": "core",
       "refs": [
-        "lib/sync/client.ts:250"
+        "lib/sync/client.ts:255"
       ]
     },
     "Your sign-in session expired. Please try again.": {
@@ -28317,7 +28347,7 @@
     "auto": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:150",
+        "components/CustomFoodScreen.tsx:201",
         "components/CustomMealSheet.tsx:842"
       ]
     },
@@ -28336,47 +28366,47 @@
     "barcode lookup URL is invalid": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:552"
+        "lib/barcodeLookup.ts:671"
       ]
     },
     "barcode lookup cancelled": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:500"
+        "lib/barcodeLookup.ts:619"
       ]
     },
     "barcode lookup could not be reached": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:477",
-        "lib/barcodeLookup.ts:542",
-        "lib/barcodeLookup.ts:544"
+        "lib/barcodeLookup.ts:596",
+        "lib/barcodeLookup.ts:661",
+        "lib/barcodeLookup.ts:663"
       ],
       "more": 1
     },
     "barcode lookup is temporarily unavailable": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:585"
+        "lib/barcodeLookup.ts:704"
       ]
     },
     "barcode lookup is unavailable offline": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:453"
+        "lib/barcodeLookup.ts:572"
       ]
     },
     "barcode lookup returned an unexpected response": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:595",
-        "lib/barcodeLookup.ts:613"
+        "lib/barcodeLookup.ts:714",
+        "lib/barcodeLookup.ts:732"
       ]
     },
     "barcode lookup returned an unreadable response": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:592"
+        "lib/barcodeLookup.ts:711"
       ]
     },
     "bell peppers, citrus, strawberries, kiwi, broccoli": {
@@ -28484,7 +28514,7 @@
     "carbs": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:277",
+        "components/CustomFoodScreen.tsx:332",
         "components/MacroColumns.tsx:10",
         "lib/nutrientNudges.ts:218"
       ]
@@ -28621,7 +28651,7 @@
     "fat": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:278",
+        "components/CustomFoodScreen.tsx:333",
         "components/MacroColumns.tsx:11",
         "lib/nutrientNudges.ts:219"
       ]
@@ -28665,7 +28695,7 @@
     "for {amount}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1104",
+        "components/SearchScreen.tsx:1105",
         "components/orbit/OrbitResultRow.tsx:121"
       ]
     },
@@ -29030,15 +29060,15 @@
     "no longer available": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:278"
+        "components/QuickLogScreen.tsx:281"
       ]
     },
     "no product matched this barcode": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:415",
-        "lib/barcodeLookup.ts:540",
-        "lib/barcodeLookup.ts:599"
+        "lib/barcodeLookup.ts:534",
+        "lib/barcodeLookup.ts:659",
+        "lib/barcodeLookup.ts:718"
       ],
       "more": 1
     },
@@ -29130,7 +29160,7 @@
     "per 100 g": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1104"
+        "components/SearchScreen.tsx:1105"
       ]
     },
     "per month": {
@@ -29143,8 +29173,8 @@
       "part": "core",
       "refs": [
         "components/LabelEntryControls.tsx:29",
-        "components/SearchScreen.tsx:1104",
-        "components/SearchScreen.tsx:1158"
+        "components/SearchScreen.tsx:1105",
+        "components/SearchScreen.tsx:1159"
       ]
     },
     "per year": {
@@ -29169,8 +29199,8 @@
     "per 100 g": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1145",
-        "components/SearchScreen.tsx:1160"
+        "components/SearchScreen.tsx:1146",
+        "components/SearchScreen.tsx:1161"
       ]
     },
     "potassium": {
@@ -29231,7 +29261,7 @@
     "protein": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:276",
+        "components/CustomFoodScreen.tsx:331",
         "components/MacroColumns.tsx:9",
         "lib/nutrientNudges.ts:217"
       ]
@@ -29412,7 +29442,7 @@
     "the barcode was rejected": {
       "part": "core",
       "refs": [
-        "lib/barcodeLookup.ts:574"
+        "lib/barcodeLookup.ts:693"
       ]
     },
     "the prior period": {
@@ -29647,7 +29677,7 @@
     "{amount} cooked = half of this serving": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:135"
+        "components/CustomFoodScreen.tsx:180"
       ]
     },
     "{amount} eaten": {
@@ -29956,7 +29986,7 @@
     "{count, plural, one {# item} other {# items}}": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:1183"
+        "state/AppStateContext.tsx:1186"
       ]
     },
     "{count, plural, one {# item} other {# items}} · {kcal}": {
@@ -30283,7 +30313,7 @@
     "{count} entries removed": {
       "part": "core",
       "refs": [
-        "state/AppStateContext.tsx:661"
+        "state/AppStateContext.tsx:664"
       ]
     },
     "{count} kcal today": {
@@ -30870,7 +30900,7 @@
     "{filled} of {total}": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:196"
+        "components/CustomFoodScreen.tsx:247"
       ]
     },
     "{first} & {second}": {
@@ -31232,7 +31262,7 @@
     "{label}, {pct}% of target, {detail}": {
       "part": "core",
       "refs": [
-        "components/nudges/GapsSheet.tsx:42"
+        "components/nudges/GapsSheet.tsx:43"
       ]
     },
     "{label}: no data yet": {
@@ -31412,8 +31442,8 @@
     "{meal} picks": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:308",
-        "components/QuickLogScreen.tsx:309"
+        "components/QuickLogScreen.tsx:311",
+        "components/QuickLogScreen.tsx:312"
       ]
     },
     "{meal} tomorrow": {
@@ -31457,7 +31487,7 @@
     "{message} Here are quick matches instead.": {
       "part": "core",
       "refs": [
-        "lib/localMeal.ts:266"
+        "lib/localMeal.ts:267"
       ]
     },
     "{message} Nothing was deleted.": {
@@ -31560,7 +31590,7 @@
     "{name} connected": {
       "part": "core",
       "refs": [
-        "components/QuickLogScreen.tsx:154"
+        "components/QuickLogScreen.tsx:155"
       ]
     },
     "{name} copy": {
@@ -31960,6 +31990,18 @@
       "part": "core",
       "refs": [
         "components/MealIdeasSection.tsx:245"
+      ]
+    },
+    "{raw} raw → {cooked} cooked": {
+      "part": "core",
+      "refs": [
+        "components/CustomFoodScreen.tsx:176"
+      ]
+    },
+    "{raw} raw → {cooked} cooked · {energy} per {amount} cooked": {
+      "part": "core",
+      "refs": [
+        "components/CustomFoodScreen.tsx:171"
       ]
     },
     "{reached} of {of} micronutrients at their daily value": {
