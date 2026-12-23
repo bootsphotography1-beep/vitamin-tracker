@@ -20,7 +20,7 @@ Invented sample data. Files are in `docs/build-180-previews-round-4/`; each also
 | C Layered night | Stage lanes with heart rate beneath, one scrub line | Time, stage and bpm read together, shortest page | Score explanation needs a tap | `sleep-variation-c-dark.png`, `sleep-variation-c-light.png` |
 
 All three drop Asleep, In bed and Bed-Wake, put stages first, and add Sleep effectiveness and "Heart rate through stages".
-To try them: `npx vite`, then `/previews/sleep-details/index.html?v=a` (or `b`, `c`). This folder does not ship.
+The preview gallery has since been removed (C is now the live page); the pictures stay.
 Still to design for the winner: loading, no Apple Watch, heart rate denied, not connected and no sleep. It also needs translating.
 
 ## Fixes
@@ -32,7 +32,7 @@ Still to design for the winner: loading, no Apple Watch, heart rate denied, not 
 | 503041a9 | **Chart scrubbing** never swipes tabs or pages. One shared helper covers every interactive chart | `motion/chartScrub.ts`, `useInteractiveTabSwipe.ts` |
 | df99a5fc | **Today meal expand.** The tapped header is held in place through the animation | `motion/holdInPlace.ts`, `DiaryScreen.tsx` |
 | 3f7e20f1 | String locations only | `i18n/source.json` |
-| 73573d44 | Previews | `previews/sleep-details/` |
+| 73573d44 | Previews | Sleep Details gallery (since removed) |
 
 Fixed pill: `docs/build-180-previews-round-4/weight-expanded-3m-dark.png`,
 `docs/build-180-previews-round-4/weight-expanded-3m-light.png`
