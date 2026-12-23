@@ -2034,14 +2034,14 @@
     "Asleep": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:218",
-        "lib/sleepAnalysis.ts:342"
+        "components/sleep/SleepHero.tsx:117",
+        "lib/sleepAnalysis.ts:392"
       ]
     },
     "Asleep {asleep}, in bed {inBed}, {start} to {end}.": {
       "part": "core",
       "refs": [
-        "lib/sleepAnalysis.ts:431"
+        "lib/sleepAnalysis.ts:481"
       ]
     },
     "Assisted dip": {
@@ -2199,12 +2199,6 @@
         "components/ChartsBodyCards.tsx:282"
       ]
     },
-    "Average sleeping heart rate": {
-      "part": "core",
-      "refs": [
-        "components/SleepAnalysisScreen.tsx:392"
-      ]
-    },
     "Average volume": {
       "part": "core",
       "refs": [
@@ -2214,8 +2208,7 @@
     "Average while asleep": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:262",
-        "components/SleepAnalysisScreen.tsx:280"
+        "components/sleep/SleepPanels.tsx:26"
       ]
     },
     "Average · {period}": {
@@ -2240,7 +2233,13 @@
       "part": "core",
       "refs": [
         "lib/bodyMetrics.ts:336",
-        "lib/sleepAnalysis.ts:61"
+        "lib/sleepAnalysis.ts:63"
+      ]
+    },
+    "Awakenings": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepPanels.tsx:19"
       ]
     },
     "B12": {
@@ -2564,12 +2563,6 @@
       "part": "content",
       "refs": [
         "data/micronutrientEducation.ts:361"
-      ]
-    },
-    "Bed–Wake": {
-      "part": "core",
-      "refs": [
-        "components/SleepAnalysisScreen.tsx:227"
       ]
     },
     "Begin from straight arms with your shoulder blades drawn slightly down and your abs braced.": {
@@ -5240,10 +5233,9 @@
       "part": "core",
       "refs": [
         "components/train/Exercises.tsx:248",
-        "lib/bodyMetrics.ts:338",
-        "lib/sleepAnalysis.ts:63"
-      ],
-      "more": 2
+        "lib/train/muscleFocus.ts:28",
+        "lib/train/muscleMap.ts:122"
+      ]
     },
     "Core circuit": {
       "part": "core",
@@ -6379,7 +6371,7 @@
       "part": "core",
       "refs": [
         "lib/bodyMetrics.ts:339",
-        "lib/sleepAnalysis.ts:64"
+        "lib/sleepAnalysis.ts:66"
       ]
     },
     "Default": {
@@ -6854,6 +6846,12 @@
       "part": "core",
       "refs": [
         "components/firstmeal/firstMealFormat.ts:98"
+      ]
+    },
+    "Drag across the night": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepHero.tsx:249"
       ]
     },
     "Drag or pinch to fit": {
@@ -7544,6 +7542,12 @@
       "part": "core",
       "refs": [
         "components/PortionScreen.tsx:799"
+      ]
+    },
+    "Effectiveness": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepHero.tsx:71"
       ]
     },
     "Eggs": {
@@ -9232,7 +9236,7 @@
     "Full night": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:145"
+        "components/sleep/SleepHero.tsx:251"
       ]
     },
     "Full night sleep view": {
@@ -9549,6 +9553,12 @@
         "lib/train/healthWorkouts.ts:19"
       ]
     },
+    "Good is 85% or more, Fair 75–84%, Low under 75%.": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepHero.tsx:86"
+      ]
+    },
     "Google may use it to improve its products, which can include people reviewing it. Don’t share anything private.": {
       "part": "core",
       "refs": [
@@ -9774,6 +9784,7 @@
     "Heart rate": {
       "part": "core",
       "refs": [
+        "components/sleep/SleepHero.tsx:181",
         "components/train/TrainSettings.tsx:148",
         "components/train/WearableConnect.tsx:222"
       ]
@@ -9781,13 +9792,13 @@
     "Heart rate during sleep needs an Apple Watch worn to bed.": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:419"
+        "components/sleep/SleepHero.tsx:219"
       ]
     },
     "Heart rate isn’t shared with Mike. You can allow it in Apple Health settings.": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:424"
+        "components/sleep/SleepHero.tsx:221"
       ]
     },
     "Heart rate live": {
@@ -9814,16 +9825,16 @@
         "components/train/TrainSettings.tsx:154"
       ]
     },
+    "Heart rate through stages": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepHero.tsx:209"
+      ]
+    },
     "Heart rate unavailable": {
       "part": "core",
       "refs": [
         "components/train/useHeartRate.ts:363"
-      ]
-    },
-    "Heart rate × stage": {
-      "part": "core",
-      "refs": [
-        "components/SleepAnalysisScreen.tsx:246"
       ]
     },
     "Heaviest weight": {
@@ -10336,6 +10347,12 @@
         "components/WeightLogPicker.tsx:333"
       ]
     },
+    "Hours asleep": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepPanels.tsx:84"
+      ]
+    },
     "How about some water?": {
       "part": "core",
       "refs": [
@@ -10721,12 +10738,6 @@
       "part": "core",
       "refs": [
         "components/train/HealthWorkouts.tsx:48"
-      ]
-    },
-    "In bed": {
-      "part": "core",
-      "refs": [
-        "components/SleepAnalysisScreen.tsx:222"
       ]
     },
     "In line with your {target} target split": {
@@ -11401,7 +11412,7 @@
       "part": "core",
       "refs": [
         "components/ChartsBodyCards.tsx:289",
-        "components/SleepAnalysisScreen.tsx:357"
+        "components/sleep/SleepPanels.tsx:52"
       ]
     },
     "Last 8 weeks, with training days marked": {
@@ -11432,7 +11443,7 @@
       "part": "core",
       "refs": [
         "components/ChartsBodyCards.tsx:319",
-        "lib/sleepAnalysis.ts:495"
+        "lib/sleepAnalysis.ts:545"
       ]
     },
     "Last read {time}": {
@@ -12091,7 +12102,7 @@
       "part": "core",
       "refs": [
         "components/ChartsBodyCards.tsx:282",
-        "components/SleepAnalysisScreen.tsx:523"
+        "components/SleepAnalysisScreen.tsx:152"
       ]
     },
     "Loading…": {
@@ -12611,6 +12622,12 @@
       "part": "core",
       "refs": [
         "components/nudges/GapsSheet.tsx:19"
+      ]
+    },
+    "Low {bpm}": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepNightChart.tsx:83"
       ]
     },
     "Lower A": {
@@ -13153,23 +13170,22 @@
         "lib/train/exerciseMedia.ts:774"
       ]
     },
-    "Lowest": {
-      "part": "core",
-      "refs": [
-        "components/SleepAnalysisScreen.tsx:262",
-        "components/SleepAnalysisScreen.tsx:270"
-      ]
-    },
     "Lowest <b>{bpm}</b>": {
       "part": "core",
       "refs": [
         "components/SleepLandscape.tsx:590"
       ]
     },
+    "Lowest heart rate": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepPanels.tsx:25"
+      ]
+    },
     "Lowest heart rate {bpm} at {time}.": {
       "part": "core",
       "refs": [
-        "lib/sleepAnalysis.ts:441"
+        "lib/sleepAnalysis.ts:491"
       ]
     },
     "Lowest: {date} · {value} {unit}": {
@@ -14852,7 +14868,7 @@
     "Next night": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:516"
+        "components/SleepAnalysisScreen.tsx:145"
       ]
     },
     "Next pin {amount} {unit}": {
@@ -14908,6 +14924,12 @@
       "part": "core",
       "refs": [
         "lib/mikeRecipeAssistant.ts:2740"
+      ]
+    },
+    "Night details": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepPanels.tsx:32"
       ]
     },
     "No": {
@@ -15221,7 +15243,7 @@
     "No heart rate recorded.": {
       "part": "core",
       "refs": [
-        "lib/sleepAnalysis.ts:443"
+        "lib/sleepAnalysis.ts:493"
       ]
     },
     "No lifts logged this week yet.": {
@@ -15416,7 +15438,7 @@
     "No sleep recorded for this night.": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:539"
+        "components/SleepAnalysisScreen.tsx:169"
       ]
     },
     "No sleep recorded yet": {
@@ -17865,7 +17887,7 @@
     "Previous night": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:512"
+        "components/SleepAnalysisScreen.tsx:141"
       ]
     },
     "Previous sessions": {
@@ -18543,7 +18565,13 @@
       "part": "core",
       "refs": [
         "lib/bodyMetrics.ts:337",
-        "lib/sleepAnalysis.ts:62"
+        "lib/sleepAnalysis.ts:64"
+      ]
+    },
+    "REM cycles": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepPanels.tsx:18"
       ]
     },
     "Rack a barbell across your front shoulders with a clean or cross-arm grip, step back with feet shoulder-width apart, and lift your elbows high.": {
@@ -19368,18 +19396,17 @@
         "components/train/WorkoutPreview.tsx:10"
       ]
     },
+    "Resting (Apple Health)": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepPanels.tsx:27"
+      ]
+    },
     "Resting energy · {date}": {
       "part": "core",
       "refs": [
         "components/nutrition-setup/AppleHealthEnergy.tsx:92",
         "components/nutrition-setup/AppleHealthPanel.tsx:240"
-      ]
-    },
-    "Resting heart rate (Apple Health)": {
-      "part": "core",
-      "refs": [
-        "components/SleepAnalysisScreen.tsx:262",
-        "components/SleepAnalysisScreen.tsx:286"
       ]
     },
     "Restore": {
@@ -20442,7 +20469,7 @@
     "See how you sleep": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:527"
+        "components/SleepAnalysisScreen.tsx:157"
       ]
     },
     "See macros over time": {
@@ -21798,16 +21825,29 @@
         "components/DiaryNutrientPreview.tsx:580"
       ]
     },
+    "Sleep effectiveness": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepHero.tsx:80"
+      ]
+    },
     "Sleep stage totals": {
       "part": "core",
       "refs": [
         "components/TodaySleepStages.tsx:84"
       ]
     },
+    "Sleep stages": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepHero.tsx:165",
+        "components/sleep/SleepHero.tsx:67"
+      ]
+    },
     "Sleep stages aren’t available from Apple Health right now.": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:535",
+        "components/SleepAnalysisScreen.tsx:165",
         "components/TodaySleepStages.tsx:151"
       ]
     },
@@ -21815,12 +21855,6 @@
       "part": "core",
       "refs": [
         "components/TodaySleepStages.tsx:33"
-      ]
-    },
-    "Sleep stages. Open the full night view.": {
-      "part": "core",
-      "refs": [
-        "components/SleepAnalysisScreen.tsx:138"
       ]
     },
     "Slice a chilled apple into crisp wedges, leaving the nutrient-rich skin on.": {
@@ -22385,16 +22419,10 @@
         "lib/train/additionalExercises.ts:39"
       ]
     },
-    "Stage breakdown": {
+    "Stage": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:299"
-      ]
-    },
-    "Stages": {
-      "part": "core",
-      "refs": [
-        "components/SleepAnalysisScreen.tsx:143"
+        "components/sleep/SleepHero.tsx:175"
       ]
     },
     "Stairs": {
@@ -24858,14 +24886,9 @@
       "refs": [
         "components/WeightLogScreen.tsx:253",
         "components/orbit/OrbitDetail.tsx:365",
-        "components/v7/WhenControl.tsx:249"
-      ]
-    },
-    "Time asleep": {
-      "part": "core",
-      "refs": [
-        "components/SleepAnalysisScreen.tsx:392"
-      ]
+        "components/sleep/SleepHero.tsx:171"
+      ],
+      "more": 1
     },
     "Time for a glass of water.": {
       "part": "core",
@@ -24883,6 +24906,12 @@
       "part": "core",
       "refs": [
         "components/v7/WhenControl.tsx:252"
+      ]
+    },
+    "Time of night": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepHero.tsx:232"
       ]
     },
     "Time to log a meal.": {
@@ -25732,7 +25761,7 @@
     "Unstaged": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:325"
+        "components/sleep/SleepHero.tsx:117"
       ]
     },
     "Until": {
@@ -28111,13 +28140,14 @@
     "Your sleep source didn’t report stages for this night.": {
       "part": "core",
       "refs": [
-        "components/TodaySleepStages.tsx:155"
+        "components/TodaySleepStages.tsx:155",
+        "components/sleep/SleepHero.tsx:167"
       ]
     },
     "Your sleep stages and the heart rate that goes with them come from Apple Health.": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:528"
+        "components/SleepAnalysisScreen.tsx:158"
       ]
     },
     "Your split: {split}.": {
@@ -28360,6 +28390,12 @@
         "components/SleepLandscape.tsx:537"
       ]
     },
+    "avg {bpm}": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepHero.tsx:196"
+      ]
+    },
     "baked potatoes, lentils, bananas, avocado, yogurt": {
       "part": "core",
       "refs": [
@@ -28435,6 +28471,12 @@
       "part": "core",
       "refs": [
         "lib/mikeChat.ts:371"
+      ]
+    },
+    "bpm": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepHero.tsx:210"
       ]
     },
     "breakfast": {
@@ -29377,6 +29419,35 @@
         "components/train/Completion.tsx:20"
       ]
     },
+    "sleep effectiveness\u0004Fair": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepHero.tsx:62"
+      ],
+      "context": "sleep effectiveness"
+    },
+    "sleep effectiveness\u0004Good": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepHero.tsx:62"
+      ],
+      "context": "sleep effectiveness"
+    },
+    "sleep effectiveness\u0004Low": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepHero.tsx:62"
+      ],
+      "context": "sleep effectiveness"
+    },
+    "sleep stage\u0004Core": {
+      "part": "core",
+      "refs": [
+        "lib/bodyMetrics.ts:338",
+        "lib/sleepAnalysis.ts:65"
+      ],
+      "context": "sleep stage"
+    },
     "snack": {
       "part": "core",
       "refs": [
@@ -29820,6 +29891,18 @@
         "lib/mikeChat.ts:580"
       ]
     },
+    "{asleep} asleep of {inBed} from first to last sleep stage. Apple Health has no In Bed record for this night.": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepHero.tsx:84"
+      ]
+    },
+    "{asleep} asleep of {inBed} in bed.": {
+      "part": "core",
+      "refs": [
+        "components/sleep/SleepHero.tsx:83"
+      ]
+    },
     "{avg} / {ref} {unit} ({refLabel}) · Low on {daysLow} of {completeDays} days": {
       "part": "core",
       "refs": [
@@ -29854,13 +29937,7 @@
     "{bpm} at {time}": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:274"
-      ]
-    },
-    "{bpm} at {time} ({stage})": {
-      "part": "core",
-      "refs": [
-        "components/SleepAnalysisScreen.tsx:273"
+        "components/sleep/SleepPanels.tsx:25"
       ]
     },
     "{bpm} bpm avg": {
@@ -30199,12 +30276,6 @@
         "lib/mikeRecipeAssistant.ts:1310"
       ]
     },
-    "{count, plural, one {REM cycle} other {REM cycles}}": {
-      "part": "core",
-      "refs": [
-        "components/SleepAnalysisScreen.tsx:339"
-      ]
-    },
     "{count, plural, one {Reps, set {sets}} other {Reps, sets {sets}}}": {
       "part": "core",
       "refs": [
@@ -30215,12 +30286,6 @@
       "part": "core",
       "refs": [
         "components/train/RoutineUpdate.tsx:63"
-      ]
-    },
-    "{count, plural, one {awakening} other {awakenings}}": {
-      "part": "core",
-      "refs": [
-        "components/SleepAnalysisScreen.tsx:343"
       ]
     },
     "{count, plural, one {capsule} other {capsules}}": {
@@ -30530,25 +30595,25 @@
     "{day} {date}, asleep {duration}": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:365"
+        "components/sleep/SleepPanels.tsx:60"
       ]
     },
     "{day} {date}, asleep {duration}, average sleeping heart rate {bpm}": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:364"
+        "components/sleep/SleepPanels.tsx:59"
       ]
     },
     "{day} {date}, loading": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:367"
+        "components/sleep/SleepPanels.tsx:62"
       ]
     },
     "{day} {date}, no sleep recorded": {
       "part": "core",
       "refs": [
-        "components/SleepAnalysisScreen.tsx:368"
+        "components/sleep/SleepPanels.tsx:63"
       ]
     },
     "{day}, {time}": {
@@ -31855,29 +31920,10 @@
         "components/SyncStatus.tsx:101"
       ]
     },
-    "{percent} efficient": {
-      "part": "core",
-      "refs": [
-        "components/SleepAnalysisScreen.tsx:224"
-      ]
-    },
     "{percent} of daily target": {
       "part": "core",
       "refs": [
         "components/PortionScreen.tsx:564"
-      ]
-    },
-    "{percent} of sleep": {
-      "part": "core",
-      "refs": [
-        "components/SleepAnalysisScreen.tsx:312",
-        "components/SleepAnalysisScreen.tsx:330"
-      ]
-    },
-    "{percent} of time in bed": {
-      "part": "core",
-      "refs": [
-        "components/SleepAnalysisScreen.tsx:312"
       ]
     },
     "{percent}% BW": {
