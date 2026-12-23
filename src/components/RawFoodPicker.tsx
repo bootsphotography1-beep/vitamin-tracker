@@ -4,8 +4,9 @@ import { loadCatalog, loadedCatalogFoods } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { customToFood } from "../lib/foods";
-import { rawPickerResults } from "../lib/rawFood";
+import { MAX_RAW_RESULTS, rawPickerResults } from "../lib/rawFood";
 import type { CustomFood } from "../lib/storage";
+import { useSearchSubmit } from "./search/useSearchSubmit";
 import { Icon } from "./ui/Icon";
 import { MotionSheet } from "./motion/MotionSheet";
 
@@ -53,10 +54,12 @@ export function RawFoodPicker({ open, customFoods, onPick, onClose }: {
   // Nothing is searched while the sheet is shut; the last list stays up while it slides away.
   const [wanted, setWanted] = useState(open);
   if (open && !wanted) setWanted(true);
-  const results = useMemo(
-    () => (wanted ? rawPickerResults(own, catalog ?? FOODS, term, FOODS) : []),
+  const matches = useMemo(
+    () => (wanted ? rawPickerResults(own, catalog ?? FOODS, term, FOODS, Infinity) : []),
     [wanted, own, catalog, term],
   );
+  const search = useSearchSubmit({ query, preview: MAX_RAW_RESULTS, total: () => matches.length });
+  const results = matches.slice(0, search.limit);
 
   return (
     <MotionSheet
@@ -79,7 +82,9 @@ export function RawFoodPicker({ open, customFoods, onPick, onClose }: {
         placeholder={t("Search foods…")}
         aria-label={t("Find a food")}
         autoComplete="off"
+        enterKeyHint="search"
         value={query}
+        onKeyDown={search.onKeyDown}
         onChange={(e) => setQuery(e.target.value)}
       />
       {results.length === 0 && term.trim() ? <p className="raw-picker-none">{t("No matches. Try another name.")}</p> : null}
@@ -101,6 +106,7 @@ export function RawFoodPicker({ open, customFoods, onPick, onClose }: {
             </span>
           </button>
         ))}
+        {search.more()}
       </div>
     </MotionSheet>
   );

@@ -59,6 +59,7 @@ import { dayName } from "../lib/logWhen";
 import "../styles/search-inspicado.css";
 import "../styles/orbit-search.css";
 import { foodNameParts, qualifierLine, resultTitleParts } from "../lib/foodTitle";
+import { useSearchSubmit, type SubmittedSearch } from "./search/useSearchSubmit";
 import { OrbitSearchTabs } from "./orbit/OrbitSearchTabs";
 import { OrbitResultRow } from "./orbit/OrbitResultRow";
 import { startingAmountFor, type StartingAmount } from "../lib/startingAmount";
@@ -146,7 +147,7 @@ function useKeyboardOpen(): boolean {
 /** Add-food search over the offline catalogue and My foods. */
 /** What the search had learned when a result was opened. Opening it teaches the search something new, and
  *  using that straight away would reorder the rows under a person swiping back to them. */
-let leftResults: { query: string; standings: ReturnType<typeof learnedStandingsForQuery>; held: HeldRows | null } | null = null;
+let leftResults: { query: string; standings: ReturnType<typeof learnedStandingsForQuery>; held: HeldRows | null; submitted: SubmittedSearch | null } | null = null;
 
 /** The rows on screen for one search, which a late online answer must not move. */
 interface HeldRows {
@@ -225,6 +226,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   }, []);
 
   const resultsListRef = useRef<HTMLDivElement>(null);
+  /* Asks the online databases now instead of when typing pauses. */
+  const flushOnline = useRef<(() => void) | null>(null);
   /* How many rows from the top a late answer leaves alone: what is in view, three at least. */
   const heldCount = useRef(leftResults && leftResults.query === query && state.search.returned ? leftResults.held?.count ?? HELD_ROWS : HELD_ROWS);
   const heldRows = useRef<HeldRows | null>(
@@ -271,7 +274,9 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         return { query: trimmed, foods: mergeSearchFoods(foods, carried) };
       });
     };
-    const timer = window.setTimeout(() => {
+    const ask = () => {
+      window.clearTimeout(timer);
+      flushOnline.current = null;
       searchOnlineFoods(trimmed, {
         signal: controller.signal,
         onPartial: (foods) => { if (active) show(foods); },
@@ -286,9 +291,12 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
           setOnlineSettled({ query: trimmed, failed: true });
         },
       );
-    }, ONLINE_SEARCH_DEBOUNCE_MS);
+    };
+    const timer = window.setTimeout(ask, ONLINE_SEARCH_DEBOUNCE_MS);
+    flushOnline.current = ask;
     return () => {
       active = false;
+      flushOnline.current = null;
       window.clearTimeout(timer);
       controller.abort();
     };
@@ -493,7 +501,18 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     if (!hideExcluded || state.preferences.exclusions.length === 0) return ranked;
     return ranked.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
   }, [isPhone, desktop, all, curated, custom, mealFoods, favouritePool, hasQuery, query, tab, diaryFrequency, favouriteIds, hideExcluded, state.preferences.exclusions, learnedStandings, usualWeights, learnedWeights, getFood, holdKey, onlineAnswered]);
-  const shown = useMemo(() => results.slice(0, MAX_SEARCH_RESULTS), [results]);
+  /* Enter puts the keyboard away and opens the whole list; the desktop page keeps its own keys. */
+  const search = useSearchSubmit({
+    query,
+    preview: MAX_SEARCH_RESULTS,
+    total: () => results.length,
+    onSubmit: () => {
+      if (onlineFailed) setOnlineRetry((attempt) => attempt + 1);
+      else flushOnline.current?.();
+    },
+    initial: leftResults && leftResults.query === query && state.search.returned ? leftResults.submitted : null,
+  });
+  const shown = useMemo(() => results.slice(0, search.limit), [results, search.limit]);
   /* While the answer is on its way, note what is on screen: those rows stay put. */
   useLayoutEffect(() => {
     if (!holdKey) heldRows.current = null;
@@ -707,6 +726,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       standings: learnedStandings,
       // Back from Food details, the whole list comes back as it was left.
       held: holdKey ? { key: holdKey, ids: shown.map((f) => f.id), count: shown.length } : null,
+      submitted: search.submitted,
     };
     if (query.trim()) recordUsualPick(query, food.id, { meal: destinationMeal });
     haptic("selection");
@@ -951,7 +971,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               }
             }}
             autoComplete="off"
-            onKeyDown={desktopInputKeyDown}
+            enterKeyHint="search"
+            onKeyDown={desktop ? desktopInputKeyDown : search.onKeyDown}
           />
           {query.length > 0 && (
             <button
@@ -1086,6 +1107,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
                 {orbitGroup(t("Meals you made"), customGroups.meals)}
               </>
             )}
+            {search.more()}
             {shown.length > 0 ? orbitCreate : null}
           </div>
         </div>
@@ -1178,6 +1200,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               </div>
             );
           })}
+          {search.more()}
         </div>
       ) : null)}
 
@@ -1196,7 +1219,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         </p>
       ) : null}
 
-      {hidden > 0 ? (
+      {hidden > 0 && !search.submitted ? (
         <p className="food-search-more search-secondary">
           {t("Showing the first {shown} of {total} matches. Keep typing to narrow it down.", { shown: shown.length, total: results.length })}
         </p>

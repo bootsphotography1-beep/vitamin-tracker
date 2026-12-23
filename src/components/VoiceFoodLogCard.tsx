@@ -4,6 +4,7 @@ import { loadCatalog, loadedCatalogFoods } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { formatNumber } from "../lib/format";
+import { useSearchSubmit } from "./search/useSearchSubmit";
 import { EM_DASH } from "./macroTotalsModel";
 import { customToFood, useFoodResolver } from "../lib/foods";
 import { haptic } from "../lib/haptics";
@@ -87,12 +88,14 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
     return [...custom, ...catalog];
   }, [state.customFoods, catalogFoods]);
 
-  const swapResults = useMemo(() => {
+  const swapMatches = useMemo(() => {
     if (!swapItemId) return [];
     const q = swapQuery.trim();
-    if (!q) return swapPool.slice(0, 8);
-    return filterFoods(swapPool, q, "all", { usual: usualWeightsForQuery(q) }).slice(0, 8);
+    if (!q) return swapPool;
+    return filterFoods(swapPool, q, "all", { usual: usualWeightsForQuery(q) });
   }, [swapItemId, swapQuery, swapPool]);
+  const search = useSearchSubmit({ query: swapQuery, preview: 8, total: () => swapMatches.length });
+  const swapResults = swapMatches.slice(0, search.limit);
 
   const openSwapPicker = (item: PersistedVoiceLogItem) => {
     haptic("light");
@@ -326,7 +329,9 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
                     className="field-input"
                     aria-label={t("Search replacement food")}
                     placeholder={t("Search food to swap…")}
+                    enterKeyHint="search"
                     value={swapQuery}
+                    onKeyDown={search.onKeyDown}
                     onChange={(event) => setSwapQuery(event.target.value)}
                   />
                   <ul className="mike-voice-swap-list">
@@ -346,6 +351,7 @@ export function VoiceFoodLogCard({ voiceLog, onUpdate, onSearchQuery }: VoiceFoo
                         </button>
                       </li>
                     ))}
+                    {search.submitted ? <li role="presentation">{search.more()}</li> : null}
                     {swapResults.length === 0 ? (
                       <li className="mike-voice-row-meta">{t("No local matches — try Search above.")}</li>
                     ) : null}

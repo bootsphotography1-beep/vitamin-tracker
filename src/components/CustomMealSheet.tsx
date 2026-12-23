@@ -33,6 +33,7 @@ import { filterFoods } from "../lib/search";
 import type { CustomFood, CustomRecipe, CustomRecipeIngredient, DiaryEntry } from "../lib/storage";
 import type { MealId } from "../lib/diaryMeals";
 import { labelMeal, useAppState } from "../state/AppStateContext";
+import { useSearchSubmit } from "./search/useSearchSubmit";
 import { CompactMacros } from "./CompactMacroLine";
 import { countMicrosAtTarget } from "./diaryNutrientPreviewModel";
 import { useNutritionProfile } from "./reference/useNutritionProfile";
@@ -236,10 +237,12 @@ export function CustomMealSheet({
     return [...custom, ...(catalogFoods ?? FOODS)];
   }, [state.customFoods, catalogFoods]);
 
-  const searchResults = useMemo(
-    () => filterFoods(searchableFoods, searchQuery, "all").slice(0, 12),
+  const searchMatches = useMemo(
+    () => filterFoods(searchableFoods, searchQuery, "all"),
     [searchableFoods, searchQuery],
   );
+  const search = useSearchSubmit({ query: searchQuery, preview: 12, total: () => searchMatches.length });
+  const searchResults = searchMatches.slice(0, search.limit);
 
   const { profile } = useNutritionProfile();
   // A typed portion wins while it fits the cooked weight; otherwise the meal splits by servings.
@@ -622,10 +625,12 @@ export function CustomMealSheet({
                     className="mike-ing-search"
                     placeholder={t("Search foods…")}
                     aria-label={t("Search ingredient")}
+                    enterKeyHint="search"
                     value={searchQuery}
+                    onKeyDown={search.onKeyDown}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
-                  <div className="mike-ing-results">
+                  <div className="mike-ing-results" data-all={search.submitted ? "true" : undefined}>
                     {searchResults.map((food) => (
                       <button
                         key={food.id}
@@ -640,6 +645,7 @@ export function CustomMealSheet({
                         </span>
                       </button>
                     ))}
+                    {search.more()}
                   </div>
                 </div>
               ) : (

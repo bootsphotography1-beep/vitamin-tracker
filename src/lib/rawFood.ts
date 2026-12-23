@@ -46,11 +46,11 @@ function rawFirst(foods: Food[]): Food[] {
 
 /** The picker's list. Blank shows the person's own foods, then the everyday raw ones (`starters`): the whole
  *  catalogue's first raw entries are niche. A search covers everything. */
-export function rawPickerResults(own: Food[], catalog: readonly Food[], query: string, starters: readonly Food[] = catalog): Food[] {
+export function rawPickerResults(own: Food[], catalog: readonly Food[], query: string, starters: readonly Food[] = catalog, limit = MAX_RAW_RESULTS): Food[] {
   const usable = (f: Food) => !f.supplement && !f.dose && !f.customMeal && Object.values(f.per100g).some((v) => Number.isFinite(v));
-  if (!query.trim()) return [...own.filter(usable), ...starters.filter((f) => isRawFood(f) && usable(f))].slice(0, MAX_RAW_RESULTS);
+  if (!query.trim()) return [...own.filter(usable), ...starters.filter((f) => isRawFood(f) && usable(f))].slice(0, limit);
   const found = filterFoods([...own, ...catalog].filter(usable), query, "all");
-  return rawFirst(found.slice(0, MAX_RAW_RESULTS * 2)).slice(0, MAX_RAW_RESULTS);
+  return [...rawFirst(found.slice(0, MAX_RAW_RESULTS * 2)), ...found.slice(MAX_RAW_RESULTS * 2)].slice(0, limit);
 }
 
 /** What `grams` of the raw food holds. Unknown stays absent, never 0. */
