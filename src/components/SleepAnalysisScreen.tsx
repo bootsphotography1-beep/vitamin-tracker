@@ -49,8 +49,11 @@ export interface SleepAnalysisScreenProps {
   onChangeNight: (date: string) => void;
   /** "Connect Apple Health" button on the not-connected state. */
   onConnectHealth?: () => void;
-  /** Loads one night; called for the selected night and the 7-night window. */
-  loadNight?: (date: string) => Promise<SleepNightData>;
+  /** Loads one night; called for the selected night, then the 7-night window.
+   *  It may report the night early (stages in, heart rate still coming). */
+  loadNight?: (date: string, onPartial?: (data: SleepNightData) => void) => Promise<SleepNightData>;
+  /** A night already in memory, shown at once while `loadNight` refreshes it. */
+  peekNight?: (date: string) => SleepNightData | undefined;
   /** Injected data keyed by day; wins over `loadNight`. Handy for fixtures. */
   nights?: Record<string, SleepNightData>;
   /** The newest night that can be shown (default: today's local day key). */
@@ -233,15 +236,17 @@ function SummaryRow({ a }: { a: ReadySleepAnalysis }) {
 function HeartByStageCard({ a }: { a: ReadySleepAnalysis }) {
   const t = useT();
   const hr = a.heartRate;
-  if (!hr) return null;
-  const avgs = SLEEP_LIST_ORDER.map((k) => hr.byStage[k].avg).filter((v): v is number => v !== null);
+  // While it is being read the card holds its place, so nothing below it moves when the numbers land.
+  const pending = a.heartRateState === "pending";
+  if (!hr && !pending) return null;
+  const avgs = SLEEP_LIST_ORDER.map((k) => hr?.byStage[k].avg ?? null).filter((v): v is number => v !== null);
   const top = Math.max(1, ...avgs);
   return (
-    <section className="sa-card sa-block" data-testid="sa-hr-card" aria-labelledby="sa-hr-title">
+    <section className="sa-card sa-block" data-testid="sa-hr-card" aria-labelledby="sa-hr-title" aria-busy={pending || undefined}>
       <h2 className="sa-block-title" id="sa-hr-title">{t("Heart rate × stage")}</h2>
       <ul className="sa-rows">
         {SLEEP_LIST_ORDER.map((k) => {
-          const avg = hr.byStage[k].avg;
+          const avg = hr?.byStage[k].avg ?? null;
           return (
             <li key={k} className="sa-row" data-stage={k}>
               <span className="sa-row-name">{t(SLEEP_STAGE_NAMES[k])}</span>
@@ -254,7 +259,13 @@ function HeartByStageCard({ a }: { a: ReadySleepAnalysis }) {
         })}
       </ul>
       <dl className="sa-facts">
-        {hr.lowest ? (
+        {!hr ? [t("Lowest"), t("Average while asleep"), t("Resting heart rate (Apple Health)")].map((name) => (
+          <div className="sa-fact" key={name}>
+            <dt>{name}</dt>
+            <dd>—</dd>
+          </div>
+        )) : null}
+        {hr?.lowest ? (
           <div className="sa-fact" data-testid="sa-lowest">
             <dt>{t("Lowest")}</dt>
             <dd>
@@ -264,13 +275,13 @@ function HeartByStageCard({ a }: { a: ReadySleepAnalysis }) {
             </dd>
           </div>
         ) : null}
-        {hr.asleepAvg !== null ? (
+        {hr && hr.asleepAvg !== null ? (
           <div className="sa-fact" data-testid="sa-asleep-avg">
             <dt>{t("Average while asleep")}</dt>
             <dd>{formatBpm(hr.asleepAvg)}</dd>
           </div>
         ) : null}
-        {hr.restingBpm !== null ? (
+        {hr && hr.restingBpm !== null ? (
           <div className="sa-fact" data-testid="sa-resting">
             <dt>{t("Resting heart rate (Apple Health)")}</dt>
             <dd>{formatBpm(hr.restingBpm)}</dd>
@@ -384,6 +395,40 @@ function WeekCard({ nights, selected, onPick }: { nights: WeekNight[]; selected:
   );
 }
 
+/** The heart-rate note and card. When the read lands, the space they held eases to its final height. */
+function HeartRateSlot({ a }: { a: ReadySleepAnalysis }) {
+  const t = useT();
+  const slot = useRef<HTMLDivElement>(null);
+  const held = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = slot.current;
+    if (!el) return;
+    const height = el.getBoundingClientRect().height;
+    const from = held.current;
+    held.current = a.heartRateState === "pending" ? height : null;
+    if (from === null || a.heartRateState === "pending" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    el.animate?.(
+      [{ height: `${from}px`, overflow: "hidden", opacity: 0.55 }, { height: `${height}px`, overflow: "hidden", opacity: 1 }],
+      { duration: 260, easing: "cubic-bezier(0.65, 0, 0.35, 1)" },
+    );
+  }, [a]);
+  return (
+    <div className="sa-hr-slot" ref={slot}>
+      {a.heartRateState === "none" ? (
+        <p className="sa-note" data-testid="sa-no-hr-note">
+          {t("Heart rate during sleep needs an Apple Watch worn to bed.")}
+        </p>
+      ) : null}
+      {a.heartRateState === "denied" ? (
+        <p className="sa-note" data-testid="sa-hr-denied-note">
+          {t("Heart rate isn’t shared with Mike. You can allow it in Apple Health settings.")}
+        </p>
+      ) : null}
+      <HeartByStageCard a={a} />
+    </div>
+  );
+}
+
 /* ── Screen ───────────────────────────────────────────────────────────────── */
 
 function Chevron({ dir }: { dir: "left" | "right" }) {
@@ -394,7 +439,7 @@ function Chevron({ dir }: { dir: "left" | "right" }) {
   );
 }
 
-export function SleepAnalysisScreen({ date, onBack, onChangeNight, onConnectHealth, loadNight, nights, today, reloadKey }: SleepAnalysisScreenProps) {
+export function SleepAnalysisScreen({ date, onBack, onChangeNight, onConnectHealth, loadNight, peekNight, nights, today, reloadKey }: SleepAnalysisScreenProps) {
   const t = useT();
   const titleId = useId();
   const latest = today ?? todayKey();
@@ -421,26 +466,32 @@ export function SleepAnalysisScreen({ date, onBack, onChangeNight, onConnectHeal
   const windowEnd = weekWindowEnd(date, latest);
   const windowDates = useMemo(() => weekDates(windowEnd), [windowEnd]);
 
-  const dataFor = (d: string): SleepNightData | undefined => nights?.[d] ?? loaded[d];
+  const dataFor = (d: string): SleepNightData | undefined => nights?.[d] ?? loaded[d] ?? peekNight?.(d);
+  const current = dataFor(date);
+  const shown = Boolean(current);
 
   useEffect(() => {
     const load = loaderRef.current;
     if (!load) return;
-    for (const d of [date, ...windowDates]) {
+    // The night on screen first; the rest of its week once it has something to show.
+    for (const d of shown ? [date, ...windowDates] : [date]) {
       if (nights?.[d] || requested.current.has(d)) continue;
       requested.current.add(d);
       const issued = requested.current;
-      void load(d)
+      const put = (result: SleepNightData) => {
+        if (alive.current && requested.current === issued) setLoaded((prev) => ({ ...prev, [d]: result }));
+      };
+      void load(d, put)
         .catch((): SleepNightData => UNAVAILABLE)
-        .then((result) => {
-          if (alive.current && requested.current === issued) setLoaded((prev) => ({ ...prev, [d]: result }));
-        });
+        .then(put);
     }
-  }, [date, windowDates, nights, reloadKey, Boolean(loadNight)]);
+  }, [date, windowDates, shown, nights, reloadKey, Boolean(loadNight)]);
 
-  const current = dataFor(date);
   const analysis = useMemo(() => (current ? analyzeSleepNight(current) : null), [current]);
   const weekNights = windowDates.map((d) => summarizeWeekNight(d, dataFor(d)));
+  // What appears after "Loading sleep…" fades in; a night already in memory is simply there.
+  const waited = useRef(false);
+  if (!analysis) waited.current = true;
 
   const canNext = addDays(date, 1) <= latest;
   const go = (delta: number) => {
@@ -449,7 +500,7 @@ export function SleepAnalysisScreen({ date, onBack, onChangeNight, onConnectHeal
   };
 
   return (
-    <section className="sa-screen" data-testid="sleep-analysis-screen" aria-labelledby={titleId}>
+    <section className={`sa-screen${waited.current ? " is-arriving" : ""}`} data-testid="sleep-analysis-screen" aria-labelledby={titleId}>
       <header className="sa-header">
         <button type="button" className="sa-back" onClick={onBack} aria-label={t("Back")} data-testid="sa-back">
           <Icon name="chevronLeft" size={24} />
@@ -491,17 +542,7 @@ export function SleepAnalysisScreen({ date, onBack, onChangeNight, onConnectHeal
         <>
           <SummaryRow a={analysis} />
           <StagesCard key={date} analysis={analysis} onOpen={() => setFullNight(true)} />
-          {analysis.heartRateState === "none" ? (
-            <p className="sa-note" data-testid="sa-no-hr-note">
-              {t("Heart rate during sleep needs an Apple Watch worn to bed.")}
-            </p>
-          ) : null}
-          {analysis.heartRateState === "denied" ? (
-            <p className="sa-note" data-testid="sa-hr-denied-note">
-              {t("Heart rate isn’t shared with Mike. You can allow it in Apple Health settings.")}
-            </p>
-          ) : null}
-          <HeartByStageCard a={analysis} />
+          <HeartRateSlot key={date} a={analysis} />
           <StageBreakdownCard a={analysis} />
         </>
       )}

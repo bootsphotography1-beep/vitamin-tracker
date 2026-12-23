@@ -21,12 +21,10 @@ import {
   APPLE_HEALTH_ENABLED_EVENT,
   appleHealthConnectErrorMessage,
   connectAppleHealth,
-  ensureSleepHeartRateAccess,
   isAppleHealthEnabled,
-  readAppleHealthSleepHeartRate,
-  readAppleHealthSleepStages,
 } from "../lib/appleHealth";
-import { createSleepNightLoader } from "../lib/sleepAnalysis";
+import { prefetchSleepNight, sleepNights } from "../lib/sleepNightCache";
+import { useAuthOptional } from "../state/AuthContext";
 import { haptic } from "../lib/haptics";
 import { WeightLogScreen } from "./WeightLogScreen";
 import { PushedPage } from "./ui/PushedPage";
@@ -119,18 +117,10 @@ export function NutrientsScreen() {
   const glucose = useGlucoseOverview(healthOn && !preview && showGlucose);
   const [glucoseUnit] = useGlucoseUnit();
 
-  // The Sleep page's per-night loader, shared with the Diary's.
-  const loadSleepNight = useMemo(() => {
-    const load = createSleepNightLoader({
-      connected: isAppleHealthEnabled,
-      readStages: readAppleHealthSleepStages,
-      readHeartRate: readAppleHealthSleepHeartRate,
-    });
-    return async (night: string) => {
-      await ensureSleepHeartRateAccess();
-      return load(night);
-    };
-  }, []);
+  // The Sleep page's nights, kept per account (sleepNightCache).
+  const accountId = useAuthOptional()?.user?.id ?? "";
+  const loadSleepNight = useMemo(() => sleepNights.load(accountId), [accountId]);
+  const peekSleepNight = useMemo(() => sleepNights.peek(accountId), [accountId]);
 
   /** false when the request was refused and a message says why. */
   const connectHealth = async (): Promise<boolean | void> => {
@@ -257,7 +247,8 @@ export function NutrientsScreen() {
     <WeightCard key="weight" series={weightSeries} onExpand={expanded("weight")}
       onOpen={(from) => openDetail("weight", from)} onLogWeight={openWeightLog} />,
     <SleepCard key="sleep" connected={healthOn} onConnect={connectHealth} connecting={connectingHealth}
-      onExpand={expanded("sleep")} onOpen={(from) => openDetail("sleep", from)} />,
+      onExpand={() => { expanded("sleep")(); prefetchSleepNight(accountId, date); }}
+      onOpen={(from) => openDetail("sleep", from)} />,
     showGlucose ? (
       <GlucoseCard key="glucose" overview={glucose} unit={glucoseUnit} onConnect={connectHealth} connecting={connectingHealth}
         onExpand={expanded("glucose")} onOpen={(from) => openDetail("glucose", from)} />
@@ -361,7 +352,8 @@ export function NutrientsScreen() {
             onChangeNight={setSleepDate}
             onConnectHealth={connectHealth}
             loadNight={loadSleepNight}
-            reloadKey={healthOn ? "connected" : "disconnected"}
+            peekNight={peekSleepNight}
+            reloadKey={`${healthOn ? "connected" : "disconnected"}:${accountId}`}
           />
         ) : null}
       </PushedPage>

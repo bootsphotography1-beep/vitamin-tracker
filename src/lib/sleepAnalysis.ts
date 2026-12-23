@@ -47,6 +47,8 @@ export interface SleepNightData {
   connected: boolean;
   stages: SleepStagesInput;
   heartRate: SleepHeartRateInput;
+  /** The stages are in and the heart rate is still being read. */
+  heartRatePending?: boolean;
 }
 
 /* ── Constants ────────────────────────────────────────────────────────────── */
@@ -100,7 +102,7 @@ export interface HeartRateAnalysis {
   restingBpm: number | null;
 }
 
-export type HeartRateState = "ok" | "none" | "denied";
+export type HeartRateState = "ok" | "none" | "denied" | "pending";
 
 export interface ReadySleepAnalysis {
   kind: "ready";
@@ -271,7 +273,7 @@ export function analyzeSleepNight(data: SleepNightData): SleepNightAnalysis {
   const inBedMs = endMs - startMs;
 
   const heartRate = analyzeHeartRate(data.heartRate, segments, startMs, endMs);
-  const heartRateState: HeartRateState = heartRate ? "ok" : data.heartRate.status === "denied" ? "denied" : "none";
+  const heartRateState: HeartRateState = heartRate ? "ok" : data.heartRatePending ? "pending" : data.heartRate.status === "denied" ? "denied" : "none";
   return {
     kind: "ready",
     startMs,
@@ -596,21 +598,36 @@ export interface SleepNightLoaderOptions {
   readStages: (date: string) => Promise<SleepStagesInput>;
   /** `readAppleHealthSleepHeartRate`; omit before the native read exists. */
   readHeartRate?: (date: string) => Promise<SleepHeartRateInput>;
+  /** Runs before the heart-rate read only (the permission ask); stages never wait for it. */
+  beforeHeartRate?: () => Promise<unknown>;
 }
 
 /** Combines the two bridge reads into the page's per-night data. Never throws
- *  and makes no native call when Apple Health is not connected. */
-export function createSleepNightLoader(options: SleepNightLoaderOptions): (date: string) => Promise<SleepNightData> {
-  return async (date) => {
+ *  and makes no native call when Apple Health is not connected. `onStages` gets
+ *  the night as soon as its stages are in, if the heart rate is still coming. */
+export function createSleepNightLoader(options: SleepNightLoaderOptions): (date: string, onStages?: (data: SleepNightData) => void) => Promise<SleepNightData> {
+  return async (date, onStages) => {
     if (!options.connected()) {
       return { connected: false, stages: { status: "unavailable", segments: [] }, heartRate: { status: "unavailable" } };
     }
-    const [stages, heartRate] = await Promise.all([
-      options.readStages(date).catch((): SleepStagesInput => ({ status: "unavailable", segments: [] })),
-      options.readHeartRate
-        ? options.readHeartRate(date).catch((): SleepHeartRateInput => ({ status: "unavailable" }))
-        : Promise.resolve<SleepHeartRateInput>({ status: "unavailable" }),
-    ]);
+    const unreadHeartRate = (): SleepHeartRateInput => ({ status: "unavailable" });
+    const stagesRead = options.readStages(date).catch((): SleepStagesInput => ({ status: "unavailable", segments: [] }));
+    let heartRateDone = false;
+    const readHeartRate = options.readHeartRate;
+    const heartRateRead = (async () => {
+      await options.beforeHeartRate?.();
+      return readHeartRate ? readHeartRate(date) : unreadHeartRate();
+    })().catch(unreadHeartRate).finally(() => {
+      heartRateDone = true;
+    });
+    if (onStages) {
+      void stagesRead.then((stages) => {
+        if (!heartRateDone && stages.status !== "unavailable") {
+          onStages({ connected: true, stages, heartRate: unreadHeartRate(), heartRatePending: true });
+        }
+      });
+    }
+    const [stages, heartRate] = await Promise.all([stagesRead, heartRateRead]);
     return { connected: true, stages, heartRate };
   };
 }

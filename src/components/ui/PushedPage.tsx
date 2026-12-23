@@ -9,6 +9,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type TouchEvent as ReactTouchEvent,
 } from "react";
 import { createPortal } from "react-dom";
 import { haptic } from "../../lib/haptics";
@@ -152,6 +153,8 @@ export interface PushedPageProps {
   onExited?: () => void;
   children?: ReactNode;
 }
+
+const keepTouch = (event: ReactTouchEvent) => event.stopPropagation();
 
 /** The shared push/pop layer for every page opened over another screen.
  *  Renders on `<body>` (the Today pager's CSS containment would otherwise pin a
@@ -620,12 +623,44 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
     if (drag.active) springBack();
   };
 
+  /* The page's own scroller would otherwise take an edge pan: the browser then cancels the pointer and the
+   * swipe never happens (`touch-action` on the screen stops at that scroller). Claiming the touch keeps it. */
+  useEffect(() => {
+    const screen = screenRef.current;
+    if (!present || !screen) return undefined;
+    let from: { x: number; y: number } | null = null;
+    const onStart = (event: TouchEvent) => {
+      const touch = event.touches.length === 1 ? event.touches[0] : null;
+      from = touch && touch.clientX <= edgePx ? { x: touch.clientX, y: touch.clientY } : null;
+    };
+    const onMove = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      if (!from || !touch) return;
+      const dx = touch.clientX - from.x;
+      const dy = Math.abs(touch.clientY - from.y);
+      if (dx > 0 && dx >= dy) {
+        if (event.cancelable) event.preventDefault();
+      } else if (dy > Math.abs(dx)) {
+        from = null;
+      }
+    };
+    screen.addEventListener("touchstart", onStart, { passive: true });
+    screen.addEventListener("touchmove", onMove, { passive: false });
+    return () => {
+      screen.removeEventListener("touchstart", onStart);
+      screen.removeEventListener("touchmove", onMove);
+    };
+  }, [present]);
+
   if (!present || typeof document === "undefined") return null;
 
   return createPortal(
     <PushedPageCloseContext.Provider value={requestClose}>
       <div ref={scrimRef} className="pushed-page-scrim" data-testid="pushed-page-scrim" aria-hidden="true" />
-      <div className="pushed-page" data-phase={phase} data-testid="pushed-page">
+      {/* React bubbles events through portals: a touch on this page must not reach the screen behind it, whose
+          tab swipe would change tab under the page while the page's own edge swipe closes it. */}
+      <div className="pushed-page" data-phase={phase} data-testid="pushed-page"
+        onTouchStart={keepTouch} onTouchMove={keepTouch} onTouchEnd={keepTouch} onTouchCancel={keepTouch}>
         <div
           ref={screenRef}
           className="pushed-page-screen"

@@ -1560,10 +1560,16 @@ public final class MikeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         return standard.date(from: value)
     }
 
-    private static func isoString(_ date: Date) -> String {
+    /// One shared formatter: a night of heart rate is hundreds of samples, and building a formatter for each is slow.
+    /// ISO8601DateFormatter is thread safe, and its options are never changed after this.
+    private static let isoFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    private static func isoString(_ date: Date) -> String {
+        return isoFormatter.string(from: date)
     }
 
     private static func unavailablePayload(days: Int) -> [String: Any] {
