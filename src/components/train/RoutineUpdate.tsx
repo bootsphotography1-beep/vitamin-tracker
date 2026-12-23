@@ -33,6 +33,8 @@ function UpdateCard({ plan, diff, groups }: {
   const changes = groups.flatMap(g => g.changes);
   const [ticked, setTicked] = useState<ReadonlySet<RoutineChange>>(() => new Set(changes.filter(c => c.on)));
   const [state, setState] = useState<"open" | "saved" | "kept">("open");
+  // The saved version these changes build on. Undo moves it on.
+  const [base, setBase] = useState(plan.updatedAt);
   const name = plan.name.trim() || t("Routine");
   const toggle = (change: RoutineChange) => {
     haptic("selection");
@@ -41,11 +43,14 @@ function UpdateCard({ plan, diff, groups }: {
   const update = () => {
     const selected = new Set([...ticked].flatMap(c => c.ids));
     haptic("success");
-    setData(old => applyRoutineDiffToTraining(old, diff, selected));
+    setData(old => applyRoutineDiffToTraining(old, { ...diff, planUpdatedAt: base }, selected));
     setState("saved");
     toast?.showUndoToast({ variant: "train", message: t("{routine} updated", { routine: name }), durationMs: 6000, onUndo: () => {
       haptic("light");
-      setData(old => ({ ...old, plans: old.plans.map(p => p.id === plan.id ? plan : p) }));
+      // Stamped as a new edit: with its old time, workout sync would take the undone version back from the account.
+      const at = new Date().toISOString();
+      setData(old => ({ ...old, plans: old.plans.map(p => p.id === plan.id ? { ...plan, updatedAt: at } : p) }));
+      setBase(at);
       setState("open");
     } });
   };

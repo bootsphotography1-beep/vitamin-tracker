@@ -990,7 +990,7 @@
     "Add with {count, plural, one {# set} other {# sets}}": {
       "part": "core",
       "refs": [
-        "components/train/RoutineUpdate.tsx:55"
+        "components/train/RoutineUpdate.tsx:60"
       ]
     },
     "Add your Mike link to the AI you use, then sign in.": {
@@ -1498,7 +1498,7 @@
     "Amount": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:314",
+        "components/CustomFoodScreen.tsx:315",
         "components/GramsAmountInput.tsx:38",
         "components/orbit/OrbitDetail.tsx:328"
       ],
@@ -2529,7 +2529,7 @@
     "Basics": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:263"
+        "components/CustomFoodScreen.tsx:264"
       ]
     },
     "Basketball": {
@@ -3105,7 +3105,7 @@
     "Brand": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:286",
+        "components/CustomFoodScreen.tsx:287",
         "components/PackageScan.tsx:716"
       ]
     },
@@ -3557,7 +3557,7 @@
     "Category": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:300",
+        "components/CustomFoodScreen.tsx:301",
         "components/PackageScan.tsx:540",
         "components/PackageScan.tsx:724"
       ]
@@ -4140,7 +4140,7 @@
     "Choose photo": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:227",
+        "components/CustomFoodScreen.tsx:228",
         "components/PackageScan.tsx:473",
         "components/PackageScan.tsx:476"
       ]
@@ -4346,7 +4346,7 @@
       "refs": [
         "components/BarcodeScan.tsx:360",
         "components/CopyMealSheet.tsx:207",
-        "components/CustomFoodScreen.tsx:199"
+        "components/CustomFoodScreen.tsx:200"
       ],
       "more": 35
     },
@@ -5913,7 +5913,7 @@
       "refs": [
         "App.tsx:1150",
         "components/AppShell.tsx:644",
-        "components/CustomFoodScreen.tsx:208"
+        "components/CustomFoodScreen.tsx:209"
       ],
       "more": 3
     },
@@ -5932,13 +5932,13 @@
     "Custom food · per serving": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:217"
+        "components/CustomFoodScreen.tsx:218"
       ]
     },
     "Custom food · per {amount}": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:217"
+        "components/CustomFoodScreen.tsx:218"
       ]
     },
     "Custom foods": {
@@ -7612,13 +7612,13 @@
     "Energy and macros": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:346"
+        "components/CustomFoodScreen.tsx:347"
       ]
     },
     "Energy and macros · {basis}": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:346"
+        "components/CustomFoodScreen.tsx:347"
       ]
     },
     "Energy needs are individualized; no general reference value is applied.": {
@@ -10839,7 +10839,7 @@
     "Instead of {exercise}": {
       "part": "core",
       "refs": [
-        "components/train/RoutineUpdate.tsx:54"
+        "components/train/RoutineUpdate.tsx:59"
       ]
     },
     "Instruction text fallback": {
@@ -11018,7 +11018,7 @@
     "Keep it as it was": {
       "part": "core",
       "refs": [
-        "components/train/RoutineUpdate.tsx:75"
+        "components/train/RoutineUpdate.tsx:80"
       ]
     },
     "Keep logging each day to keep your {days}-day streak going!": {
@@ -14367,7 +14367,7 @@
       "part": "core",
       "refs": [
         "components/ChartsRingCards.tsx:218",
-        "components/CustomFoodScreen.tsx:350",
+        "components/CustomFoodScreen.tsx:351",
         "components/DiaryNutrientPreview.tsx:307"
       ],
       "more": 3
@@ -14670,7 +14670,7 @@
     "Name": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:267",
+        "components/CustomFoodScreen.tsx:268",
         "components/more/YouScreen.tsx:182",
         "components/more/YouScreen.tsx:234"
       ],
@@ -14691,7 +14691,7 @@
     "Name your food": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:216"
+        "components/CustomFoodScreen.tsx:217"
       ]
     },
     "Nearby wearables": {
@@ -16016,7 +16016,7 @@
     "Off": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:369",
+        "components/CustomFoodScreen.tsx:370",
         "components/CustomMealSheet.tsx:644",
         "components/PreferencesScreen.tsx:489"
       ],
@@ -16097,7 +16097,7 @@
     "On": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:369",
+        "components/CustomFoodScreen.tsx:370",
         "components/CustomMealSheet.tsx:644",
         "components/PreferencesScreen.tsx:489"
       ],
@@ -16503,8 +16503,8 @@
     "Optional": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:290",
-        "components/CustomFoodScreen.tsx:304",
+        "components/CustomFoodScreen.tsx:291",
+        "components/CustomFoodScreen.tsx:305",
         "components/PackageScan.tsx:718"
       ],
       "more": 3
@@ -16551,7 +16551,7 @@
     "Other nutrients": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:352"
+        "components/CustomFoodScreen.tsx:353"
       ]
     },
     "Other services Mike uses": {
@@ -19096,7 +19096,7 @@
     "Required": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:271"
+        "components/CustomFoodScreen.tsx:272"
       ]
     },
     "Research has established no chromium deficiency syndrome in healthy people. The older adequate-intake values reflect limited evidence.": {
@@ -19699,7 +19699,7 @@
     "Routine": {
       "part": "core",
       "refs": [
-        "components/train/RoutineUpdate.tsx:36"
+        "components/train/RoutineUpdate.tsx:38"
       ]
     },
     "Row both hands toward your ribs while sitting tall and pinning your shoulder blades back.": {
@@ -19866,7 +19866,7 @@
     "Save custom food": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:391"
+        "components/CustomFoodScreen.tsx:392"
       ]
     },
     "Save food": {
@@ -20069,7 +20069,7 @@
     "Saving…": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:388",
+        "components/CustomFoodScreen.tsx:389",
         "components/PackageScan.tsx:757",
         "components/firstmeal/FirstMealReview.tsx:227"
       ],
@@ -20469,13 +20469,13 @@
     "Serving amount": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:326"
+        "components/CustomFoodScreen.tsx:327"
       ]
     },
     "Serving size": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:314",
+        "components/CustomFoodScreen.tsx:315",
         "components/orbit/OrbitDetail.tsx:355"
       ]
     },
@@ -20884,7 +20884,7 @@
     "Sets": {
       "part": "core",
       "refs": [
-        "components/train/RoutineUpdate.tsx:57",
+        "components/train/RoutineUpdate.tsx:62",
         "components/train/WorkoutImport.tsx:218"
       ]
     },
@@ -21656,7 +21656,7 @@
     "Skipped today. Remove it": {
       "part": "core",
       "refs": [
-        "components/train/RoutineUpdate.tsx:56"
+        "components/train/RoutineUpdate.tsx:61"
       ]
     },
     "Skipped. You can still log the meal in your diary.": {
@@ -23589,7 +23589,7 @@
     "Take a picture": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:225"
+        "components/CustomFoodScreen.tsx:226"
       ]
     },
     "Take a shoulder-width underhand grip and brace your legs gently in front of you.": {
@@ -24817,7 +24817,7 @@
     "Today went a little differently. Tick what to keep for next time.": {
       "part": "core",
       "refs": [
-        "components/train/RoutineUpdate.tsx:64"
+        "components/train/RoutineUpdate.tsx:69"
       ]
     },
     "Today you logged {foods}{more}.\n{amounts}": {
@@ -24997,13 +24997,13 @@
     "Total per serving": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:251"
+        "components/CustomFoodScreen.tsx:252"
       ]
     },
     "Total per {amount}": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:251"
+        "components/CustomFoodScreen.tsx:252"
       ]
     },
     "Total polyunsaturated fatty acids. No Daily Value is established.": {
@@ -25513,7 +25513,7 @@
     "Unit": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:333",
+        "components/CustomFoodScreen.tsx:334",
         "components/more/MoSheets.tsx:135",
         "components/more/MoSheets.tsx:209"
       ],
@@ -25639,14 +25639,14 @@
     "Update routine": {
       "part": "core",
       "refs": [
-        "components/train/RoutineUpdate.tsx:74"
+        "components/train/RoutineUpdate.tsx:79"
       ]
     },
     "Update {routine}?": {
       "part": "core",
       "refs": [
-        "components/train/RoutineUpdate.tsx:62",
-        "components/train/RoutineUpdate.tsx:63"
+        "components/train/RoutineUpdate.tsx:67",
+        "components/train/RoutineUpdate.tsx:68"
       ]
     },
     "Updated {date}": {
@@ -26239,7 +26239,7 @@
       "part": "core",
       "refs": [
         "components/ChartsRingCards.tsx:217",
-        "components/CustomFoodScreen.tsx:349",
+        "components/CustomFoodScreen.tsx:350",
         "components/DiaryNutrientPreview.tsx:306"
       ],
       "more": 2
@@ -28183,7 +28183,7 @@
     "auto": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:131",
+        "components/CustomFoodScreen.tsx:132",
         "components/CustomMealSheet.tsx:724"
       ]
     },
@@ -28350,7 +28350,7 @@
     "carbs": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:258",
+        "components/CustomFoodScreen.tsx:259",
         "components/MacroColumns.tsx:10",
         "lib/nutrientNudges.ts:218"
       ]
@@ -28487,7 +28487,7 @@
     "fat": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:259",
+        "components/CustomFoodScreen.tsx:260",
         "components/MacroColumns.tsx:11",
         "lib/nutrientNudges.ts:219"
       ]
@@ -28550,7 +28550,7 @@
     "from {from} to {to}": {
       "part": "core",
       "refs": [
-        "components/train/RoutineUpdate.tsx:70"
+        "components/train/RoutineUpdate.tsx:75"
       ]
     },
     "ft and in": {
@@ -29096,7 +29096,7 @@
     "protein": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:257",
+        "components/CustomFoodScreen.tsx:258",
         "components/MacroColumns.tsx:9",
         "lib/nutrientNudges.ts:217"
       ]
@@ -30032,13 +30032,13 @@
     "{count, plural, one {Reps, set {sets}} other {Reps, sets {sets}}}": {
       "part": "core",
       "refs": [
-        "components/train/RoutineUpdate.tsx:59"
+        "components/train/RoutineUpdate.tsx:64"
       ]
     },
     "{count, plural, one {Weight, set {sets}} other {Weight, sets {sets}}}": {
       "part": "core",
       "refs": [
-        "components/train/RoutineUpdate.tsx:58"
+        "components/train/RoutineUpdate.tsx:63"
       ]
     },
     "{count, plural, one {awakening} other {awakenings}}": {
@@ -30726,7 +30726,7 @@
     "{filled} of {total}": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:177"
+        "components/CustomFoodScreen.tsx:178"
       ]
     },
     "{first} & {second}": {
@@ -31879,7 +31879,7 @@
     "{routine} updated": {
       "part": "core",
       "refs": [
-        "components/train/RoutineUpdate.tsx:46"
+        "components/train/RoutineUpdate.tsx:48"
       ]
     },
     "{seconds} seconds": {

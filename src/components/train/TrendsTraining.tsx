@@ -243,7 +243,7 @@ export function TrainingOverlayCard({ weight, history, healthOn, targets, imperi
   const max = Math.max(1, ...weeks.map(w => w.weeklyVolume));
   const side = (title: string, list: string[], split: DaySplit) => {
     const metric = body === "sleep" ? split.sleepMinutes : body === "protein" ? split.proteinG : split.kcal;
-    return <div><small>{title}</small><b>{metric.avg == null ? "?" : text(metric.avg)}</b>
+    return <div><small>{title}</small><b>{metric.avg == null ? "–" : text(metric.avg)}</b>
       {target ? <small>{t("{hit} of {count} on target", { hit: hit(list), count: metric.n })}</small> : null}</div>;
   };
   return <section ref={ref} className="tr-card tr-focus tr-trend" data-testid="trends-training-overlay" data-seen={seen} aria-label={t("Training and your body")}>

@@ -63,8 +63,9 @@ export function CustomFoodScreen({
   };
   const applyScan = (result: CustomFoodDraft) => {
     // Replace the whole panel together, so an unprinted nutrient can't survive a rescan.
+    // A name or brand already typed stays when the reader found none.
     // Sharing is a choice on the form, independent of what the reader found.
-    dispatch({ type: "setCustomDraft", draft: { ...result, shareOptOut: draft.shareOptOut } });
+    dispatch({ type: "setCustomDraft", draft: { ...result, name: result.name || draft.name, brand: result.brand || draft.brand, shareOptOut: draft.shareOptOut } });
     setErrors({});
     closeScanner();
   };
