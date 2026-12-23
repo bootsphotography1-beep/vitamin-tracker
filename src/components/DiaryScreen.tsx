@@ -88,6 +88,7 @@ import {
 import "../styles/today-meals.css";
 import "../styles/today-v91.css";
 import { useExitGhost } from "./motion/exitGhost";
+import { holdInPlace } from "./motion/holdInPlace";
 import { formatDate, lowerInSentence, useT } from "../i18n";
 
 /** The entry whose row wears the accent-soft highlight for 1.6 s after a log. */
@@ -882,12 +883,13 @@ export function MealGroup({
           className="mike-meal-lead"
           aria-expanded={isEmpty ? undefined : !listCollapsed}
           aria-controls={isEmpty ? undefined : listId}
-          onClick={() => {
+          onClick={(event) => {
             if (isEmpty) {
               if (!isLogTarget) return;
               haptic("light");
               dispatch({ type: "openSearch", meal });
             } else {
+              holdInPlace(event.currentTarget);
               setFolded(!listCollapsed);
               setReveal({ ...reveal, date: null });
             }
