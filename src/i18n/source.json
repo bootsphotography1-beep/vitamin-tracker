@@ -629,8 +629,8 @@
     "Account": {
       "part": "core",
       "refs": [
-        "App.tsx:1168",
-        "App.tsx:1192",
+        "App.tsx:1177",
+        "App.tsx:1201",
         "components/AccountScreen.tsx:109"
       ],
       "more": 1
@@ -756,19 +756,13 @@
     "Add a food from its nutrition label and it shows up here.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1136"
+        "components/SearchScreen.tsx:1265"
       ]
     },
     "Add a food to log this meal.": {
       "part": "core",
       "refs": [
         "components/train/MealReviewScreen.tsx:267"
-      ]
-    },
-    "Add a little weight": {
-      "part": "core",
-      "refs": [
-        "components/train/Workout.tsx:556"
       ]
     },
     "Add a name for this supplement.": {
@@ -887,8 +881,8 @@
     "Add food": {
       "part": "core",
       "refs": [
-        "App.tsx:1151",
-        "components/AddFoodSheet.tsx:743",
+        "App.tsx:1160",
+        "components/AddFoodSheet.tsx:779",
         "components/PackageScan.tsx:180"
       ],
       "more": 5
@@ -946,7 +940,7 @@
       "refs": [
         "components/train/EditSession.tsx:370",
         "components/train/Plans.tsx:623",
-        "components/train/Workout.tsx:777"
+        "components/train/Workout.tsx:768"
       ]
     },
     "Add sets & reps": {
@@ -988,7 +982,7 @@
     "Add to {meal}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:768",
+        "components/SearchScreen.tsx:897",
         "components/orbit/OrbitDetail.tsx:305"
       ]
     },
@@ -1265,12 +1259,6 @@
         "components/reference/referenceState.ts:69"
       ]
     },
-    "Aim for {reps} reps": {
-      "part": "core",
-      "refs": [
-        "components/train/Workout.tsx:559"
-      ]
-    },
     "Alerts work while Mike is open in your browser. Change them in Profile › Notifications.": {
       "part": "core",
       "refs": [
@@ -1338,7 +1326,7 @@
     "All results": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:949"
+        "components/SearchScreen.tsx:1078"
       ]
     },
     "All sets done": {
@@ -2146,7 +2134,7 @@
     "Auto-log sets for {exercise}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:724"
+        "components/train/Workout.tsx:713"
       ]
     },
     "Automatic": {
@@ -2340,7 +2328,7 @@
     "Band": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:31",
+        "components/train/ExerciseDetail.tsx:30",
         "components/train/Exercises.tsx:256",
         "components/train/Exercises.tsx:263"
       ],
@@ -2410,7 +2398,7 @@
     "Barbell": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:21",
+        "components/train/ExerciseDetail.tsx:20",
         "components/train/Exercises.tsx:251",
         "components/train/Exercises.tsx:260"
       ],
@@ -2504,7 +2492,7 @@
     "Barcode not recognized": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:558"
+        "components/SearchScreen.tsx:682"
       ]
     },
     "Barcode number": {
@@ -2613,7 +2601,7 @@
     "Bench": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:29",
+        "components/train/ExerciseDetail.tsx:28",
         "components/train/Exercises.tsx:255",
         "components/train/Exercises.tsx:262"
       ],
@@ -2934,7 +2922,7 @@
     "Bodyweight": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:32",
+        "components/train/ExerciseDetail.tsx:31",
         "components/train/Exercises.tsx:256",
         "components/train/Exercises.tsx:263"
       ],
@@ -3272,7 +3260,7 @@
     "Cable": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:24",
+        "components/train/ExerciseDetail.tsx:23",
         "components/train/Exercises.tsx:252",
         "components/train/Exercises.tsx:260"
       ],
@@ -3678,6 +3666,12 @@
         "components/charts/TrendChart.tsx:478"
       ]
     },
+    "Chart metric": {
+      "part": "core",
+      "refs": [
+        "components/train/SessionGraph.tsx:191"
+      ]
+    },
     "Charts range": {
       "part": "core",
       "refs": [
@@ -3731,7 +3725,7 @@
     "Check your connection and try again, or enter the label from your package.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1092"
+        "components/SearchScreen.tsx:1221"
       ]
     },
     "Check your email to confirm your address, then sign in.": {
@@ -3984,12 +3978,6 @@
         "components/firstmeal/FirstMealConnectAgent.tsx:44"
       ]
     },
-    "Choose Create app and paste your Mike link": {
-      "part": "core",
-      "refs": [
-        "components/firstmeal/FirstMealConnectAgent.tsx:53"
-      ]
-    },
     "Choose Custom and paste your Mike link": {
       "part": "core",
       "refs": [
@@ -4080,7 +4068,7 @@
     "Choose a quick swap for {exercise}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:848"
+        "components/train/Workout.tsx:835"
       ]
     },
     "Choose a time.": {
@@ -4342,7 +4330,7 @@
     "Clear search": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:830",
+        "components/SearchScreen.tsx:959",
         "components/train/Exercises.tsx:418"
       ]
     },
@@ -4736,7 +4724,7 @@
     "Complete set {index}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:762"
+        "components/train/Workout.tsx:753"
       ]
     },
     "Complete the working leg, then switch sides and repeat.": {
@@ -4955,8 +4943,8 @@
     "Contains {list}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1002",
-        "components/SearchScreen.tsx:1249",
+        "components/SearchScreen.tsx:1131",
+        "components/SearchScreen.tsx:1378",
         "components/orbit/OrbitResultRow.tsx:95"
       ]
     },
@@ -5451,7 +5439,7 @@
     "Couldn’t reach the online food databases.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1091"
+        "components/SearchScreen.tsx:1220"
       ]
     },
     "Couldn’t reach the photo check. Here are quick matches instead.": {
@@ -5703,18 +5691,18 @@
     "Create custom food": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1102",
-        "components/SearchScreen.tsx:1152",
-        "components/SearchScreen.tsx:1166"
+        "components/SearchScreen.tsx:1038",
+        "components/SearchScreen.tsx:1231",
+        "components/SearchScreen.tsx:1281"
       ],
       "more": 2
     },
     "Create custom meal": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1127",
-        "components/SearchScreen.tsx:1166",
-        "components/SearchScreen.tsx:750"
+        "components/SearchScreen.tsx:1256",
+        "components/SearchScreen.tsx:1295",
+        "components/SearchScreen.tsx:879"
       ]
     },
     "Create your account": {
@@ -5941,7 +5929,7 @@
     "Custom food": {
       "part": "core",
       "refs": [
-        "App.tsx:1153",
+        "App.tsx:1162",
         "components/AppShell.tsx:644",
         "components/CustomFoodScreen.tsx:209"
       ],
@@ -5950,7 +5938,7 @@
     "Custom food deleted": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:533"
+        "components/SearchScreen.tsx:657"
       ]
     },
     "Custom food saved": {
@@ -5974,8 +5962,8 @@
     "Custom foods": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:913",
-        "components/SearchScreen.tsx:939"
+        "components/SearchScreen.tsx:1042",
+        "components/SearchScreen.tsx:1068"
       ]
     },
     "Custom foods go through verification before they’re added to our public database.": {
@@ -5995,21 +5983,21 @@
       "refs": [
         "components/CustomMealSheet.tsx:439",
         "components/DiaryScreen.tsx:1232",
-        "components/SearchScreen.tsx:1006"
+        "components/SearchScreen.tsx:1135"
       ],
       "more": 2
     },
     "Custom meal deleted": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:533"
+        "components/SearchScreen.tsx:657"
       ]
     },
     "Custom meals": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:913",
-        "components/SearchScreen.tsx:939"
+        "components/SearchScreen.tsx:1042",
+        "components/SearchScreen.tsx:1068"
       ]
     },
     "Custom split": {
@@ -6332,7 +6320,7 @@
     "Decimal point": {
       "part": "core",
       "refs": [
-        "components/train/SetKeypad.tsx:227"
+        "components/train/SetKeypad.tsx:315"
       ]
     },
     "Decrease amount": {
@@ -6433,21 +6421,21 @@
     "Delete custom food {name}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1287",
+        "components/SearchScreen.tsx:1416",
         "components/orbit/OrbitResultRow.tsx:141"
       ]
     },
     "Delete custom meal {name}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1287",
+        "components/SearchScreen.tsx:1416",
         "components/orbit/OrbitResultRow.tsx:140"
       ]
     },
     "Delete digit": {
       "part": "core",
       "refs": [
-        "components/train/SetKeypad.tsx:230"
+        "components/train/SetKeypad.tsx:318"
       ]
     },
     "Delete entry": {
@@ -6473,7 +6461,7 @@
     "Delete set {index}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:744"
+        "components/train/Workout.tsx:735"
       ]
     },
     "Delete set {index} for {exercise}": {
@@ -6532,12 +6520,6 @@
       "part": "core",
       "refs": [
         "components/DeleteAccountSheet.tsx:391"
-      ]
-    },
-    "Demo position": {
-      "part": "core",
-      "refs": [
-        "components/train/ExerciseDetail.tsx:194"
       ]
     },
     "Depress your shoulder blades and drive your elbows down until your chin clears the bar cleanly.": {
@@ -6728,7 +6710,7 @@
       "part": "core",
       "refs": [
         "components/train/HubDock.tsx:113",
-        "components/train/Workout.tsx:661"
+        "components/train/Workout.tsx:650"
       ]
     },
     "Disconnect": {
@@ -7245,7 +7227,7 @@
     "Dumbbell": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:22",
+        "components/train/ExerciseDetail.tsx:21",
         "components/train/Exercises.tsx:251",
         "components/train/Exercises.tsx:260"
       ],
@@ -7457,7 +7439,7 @@
     "Edit entry": {
       "part": "core",
       "refs": [
-        "components/AddFoodSheet.tsx:743",
+        "components/AddFoodSheet.tsx:779",
         "components/PortionScreen.tsx:729",
         "components/orbit/OrbitDetail.tsx:312"
       ]
@@ -7912,6 +7894,7 @@
     "Est. 1RM": {
       "part": "core",
       "refs": [
+        "components/train/SessionGraph.tsx:74",
         "components/train/TrendsTraining.tsx:29"
       ]
     },
@@ -8027,7 +8010,7 @@
       "refs": [
         "components/train/Completion.tsx:128",
         "components/train/EditSession.tsx:319",
-        "components/train/ExerciseDetail.tsx:219"
+        "components/train/ExerciseDetail.tsx:95"
       ],
       "more": 6
     },
@@ -8213,7 +8196,7 @@
     "Ez bar": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:27",
+        "components/train/ExerciseDetail.tsx:26",
         "components/train/Exercises.tsx:261",
         "components/train/TrainSettings.tsx:37"
       ]
@@ -8463,7 +8446,7 @@
     "Finish": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:669"
+        "components/train/Workout.tsx:658"
       ]
     },
     "Finish a workout and each muscle group grows out from the center by how much you trained it.": {
@@ -8720,7 +8703,7 @@
     "Food amounts shown per 100 g.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1185"
+        "components/SearchScreen.tsx:1314"
       ]
     },
     "Food and supplement timing": {
@@ -8782,7 +8765,7 @@
     "Food results": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:939"
+        "components/SearchScreen.tsx:1068"
       ]
     },
     "Food scale": {
@@ -8800,7 +8783,7 @@
     "Food search results": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:912",
+        "components/SearchScreen.tsx:1041",
         "components/orbit/OrbitSearchTabs.tsx:59"
       ]
     },
@@ -8874,7 +8857,7 @@
     "Foods you made": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:955"
+        "components/SearchScreen.tsx:1084"
       ]
     },
     "For anything about the allergy itself, a doctor is the right person.": {
@@ -9214,7 +9197,7 @@
     "Full catalog · Foods matching your exclusions are marked.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:924"
+        "components/SearchScreen.tsx:1053"
       ]
     },
     "Full guide in Help": {
@@ -9889,8 +9872,8 @@
     "Help": {
       "part": "core",
       "refs": [
-        "App.tsx:1174",
-        "App.tsx:1198",
+        "App.tsx:1183",
+        "App.tsx:1207",
         "components/PreferencesScreen.tsx:562"
       ],
       "more": 1
@@ -10012,13 +9995,13 @@
     "Hide {list}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:933"
+        "components/SearchScreen.tsx:1062"
       ]
     },
     "Hiding foods with {list}.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:923"
+        "components/SearchScreen.tsx:1052"
       ]
     },
     "High in {nutrient} · {pct}%": {
@@ -10213,12 +10196,6 @@
       "part": "content",
       "refs": [
         "lib/train/exerciseMedia.ts:934"
-      ]
-    },
-    "Hold or swap": {
-      "part": "core",
-      "refs": [
-        "components/train/Workout.tsx:554"
       ]
     },
     "Hold steadily for the target duration, lower your hips gently, and switch sides.": {
@@ -10458,7 +10435,7 @@
     "How to and history": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:800"
+        "components/train/Workout.tsx:790"
       ]
     },
     "How to connect": {
@@ -10470,8 +10447,8 @@
     "How to do it": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:246",
-        "components/train/ExerciseDetail.tsx:247"
+        "components/train/ExerciseDetail.tsx:108",
+        "components/train/ExerciseDetail.tsx:109"
       ]
     },
     "How to make it": {
@@ -11253,7 +11230,7 @@
     "Kettlebell": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:23",
+        "components/train/ExerciseDetail.tsx:22",
         "components/train/Exercises.tsx:252",
         "components/train/Exercises.tsx:260"
       ],
@@ -11469,6 +11446,12 @@
       "part": "core",
       "refs": [
         "components/more/YouScreen.tsx:155"
+      ]
+    },
+    "Last {count} sessions": {
+      "part": "core",
+      "refs": [
+        "components/train/SessionGraph.tsx:242"
       ]
     },
     "Lat pulldown": {
@@ -12077,7 +12060,7 @@
     "Loading foods…": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1077"
+        "components/SearchScreen.tsx:1206"
       ]
     },
     "Loading plans": {
@@ -12328,8 +12311,8 @@
     "Log to {meal} · {date}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:776",
-        "components/SearchScreen.tsx:797"
+        "components/SearchScreen.tsx:905",
+        "components/SearchScreen.tsx:926"
       ]
     },
     "Log up to 100 sets at a time.": {
@@ -13211,7 +13194,7 @@
     "Machine": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:25",
+        "components/train/ExerciseDetail.tsx:24",
         "components/train/Exercises.tsx:253",
         "components/train/Exercises.tsx:261"
       ],
@@ -13586,7 +13569,7 @@
       "refs": [
         "components/PortionScreen.tsx:894",
         "components/PortionScreen.tsx:899",
-        "components/SearchScreen.tsx:1339"
+        "components/SearchScreen.tsx:1468"
       ],
       "more": 6
     },
@@ -13611,8 +13594,8 @@
     "Meal idea": {
       "part": "core",
       "refs": [
-        "App.tsx:1172",
-        "App.tsx:1196"
+        "App.tsx:1181",
+        "App.tsx:1205"
       ]
     },
     "Meal ideas are paused. You can still tell me what you ate to add it to your diary.": {
@@ -13693,7 +13676,7 @@
     "Meal: {meal}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1324",
+        "components/SearchScreen.tsx:1453",
         "components/v7/WhenControl.tsx:337"
       ]
     },
@@ -13729,7 +13712,7 @@
     "Meals you made": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:956"
+        "components/SearchScreen.tsx:1085"
       ]
     },
     "Measurement system": {
@@ -14349,13 +14332,6 @@
         "components/MealIdeasSection.tsx:563"
       ]
     },
-    "Mike’s call · {call}": {
-      "part": "core",
-      "refs": [
-        "components/train/Workout.tsx:732",
-        "components/train/Workout.tsx:838"
-      ]
-    },
     "Mike’s gateway uses paid Google Gemini and can use Cloudflare Workers AI during outages.": {
       "part": "core",
       "refs": [
@@ -14417,13 +14393,13 @@
     "Minimize": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:667"
+        "components/train/Workout.tsx:656"
       ]
     },
     "Minimize workout": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:666"
+        "components/train/Workout.tsx:655"
       ]
     },
     "Minute": {
@@ -14517,7 +14493,7 @@
     "More": {
       "part": "core",
       "refs": [
-        "App.tsx:1188",
+        "App.tsx:1197",
         "components/PortionScreen.tsx:1057",
         "components/train/MealReviewScreen.tsx:87"
       ]
@@ -14724,6 +14700,12 @@
         "lib/localMeal.ts:104"
       ]
     },
+    "Name it Mike, paste your Mike link and choose Create as a plugin": {
+      "part": "core",
+      "refs": [
+        "components/firstmeal/FirstMealConnectAgent.tsx:53"
+      ]
+    },
     "Name this food": {
       "part": "core",
       "refs": [
@@ -14828,7 +14810,7 @@
       "part": "core",
       "refs": [
         "components/firstmeal/InspicadoWelcome.tsx:53",
-        "components/train/SetKeypad.tsx:238"
+        "components/train/SetKeypad.tsx:326"
       ]
     },
     "Next day": {
@@ -14868,13 +14850,13 @@
     "Next {amount} {unit} × {reps}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:719"
+        "components/train/Workout.tsx:708"
       ]
     },
     "Next {reps} reps": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:720"
+        "components/train/Workout.tsx:709"
       ]
     },
     "Niacin": {
@@ -15007,19 +14989,19 @@
     "No custom foods yet": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1135"
+        "components/SearchScreen.tsx:1264"
       ]
     },
     "No custom meals match this search.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1119"
+        "components/SearchScreen.tsx:1248"
       ]
     },
     "No custom meals yet": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1119"
+        "components/SearchScreen.tsx:1248"
       ]
     },
     "No custom plans yet": {
@@ -15092,13 +15074,13 @@
     "No favorites match this search.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1114"
+        "components/SearchScreen.tsx:1243"
       ]
     },
     "No favorites yet": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1110"
+        "components/SearchScreen.tsx:1239"
       ]
     },
     "No finished workout to summarise yet.": {
@@ -15158,7 +15140,7 @@
     "No foods match this search.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1140"
+        "components/SearchScreen.tsx:1269"
       ]
     },
     "No foods yet": {
@@ -15308,7 +15290,7 @@
     "No previous sessions yet": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:266"
+        "components/train/ExerciseDetail.tsx:122"
       ]
     },
     "No previous {meal} logs yet. Switch to All meals to copy from another meal.": {
@@ -15760,7 +15742,7 @@
       "refs": [
         "components/train/Plans.tsx:548",
         "components/train/Plans.tsx:627",
-        "components/train/Workout.tsx:778"
+        "components/train/Workout.tsx:769"
       ],
       "more": 1
     },
@@ -15889,7 +15871,7 @@
     "Number keypad": {
       "part": "core",
       "refs": [
-        "components/train/SetKeypad.tsx:219"
+        "components/train/SetKeypad.tsx:308"
       ]
     },
     "Number of servings": {
@@ -16109,7 +16091,7 @@
     "Often at {meal}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:948"
+        "components/SearchScreen.tsx:1077"
       ]
     },
     "Often included in a balanced B-complex; ask your clinician about dosing if you could become pregnant.": {
@@ -16151,7 +16133,7 @@
         "lib/glp1Copy.ts:92"
       ]
     },
-    "On chatgpt.com, open Settings, Apps, Advanced settings and turn on Developer mode (not on every plan)": {
+    "On chatgpt.com in a web browser, open Plugins, choose + and then Add custom MCP server (not on every plan)": {
       "part": "core",
       "refs": [
         "components/firstmeal/FirstMealConnectAgent.tsx:52"
@@ -16322,8 +16304,8 @@
     "Open Exercises Dataset (CC BY 4.0) · see Acknowledgements": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:270",
-        "components/train/ExerciseDetail.tsx:272"
+        "components/train/ExerciseDetail.tsx:126",
+        "components/train/ExerciseDetail.tsx:128"
       ]
     },
     "Open FitNotes 2 and find its data export.": {
@@ -16572,7 +16554,7 @@
     "Options for {exercise}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:728"
+        "components/train/Workout.tsx:717"
       ]
     },
     "Other": {
@@ -16858,7 +16840,7 @@
     "Pause demo": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:204"
+        "components/train/ExerciseDetail.tsx:77"
       ]
     },
     "Pause for a beat with the band touching your sternum before returning smoothly.": {
@@ -17295,7 +17277,7 @@
     "Play demo": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:204"
+        "components/train/ExerciseDetail.tsx:77"
       ]
     },
     "Please wait a moment.": {
@@ -17342,7 +17324,7 @@
     "Portion": {
       "part": "core",
       "refs": [
-        "App.tsx:1152"
+        "App.tsx:1161"
       ]
     },
     "Portion for {name}": {
@@ -17842,8 +17824,8 @@
     "Previous sessions": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:256",
-        "components/train/ExerciseDetail.tsx:257"
+        "components/train/ExerciseDetail.tsx:118",
+        "components/train/ExerciseDetail.tsx:119"
       ]
     },
     "Previous week": {
@@ -18087,7 +18069,7 @@
     "Pull up bar": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:30",
+        "components/train/ExerciseDetail.tsx:29",
         "components/train/Exercises.tsx:262",
         "components/train/TrainSettings.tsx:40"
       ]
@@ -18483,7 +18465,7 @@
     "Quick swap saved": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:577"
+        "components/train/Workout.tsx:566"
       ]
     },
     "Quick-log in a chat": {
@@ -18808,7 +18790,7 @@
     "Recent": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:913",
+        "components/SearchScreen.tsx:1042",
         "components/train/Exercises.tsx:433"
       ]
     },
@@ -18822,7 +18804,7 @@
     "Recent · {amount}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1056"
+        "components/SearchScreen.tsx:1185"
       ]
     },
     "Recipe": {
@@ -18950,7 +18932,7 @@
       "part": "core",
       "refs": [
         "components/train/Plans.tsx:550",
-        "components/train/Workout.tsx:806"
+        "components/train/Workout.tsx:796"
       ]
     },
     "Remove first logged meal": {
@@ -19055,14 +19037,14 @@
     "Reorder": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:679"
+        "components/train/Workout.tsx:668"
       ]
     },
     "Reorder exercises": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:674",
-        "components/train/Workout.tsx:808",
+        "components/train/Workout.tsx:663",
+        "components/train/Workout.tsx:798",
         "components/train/WorkoutOrder.tsx:155"
       ]
     },
@@ -19127,7 +19109,7 @@
         "components/train/PastLifts.tsx:630",
         "components/train/Plans.tsx:557"
       ],
-      "more": 2
+      "more": 3
     },
     "Reps for {exercise} set {index}": {
       "part": "core",
@@ -19216,7 +19198,7 @@
     "Rest after set {index}, {time}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:758"
+        "components/train/Workout.tsx:749"
       ]
     },
     "Rest alerts are on.": {
@@ -19234,7 +19216,7 @@
     "Rest countdown": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:658",
+        "components/train/Workout.tsx:647",
         "components/train/Workout.tsx:74"
       ]
     },
@@ -19254,7 +19236,7 @@
       "part": "core",
       "refs": [
         "components/train/Workout.tsx:146",
-        "components/train/Workout.tsx:660",
+        "components/train/Workout.tsx:649",
         "components/train/Workout.tsx:75"
       ],
       "more": 1
@@ -19434,13 +19416,13 @@
     "Results": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:913"
+        "components/SearchScreen.tsx:1042"
       ]
     },
     "Results for {amount}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:939"
+        "components/SearchScreen.tsx:1068"
       ]
     },
     "Resume workout": {
@@ -20061,13 +20043,13 @@
     "Saved portion · {amount}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1060"
+        "components/SearchScreen.tsx:1189"
       ]
     },
     "Saved portions": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:913"
+        "components/SearchScreen.tsx:1042"
       ]
     },
     "Saved reminder settings were unreadable.": {
@@ -20160,7 +20142,7 @@
       "refs": [
         "components/AppShell.tsx:638",
         "components/BarcodeScan.tsx:441",
-        "components/SearchScreen.tsx:842"
+        "components/SearchScreen.tsx:971"
       ],
       "more": 3
     },
@@ -20258,8 +20240,8 @@
       "part": "core",
       "refs": [
         "components/BarcodeScan.tsx:498",
-        "components/SearchScreen.tsx:804",
-        "components/SearchScreen.tsx:815"
+        "components/SearchScreen.tsx:933",
+        "components/SearchScreen.tsx:944"
       ]
     },
     "Search foods…": {
@@ -20296,7 +20278,7 @@
     "Searching more foods…": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1065"
+        "components/SearchScreen.tsx:1194"
       ]
     },
     "Searching online recipes for {query}{goal}…": {
@@ -20308,7 +20290,7 @@
     "Searching…": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1087"
+        "components/SearchScreen.tsx:1216"
       ]
     },
     "Season chicken with garlic, paprika, salt, and pepper; roast or pan-sear until juicy and golden.": {
@@ -20399,12 +20381,6 @@
       "part": "core",
       "refs": [
         "components/ChartsRingCards.tsx:210"
-      ]
-    },
-    "See swaps": {
-      "part": "core",
-      "refs": [
-        "components/train/Workout.tsx:840"
       ]
     },
     "See the food you’ve logged and your targets": {
@@ -20652,13 +20628,13 @@
     "Set logged · Check reps before finishing": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:767"
+        "components/train/Workout.tsx:758"
       ]
     },
     "Set logged · Check weight and reps before finishing": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:767"
+        "components/train/Workout.tsx:758"
       ]
     },
     "Set my targets": {
@@ -20822,7 +20798,7 @@
       "refs": [
         "components/train/SetType.tsx:52",
         "components/train/SetType.tsx:74",
-        "components/train/Workout.tsx:808"
+        "components/train/Workout.tsx:798"
       ]
     },
     "Set up": {
@@ -20945,6 +20921,7 @@
       "part": "core",
       "refs": [
         "components/train/RoutineUpdate.tsx:62",
+        "components/train/SessionGraph.tsx:74",
         "components/train/WorkoutImport.tsx:218"
       ]
     },
@@ -21112,7 +21089,7 @@
     "Show all": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:933"
+        "components/SearchScreen.tsx:1062"
       ]
     },
     "Show all reported micronutrients ({count} more)": {
@@ -21186,7 +21163,7 @@
     "Showing the first {shown} of {total} matches. Keep typing to narrow it down.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1071"
+        "components/SearchScreen.tsx:1200"
       ]
     },
     "Shows when there is something to show": {
@@ -21210,8 +21187,8 @@
     "Sign in": {
       "part": "core",
       "refs": [
-        "App.tsx:1166",
-        "App.tsx:1194",
+        "App.tsx:1175",
+        "App.tsx:1203",
         "components/SigninScreen.tsx:378"
       ],
       "more": 4
@@ -21860,7 +21837,7 @@
     "Smith machine": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:26",
+        "components/train/ExerciseDetail.tsx:25",
         "components/train/Exercises.tsx:253",
         "components/train/Exercises.tsx:261"
       ],
@@ -22820,9 +22797,9 @@
     "Stats": {
       "part": "core",
       "refs": [
-        "App.tsx:1156",
-        "App.tsx:1160",
-        "App.tsx:1184"
+        "App.tsx:1165",
+        "App.tsx:1169",
+        "App.tsx:1193"
       ]
     },
     "Steady": {
@@ -23404,7 +23381,7 @@
       "refs": [
         "components/train/Exercises.tsx:411",
         "components/train/Exercises.tsx:68",
-        "components/train/Workout.tsx:801"
+        "components/train/Workout.tsx:791"
       ],
       "more": 1
     },
@@ -23417,7 +23394,7 @@
     "Swapped to {exercise}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:567"
+        "components/train/Workout.tsx:556"
       ]
     },
     "Sweep both arms out wide until they reach shoulder height with soft elbows.": {
@@ -23803,7 +23780,7 @@
     "Tap the star on any food and it shows up here.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1111"
+        "components/SearchScreen.tsx:1240"
       ]
     },
     "Tap to log": {
@@ -24231,7 +24208,7 @@
     "The food catalogue couldn’t open.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1077"
+        "components/SearchScreen.tsx:1206"
       ]
     },
     "The food you type or say to log it (the words, never the audio), and the hour of the day": {
@@ -24554,7 +24531,7 @@
     "This hurt": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:802"
+        "components/train/Workout.tsx:792"
       ]
     },
     "This idea has no time to snooze.": {
@@ -24880,8 +24857,8 @@
     "Today": {
       "part": "core",
       "refs": [
-        "App.tsx:1176",
-        "App.tsx:1200",
+        "App.tsx:1185",
+        "App.tsx:1209",
         "components/DiaryScreen.tsx:541"
       ],
       "more": 7
@@ -24975,6 +24952,12 @@
       "part": "core",
       "refs": [
         "components/train/TrendsTraining.tsx:29"
+      ]
+    },
+    "Top weight": {
+      "part": "core",
+      "refs": [
+        "components/train/SessionGraph.tsx:74"
       ]
     },
     "Top with crispy tofu, sliced avocado, a squeeze of lemon, and chili flakes.": {
@@ -25131,8 +25114,8 @@
     "Train": {
       "part": "core",
       "refs": [
-        "App.tsx:1162",
-        "App.tsx:1186",
+        "App.tsx:1171",
+        "App.tsx:1195",
         "components/navItems.ts:19"
       ],
       "more": 8
@@ -25193,7 +25176,7 @@
     "Trap bar": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:28",
+        "components/train/ExerciseDetail.tsx:27",
         "components/train/Exercises.tsx:254",
         "components/train/Exercises.tsx:262"
       ],
@@ -25262,19 +25245,13 @@
     "Try a different name or enter the label from your package.": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1142"
+        "components/SearchScreen.tsx:1271"
       ]
     },
     "Try a food and amount, like one banana.": {
       "part": "core",
       "refs": [
         "components/firstmeal/FirstMealQuickLog.tsx:56"
-      ]
-    },
-    "Try a swap": {
-      "part": "core",
-      "refs": [
-        "components/train/Workout.tsx:555"
       ]
     },
     "Try again": {
@@ -25786,12 +25763,6 @@
       "part": "core",
       "refs": [
         "components/AiConsentSheet.tsx:114"
-      ]
-    },
-    "Use a challenging load you can control. Leave 1 or 2 reps in reserve. Once you hit your targets, move up one increment.": {
-      "part": "core",
-      "refs": [
-        "components/train/Workout.tsx:839"
       ]
     },
     "Use a lead time between {min} and {max} minutes.": {
@@ -26307,8 +26278,8 @@
     "Vitamin guide": {
       "part": "core",
       "refs": [
-        "App.tsx:1170",
-        "App.tsx:1190",
+        "App.tsx:1179",
+        "App.tsx:1199",
         "components/EducationScreen.tsx:21"
       ],
       "more": 1
@@ -26382,8 +26353,9 @@
       "refs": [
         "components/PortionScreen.tsx:659",
         "components/train/PastLifts.tsx:630",
-        "components/train/TrainHome.tsx:111"
-      ]
+        "components/train/SessionGraph.tsx:74"
+      ],
+      "more": 1
     },
     "Volume each week": {
       "part": "core",
@@ -27218,7 +27190,7 @@
       "part": "core",
       "refs": [
         "components/train/HubDock.tsx:107",
-        "components/train/Workout.tsx:655"
+        "components/train/Workout.tsx:644"
       ]
     },
     "Workout name": {
@@ -27285,7 +27257,7 @@
     "Would you like to add food?": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:559"
+        "components/SearchScreen.tsx:683"
       ]
     },
     "Wrap up your log and see what you recorded.": {
@@ -27814,7 +27786,7 @@
     "Your favorites": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:952"
+        "components/SearchScreen.tsx:1081"
       ]
     },
     "Your first name": {
@@ -28639,7 +28611,7 @@
     "for {amount}": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:975",
+        "components/SearchScreen.tsx:1104",
         "components/orbit/OrbitResultRow.tsx:121"
       ]
     },
@@ -29103,7 +29075,7 @@
     "per 100 g": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:975"
+        "components/SearchScreen.tsx:1104"
       ]
     },
     "per month": {
@@ -29116,8 +29088,8 @@
       "part": "core",
       "refs": [
         "components/LabelEntryControls.tsx:29",
-        "components/SearchScreen.tsx:1029",
-        "components/SearchScreen.tsx:975"
+        "components/SearchScreen.tsx:1104",
+        "components/SearchScreen.tsx:1158"
       ]
     },
     "per year": {
@@ -29142,8 +29114,8 @@
     "per 100 g": {
       "part": "core",
       "refs": [
-        "components/SearchScreen.tsx:1016",
-        "components/SearchScreen.tsx:1031"
+        "components/SearchScreen.tsx:1145",
+        "components/SearchScreen.tsx:1160"
       ]
     },
     "potassium": {
@@ -29536,7 +29508,7 @@
       "part": "core",
       "refs": [
         "components/train/Workout.tsx:146",
-        "components/train/Workout.tsx:733",
+        "components/train/Workout.tsx:724",
         "lib/train/workoutActivity.ts:36"
       ],
       "context": "workout"
@@ -29545,7 +29517,7 @@
       "part": "core",
       "refs": [
         "components/train/EditSession.tsx:326",
-        "components/train/Workout.tsx:733"
+        "components/train/Workout.tsx:724"
       ],
       "context": "workout"
     },
@@ -29679,7 +29651,7 @@
         "components/train/LoadHelper.tsx:118",
         "components/train/LoadHelper.tsx:161"
       ],
-      "more": 11
+      "more": 12
     },
     "{amount} {unit} a week": {
       "part": "core",
@@ -29739,7 +29711,6 @@
       "part": "core",
       "refs": [
         "components/train/Exercises.tsx:73",
-        "components/train/Workout.tsx:558",
         "lib/train/stats.ts:149"
       ]
     },
@@ -29989,17 +29960,18 @@
     "{count, plural, one {# rep} other {# reps}}": {
       "part": "core",
       "refs": [
-        "components/train/Plans.tsx:278"
+        "components/train/Plans.tsx:278",
+        "components/train/SessionGraph.tsx:118"
       ]
     },
     "{count, plural, one {# set} other {# sets}}": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:262",
         "components/train/PastLifts.tsx:443",
-        "components/train/PastLifts.tsx:610"
+        "components/train/PastLifts.tsx:610",
+        "components/train/Plans.tsx:271"
       ],
-      "more": 3
+      "more": 4
     },
     "{count, plural, one {# training day in 12 months} other {# training days in 12 months}}": {
       "part": "core",
@@ -30613,13 +30585,13 @@
     "{exercise} reps {index}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:755"
+        "components/train/Workout.tsx:746"
       ]
     },
     "{exercise} weight {index}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:751"
+        "components/train/Workout.tsx:742"
       ]
     },
     "{exercise} · after set {index}": {
@@ -31269,7 +31241,7 @@
     "{load} × {reps}": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:72"
+        "components/train/SessionGraph.tsx:59"
       ]
     },
     "{logged} / {suggested}": {
@@ -31438,6 +31410,12 @@
         "components/DeleteAccountSheet.tsx:265"
       ]
     },
+    "{metric} by session": {
+      "part": "core",
+      "refs": [
+        "components/train/SessionGraph.tsx:209"
+      ]
+    },
     "{mins} min ago": {
       "part": "core",
       "refs": [
@@ -31538,7 +31516,7 @@
     "{name} demo": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:190"
+        "components/train/ExerciseDetail.tsx:82"
       ]
     },
     "{name} is a scale, not a heart rate wearable, so it can’t pair with Mike directly. Weight can reach Mike through Apple Health if the scale’s own app shares it there.": {
@@ -32399,7 +32377,7 @@
     "≈ {list}": {
       "part": "core",
       "refs": [
-        "components/train/ExerciseDetail.tsx:74"
+        "components/train/SessionGraph.tsx:61"
       ]
     },
     "≈{amount} {unit}": {
@@ -32409,7 +32387,7 @@
         "components/train/PastLifts.tsx:62",
         "components/train/PastLifts.tsx:642"
       ],
-      "more": 3
+      "more": 4
     },
     "ⓘ How this is calculated": {
       "part": "core",
