@@ -1,3 +1,4 @@
+import AVFoundation
 import UIKit
 import Capacitor
 
@@ -9,6 +10,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // A native crash leaves a scrubbed marker that the web layer reports on the next launch.
         MikeCrashMarker.install()
+        // The default category stops other apps' audio; ambient mixes with it.
+        try? AVAudioSession.sharedInstance().setCategory(.ambient)
         // RevenueCat starts as early as possible so StoreKit transactions are observed from launch.
         // The public SDK key comes from Info.plist (CI-injected, never committed); without one the app
         // keeps working and Premium comes from Supabase only (see MikeRevenueCatPlugin.swift).

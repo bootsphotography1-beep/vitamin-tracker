@@ -157,6 +157,45 @@ describe("rest-chime.wav", () => {
   });
 });
 
+describe("rest ding", () => {
+  const buf = readFileSync(join(APP_DIR, "Sounds", "rest-chime.wav"));
+  const data = buf.indexOf("data", 12, "ascii");
+  const samples = Array.from({ length: buf.readUInt32LE(data + 4) / 2 }, (_, i) => buf.readInt16LE(data + 8 + i * 2));
+
+  it("is a short mono 44.1 kHz 16-bit ding", () => {
+    expect(buf.readUInt16LE(22)).toBe(1);
+    expect(buf.readUInt32LE(24)).toBe(44100);
+    expect(samples.length / 44100).toBeGreaterThanOrEqual(0.6);
+    expect(samples.length / 44100).toBeLessThanOrEqual(0.9);
+  });
+
+  it("peaks near -3 dBFS and starts and ends at silence (no clicks)", () => {
+    const peak = samples.reduce((max, v) => Math.max(max, Math.abs(v)), 0);
+    expect(20 * Math.log10(peak / 32767)).toBeCloseTo(-3, 1);
+    expect(samples[0]).toBe(0);
+    expect(samples[samples.length - 1]).toBe(0);
+  });
+});
+
+describe("audio session never interrupts other apps", () => {
+  const speech = lf(readApp("MikeSpeechPlugin.swift"));
+
+  it("launches in the ambient category", () => {
+    expect(lf(readApp("AppDelegate.swift"))).toMatch(/setCategory\(\.ambient\)/);
+  });
+
+  it("plays the ding mixed over other audio, ducking it only while it rings", () => {
+    const text = lf(plugin);
+    expect(text).toMatch(/setCategory\(\.playback, mode: \.default, options: \[\.mixWithOthers, \.duckOthers\]\)/);
+    expect(text).toMatch(/setActive\(false, options: \.notifyOthersOnDeactivation\)\s*\n\s*try\? session\.setCategory\(\.ambient\)/);
+  });
+
+  it("restores the mixing category after dictation", () => {
+    expect(speech).toMatch(/if deactivateSession && !MikeRestChime\.isPlaying \{\s*\n\s*MikeRestChime\.releaseSession\(\)/);
+    expect(speech).not.toMatch(/setActive\(false/);
+  });
+});
+
 describe("SceneDelegate", () => {
   it("registers MikeWorkoutPlugin on the bridge", () => {
     expect(lf(sceneDelegate)).toMatch(/registerPluginInstance\(MikeWorkoutPlugin\(\)\)/);

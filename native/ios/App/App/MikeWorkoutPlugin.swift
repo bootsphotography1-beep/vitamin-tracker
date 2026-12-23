@@ -185,8 +185,8 @@ enum MikeWorkoutActivity {
 
 // MARK: - Chime
 
-/// The sound at the end of a rest while Mike is open. It lowers music and
-/// podcasts for its second and a half and never pauses them. The person turned
+/// The sound at the end of a rest while Mike is open. It mixes with music and
+/// podcasts, lowers them for the length of the ding and never pauses them. The person turned
 /// it on (Train settings, Rest timer sound), so it is heard with the silent
 /// switch on. Behind the lock screen the notification plays the same file.
 enum MikeRestChime {
@@ -195,6 +195,16 @@ enum MikeRestChime {
     // checks and category changes with dictation start and teardown.
     private static let queue = DispatchQueue.main
     private static var player: AVAudioPlayer?
+
+    static var isPlaying: Bool { player != nil }
+
+    /// Back to the app's resting session: inactive, so other audio returns to
+    /// full volume, and ambient, so nothing Mike does next interrupts it.
+    static func releaseSession() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        try? session.setCategory(.ambient)
+    }
 
     static func play(completion: @escaping (Bool) -> Void) {
         queue.async {
@@ -207,9 +217,8 @@ enum MikeRestChime {
             let session = AVAudioSession.sharedInstance()
             // Dictation owns the session while it listens; changing it would cut
             // the recording off, so the chime plays inside it.
-            let borrowsSession = !MikeSpeechPlugin.isListening
-            if borrowsSession {
-                try? session.setCategory(.playback, mode: .default, options: [.duckOthers])
+            if !MikeSpeechPlugin.isListening {
+                try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers, .duckOthers])
                 try? session.setActive(true)
             }
             player = next
@@ -218,9 +227,9 @@ enum MikeRestChime {
                 // A second chime took over: it hands the session back.
                 guard player === next else { return }
                 player = nil
-                guard borrowsSession, !MikeSpeechPlugin.isListening else { return }
-                try? session.setActive(false, options: .notifyOthersOnDeactivation)
-                try? session.setCategory(.ambient)
+                // Also covers dictation that ended while the chime was playing.
+                guard !MikeSpeechPlugin.isListening else { return }
+                releaseSession()
             }
         }
     }

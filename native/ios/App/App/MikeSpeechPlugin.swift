@@ -112,6 +112,7 @@ public final class MikeSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
                 try session.setActive(true, options: .notifyOthersOnDeactivation)
                 Self.isListening = true
             } catch {
+                MikeRestChime.releaseSession()
                 call.reject("Could not open the microphone audio session.", "AUDIO_SESSION_FAILED")
                 return
             }
@@ -274,8 +275,10 @@ public final class MikeSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
         recognitionRequest = nil
         recognitionTask = nil
 
-        if deactivateSession {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        // Leaving .playAndRecord behind would interrupt music at the next sound.
+        // A chime that is still ringing releases the session itself.
+        if deactivateSession && !MikeRestChime.isPlaying {
+            MikeRestChime.releaseSession()
         }
     }
 
