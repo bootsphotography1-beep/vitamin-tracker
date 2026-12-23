@@ -7,6 +7,7 @@ import { PremiumProvider } from "./state/PremiumContext";
 import { SyncProvider } from "./state/SyncContext";
 import { ReminderProvider } from "./state/ReminderContext";
 import { NutrientNudgeProvider, useNutrientNudgesOptional } from "./state/NutrientNudgeContext";
+import { WaterReminderProvider } from "./state/WaterReminderContext";
 import { NudgeHost } from "./components/nudges/NudgeHost";
 import { MikeCustomizationProvider } from "./state/MikeCustomizationContext";
 import {
@@ -302,14 +303,16 @@ function FirstMealHost({
 
   // The planner and Today must see the same live Coach protein target.
   const content = (
-    <NutrientNudgeProvider>
-      <DeepLinks showsFlow={showsFlow} />
-      {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} />}
-      {showsFlow ? (
-        <FirstMealFlow initialWelcomeAction={initialWelcomeAction} welcomeHandoff={welcomeHandoff} />
-      ) : <NudgeHost />}
-      {showsFlow || state.mikeChatOpen ? null : <Toast />}
-    </NutrientNudgeProvider>
+    <WaterReminderProvider>
+      <NutrientNudgeProvider>
+        <DeepLinks showsFlow={showsFlow} />
+        {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} />}
+        {showsFlow ? (
+          <FirstMealFlow initialWelcomeAction={initialWelcomeAction} welcomeHandoff={welcomeHandoff} />
+        ) : <NudgeHost />}
+        {showsFlow || state.mikeChatOpen ? null : <Toast />}
+      </NutrientNudgeProvider>
+    </WaterReminderProvider>
   );
   return (
     <PremiumPaywallProvider

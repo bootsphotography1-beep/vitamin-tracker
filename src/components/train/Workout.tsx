@@ -845,7 +845,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
             setTimeout(() => scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: reduce ? "auto" : "smooth" }), 80);
           }}/>
         : panel?.type === "backup" && selected
-        ? <ExercisePicker title={t("Quick swap for {exercise}", { exercise: exerciseLabel(quickSwapSlotFor(data, d, selected).exerciseId) })}
+        ? <ExercisePicker title={t("Choose a quick swap for {exercise}", { exercise: exerciseLabel(quickSwapSlotFor(data, d, selected).exerciseId) })}
             original={quickSwapSlotFor(data, d, selected).exerciseId} onClose={close}
             choose={id => { saveQuickSwap(selected, id); close(); }}/>
         : (panel?.type === "swap" || panel?.type === "pain") &&

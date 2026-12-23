@@ -146,7 +146,7 @@ export const additionalExercises: Exercise[] = [
     compound: false,
     cues: [
       "Lie on your back with knees bent and feet flat, arms resting by your sides.",
-      "Drive through your heels and lift your hips until your body forms a straight line from shoulders to knees.",
+      "Dig both heels into the floor. Raise your pelvis just enough to line up knees, hips and shoulders.",
       "Squeeze your glutes at the top for a beat before lowering slowly.",
     ],
     media: null,
@@ -661,7 +661,7 @@ export const additionalExercises: Exercise[] = [
     compound: false,
     cues: [
       "Lie on your side with your elbow directly under your shoulder and legs stacked.",
-      "Lift your hips until your body forms a straight line from head to feet.",
+      "Press down with your forearm to bring your waist off the floor. Keep ears, shoulders, hips and ankles aligned.",
       "Hold steady breathing without letting your top hip roll forward or back.",
     ],
     media: null,

@@ -180,6 +180,7 @@ test.describe("4 quick swap", () => {
     await shot(page, `d4-quick-swap-fold-${theme}-unset`);
     await page.getByRole("menuitem", { name: "All exercises" }).click();
     const picker = page.locator(".tr-picker");
+    await expect(picker.getByRole("heading", { name: "Choose a quick swap for Barbell bench press" })).toBeVisible();
     await picker.getByRole("searchbox").fill("dumbbell bench");
     await shot(page, `d4-quick-swap-picker-${theme}`);
     await picker.getByRole("button", { name: "Dumbbell bench press", exact: true }).click();

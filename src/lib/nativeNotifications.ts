@@ -57,6 +57,19 @@ export interface SyncNutrientNudgesResult {
   skipped: boolean;
 }
 
+/** One randomized water reminder for the native queue: the copy, the fire time and an opaque id. */
+export interface NativeWaterReminder {
+  id: string;
+  fireAt: string;
+  title: string;
+  body: string;
+}
+
+export interface SyncWaterRemindersResult {
+  scheduled: number;
+  skipped: boolean;
+}
+
 export async function setRestEnd(endAt: number, sound: boolean) {
   try { await nativePlugin()?.setRestEnd?.({ endAt, sound }); }
   catch { /* The foreground clock still runs without notifications. */ }
@@ -85,6 +98,8 @@ interface MikeNotificationsPlugin {
   syncWaterWidget?(options: { state: WaterWidgetState; taken: readonly string[] }): Promise<{ taps?: unknown }>;
   syncNutrientNudges?(options: { items: readonly NativeNutrientNudge[] }): Promise<SyncNutrientNudgesResult>;
   clearNutrientNudges?(): Promise<void>;
+  syncWaterReminders?(options: { items: readonly NativeWaterReminder[] }): Promise<SyncWaterRemindersResult>;
+  clearWaterReminders?(): Promise<void>;
   openNotificationSettings?(): Promise<{ opened: boolean }>;
 }
 
@@ -237,6 +252,37 @@ export async function clearNutrientNudges(): Promise<boolean | undefined> {
   if (!plugin?.clearNutrientNudges) return;
   try {
     await plugin.clearNutrientNudges();
+    return true;
+  } catch {
+    return false; // Retry on the next planner tick.
+  }
+}
+
+/** Only these keys ever cross the bridge for a water reminder. */
+const WATER_REMINDER_WIRE_KEYS = ["id", "fireAt", "title", "body"] as const;
+
+/** Replace the pending water reminders (an empty list clears them).
+ *  Web and dev: a safe no-op. An older native build without the method: skipped. */
+export async function syncWaterReminders(items: readonly NativeWaterReminder[]): Promise<SyncWaterRemindersResult> {
+  const plugin = nativePlugin();
+  if (!plugin?.syncWaterReminders) return { scheduled: 0, skipped: true };
+  const wire = items.map((item) => {
+    const out: Record<string, string> = {};
+    for (const key of WATER_REMINDER_WIRE_KEYS) out[key] = String(item[key]);
+    return out as unknown as NativeWaterReminder;
+  });
+  try {
+    return await plugin.syncWaterReminders({ items: wire });
+  } catch {
+    return { scheduled: 0, skipped: true };
+  }
+}
+
+export async function clearWaterReminders(): Promise<boolean | undefined> {
+  const plugin = nativePlugin();
+  if (!plugin?.clearWaterReminders) return;
+  try {
+    await plugin.clearWaterReminders();
     return true;
   } catch {
     return false; // Retry on the next planner tick.

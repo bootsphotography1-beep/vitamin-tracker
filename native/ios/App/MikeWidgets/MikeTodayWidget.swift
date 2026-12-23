@@ -1007,16 +1007,19 @@ struct WaterWidgetView: View {
         let complete = total >= goal
         let fill = complete ? 1 : min(1, max(0, entry.totalMl / state.goalMl))
         let amounts = family == .systemMedium ? state.quickAmounts : Array(state.quickAmounts.prefix(1))
+        // Leave room for the goal beside a grouped milliliter total on small widgets.
+        let compact = family == .systemSmall && total >= 1_000
+        let totalSize: CGFloat = compact ? (total >= 10_000 ? 20 : 24) : 30
         return VStack(alignment: .leading, spacing: 5) {
             header(complete: complete)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(total.formatted())
-                    .font(.system(size: 30, weight: .bold))
+                    .font(.system(size: totalSize, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(theme.ink)
                     .contentTransition(.numericText())
                 Text(complete ? "Goal met" : "of \(goal.formatted()) \(state.unitLabel)")
-                    .font(.system(size: 12))
+                    .font(.system(size: compact ? 11 : 12))
                     .foregroundStyle(theme.muted)
             }
             .lineLimit(1)

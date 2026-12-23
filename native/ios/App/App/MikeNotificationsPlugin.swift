@@ -20,6 +20,8 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "syncWaterWidget", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncNutrientNudges", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearNutrientNudges", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncWaterReminders", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clearWaterReminders", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openNotificationSettings", returnType: CAPPluginReturnPromise)
     ]
 
@@ -44,6 +46,13 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Private copy. Must match PRIVATE_NUDGE_* in src/lib/nutrientNudges.ts.
     static let nutrientPrivateTitle = "Mike"
     static let nutrientPrivateBody = "You have a gentle nutrient note. Open Mike when you're ready."
+
+    /// Randomized water reminders (src/lib/waterReminders.ts). Their own category,
+    /// id prefix and thread, no sound, no badge, never time sensitive. The payload
+    /// carries the copy, the fire time and an opaque id only.
+    static let waterCategoryIdentifier = "MIKE_WATER"
+    static let waterPrefix = "mike-water-"
+    static let waterThreadIdentifier = "mike-water"
 
     private static let reminderPrefix = "mike-meal-checkin-"
     private static let testPrefix = "mike-meal-checkin-test-"
@@ -256,6 +265,82 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Replace the pending randomized water reminders. `items` holds zero or more
+    /// requests `{ id, fireAt, title, body }`; anything already pending under the
+    /// water prefix is removed first, then the desired set is added. Respects the
+    /// iOS 64-pending cap by never exceeding what the caller budgeted.
+    @objc public func syncWaterReminders(_ call: CAPPluginCall) {
+        enqueue {
+            let center = UNUserNotificationCenter.current()
+            let allPending = await center.pendingNotificationRequests()
+            let pending = allPending.filter { $0.identifier.hasPrefix(Self.waterPrefix) }
+            guard await Self.hasAccess(center) else {
+                center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier))
+                call.resolve(["scheduled": 0, "skipped": true])
+                return
+            }
+
+            await Self.registerCategories(center)
+            // The planner sends earliest first. Account for requests outside its estimate too.
+            let available = max(0, 64 - (allPending.count - pending.count))
+            let items = (call.getArray("items") as? [[String: Any]]) ?? []
+            let now = Date()
+            var desired: [String: UNNotificationRequest] = [:]
+            for item in items.prefix(available) {
+                guard let id = item["id"] as? String, !id.isEmpty,
+                      let fireAt = item["fireAt"] as? String,
+                      let date = Self.parseISO(fireAt), date > now else { continue }
+
+                var utcCalendar = Calendar(identifier: .gregorian)
+                utcCalendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+                let components = utcCalendar.dateComponents(
+                    [.timeZone, .year, .month, .day, .hour, .minute, .second],
+                    from: date
+                )
+                let content = Self.waterContent(
+                    title: item["title"] as? String,
+                    body: item["body"] as? String
+                )
+                let identifier = Self.waterPrefix + id
+                let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+                desired[identifier] = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+            }
+
+            // Diff against what is already pending: keep matches, remove stale, add new.
+            let stale = pending.filter { current in
+                guard let next = desired[current.identifier] else { return true }
+                if Self.matches(current, next) {
+                    desired.removeValue(forKey: current.identifier)
+                    return false
+                }
+                return true
+            }
+            center.removePendingNotificationRequests(withIdentifiers: stale.map(\.identifier))
+
+            var scheduled = pending.count - stale.count
+            for request in desired.values {
+                do {
+                    try await center.add(request)
+                    scheduled += 1
+                } catch {
+                    // A later sync can retry a request the OS could not add.
+                }
+            }
+            call.resolve(["scheduled": scheduled, "skipped": false])
+        }
+    }
+
+    @objc public func clearWaterReminders(_ call: CAPPluginCall) {
+        enqueue {
+            let center = UNUserNotificationCenter.current()
+            let ids = await center.pendingNotificationRequests()
+                .map(\.identifier)
+                .filter { $0.hasPrefix(Self.waterPrefix) }
+            center.removePendingNotificationRequests(withIdentifiers: ids)
+            call.resolve()
+        }
+    }
+
     /// The denied-state recovery: opens Mike's notification settings in iOS Settings.
     @objc public func openNotificationSettings(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
@@ -279,12 +364,16 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
         UNNotificationCategory(identifier: nutrientCategoryIdentifier, actions: [], intentIdentifiers: [], options: [])
     }
 
+    private static var waterCategory: UNNotificationCategory {
+        UNNotificationCategory(identifier: waterCategoryIdentifier, actions: [], intentIdentifiers: [], options: [])
+    }
+
     private static func registerCategories(_ center: UNUserNotificationCenter) async {
         let action = UNNotificationAction(identifier: logMealActionIdentifier, title: "Log meal", options: [.foreground])
         let meal = UNNotificationCategory(
             identifier: categoryIdentifier, actions: [action], intentIdentifiers: [], options: []
         )
-        let mine: Set<UNNotificationCategory> = [meal, nutrientCategory]
+        let mine: Set<UNNotificationCategory> = [meal, nutrientCategory, waterCategory]
         let ids = Set(mine.map(\.identifier))
         let others = await center.notificationCategories().filter { !ids.contains($0.identifier) }
         center.setNotificationCategories(others.union(mine))
@@ -308,6 +397,23 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
             content.interruptionLevel = .active
         }
         content.userInfo = ["deepLink": "mike://gaps?note=\(id)"]
+        return content
+    }
+
+    /// Water reminder content: gentle, no sound, no badge, opens the app's Today view.
+    private static func waterContent(title: String?, body: String?) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        let hasCopy = !(title ?? "").isEmpty && !(body ?? "").isEmpty
+        content.title = hasCopy ? title! : "Mike"
+        content.body = hasCopy ? body! : "Time for a glass of water."
+        content.sound = nil
+        content.badge = nil
+        content.threadIdentifier = waterThreadIdentifier
+        content.categoryIdentifier = waterCategoryIdentifier
+        if #available(iOS 15.0, *) {
+            content.interruptionLevel = .passive
+        }
+        content.userInfo = ["deepLink": "mike://today"]
         return content
     }
 

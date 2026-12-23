@@ -7,6 +7,9 @@ import { AuthProvider } from "../src/state/AuthContext";
 import { SyncProvider } from "../src/state/SyncContext";
 import { ReminderProvider, useReminders } from "../src/state/ReminderContext";
 import { NutrientNudgeProvider } from "../src/state/NutrientNudgeContext";
+import { WaterReminderProvider } from "../src/state/WaterReminderContext";
+import { addWater, removeWater, setWaterGoal } from "../src/lib/hydration";
+import type { NativeWaterReminder } from "../src/lib/nativeNotifications";
 import { NotificationSettings } from "../src/components/nudges/NotificationSettings";
 import { PreferencesScreen } from "../src/components/PreferencesScreen";
 import { setGlp1Profile } from "../src/state/devicePrefs";
@@ -26,6 +29,8 @@ describe("notifications, from the app to the iOS queue", () => {
   const sync = vi.fn(async ({ items }: { items: Item[] }) =>
     status === "authorized" || status === "provisional" ? { scheduled: items.length, skipped: false } : { scheduled: 0, skipped: true });
   const clear = vi.fn(async () => undefined);
+  const syncWater = vi.fn(async ({ items }: { items: NativeWaterReminder[] }) => ({ scheduled: items.length, skipped: false }));
+  const clearWater = vi.fn(async () => undefined);
   const test = vi.fn(async (_options: Record<string, unknown>) => ({ success: true }));
   const access = () => ({ supported: true, status, widgetKitAvailable: true });
 
@@ -36,9 +41,9 @@ describe("notifications, from the app to the iOS queue", () => {
   const mount = async (node: React.ReactNode = null) => {
     await act(async () => {
       root.render(
-        <AuthProvider><AppStateProvider><SyncProvider><ReminderProvider><NutrientNudgeProvider>
+        <AuthProvider><AppStateProvider><SyncProvider><ReminderProvider><WaterReminderProvider><NutrientNudgeProvider>
           <Probe />{node}
-        </NutrientNudgeProvider></ReminderProvider></SyncProvider></AppStateProvider></AuthProvider>,
+        </NutrientNudgeProvider></WaterReminderProvider></ReminderProvider></SyncProvider></AppStateProvider></AuthProvider>,
       );
     });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
@@ -51,7 +56,7 @@ describe("notifications, from the app to the iOS queue", () => {
     localStorage.clear();
     setGlp1Profile({ onGlp1: null, frequency: null });
     status = "authorized";
-    for (const spy of [sync, clear, test]) spy.mockClear();
+    for (const spy of [sync, clear, test, syncWater, clearWater]) spy.mockClear();
     (window as unknown as { Capacitor?: unknown }).Capacitor = {
       getPlatform: () => "ios",
       Plugins: {
@@ -60,6 +65,8 @@ describe("notifications, from the app to the iOS queue", () => {
           requestNotificationAccess: async () => access(),
           syncMealCheckInReminders: sync,
           clearMealReminders: clear,
+          syncWaterReminders: syncWater,
+          clearWaterReminders: clearWater,
           sendTestMealNotification: test,
           syncWidgetSnapshot: async () => undefined,
           syncNutrientNudges: async () => ({ scheduled: 1, skipped: false }),
@@ -160,6 +167,32 @@ describe("notifications, from the app to the iOS queue", () => {
     expect(host.querySelector('[data-testid="notification-test"]')).toBeNull();
   });
 
+  it("asks for water access, pauses at the goal, and restores today's reminders on Undo", async () => {
+    status = "not_determined";
+    setWaterGoal(1000);
+    await mount(<NotificationSettings onBack={() => undefined} />);
+    const toggle = host.querySelector<HTMLButtonElement>('[data-testid="water-reminder-master"]')!;
+    const items = () => syncWater.mock.calls.at(-1)?.[0].items ?? [];
+    expect(syncWater).not.toHaveBeenCalled();
+    status = "authorized"; // The request triggered by the switch will grant permission.
+    await act(async () => { toggle.click(); });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    const original = items();
+    expect(original.length).toBeGreaterThan(0);
+    expect(Object.keys(original[0]).sort()).toEqual(["body", "fireAt", "id", "title"]);
+    await act(async () => { addWater(1000, undefined, { id: "glass" }); });
+    const tomorrow = original.filter(item => new Date(item.fireAt).getDate() !== new Date().getDate());
+    expect(tomorrow.length).toBeGreaterThan(0);
+    expect(tomorrow.length).toBeLessThan(original.length);
+    expect(items().map(item => item.fireAt)).toEqual(tomorrow.map(item => item.fireAt));
+    await act(async () => { removeWater("glass"); });
+    expect(items()).toEqual(original);
+    clearWater.mockClear();
+    await act(async () => { toggle.click(); });
+    expect(clearWater).toHaveBeenCalledTimes(1);
+    expect(sync).not.toHaveBeenCalled();
+  });
+
   it("clearing reminders reaches the plugin", async () => {
     await clearMealReminders();
     expect(clear).toHaveBeenCalledTimes(1);
@@ -171,7 +204,7 @@ describe("MikeNotificationsPlugin.swift", () => {
   const method = (name: string) => swift.slice(swift.indexOf(`func ${name}(`)).split("\n    }\n")[0];
 
   it("registers Log meal wherever a notification that carries it is queued, not only with the permission sheet", () => {
-    for (const name of ["requestNotificationAccess", "syncMealCheckInReminders", "sendTestMealNotification", "syncNutrientNudges"]) {
+    for (const name of ["requestNotificationAccess", "syncMealCheckInReminders", "sendTestMealNotification", "syncNutrientNudges", "syncWaterReminders"]) {
       expect(method(name), name).toContain("Self.registerCategories(center)");
     }
   });

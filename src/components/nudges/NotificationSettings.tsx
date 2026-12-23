@@ -13,6 +13,7 @@ import {
 import { isNativeNotificationsAvailable } from "../../lib/nativeNotifications";
 import { useRemindersOptional } from "../../state/ReminderContext";
 import { useNutrientNudges } from "../../state/NutrientNudgeContext";
+import { useWaterRemindersOptional } from "../../state/WaterReminderContext";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { gapTone } from "./gapsModel";
 import { BellOffIcon, CheckIcon, ChevronRightIcon, NudgePreview } from "./NudgeParts";
@@ -46,6 +47,11 @@ export const SETTINGS_COPY = {
   testSent: msg("On its way. Lock your iPhone now."),
   testFailed: msg("That didn’t send. Check Mike’s notifications in iOS Settings."),
   sendInQuiet: msg("Your send time is inside quiet hours, so nudges skip those days. Move one of them to start again."),
+  waterMaster: msg("Water reminders"),
+  waterMasterSub: msg("A gentle nudge to drink water, roughly every hour."),
+  waterPauseOnGoal: msg("Pause when goal is met"),
+  waterPauseOnGoalSub: msg("Stop today’s reminders once you’ve reached your water goal."),
+  waterRandomized: msg("Reminders arrive at random intervals, never on the hour."),
 } as const;
 
 const DAILY_OPTION = { value: "daily", title: msg("Daily"), sub: msg("Up to 1 a day, only when something is low") } as const;
@@ -66,6 +72,7 @@ function quietOptions(): string[] {
 export function NotificationSettings({ onBack }: { onBack: () => void }) {
   const t = useT();
   const nudges = useNutrientNudges();
+  const waterReminders = useWaterRemindersOptional();
   const { profile } = useNutritionProfile();
   const { settings, updateSettings, access, effectiveEnabled, quietHours, setQuietHours } = nudges;
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -73,7 +80,8 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
   const sendId = useId();
   const denied = access === "denied";
   const native = isNativeNotificationsAvailable();
-  const sendTest = useRemindersOptional()?.sendNativeTestNotification;
+  const reminders = useRemindersOptional();
+  const sendTest = reminders?.sendNativeTestNotification;
   const [test, setTest] = useState<"idle" | "sent" | "failed">("idle");
   const onTest = async () => {
     if (!sendTest) return;
@@ -282,6 +290,59 @@ export function NotificationSettings({ onBack }: { onBack: () => void }) {
           </button>
         </div>
       </div>
+
+      {native && waterReminders ? (
+        <div className="nn-group">
+          <p className="nn-label">{t(SETTINGS_COPY.waterMaster)}</p>
+          <div className="nn-card nn-card--hero">
+            <button
+              type="button"
+              className="nn-row"
+              role="switch"
+              aria-checked={waterReminders.effectiveEnabled}
+              aria-disabled={denied || access === "unsupported" || undefined}
+              data-testid="water-reminder-master"
+              onClick={async () => {
+                if (denied || access === "unsupported") return;
+                haptic("light");
+                if (access === "not-determined") {
+                  const result = await reminders?.enableNativeNotifications();
+                  if (result?.status !== "authorized" && result?.status !== "provisional") return;
+                }
+                waterReminders.updateSettings({ enabled: !waterReminders.effectiveEnabled });
+              }}
+            >
+              <span className="nn-row-text">
+                <span className="nn-row-title">{t(SETTINGS_COPY.waterMaster)}</span>
+                <span className="nn-row-sub">{t(SETTINGS_COPY.waterMasterSub)}</span>
+              </span>
+              <span className="nn-switch" data-on={waterReminders.effectiveEnabled ? "true" : undefined} aria-hidden="true" />
+            </button>
+          </div>
+          <MoReveal show={waterReminders.effectiveEnabled}>
+            <div className="nn-card">
+              <button
+                type="button"
+                className="nn-row"
+                role="switch"
+                aria-checked={waterReminders.settings.pauseOnGoalMet}
+                data-testid="water-reminder-pause-on-goal"
+                onClick={() => {
+                  haptic("light");
+                  waterReminders.updateSettings({ pauseOnGoalMet: !waterReminders.settings.pauseOnGoalMet });
+                }}
+              >
+                <span className="nn-row-text">
+                  <span className="nn-row-title">{t(SETTINGS_COPY.waterPauseOnGoal)}</span>
+                  <span className="nn-row-sub">{t(SETTINGS_COPY.waterPauseOnGoalSub)}</span>
+                </span>
+                <span className="nn-switch" data-on={waterReminders.settings.pauseOnGoalMet ? "true" : undefined} aria-hidden="true" />
+              </button>
+            </div>
+            <p className="nn-foot nn-group-foot">{t(SETTINGS_COPY.waterRandomized)}</p>
+          </MoReveal>
+        </div>
+      ) : null}
 
       <div className={`nn-group${dim}`}>
         <p className="nn-label">{t(SETTINGS_COPY.preview)}</p>
