@@ -60,6 +60,7 @@ import { haptic } from "./lib/haptics";
 import {
   computeKeyboardGeometry,
   focusedResultsFit,
+  focusWaitsForSheet,
   keyboardIsVisible,
   newerViewportReading,
   revealScrollDelta,
@@ -470,6 +471,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   const blend = useRef<RouteBlend>(null);
   const dockWrapRef = useRef<HTMLDivElement>(null);
   const dockSearchInput = useRef<HTMLInputElement>(null);
+  const focusSearchAfterRise = useRef(false);
   const previous = useRef({ route: baseRoute, tabIndex, view: state.view, isPushed: Boolean(state.nutrientDetail) || tabIndex < 0 });
   const prevMikeChatOpen = useRef(state.mikeChatOpen);
   useEffect(() => {
@@ -493,9 +495,12 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   const openDockAdd = (trigger: HTMLButtonElement) => {
     // Safari can leave a tapped button unfocused. Record it for focus return.
     trigger.focus({ preventScroll: true });
-    // WKWebView needs the mounted input focused during this same trusted tap.
+    // The native app focuses the field once the sheet has landed (AddFoodSheet).
+    // A browser only raises the keyboard for a focus inside this trusted tap.
+    const afterRise = focusWaitsForSheet();
+    focusSearchAfterRise.current = afterRise;
     flushSync(() => dispatch({ type: "openDockSearch" }));
-    dockSearchInput.current?.focus({ preventScroll: true });
+    if (!afterRise) dockSearchInput.current?.focus({ preventScroll: true });
   };
 
   useEffect(() => {
@@ -846,6 +851,9 @@ function MobileApp({ suspended }: { suspended: boolean }) {
       if (!keyboardOpen()) return;
       const active = document.activeElement as HTMLElement | null;
       if (!active || !isEditing()) return;
+      // A sheet still sliding up reports its field far below the keyboard: "revealing" it
+      // would leave the sheet open mid-list. It is revealed once the sheet lands.
+      if (active.closest(".mike-add-sheet.is-entering, .mike-add-sheet.is-exiting")) return;
       const vp = scrollingAncestor(active);
       if (!vp) return;
       // Every bound below is read NOW from getBoundingClientRect(), so they
@@ -1044,6 +1052,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
       <AddFoodSheet
         open={isAddFoodSheetOpen}
         searchInputRef={dockSearchInput}
+        focusSearchRef={focusSearchAfterRise}
         onClosing={() => playDockSpringRebound(dockWrapRef.current, 32, reduced)}
       />
       {/* Log Supplement (phone only): one sheet, opened from the + menu, Today's Supplements group and Quick Log. */}

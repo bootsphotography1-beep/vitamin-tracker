@@ -11,6 +11,7 @@ import { loadedCatalogFoods } from "../data/catalogAccess";
 import { correctTypos, filterFoods, foodWordsOf } from "./search";
 import { canonicalizeProductBarcode, matchesProductBarcode, type ProductBarcode } from "../../backend/food-data/gtin";
 import { scanMark } from "./scanPerf";
+import { LruMap } from "./searchCache";
 
 /**
  * Live online multi-database food search.
@@ -271,7 +272,7 @@ export interface OnlineFoodSearchOutcome {
   status: "ok" | "offline" | "error";
 }
 
-const memoryCache = new Map<string, OnlineFoodSearchOutcome>();
+const memoryCache = new LruMap<OnlineFoodSearchOutcome>(MAX_CACHE_ENTRIES);
 
 function readPublicEnv(key: string): string | undefined {
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
@@ -326,10 +327,6 @@ function readSessionCache(key: string): OnlineFoodSearchOutcome | null {
 }
 
 function writeSessionCache(key: string, value: OnlineFoodSearchOutcome): void {
-  if (memoryCache.size >= MAX_CACHE_ENTRIES) {
-    const oldest = memoryCache.keys().next().value;
-    if (oldest) memoryCache.delete(oldest);
-  }
   memoryCache.set(key, value);
   try {
     if (typeof sessionStorage === "undefined") return;
@@ -337,6 +334,21 @@ function writeSessionCache(key: string, value: OnlineFoodSearchOutcome): void {
   } catch {
     // Private browsing or quota full: in-memory cache still holds the entry.
   }
+}
+
+/** What the cache can show for a query right now, without a request: its own
+ *  answer (`exact`), or the answer for the longest start of it asked before,
+ *  to be narrowed locally while the longer query is in flight. */
+export function peekOnlineSearch(query: string): { foods: Food[]; exact: boolean } {
+  const key = normalizeQueryKey(query);
+  if (key.length < 2) return { foods: [], exact: false };
+  const hit = readSessionCache(key);
+  if (hit) return { foods: hit.foods, exact: true };
+  for (let length = key.length - 1; length >= 2; length -= 1) {
+    const earlier = memoryCache.get(key.slice(0, length).trimEnd());
+    if (earlier) return { foods: earlier.foods, exact: false };
+  }
+  return { foods: [], exact: false };
 }
 
 export function clearOnlineSearchCache(): void {
@@ -674,10 +686,11 @@ async function fdcSearch(query: string, timeoutMs: number, signal?: AbortSignal)
  * word alone returns that brand's records in one page, and the local matcher
  * keeps the ones that carry the rest of the query.
  */
-async function queryUsdaFdc(query: string, signal?: AbortSignal): Promise<Food[]> {
+async function queryUsdaFdc(query: string, signal?: AbortSignal, onEarly?: (foods: Food[]) => void): Promise<Food[]> {
   const phrase = await fdcSearch(query, 5000, signal);
   const words = queryRetryWords(query);
   if (words.length < 2 || filterFoods(phrase, query, "all").length >= THIN_RESULTS) return phrase;
+  onEarly?.(phrase);
   try {
     // The usda-search function fixes the data types and page size, so this is one more ordinary search for the brand word.
     const brandPage = await fdcSearch(words[0], 8000, signal);
@@ -861,12 +874,14 @@ export function queryRetryWords(query: string): string[] {
  * thin, ask again without range labels, then for each leading word on its own.
  * The caller's local matcher keeps only the records that carry the query.
  */
-async function queryOpenFoodFacts(query: string, signal?: AbortSignal): Promise<Food[]> {
+async function queryOpenFoodFacts(query: string, signal?: AbortSignal, onEarly?: (foods: Food[]) => void): Promise<Food[]> {
   // Primary: Open Food Facts Search-a-licious (fast global index, ~10ms)
   // hydrated with official v2 product nutrition facts (CORS *).
   let primaryError: unknown = null;
   try {
     let mapped = await querySearchALicious(query, 6, signal);
+    // What the first request found can be shown while the thin-result re-queries run.
+    if (mapped.length < THIN_RESULTS) onEarly?.(mapped);
     const relaxed = relaxedQuery(query);
     if (mapped.length < THIN_RESULTS && relaxed !== query) {
       mapped = dedupeFoods([...mapped, ...(await querySearchALicious(relaxed, 6, signal))]);
@@ -935,10 +950,11 @@ export function mergeSearchFoods(local: readonly Food[], online: readonly Food[]
 
 /** Live online multi-database food search with caching, abort support, and
  *  graceful offline fallback. Runs USDA FoodData Central and Open Food Facts
- *  in parallel so rate limits on one never delay branded hits from the other. */
+ *  in parallel so rate limits on one never delay branded hits from the other.
+ *  `onPartial` gets what has arrived while the other source is still answering. */
 export async function searchOnlineFoods(
   query: string,
-  options?: { signal?: AbortSignal },
+  options?: { signal?: AbortSignal; onPartial?: (foods: Food[]) => void },
 ): Promise<OnlineFoodSearchOutcome> {
   const key = normalizeQueryKey(query);
   if (key.length < 2) return { foods: [], sources: [], status: "ok" };
@@ -953,9 +969,20 @@ export async function searchOnlineFoods(
     return { foods: [], sources: [], status: "offline" };
   }
 
-  const foods: Food[] = [];
   const sources: Array<"usda" | "openfoodfacts"> = [];
   let anySucceeded = false;
+  let usdaFoods: Food[] = [];
+  let offFoods: Food[] = [];
+  let pendingSources = 2;
+  // Same GTIN from both databases: prefer OFF on mobile.
+  const combined = () => dedupeFoods(webRoutingAvailable() ? [...usdaFoods, ...offFoods] : [...offFoods, ...usdaFoods]);
+  const publish = () => {
+    if (!options?.onPartial || pendingSources === 0 || options.signal?.aborted) return;
+    const arrived = combined();
+    if (arrived.length > 0) options.onPartial(arrived);
+  };
+  const keepUsda = (found: Food[]) => { usdaFoods = found; publish(); };
+  const keepOff = (found: Food[]) => { offFoods = found; publish(); };
 
   // The remote indexes match words exactly, so a typo ("kirkand cocnut") sends
   // them nothing. Correct it for the remote calls only; local ranking keeps the
@@ -964,33 +991,41 @@ export async function searchOnlineFoods(
   const remoteQuery = correctTypos(key, catalogWords ? foodWordsOf(catalogWords) : undefined);
 
   const [usdaResult, offResult] = await Promise.allSettled([
-    queryUsdaFdc(remoteQuery, options?.signal),
-    queryOpenFoodFacts(remoteQuery, options?.signal),
+    queryUsdaFdc(remoteQuery, options?.signal, keepUsda).then(
+      (found) => { pendingSources -= 1; keepUsda(found); return found; },
+      (error: unknown) => { pendingSources -= 1; throw error; },
+    ),
+    queryOpenFoodFacts(remoteQuery, options?.signal, keepOff).then(
+      (found) => { pendingSources -= 1; keepOff(found); return found; },
+      (error: unknown) => { pendingSources -= 1; throw error; },
+    ),
   ]);
 
   if (options?.signal?.aborted) {
     throw new DOMException("Aborted", "AbortError");
   }
 
+  // A source that failed after an early answer is left out, as a whole.
+  usdaFoods = [];
+  offFoods = [];
   if (usdaResult.status === "fulfilled") {
     anySucceeded = true;
     if (usdaResult.value.length > 0) sources.push("usda");
-    foods.push(...usdaResult.value);
+    usdaFoods = usdaResult.value;
   }
 
   if (offResult.status === "fulfilled") {
     anySucceeded = true;
     if (offResult.value.length > 0) sources.push("openfoodfacts");
-    if (webRoutingAvailable()) foods.push(...offResult.value);
-    else foods.unshift(...offResult.value); // Same GTIN from both databases: prefer OFF on mobile.
+    offFoods = offResult.value;
   }
 
   const outcome: OnlineFoodSearchOutcome = {
-    foods: dedupeFoods(foods),
+    foods: combined(),
     sources,
     status: anySucceeded ? "ok" : "error",
   };
-  if (anySucceeded && foods.length > 0) writeSessionCache(key, outcome);
+  if (anySucceeded && outcome.foods.length > 0) writeSessionCache(key, outcome);
   return outcome;
 }
 

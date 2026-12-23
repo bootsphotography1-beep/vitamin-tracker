@@ -1,4 +1,4 @@
-import { Component, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref, type TouchEvent } from "react";
+import { Component, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode, type Ref, type TouchEvent } from "react";
 import { flushSync } from "react-dom";
 import { useAppState } from "../state/AppStateContext";
 import { haptic } from "../lib/haptics";
@@ -81,6 +81,8 @@ class RouteSnapshot extends Component<{ route: SheetSubRoute | null; beforeLeave
 export interface AddFoodSheetProps {
   open: boolean;
   searchInputRef?: Ref<HTMLInputElement>;
+  /** Set by the opener when the search field is to be focused once the sheet has risen. */
+  focusSearchRef?: MutableRefObject<boolean>;
   /** Called right as the sheet starts closing so the bottom dock springs back up. */
   onClosing?: () => void;
 }
@@ -102,7 +104,7 @@ export interface AddFoodSheetProps {
  * - A swipe from the left edge goes back one screen: details slide off the
  *   results they came from, and a first screen slides off Today (sheetSwipeBack.ts).
  */
-export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetProps) {
+export function AddFoodSheet({ open, searchInputRef, focusSearchRef, onClosing }: AddFoodSheetProps) {
   const t = useT();
   const { state, dispatch } = useAppState();
   const reduced = useReducedMotion();
@@ -123,6 +125,8 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
   /** The control that had focus when the sheet opened; focus returns there on close. */
   const openerRef = useRef<HTMLElement | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  /** A finger has been on the sheet since it opened: where it is scrolled is the person's choice. */
+  const touched = useRef(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(open);
   const onClosingRef = useRef(onClosing);
@@ -238,6 +242,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     }
     if (!open && wasOpen.current) {
       wasOpen.current = false;
+      if (focusSearchRef) focusSearchRef.current = false;
       onClosingRef.current?.();
       // Hand focus back to the control that opened the sheet. The caller releases
       // `inert` in the same commit, so the opener is reachable again.
@@ -346,7 +351,37 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
     setPhase("open");
   }, [phase, reduced]);
 
-  // The dock focuses the field directly in its tap handler. For other entries
+  // Every open starts at the top, also a sheet re-opened while still sliding out.
+  useLayoutEffect(() => {
+    if (!open) return;
+    touched.current = false;
+    searchScroll.current = 0;
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [open]);
+
+  /* The rise has finished. Undo anything the browser or keyboard shifted while the sheet was
+   * moving, then focus the search field if the opener asked for it: the keyboard now rises
+   * under a sheet that is already in place, so nothing is shoved. */
+  useEffect(() => {
+    if (!open || phase !== "open") return;
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    if (!touched.current && subRouteRef.current === "search") {
+      sheet.scrollTop = 0;
+      if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    }
+    if (focusSearchRef?.current) {
+      focusSearchRef.current = false;
+      const active = document.activeElement;
+      // Someone already moved on inside the sheet (a tab, the scanner): leave focus with them.
+      const movedOn = active !== sheet && active !== null && sheet.contains(active);
+      if (!movedOn) sheet.querySelector<HTMLInputElement>("#food-search")?.focus({ preventScroll: true });
+    }
+    // A field focused during the rise is brought above the keyboard now (App.tsx).
+    document.dispatchEvent(new Event("mike:reveal-focused"));
+  }, [open, phase, focusSearchRef]);
+
+  // In a browser the dock focuses the field directly in its tap handler. For other entries
   // and on content changes, move focus inside if it has no active control.
   useEffect(() => {
     if (!open || !rendered) return;
@@ -449,6 +484,7 @@ export function AddFoodSheet({ open, searchInputRef, onClosing }: AddFoodSheetPr
   };
 
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    touched.current = true;
     pull.current = null;
     // The second touchstart arrives before the next move, sometimes with no move at all.
     if (edgeBack.current?.active) swipeControl()?.settle(edgeBack.current.dx);

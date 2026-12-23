@@ -1589,6 +1589,30 @@ export function filterFoods(
 }
 
 /**
+ * The foods a query matches, unranked and in the order given: exactly the set
+ * `filterFoods` would keep on the All tab, without the cost of scoring every
+ * one. Ranking (and merging in online results) then only works on these.
+ */
+export function matchFoods(foods: Food[], query: string): Food[] {
+  const trimmed = query.trim();
+  if (!trimmed) return foods;
+  const parsed = parseQuery(trimmed);
+  if (parsed.normalized.length < 2 || (parsed.tokens.length === 0 && parsed.ratio.lean === undefined)) {
+    const needle = parsed.normalized;
+    if (!needle) return foods;
+    return foods.filter((food) => indexOf(food).normalizedName.includes(needle));
+  }
+  for (const food of foods) indexOf(food);
+  if (parsed.tokens.length === 0) return foods.filter((food) => indexOf(food).ratio.lean === parsed.ratio.lean);
+  const resolutions = resolveQuery(parsed);
+  return foods.filter((food) => {
+    const index = indexOf(food);
+    return resolutions.every((resolution) => reachesAny(index.tokenList, resolution))
+      && matchName(index, parsed, resolutions) !== null;
+  });
+}
+
+/**
  * Build the search index for these foods before the first query, in short
  * slices that yield to the page between them. The first keystroke after the
  * catalogue loads used to pay for indexing every food at once (about 100 ms on

@@ -184,6 +184,17 @@ export function keyboardIsVisible(input: {
   return input.editing || input.wasOpen === true;
 }
 
+/**
+ * Whether a field inside a rising sheet is focused after the rise instead of in
+ * the tap. In the native shell Capacitor lets script raise the keyboard, and
+ * waiting keeps the keyboard from shoving a sheet that is still moving. A
+ * browser only raises it for a focus made inside the tap.
+ */
+export function focusWaitsForSheet(): boolean {
+  const capacitor = (globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  return capacitor?.isNativePlatform?.() === true;
+}
+
 /** A touch that moves further than this is a scroll, not a choice. Shared by
  *  the search rows and the unit tests that guard drag suppression. */
 export const TAP_SLOP_PX = 12;
