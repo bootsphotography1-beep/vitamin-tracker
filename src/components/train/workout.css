@@ -6,7 +6,19 @@
 .tr-logger-tools .mike-inline-reveal { min-width: 0; }
 .tr .tr-order-open { font-size: 15px; text-align: left; overflow-wrap: anywhere; padding: 0 3px; }
 .tr .tr-order-open:focus-visible { outline-offset: -2px; }
-.tr-lift-note { padding: 4px 8px 0; white-space: pre-line; }
+/* The exercise note sits under the title and opens and closes on the S-curve; with no note it takes no room. */
+.tr-lift-note-slot > .mike-inline-reveal {
+  transform: none;
+  transition: grid-template-rows 240ms cubic-bezier(.65,0,.35,1), opacity 240ms cubic-bezier(.65,0,.35,1);
+}
+.tr .tr-lift-note {
+  width: 100%; min-height: 44px; justify-content: flex-start; text-align: left; padding: 6px 10px;
+  border-radius: 12px; color: var(--tr-muted); font-size: 15px; white-space: pre-line; overflow-wrap: anywhere;
+}
+.tr .tr-lift-note:active { background: var(--tr-tint); }
+@media (prefers-reduced-motion: reduce) {
+  .tr-lift-note-slot > .mike-inline-reveal { transition: opacity 100ms linear; }
+}
 .tr-order-head { margin-bottom: 12px; }
 .tr-order-head button { flex: none; }
 .tr-order-list {

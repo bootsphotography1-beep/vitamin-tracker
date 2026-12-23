@@ -226,6 +226,34 @@ test.describe("number pad", () => {
     expect(timer.y + timer.height).toBeLessThanOrEqual((await pad(page).boundingBox())!.y + 1);
   });
 
+  test("the list makes room, so the row being typed in clears the rest timer too", async ({ page }) => {
+    await openLogger(page);
+    await page.locator(".tr-check-btn").first().tap();
+    await expect(page.getByTestId("workout-rest-bar")).toHaveAttribute("data-state", "open");
+    const list = page.locator(".tr-logger .tr-scroll");
+    const resting = await list.evaluate(el => getComputedStyle(el).paddingBottom);
+    // The last set of the first lift: the plate line under it stays in view as well.
+    await weight(page, 3).first().tap();
+    await page.waitForTimeout(600);
+    await shot(page, "keypad-row-above-rest");
+    const barTop = (await page.getByTestId("workout-rest-bar").boundingBox())!.y;
+    const row = (await weight(page, 3).first().boundingBox())!;
+    const plates = (await page.locator(".tr-lift").first().locator(".tr-load").boundingBox())!;
+    expect(row.y + row.height).toBeLessThan(barTop);
+    expect(plates.y + plates.height).toBeLessThan(barTop);
+    // A row that starts underneath the pad glides up above the timer.
+    const below = page.getByRole("textbox", { name: "Back squat weight 2" });
+    expect((await below.boundingBox())!.y).toBeGreaterThan(barTop);
+    await below.focus();
+    await page.waitForTimeout(600);
+    await shot(page, "keypad-row-scrolled");
+    const lifted = (await below.boundingBox())!;
+    expect(lifted.y + lifted.height).toBeLessThan((await page.getByTestId("workout-rest-bar").boundingBox())!.y);
+    await page.getByTestId("keypad-done").tap();
+    await page.waitForTimeout(500);
+    expect(await list.evaluate(el => getComputedStyle(el).paddingBottom)).toBe(resting);
+  });
+
   test("the last field stays visible above the pad", async ({ page }) => {
     await openLogger(page);
     const last = page.locator(".tr-set input").last();

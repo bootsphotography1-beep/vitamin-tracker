@@ -98,11 +98,9 @@
 .tr-grab::before {content:"";display:block;height:5px;border-radius:4px;width:36px;background:var(--tr-faint)}
 .tr-logger .tr-scroll {padding-bottom:calc(70px + var(--safe-bottom))}
 .tr .tr-lift {padding:6px 8px 8px;margin:0 0 16px;animation:tr-in 220ms var(--tr-ease)}
-.tr-lift>.tr-between,.tr-lift>.tr-call {padding:0 8px}
+.tr-lift>.tr-between {padding:0 8px}
 .tr-lift .tr-title {font-size:clamp(17px,4.9vw,20px);line-height:1.2;text-align:left}
 .tr-title+button {width:44px;margin-right:-8px}
-.tr-lift .tr-call {width:100%;font-size:15px;font-weight:600}
-.tr-call>svg {margin-left:auto;color:var(--tr-muted)}
 .tr-set {display:grid;grid-template-columns:10fr 22fr 20fr 16fr minmax(58px,20fr) minmax(36px,12fr);gap:4px;align-items:center;min-height:42px;border-radius:12px;margin-top:6px;text-align:center;font-size:15px;font-weight:600;transition:background-color 160ms var(--tr-ease),color 160ms var(--tr-ease),box-shadow 160ms var(--tr-ease)}
 .tr-set>* {min-width:0}
 .tr-set>span {color:var(--tr-muted);font-size:14px;font-weight:500}

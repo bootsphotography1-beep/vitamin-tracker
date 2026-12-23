@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
+import { useReducedMotion } from "../motion/useReducedMotion";
 import "./SetKeypad.css";
 
 /** The set cells this pad serves: weight (decimal) and reps (integer). */
@@ -13,6 +14,18 @@ const SLOP = 10;
 /** Hold backspace: delay before it repeats, then the repeat interval. */
 const HOLD_MS = 420;
 const REPEAT_MS = 70;
+/** Entrance and exit, matched in SetKeypad.css. */
+const ENTER_MS = 280;
+const EXIT_MS = 240;
+/** The floating rest timer sits this far above the pad (workout.css). */
+const BAR_GAP = 10;
+/** Breathing room between the row being typed in and whatever covers the list. */
+const GAP = 16;
+/** cubic-bezier(.65, 0, .35, 1), as the pad moves. */
+const sCurve = (p: number) => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+/** The pad's neighbours on the page: the set list and the floating rest timer. */
+const part = (page: Element, name: string) =>
+  [...page.children].find((el): el is HTMLElement => el.classList.contains(name));
 
 const field = (target: EventTarget | null) =>
   target instanceof HTMLInputElement && target.matches(FIELD) && !target.closest("[inert]")
@@ -21,8 +34,9 @@ const field = (target: EventTarget | null) =>
 
 /**
  * Compact in-app number pad for the weight and reps cells, replacing the tall
- * native iOS number pad. It is the last in-flow row of the full-height logger
- * page and serves every `input[data-set-keypad]` in that page. Keys act on
+ * native iOS number pad. It lies over the foot of the full-height logger page,
+ * moves by transform only, and serves every `input[data-set-keypad]` in that
+ * page; the page's `.tr-scroll` gets the covered height as room to scroll. Keys act on
  * pointerdown and never take focus from the field; typing writes through the
  * native value setter, so the field's own onChange stays the only gate.
  */
@@ -38,6 +52,8 @@ export function SetKeypad() {
   const pointerHandled = useRef(false);
   const holdTimer = useRef<number | null>(null);
   const repeatTimer = useRef<number | null>(null);
+  /** The pad was put away by a finger scrolling the list. */
+  const swiped = useRef(false);
 
   const fields = () =>
     [...pad.current!.parentElement!.querySelectorAll<HTMLInputElement>(FIELD)]
@@ -91,7 +107,7 @@ export function SetKeypad() {
     const onTouchMove = (e: TouchEvent) => {
       if (!touch) return;
       const dx = Math.abs(e.touches[0]!.clientX - touch.x), dy = Math.abs(e.touches[0]!.clientY - touch.y);
-      if (dy > SLOP && dy > dx) { touch = null; dismiss(); }
+      if (dy > SLOP && dy > dx) { touch = null; if (field(document.activeElement)) swiped.current = true; dismiss(); }
     };
     page.addEventListener("focusin", onFocusIn);
     page.addEventListener("focusout", onFocusOut);
@@ -111,18 +127,91 @@ export function SetKeypad() {
     };
   }, []);
 
-  // The list gets shorter as the pad comes up: on every change of its height,
-  // keep the field being typed in above the pad's edge.
-  useEffect(() => {
-    const scrollList = active?.closest<HTMLElement>(".tr-scroll");
-    if (!active || !scrollList || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      const hidden = active.getBoundingClientRect().bottom + 12 - scrollList.getBoundingClientRect().bottom;
-      if (hidden > 0) scrollList.scrollTop += hidden;
-    });
-    observer.observe(scrollList);
-    return () => observer.disconnect();
+  const reduced = useReducedMotion();
+  const frame = useRef(0);
+  const cancelRelease = useRef(() => {});
+
+  const glide = (list: HTMLElement, top: number, ms: number) => {
+    cancelAnimationFrame(frame.current);
+    if (reduced) { list.scrollTop = top; return; }
+    const from = list.scrollTop;
+    let began: number | undefined;
+    const step = (now: number) => {
+      began ??= now;
+      const p = Math.min(1, (now - began) / ms);
+      list.scrollTop = from + (top - from) * sCurve(p);
+      if (p < 1) frame.current = requestAnimationFrame(step);
+    };
+    frame.current = requestAnimationFrame(step);
+  };
+
+  /** Gives the room back once the pad has left, without the list jumping. */
+  const release = (list: HTMLElement) => {
+    cancelAnimationFrame(frame.current);
+    const extra = parseFloat(list.style.paddingBottom) || 0;
+    if (!extra) return () => {};
+    const resting = Number(list.dataset.keypadRest) || 0;
+    const rest = Math.max(0, list.scrollHeight - list.clientHeight - (extra - resting));
+    let timer = 0;
+    const clear = () => {
+      if (swiped.current && list.scrollTop > rest + 1) return;
+      list.removeEventListener("scroll", clear);
+      list.style.paddingBottom = "";
+      delete list.dataset.keypadRest;
+    };
+    // A finger owns the list: keep the room until scrolling back makes it unused.
+    if (list.scrollTop > rest + 1) {
+      if (swiped.current) list.addEventListener("scroll", clear, { passive: true });
+      else glide(list, rest, EXIT_MS);
+    }
+    timer = window.setTimeout(clear, reduced ? 100 : EXIT_MS + 30);
+    return () => { window.clearTimeout(timer); list.removeEventListener("scroll", clear); };
+  };
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const list = part(pad.current!.parentElement!, "tr-scroll");
+    cancelRelease.current();
+    swiped.current = false;
+    return () => { if (list) cancelRelease.current = release(list); };
+  }, [open]);
+
+  // Room for the pad and the rest timer under the list, and the row being typed
+  // in (with the pin or plate line under a lift's last set) glided above both.
+  useLayoutEffect(() => {
+    const page = pad.current!.parentElement!;
+    const list = active?.closest<HTMLElement>(".tr-scroll");
+    if (!active || !list) return;
+    let queued = 0;
+    const fit = () => {
+      const bar = part(page, "tr-glassbar");
+      const covered = pad.current!.offsetHeight + (bar ? bar.offsetHeight + BAR_GAP : 0);
+      if (list.dataset.keypadRest === undefined) list.dataset.keypadRest = String(parseFloat(getComputedStyle(list).paddingBottom) || 0);
+      // Only ever grows while the pad is up, so a timer leaving never yanks the list.
+      if (covered + GAP > (parseFloat(list.style.paddingBottom) || 0)) list.style.paddingBottom = `${covered + GAP}px`;
+      cancelAnimationFrame(queued);
+      // A frame later, after the browser's own scroll to the focused field.
+      queued = requestAnimationFrame(() => {
+        cancelAnimationFrame(frame.current);
+        const row = active.closest<HTMLElement>(".tr-set") ?? active;
+        const lift = row.closest(".tr-lift");
+        const last = lift && [...lift.querySelectorAll(".tr-set[id]")].at(-1) === row;
+        const end = (last && lift.querySelector(".tr-load")) || row;
+        const top = list.getBoundingClientRect().top, rowTop = row.getBoundingClientRect().top;
+        const floor = page.getBoundingClientRect().bottom - covered - GAP;
+        const over = Math.min(end.getBoundingClientRect().bottom - floor, rowTop - top);
+        if (over > 0) glide(list, list.scrollTop + over, ENTER_MS);
+        else if (rowTop < top) glide(list, list.scrollTop + rowTop - top - GAP, ENTER_MS);
+      });
+    };
+    fit();
+    // A rest timer can arrive while the pad is up.
+    const observer = new MutationObserver(fit);
+    observer.observe(page, { childList: true });
+    return () => { observer.disconnect(); cancelAnimationFrame(queued); };
   }, [active]);
+
+  useEffect(() => () => { cancelRelease.current(); cancelAnimationFrame(frame.current); }, []);
 
   const clearHold = () => {
     if (holdTimer.current !== null) { window.clearTimeout(holdTimer.current); holdTimer.current = null; }
@@ -217,28 +306,26 @@ export function SetKeypad() {
 
   return <div ref={pad} className="tr-keypad" data-testid="workout-keypad" data-open={open}
     role="group" aria-label={t("Number keypad")} {...(!open ? { inert: "" } : {})}>
-    <div className="tr-keypad-clip">
-      {/* Pressing the pad must not take focus from the field, or the pad would drop and rise again. */}
-      <div className="tr-keypad-grid" onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}
-        onPointerCancel={() => { pointerHandled.current = false; }}>
-        {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(d =>
-          <button key={d} type="button" tabIndex={-1} data-testid={`keypad-key-${d}`} {...keyHandlers(d)}>{d}</button>)}
-        <button type="button" tabIndex={-1} data-testid="keypad-key-dot" className="tr-keypad-ghost"
-          aria-label={t("Decimal point")} disabled={dotDisabled} {...keyHandlers(".")}>.</button>
-        <button type="button" tabIndex={-1} data-testid="keypad-key-0" {...keyHandlers("0")}>0</button>
-        <button type="button" tabIndex={-1} data-testid="keypad-key-backspace" className="tr-keypad-ghost"
-          aria-label={t("Delete digit")} {...keyHandlers("backspace")}
-          onPointerUp={clearHold} onPointerCancel={clearHold} onPointerLeave={clearHold}>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z M18 9l-6 6 M12 9l6 6"/>
-          </svg>
-        </button>
-        <button type="button" tabIndex={-1} data-testid="keypad-next" className="tr-keypad-next"
-          disabled={!following} {...keyHandlers("next")}>{t("Next")}</button>
-        <button type="button" tabIndex={-1} data-testid="keypad-done" className="tr-keypad-done"
-          {...keyHandlers("done")}>{t("Done")}</button>
-      </div>
+    {/* Pressing the pad must not take focus from the field, or the pad would drop and rise again. */}
+    <div className="tr-keypad-grid" onPointerDown={e => e.preventDefault()} onMouseDown={e => e.preventDefault()}
+      onPointerCancel={() => { pointerHandled.current = false; }}>
+      {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(d =>
+        <button key={d} type="button" tabIndex={-1} data-testid={`keypad-key-${d}`} {...keyHandlers(d)}>{d}</button>)}
+      <button type="button" tabIndex={-1} data-testid="keypad-key-dot" className="tr-keypad-ghost"
+        aria-label={t("Decimal point")} disabled={dotDisabled} {...keyHandlers(".")}>.</button>
+      <button type="button" tabIndex={-1} data-testid="keypad-key-0" {...keyHandlers("0")}>0</button>
+      <button type="button" tabIndex={-1} data-testid="keypad-key-backspace" className="tr-keypad-ghost"
+        aria-label={t("Delete digit")} {...keyHandlers("backspace")}
+        onPointerUp={clearHold} onPointerCancel={clearHold} onPointerLeave={clearHold}>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z M18 9l-6 6 M12 9l6 6"/>
+        </svg>
+      </button>
+      <button type="button" tabIndex={-1} data-testid="keypad-next" className="tr-keypad-next"
+        disabled={!following} {...keyHandlers("next")}>{t("Next")}</button>
+      <button type="button" tabIndex={-1} data-testid="keypad-done" className="tr-keypad-done"
+        {...keyHandlers("done")}>{t("Done")}</button>
     </div>
   </div>;
 }

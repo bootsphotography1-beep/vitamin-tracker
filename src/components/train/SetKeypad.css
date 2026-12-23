@@ -1,6 +1,7 @@
 /* Compact in-app number pad for the set cells, replacing the native iOS pad.
-   The row grows from nothing so the list above eases up instead of jumping,
-   and the keys slide up from below, clipped by the row. */
+   It lies over the foot of the logger and only ever moves by transform, with the
+   floating rest timer riding up on the same curve. SetKeypad.tsx gives the list
+   underneath the room it covers. */
 
 /* Shared with the floating rest timer, which lifts above the open pad. */
 .tr-logger {
@@ -9,34 +10,22 @@
 
 .tr-keypad {
   --tr-keypad-ease: cubic-bezier(0.65, 0, 0.35, 1);
-  flex: none; display: grid; grid-template-rows: 0fr; opacity: 0;
-  margin-inline: calc(-1 * var(--tr-gutter));
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 4;
   background: var(--tr-card); border-radius: 22px 22px 0 0;
   box-shadow: 0 -1px 0 var(--tr-line);
-  transition: grid-template-rows 240ms var(--tr-keypad-ease), opacity 240ms var(--tr-keypad-ease);
+  transform: translateY(100%); visibility: hidden;
+  transition: transform 240ms var(--tr-keypad-ease), visibility 0s var(--tr-keypad-ease) 240ms;
 }
 .tr-keypad[data-open=true] {
-  grid-template-rows: 1fr; opacity: 1;
-  transition-duration: 280ms;
-}
-/* Bottom-anchored, so the keys rise in step with the growing row. */
-.tr-keypad-clip {
-  min-height: 0; overflow: hidden;
-  display: flex; flex-direction: column; justify-content: flex-end;
+  transform: translateY(0); visibility: visible;
+  transition: transform 280ms var(--tr-keypad-ease), visibility 0s var(--tr-keypad-ease);
 }
 .tr-keypad-grid {
-  flex: none;
   display: grid;
   grid-template-columns: 1fr 1fr 1fr 1.05fr;
   grid-template-rows: repeat(4, 46px);
   gap: 6px;
   padding: 8px 10px max(8px, var(--safe-bottom, 0px) - 12px);
-  transform: translateY(100%);
-  transition: transform 240ms var(--tr-keypad-ease);
-}
-.tr-keypad[data-open=true] .tr-keypad-grid {
-  transform: translateY(0);
-  transition-duration: 280ms;
 }
 
 .tr .tr-keypad button {
@@ -75,7 +64,12 @@
 /* Fast replace: a field focused with a value is tinted like a selection until the first key. */
 .tr .tr-set input[data-keypad-fresh=true]:not(:placeholder-shown) { color: var(--tr-green); }
 
+@media (prefers-reduced-motion: no-preference) {
+  /* opacity, transform, translate: only the ride up takes the pad's entrance time. */
+  .tr-keypad[data-open=true] ~ .tr-glassbar { transition-duration: 240ms, 240ms, 280ms; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .tr .tr-keypad { transition: opacity 100ms linear !important; }
-  .tr .tr-keypad-grid { transition: none !important; }
+  .tr .tr-keypad { transform: none; opacity: 0; transition: opacity 100ms linear, visibility 0s linear 100ms; }
+  .tr .tr-keypad[data-open=true] { opacity: 1; transition: opacity 100ms linear; }
 }

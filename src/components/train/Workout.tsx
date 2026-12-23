@@ -9,7 +9,7 @@ import { useTodayEditing } from "../../lib/todayEditing";
 import { haptic } from "../../lib/haptics";
 import { setVisibleInterval } from "../../lib/visibleInterval";
 import { byId, canComplete, clock, completeSet, finishDraft, heartRateTarget, needsSetDetails, withRowHint, jump, liftTarget, rowHint, newLift, newRow, plans, restInput, type Draft, type Lift, type Row } from "../../lib/train/workout";
-import { nextTarget, trend } from "../../lib/train/progress";
+import { nextTarget } from "../../lib/train/progress";
 import { reorderWorkout, workoutGroups } from "../../lib/train/workoutOrder";
 import { useOrderMotion, WorkoutOrder } from "./WorkoutOrder";
 import type { Exercise, ExerciseSlot, WorkoutSession } from "../../lib/train/types";
@@ -21,7 +21,7 @@ import { quickSwapIdeas, quickSwapSlotFor, quickSwapTarget, swapLift, unswapLift
 import { adjustRest, REST_STEP, restProgress, secondsLeft, startRest } from "../../lib/train/rest";
 import { playRestCue, preloadRestSounds, restStarted } from "../../lib/train/restSound";
 import { unitLabel } from "../../lib/train/units";
-import { Coach, Sheet } from "./shared";
+import { Sheet } from "./shared";
 import { useTraining } from "./TrainingContext";
 import { ExercisePicker } from "./Exercises";
 import { ExerciseDetail } from "./ExerciseDetail";
@@ -40,7 +40,7 @@ import "./polish.css";
 import "./heartRate.css";
 
 type Panel = { type: "rest" | "set"; lift: Lift; row: Row } |
-  { type: "notes" | "detail" | "swap" | "pain" | "target" | "backup"; lift: Lift } | { type: "add" | "order" };
+  { type: "notes" | "detail" | "swap" | "pain" | "backup"; lift: Lift } | { type: "add" | "order" };
 
 /** Slot for an exercise added mid-workout: three planned sets at 90s rest. */
 function addedSlot(exerciseId: string): ExerciseSlot {
@@ -547,17 +547,6 @@ export function Workout({ draft: d }: { draft: Draft }) {
     // One haptic per tap: the set's success buzz also marks the rest start.
     haptic("success");
   }
-  function call(l: Lift) {
-    const e = byId.get(l.slot.exerciseId)!;
-    const count = data.resets[e.id] ?? 0;
-    const target = nextTarget(l.slot, data.sessions, jump(e, data.settings), d.unit, count);
-    if (target.reason === "hold-after-pain") return t("Hold or swap");
-    if (trend(e.id, data.sessions, l.slot.sets, count) === "plateau") return t("Try a swap");
-    if (l.rows.some(r => r.done && +r.reps >= l.slot.reps.max + 3)) return t("Add a little weight");
-    return target.load
-      ? t("{amount} {unit} × {reps}", { amount: target.load.amount, unit: d.unit, reps: target.reps.min })
-      : t("Aim for {reps} reps", { reps: target.reps.min });
-  }
   const close = () => present(undefined);
   /** Put another exercise on the card, straight away, with a way back. */
   const quickSwap = (l: Lift, id: string) => {
@@ -729,7 +718,9 @@ export function Workout({ draft: d }: { draft: Draft }) {
                 aria-haspopup="menu" aria-expanded={menuOpen && menu?.liftId === live.id}
                 onClick={e => { haptic("light"); setSwiped(""); setMenu({ liftId: live.id, anchor: e.currentTarget }); setMenuOpen(true); }}><Icon name="more"/></button>
             </div>
-            {coaching && <button className="tr-call" onClick={() => openPanel({ type: "target", lift: live })}><Coach size={32}/>{t("Mike’s call · {call}", { call: call(live) })} <Icon name="info"/></button>}
+            {/* The lifter's own note, read before the first set. Tap it to edit. */}
+            <div className="tr-lift-note-slot"><InlineReveal>{live.note?.trim() && <button type="button" className="tr-lift-note"
+              onClick={() => openPanel({ type: "notes", lift: live })}>{live.note.trim()}</button>}</InlineReveal></div>
             <div className="tr-set tr-label"><span>{t.ctx("workout", "Set")}</span><span>{t("Weight")}</span><span>{t("Reps")}</span><span>{t.ctx("workout", "Rest")}</span><Icon name="check" size={16}/></div>
             {l.rows.map((r, i) => {
               // The display list can include the leaving ghost row; labels,
@@ -777,7 +768,6 @@ export function Workout({ draft: d }: { draft: Draft }) {
                   return { rows: [...l.rows, hint ? { ...row, rest, hint } : { ...row, rest }] }; }); }}><Icon name="plus"/>{t("Add set")}</button>
               <button onClick={() => openPanel({ type: "notes", lift: live })}><Icon name="edit" size={16}/>{t("Notes")}</button>
             </div>
-            <InlineReveal>{live.note?.trim() && <p className="tr-lift-note">{live.note.trim()}</p>}</InlineReveal>
           </section>
           </div></div>;
         })}
@@ -835,9 +825,6 @@ export function Workout({ draft: d }: { draft: Draft }) {
       })()}
       {selected && panel?.type === "detail" &&
         <><ExerciseDetail exerciseId={selected.slot.exerciseId} embedded/><button className="tr-secondary" onClick={() => openPanel({ type: "swap", lift: selected })}>{t("Swap exercise")}</button></>}
-      {selected && panel?.type === "target" && <><h2>{t("Mike’s call · {call}", { call: call(selected) })}</h2>
-        <p>{t("Use a challenging load you can control. Leave 1 or 2 reps in reserve. Once you hit your targets, move up one increment.")}</p>
-        <button className="tr-secondary" onClick={() => openPanel({ type: "swap", lift: selected })}>{t("See swaps")}</button></>}
       {panel?.type === "add"
         ? <ExercisePicker onClose={close} confirmAdd={ids => {
             const added = ids.map(id => ({ ...withHints(newLift(id, addedSlot(id)), data.sessions, d.unit, { sourceSessionId: d.sourceSessionId }), added: true }));
