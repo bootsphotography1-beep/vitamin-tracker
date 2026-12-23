@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useAppState } from "../state/AppStateContext";
 import { getCatalogFood, loadCatalog, loadedCatalogFoods, sourceLineFor } from "../data/catalogAccess";
 import { FOODS } from "../data/foods";
 import type { Food } from "../data/foodTypes";
 import { customToFood, useFoodResolver } from "../lib/foods";
-import { rememberBarcodeFood, rememberedBarcodeFoods } from "../lib/barcodeLookup";
+import { rememberBarcodeFood, rememberedBarcodeFoods, rememberedFoodsRevision, subscribeRememberedFoods } from "../lib/barcodeLookup";
+import { isDeletedFood } from "../lib/deletedFoods";
 import { useFavouriteCatalogReady, useFavouriteFoods, type FavouriteFood } from "../lib/foodFavourites";
 import { CustomFoodRowChip } from "./CustomFoodRowChip";
 import { CustomMealSheet } from "./CustomMealSheet";
@@ -335,7 +336,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   /* Barcode products this device has scanned before. They were only ever
    * resolved by barcode, so a name search could not find them. Read again
    * each time a search starts, so a product scanned just now is included. */
-  const remembered = useMemo<Food[]>(() => (needsCatalog ? rememberedBarcodeFoods() : []), [needsCatalog]);
+  const forgottenRevision = useSyncExternalStore(subscribeRememberedFoods, rememberedFoodsRevision);
+  const remembered = useMemo<Food[]>(() => (needsCatalog ? rememberedBarcodeFoods() : []), [needsCatalog, forgottenRevision]);
   /** A blank query shows the curated picks. Custom foods join after them instead of being
    *  pinned on top (build 158); a frequently logged food, custom or not, still leads. */
   const curated = useMemo<Food[]>(() => blankQueryPool(custom, FOODS), [custom]);
@@ -387,9 +389,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     const order = [...starred.filter((id) => !seen.has(id)), ...favouriteOrder.current];
     favouriteOrder.current = order;
     // A deleted custom food stays deleted here too.
-    const archived = new Set(state.customFoods.filter((c) => c.archived).map((c) => c.id));
-    return order.filter((id) => !archived.has(id)).map((id) => getFood(id)).filter((food): food is Food => food != null);
-  }, [tab, favouriteFoods, getFood, state.customFoods, favouritesCatalogReady]); // the ready counter re-resolves catalogue favourites once they load
+    return order.filter((id) => !isDeletedFood(id, state.customFoods)).map((id) => getFood(id)).filter((food): food is Food => food != null);
+  }, [tab, favouriteFoods, getFood, state.customFoods, favouritesCatalogReady, forgottenRevision]); // the ready counter re-resolves catalogue favourites once they load
   const exclusionCache = useMemo(() => new WeakMap<Food, string[]>(), [state.preferences.exclusions]);
   const matchingExclusions = (food: Food): string[] => {
     let labels = exclusionCache.get(food);
@@ -427,10 +428,10 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     const found: Food[] = [];
     for (const id of ids) {
       const food = getFood(id);
-      if (food && !food.custom && !food.customMeal) found.push(food);
+      if (food && !food.custom && !food.customMeal && !isDeletedFood(id, state.customFoods)) found.push(food);
     }
     return found;
-  }, [needsCatalog, state.diary, favouriteFoods, getFood]);
+  }, [needsCatalog, state.diary, state.customFoods, favouriteFoods, getFood, forgottenRevision]);
   /** Everything on the device the search can reach: the person's own foods,
    *  remembered barcode scans, recents, and the USDA catalogue (the curated
    *  picks stand in for it until it has loaded). */
@@ -478,7 +479,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       const present = new Set(ranked.map((food) => food.id));
       const missing: Food[] = [];
       for (const standing of learnedStandings) {
-        if (present.has(standing.foodId)) continue;
+        if (present.has(standing.foodId) || isDeletedFood(standing.foodId, state.customFoods)) continue;
         const food = getFood(standing.foodId);
         if (food) missing.push(food);
       }
@@ -571,9 +572,9 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     return [...state.diary].sort((a, b) => b.addedAt - a.addedAt).filter((entry) => {
       if (seen.has(entry.foodId)) return false;
       seen.add(entry.foodId);
-      return Boolean(getFood(entry.foodId));
+      return Boolean(getFood(entry.foodId)) && !isDeletedFood(entry.foodId, state.customFoods);
     }).slice(0, 12);
-  }, [state.diary, getFood]);
+  }, [state.diary, state.customFoods, getFood, forgottenRevision]);
   const hidden = results.length - shown.length;
   /* The badge marks the strongest usual food: the first result, or the first
    * after the exact name matches it never outranks (see search.ts). */

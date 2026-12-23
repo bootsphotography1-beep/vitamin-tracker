@@ -19,6 +19,7 @@ import {
   type QuickLogTab,
 } from "../lib/quickLog";
 import { getFoodResolver } from "../lib/foods";
+import { purgeLeftoverFoods, syncDeletedFoods } from "../lib/deletedFoods";
 import { isAppleHealthMealWriteEnabled } from "../lib/appleHealth";
 import { diffDiaryForAppleHealth, syncDiaryDiffToAppleHealth } from "../lib/appleHealthSync";
 import { readRefreshableSession } from "../lib/supabaseAuth";
@@ -1519,6 +1520,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   );
   useEffect(() => {
     reconcileVerificationStatuses(state.customFoods);
+    purgeLeftoverFoods(state);
   }, []);
   useEffect(() => {
     const prev = prevCustomFoodsRef.current;
@@ -1541,6 +1543,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         dropDeletedCustomFood(food.id);
       }
     }
+    syncDeletedFoods(prev, state);
     reconcileVerificationStatuses(state.customFoods);
   }, [state.customFoods]);
   const firstRun = shouldShowFirstRun(state.firstMeal, state.diary);

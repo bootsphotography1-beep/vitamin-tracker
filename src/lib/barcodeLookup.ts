@@ -39,6 +39,9 @@ export type BarcodeResult =
 
 const BARCODE_FOODS_KEY = "bloom:barcode-foods:v1";
 let rememberedCache: Record<string, Food> | null = null;
+/** Ids kept only so logged history and saved items still resolve: their custom food or barcode was deleted, so
+ *  barcode lookup and name search skip them. Stored as `hidden: true` on the record. */
+let hiddenIds = new Set<string>();
 const VALID_NUTRIENT_KEYS = new Set<string>(Object.keys(NUTRIENT_MAP));
 
 function hasStorage(): boolean {
@@ -119,6 +122,7 @@ export function sanitizeBarcodeFood(value: unknown): Food | null {
 
 function loadRemembered(): Record<string, Food> {
   if (rememberedCache) return rememberedCache;
+  hiddenIds = new Set();
   const empty: Record<string, Food> = {};
   if (!hasStorage()) {
     rememberedCache = empty;
@@ -139,7 +143,10 @@ function loadRemembered(): Record<string, Food> {
     for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
       const food = sanitizeBarcodeFood(value);
       // A malformed entry is dropped; it never blocks the other entries.
-      if (food && food.id === id) result[id] = food;
+      if (food && food.id === id) {
+        result[id] = food;
+        if ((value as { hidden?: unknown }).hidden === true) hiddenIds.add(id);
+      }
     }
     rememberedCache = result;
   } catch {
@@ -155,6 +162,8 @@ function loadRemembered(): Record<string, Food> {
  * throws. Re-reading after a reload is handled by `loadRemembered`.
  */
 export function rememberBarcodeFood(food: Food): boolean {
+  // A custom food resolves from the person's own records; a second copy here would outlive its deletion.
+  if (food.custom) return true;
   const clean = sanitizeBarcodeFood(food);
   if (!clean) return false;
   // Bundled branded foods already resolve from the catalogue after reload, so
@@ -165,15 +174,123 @@ export function rememberBarcodeFood(food: Food): boolean {
   if (!hasStorage()) return false;
   const current = { ...loadRemembered() };
   current[clean.id] = clean;
+  // Picking or saving a product again makes it visible again.
+  const hidden = new Set(hiddenIds);
+  const unhid = hidden.delete(clean.id);
+  if (!writeRemembered(current, hidden)) return false;
+  if (unhid) emitChange();
+  return true;
+}
+
+function writeRemembered(foods: Record<string, Food>, hidden: Set<string>): boolean {
   try {
-    localStorage.setItem(BARCODE_FOODS_KEY, JSON.stringify(current));
+    const stored = Object.fromEntries(Object.entries(foods).map(([id, food]) => [id, hidden.has(id) ? { ...food, hidden: true } : food]));
+    localStorage.setItem(BARCODE_FOODS_KEY, JSON.stringify(stored));
   } catch {
     // Roll the in-memory view back to what is actually on disk.
     rememberedCache = null;
     return false;
   }
-  rememberedCache = current;
+  rememberedCache = foods;
+  hiddenIds = hidden;
   return true;
+}
+
+// ── Deletion ─────────────────────────────────────────────────────────────────
+
+let revision = 0;
+const listeners = new Set<() => void>();
+function emitChange(): void {
+  revision += 1;
+  for (const listener of [...listeners]) listener();
+}
+/** Changes whenever a food is hidden, removed or brought back, so memoised lists can re-read. */
+export function rememberedFoodsRevision(): number {
+  return revision;
+}
+export function subscribeRememberedFoods(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function isHiddenBarcodeFood(id: string): boolean {
+  loadRemembered();
+  return hiddenIds.has(id);
+}
+
+/** The same product, whatever the spelling (UPC-A, EAN-13, leading zeros). */
+function sameBarcode(a: string, b: string): boolean {
+  const key = (code: string) => {
+    const scan = canonicalizeProductBarcode(code);
+    return scan.ok ? scan.canonicalGtin14 : code.replace(/\D/g, "").padStart(14, "0");
+  };
+  return key(a) === key(b);
+}
+
+/** What each deletion took out, for Undo (this session only, like the Undo itself). */
+const forgotten = new Map<string, { food: Food; wasHidden: boolean }[]>();
+
+/**
+ * Forget a deleted custom food and its barcode: the session's cached matches and misses go, and every remembered
+ * copy is removed. One that something still references by id is kept, hidden. `fallback` is the deleted record
+ * itself, kept (hidden) when it is referenced but was never remembered. Never throws.
+ */
+export function forgetDeletedFood(
+  deleted: { id: string; gtinUpc?: string | null },
+  isReferenced: (id: string) => boolean,
+  fallback?: Food,
+): void {
+  const gtin = deleted.gtinUpc;
+  if (gtin) {
+    for (const cache of [lookupCache, missCache]) {
+      for (const key of [...cache.keys()]) if (sameBarcode(key, gtin)) cache.delete(key);
+    }
+  }
+  if (!hasStorage()) return;
+  const current = { ...loadRemembered() };
+  const hidden = new Set(hiddenIds);
+  const matches = Object.values(current).filter(
+    (food) => food.id === deleted.id || (!!gtin && !!food.gtinUpc && sameBarcode(food.gtinUpc, gtin)),
+  );
+  const taken = matches.map((food) => ({ food, wasHidden: hidden.has(food.id) }));
+  for (const food of matches) {
+    if (isReferenced(food.id)) hidden.add(food.id);
+    else {
+      delete current[food.id];
+      hidden.delete(food.id);
+    }
+  }
+  const copy = gtin && fallback && !current[deleted.id] && isReferenced(deleted.id)
+    ? sanitizeBarcodeFood(fallback) : null;
+  if (copy) {
+    current[copy.id] = copy;
+    hidden.add(copy.id);
+  }
+  if (taken.length === 0 && !copy) return;
+  if (!writeRemembered(current, hidden)) return;
+  forgotten.set(deleted.id, taken);
+  emitChange();
+}
+
+/** Undo of a deletion: put back exactly what `forgetDeletedFood` took. */
+export function restoreForgottenFood(id: string): void {
+  const taken = forgotten.get(id);
+  if (!taken) return;
+  const current = { ...loadRemembered() };
+  const hidden = new Set(hiddenIds);
+  // A copy made only to keep references resolving goes; the custom record is back.
+  if (!taken.some((t) => t.food.id === id)) {
+    delete current[id];
+    hidden.delete(id);
+  }
+  for (const { food, wasHidden } of taken) {
+    current[food.id] = food;
+    if (wasHidden) hidden.add(food.id);
+    else hidden.delete(food.id);
+  }
+  if (!writeRemembered(current, hidden)) return;
+  forgotten.delete(id);
+  emitChange();
 }
 
 /** Resolve a remembered food by id. Feeds `getFoodResolver` in ./foods. */
@@ -184,12 +301,12 @@ export function getRememberedFood(id: string): Food | undefined {
 /** Every barcode-scanned food remembered on this device. Name search reads
  *  these too, so a product scanned once can be found by typing its name. */
 export function rememberedBarcodeFoods(): Food[] {
-  return Object.values(loadRemembered());
+  return Object.values(loadRemembered()).filter((food) => !hiddenIds.has(food.id));
 }
 
 /** Remembered foods whose gtinUpc matches the scan exactly (leading zeros kept). */
 export function getRememberedFoodsByGtin(scan: ProductBarcode): Food[] {
-  return Object.values(loadRemembered()).filter(
+  return rememberedBarcodeFoods().filter(
     (food) => typeof food.gtinUpc === "string" && matchesProductBarcode(scan, food.gtinUpc),
   );
 }
@@ -203,6 +320,8 @@ export function reloadRememberedFoods(): void {
 /** Test/maintenance helper: forget all remembered barcode foods. */
 export function clearRememberedFoods(): void {
   rememberedCache = {};
+  hiddenIds = new Set();
+  forgotten.clear();
   if (!hasStorage()) return;
   try {
     localStorage.removeItem(BARCODE_FOODS_KEY);

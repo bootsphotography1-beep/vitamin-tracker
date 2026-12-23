@@ -9,6 +9,7 @@ import type { CustomFood, DiaryEntry } from "./storage";
 import { whenTimestamp, type LogWhen } from "./logWhen";
 import { defaultLogMeal, isLogTarget, getMealConfig, type MealId } from "./diaryMeals";
 import { getFoodResolver } from "./foods";
+import { isDeletedFood } from "./deletedFoods";
 import { GatewayError, gatewayAvailable, photoLog, resizeForUpload, typeLog } from "./llmGateway";
 import { cropToFrame, DEFAULT_VIEW, FRAME_SOURCE_EDGE, type FrameView } from "./plateFrame";
 import { foodFromGateway, localFoodFor, photoReview, type HiddenPrompt, type ReviewRow } from "./gatewayFoods";
@@ -87,7 +88,7 @@ function recentMeal(text: string, customFoods: CustomFood[]): MealReview | null 
   const items: Portion[] = [];
   for (const entry of hit.items) {
     const food = typeof entry?.foodId === "string" ? resolve(entry.foodId) : undefined;
-    if (!food || !(entry.grams > 0 && entry.grams <= 5000)) return null;
+    if (!food || isDeletedFood(food.id, customFoods) || !(entry.grams > 0 && entry.grams <= 5000)) return null;
     items.push({ food, grams: String(entry.grams), selected: true });
   }
   return { items, meal: defaultLogMeal(), typed: text };

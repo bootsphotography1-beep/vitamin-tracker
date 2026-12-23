@@ -5,6 +5,7 @@ import "../styles/v7/v7.css";
 import "../styles/v7/log-food.css";
 import { useAppState, labelMeal, useResolvedQuickLog } from "../state/AppStateContext";
 import { useFoodResolver } from "../lib/foods";
+import { isDeletedFood } from "../lib/deletedFoods";
 import { scaleFood } from "../lib/nutrition";
 import { formatShort, relativeLabel } from "../lib/dates";
 import {
@@ -208,6 +209,8 @@ function LogLists({ getFood }: { getFood: (id: string) => Food | undefined }) {
   const favourites = useFavouriteFoods();
   const catalogReady = useFavouriteCatalogReady(favourites);
   const quickLog = useResolvedQuickLog();
+  // Recents and favourites never offer a food the person deleted; past meals keep theirs.
+  const offered = useMemo(() => state.diary.filter((entry) => !isDeletedFood(entry.foodId, state.customFoods)), [state.diary, state.customFoods]);
 
   const items = useMemo<LogItem[]>(() => {
     const saved = savedShortcuts(state.savedPortions, getFood).map<LogItem>((item) => ({
@@ -221,7 +224,7 @@ function LogLists({ getFood }: { getFood: (id: string) => Food | undefined }) {
       addedAt: item.portion.savedAt,
     }));
     const savedKeys = new Set(saved.map((item) => portionKey(item.foodId, item.grams)));
-    const recents = recentShortcuts(state.diary, getFood)
+    const recents = recentShortcuts(offered, getFood)
       .filter((item) => !savedKeys.has(portionKey(item.foodId, item.grams)))
       .map<LogItem>((item) => ({
         key: item.key,
@@ -235,26 +238,26 @@ function LogLists({ getFood }: { getFood: (id: string) => Food | undefined }) {
         addedAt: item.addedAt,
       }));
     return [...saved, ...recents];
-  }, [state.diary, state.savedPortions, getFood]);
+  }, [offered, state.savedPortions, getFood]);
 
   const { picks, latest } = useMemo(() => {
-    const recentRank = rankRecentByMeal(recentShortcuts(state.diary, getFood), quickLog.meal);
+    const recentRank = rankRecentByMeal(recentShortcuts(offered, getFood), quickLog.meal);
     const order = new Map(recentRank.map((item, index) => [portionKey(item.foodId, item.grams), index]));
     const ranked = [...items].sort((a, b) => (order.get(portionKey(a.foodId, a.grams)) ?? 1e6) - (order.get(portionKey(b.foodId, b.grams)) ?? 1e6));
     const top = ranked.slice(0, 3);
     const topKeys = new Set(top.map((item) => item.key));
     const rest = items.filter((item) => !topKeys.has(item.key)).sort((a, b) => b.addedAt - a.addedAt).slice(0, 12);
     return { picks: top, latest: rest };
-  }, [items, state.diary, getFood, quickLog.meal]);
+  }, [items, offered, getFood, quickLog.meal]);
 
   const favs = useMemo(
-    () => favourites.slice(0, 5).map((fav) => ({
+    () => favourites.filter((fav) => !isDeletedFood(fav.foodId, state.customFoods)).slice(0, 5).map((fav) => ({
       fav,
       food: getFood(fav.foodId),
       add: favouriteAdd(fav.foodId, state.diary, state.savedPortions),
     })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [favourites, getFood, state.diary, state.savedPortions, catalogReady],
+    [favourites, getFood, state.diary, state.customFoods, state.savedPortions, catalogReady],
   );
 
   const toggle = (pick: QuickLogPick) => {

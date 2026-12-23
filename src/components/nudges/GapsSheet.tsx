@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef } from "react";
 import { getFoodResolver } from "../../lib/foods";
+import { isDeletedFood } from "../../lib/deletedFoods";
 import { deviceTimeZone, formatTime12h, localTimeInZone } from "../../lib/localTime";
 import type { NudgeNote } from "../../lib/nutrientNudges";
 import type { DailyNutrients, SevenDayLowNutrientsResult } from "../../lib/lowNutrients";
@@ -83,12 +84,12 @@ export function GapsSheet({
   const getFood = useMemo(() => getFoodResolver(state.customFoods), [state.customFoods]);
   const ideas = useMemo(
     () => easyIdeasFromHistory({
-      diary: state.diary,
+      diary: state.diary.filter((entry) => !isDeletedFood(entry.foodId, state.customFoods)),
       todayDate: daily.todayDate,
       getFood,
       rows: (view.named.length ? view.named : view.others).slice(0, 3),
     }),
-    [state.diary, daily.todayDate, getFood, view],
+    [state.diary, state.customFoods, daily.todayDate, getFood, view],
   );
 
   useEffect(() => {

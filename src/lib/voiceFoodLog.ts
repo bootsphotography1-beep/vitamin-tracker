@@ -693,7 +693,7 @@ export async function resolveVoiceFoodItems(
   parsedItems: readonly VoiceLogParseItem[],
   options: ResolveVoiceFoodOptions = {},
 ): Promise<VoiceLogResolvedItem[]> {
-  const customFoodsConverted = (options.customFoods ?? []).filter((c) => !c.quickMacro).map(customToFood);
+  const customFoodsConverted = (options.customFoods ?? []).filter((c) => !c.quickMacro && !c.archived).map(customToFood);
   const customIds = new Set(customFoodsConverted.map((c) => c.id));
   const catalog = options.catalogFoods ?? loadedCatalogFoods() ?? FOODS;
   const pool = [...customFoodsConverted, ...catalog];
