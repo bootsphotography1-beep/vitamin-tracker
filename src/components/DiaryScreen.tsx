@@ -79,6 +79,7 @@ import { armNutrientHop } from "./motion/nutrientMapHop";
 import { ROW_HIGHLIGHT_MS } from "../lib/logRingMotion";
 import { addDays, isFuture, relativeLabel, todayKey } from "../lib/dates";
 import { haptic } from "../lib/haptics";
+import { useDismissOverlays } from "../lib/dismissOverlays";
 import {
   appleHealthConnectErrorMessage,
   connectAppleHealth,
@@ -784,6 +785,7 @@ export function MealGroup({
   const [copyOpen, setCopyOpen] = useState(false);
   const [customMealOpen, setCustomMealOpen] = useState(false);
   const [editingQuick, setEditingQuick] = useState<{ entry: DiaryEntry; food: CustomFood } | null>(null);
+  useDismissOverlays(menuOpen, () => setMenuOpen(false));
 
   // Reveal an explicitly moved or restored row on this date without changing the saved fold.
   const [reveal, setReveal] = useState<{

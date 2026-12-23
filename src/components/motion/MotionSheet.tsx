@@ -49,6 +49,7 @@ import {
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "./useReducedMotion";
 import { usePresence, type Presence } from "./usePresence";
+import { useDismissOverlays } from "../../lib/dismissOverlays";
 import "../../styles/motion-tokens.css";
 import "../../styles/motion-sheet.css";
 
@@ -122,6 +123,7 @@ export function MotionSheet({
 }: MotionSheetProps) {
   const reduced = useReducedMotion();
   const { mounted, phase, panelRef } = useSheetPresence(open, onExited);
+  useDismissOverlays(open, onClose);
 
   // Remember the opener when the sheet opens; hand focus back when it closes.
   useEffect(() => {

@@ -6,6 +6,7 @@ import { relativeLabel } from "../lib/dates";
 import { useFoodResolver } from "../lib/foods";
 import { formatNumber } from "../lib/format";
 import { haptic } from "../lib/haptics";
+import { useDismissOverlays } from "../lib/dismissOverlays";
 import { computeTotals, scaleFood } from "../lib/nutrition";
 import { allMeals, type MealId } from "../lib/diaryMeals";
 import { useDiaryMeals } from "../state/useDiaryMeals";
@@ -76,6 +77,8 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
   useEffect(() => {
     setPickedIds(null);
   }, [filterMode]);
+
+  useDismissOverlays(open, onClose);
 
   useEffect(() => {
     if (!open) return;

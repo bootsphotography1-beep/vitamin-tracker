@@ -12,6 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { haptic } from "../../lib/haptics";
+import { useDismissOverlays } from "../../lib/dismissOverlays";
 import "../../styles/pushed-page.css";
 
 /** The one push/pop storyboard (round 10 "Motion spec"). Values are exported so
@@ -453,6 +454,7 @@ export function PushedPage({ open, onClose, onExited, children }: PushedPageProp
    * first with preventDefault + stopPropagation. */
   const requestCloseRef = useRef(requestClose);
   requestCloseRef.current = requestClose;
+  useDismissOverlays(present, () => requestCloseRef.current());
   useEffect(() => {
     if (!present) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {

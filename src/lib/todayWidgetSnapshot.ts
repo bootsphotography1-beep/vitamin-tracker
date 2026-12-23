@@ -42,7 +42,14 @@ export function buildTodayWidgetSnapshot(
     date,
     cutoffHour,
     updatedAt,
-    micro: { score: micro.score, covered: micro.covered, total: micro.total },
+    micro: {
+      score: micro.score,
+      covered: micro.covered,
+      total: micro.total,
+      /** Today's ring has one arc per family. In the ring's own order; builds before this sent none. */
+      families: ([["vitamin", micro.vitamins], ["mineral", micro.minerals], ["electrolyte", micro.electrolytes]] as const)
+        .map(([id, { covered, total }]) => ({ id, covered, total })),
+    },
     /** Null when nothing is logged or the energy is unknown. */
     calories: hasEntries && kcal.eatenAmount && kcal.eatenAmount !== EM_DASH
       ? { value: kcal.eatenAmount, target: kcal.targetAmount || null, fill: kcal.fill }
@@ -51,9 +58,10 @@ export function buildTodayWidgetSnapshot(
       .filter((segment) => segment.state === "low" || segment.state === "partial")
       .sort((a, b) => a.coverage - b.coverage)
       .slice(0, 4)
-      .map(({ id, label, coverage }) => ({
+      .map(({ id, label, group, coverage }) => ({
         id,
         label,
+        group,
         fill: coverage,
         value: buildProgressRow(id, totals[id], profile).percentText,
       })),

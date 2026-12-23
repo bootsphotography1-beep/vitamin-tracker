@@ -2,7 +2,8 @@ import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef,
 import { useScreenAnalytics } from "./lib/useScreenAnalytics";
 import { createPortal, flushSync } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
-import { TrainingProvider } from "./components/train/TrainingContext";
+import { TrainingProvider, useTrainingOptional } from "./components/train/TrainingContext";
+import { dismissOverlays } from "./lib/dismissOverlays";
 import { PremiumProvider } from "./state/PremiumContext";
 import { SyncProvider } from "./state/SyncContext";
 import { ReminderProvider } from "./state/ReminderContext";
@@ -330,10 +331,25 @@ function DeepLinks({ showsFlow }: { showsFlow: boolean }) {
   const pendingDeepLink = useRef<DeepLinkDetail | null>(null);
   const nudges = useNutrientNudgesOptional();
   const openGaps = nudges?.openGaps;
+  const closeGaps = nudges?.closeGaps;
+  const closeExplainer = nudges?.closeExplainer;
+  // Train's full-screen pages (workout logger, Coach, quick entry). Desktop has none.
+  const showTraining = useTrainingOptional()?.show;
   const handleDeepLink = useCallback((detail: DeepLinkDetail) => {
+    // mike://today (the Home Screen widgets) means Today itself, at the top, with nothing over it.
+    if (detail.route === "today") {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      dismissOverlays();
+      showTraining?.(null);
+      closeGaps?.();
+      closeExplainer?.();
+      scrollTodayToTop();
+      // Unlike "navigate", this also closes the custom food screen.
+      dispatch({ type: "applyWebRoute", route: { kind: "day", date: todayKey() } });
+      return;
+    }
     dispatch({ type: "navigate", view: "diary" });
     dispatch({ type: "setDate", date: todayKey() });
-    if (detail.route === "today") return;
     // mike://gaps?note=<opaque id>: the Gaps sheet over Today with the named nutrients outlined.
     if (detail.route === "gaps") {
       const note = typeof detail.note === "string" && /^n[0-9a-f]{16}$/.test(detail.note) ? detail.note : null;
@@ -344,7 +360,7 @@ function DeepLinks({ showsFlow }: { showsFlow: boolean }) {
     // A meal the person has hidden (or one this device does not know) falls back to their first visible meal.
     const slot = deepLinkMeal(getMealConfig(), meal);
     dispatch({ type: "openSearch", meal: slot });
-  }, [dispatch, openGaps]);
+  }, [dispatch, openGaps, closeGaps, closeExplainer, showTraining]);
 
   useEffect(() => {
     if (!showsFlow && pendingDeepLink.current) {

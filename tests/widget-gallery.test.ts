@@ -1,78 +1,101 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { RING_SHAPE } from "../src/components/micronutrientGaugeGeometry";
+import { MACRO_COLORS } from "../src/lib/macroColors";
 
 /**
- * Widget gallery contracts for the MikeToday SwiftUI widget redesign.
+ * Widget gallery contracts for the MikeToday SwiftUI widget.
  *
- * Three visual styles (Ledger, Orbit, Bands) selectable via a Style AppEnum
- * parameter on the existing TodayWidgetIntent, defaulting to Orbit.
- * The obsolete MikeMealCheckInWidget is removed. The widget extension
- * deployment target is raised to iOS 17 (AppIntents requirement); the app
- * target stays at 15.0. The snapshot adds optional calories.
+ * One design, Paper Light: the macros beside Today's micronutrient score ring, in small, medium and large.
+ * The only setting is Show (Micronutrients / Macronutrients / Both). The obsolete MikeMealCheckInWidget is
+ * removed. The widget extension deployment target is iOS 17 (AppIntents requirement); the app target stays
+ * at 15.0. The snapshot adds optional calories, ring families and each nutrient's family.
  */
 
 const WIDGETS_DIR = join(__dirname, "..", "native/ios/App/MikeWidgets");
 const PBXPROJ = join(__dirname, "..", "native/ios/App/App.xcodeproj/project.pbxproj");
 
-const readWidget = (name: string) => readFileSync(join(WIDGETS_DIR, name), "utf8");
+const readWidget = (name: string) => readFileSync(join(WIDGETS_DIR, name), "utf8").replace(/\r\n/g, "\n");
 const todayWidget = readWidget("MikeTodayWidget.swift");
+/** The Today widget alone: the Water widget shares the file. */
+const today = todayWidget.split("// MARK: - Color helper")[0];
+const readStyles = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 const bundle = readWidget("MikeWidgetsBundle.swift");
 const snapshot = readWidget("TodayWidgetSnapshot.swift");
 const pbxproj = readFileSync(PBXPROJ, "utf8");
 
-describe("widget style picker", () => {
-  it("defines exactly three styles: ledger, orbit, bands", () => {
-    const caseLine = todayWidget.match(/enum TodayWidgetStyle[^{]*\{\r?\n\s*case\s+([a-z]+(?:,\s*[a-z]+)*)/);
-    expect(caseLine).not.toBeNull();
-    const names = caseLine![1].split(",").map((s) => s.trim()).filter(Boolean);
-    expect(names.sort()).toEqual(["bands", "ledger", "orbit"]);
-  });
-
-  it("wires Style as an AppEnum parameter on TodayWidgetIntent, defaulting to orbit", () => {
-    expect(todayWidget).toMatch(/@Parameter\(title: "Style", default: \.orbit\)/);
-    expect(todayWidget).not.toMatch(/style(: TodayWidgetStyle)?( =|:) \.ledger/);
-    expect(todayWidget).toMatch(/var style: TodayWidgetStyle/);
-  });
-
-  it("carries style through the entry and provider", () => {
-    expect(todayWidget).toMatch(/let style: TodayWidgetStyle/);
-    expect(todayWidget).toMatch(/configuration\.style/);
-  });
+describe("one design, three sizes", () => {
+  const body = (name: string) => today.split(new RegExp(`private var ${name}: some View \\{`))[1]?.split(/\n    }\n/)[0] ?? "";
 
   it("keeps a single configurable picker entry with kind MikeToday", () => {
-    const kinds = todayWidget.match(/kind: "([^"]+)"/g) ?? [];
-    expect(kinds).toEqual(['kind: "MikeToday"']);
-    expect(todayWidget).toMatch(/AppIntentConfiguration/);
+    expect(today.match(/kind: "([^"]+)"/g)).toEqual(['kind: "MikeToday"']);
+    expect(today).toMatch(/AppIntentConfiguration/);
   });
 
-  it("supports small and medium families only", () => {
-    expect(todayWidget).toMatch(/\.supportedFamilies\(\[\.systemSmall, \.systemMedium\]\)/);
-    expect(todayWidget).not.toMatch(/accessoryRectangular|systemLarge|systemExtraLarge/);
-  });
-});
-
-describe("every Show and Style pair fills the widget", () => {
-  const body = (name: string) => todayWidget.split(new RegExp(`private (?:var|func) ${name}\\b`))[1].split(/\n    }\r?\n/)[0];
-
-  it("sets the fill frame and the 16 pt margin once, for all layouts", () => {
-    // Bands used to have neither, so its content shrank and floated mid-widget after an edit.
-    expect(todayWidget).toMatch(/layout\s*\.frame\(maxWidth: \.infinity, maxHeight: \.infinity, alignment: \.topLeading\)\s*\.padding\(16\)/);
-    expect(todayWidget.match(/\.padding\(16\)/g)).toHaveLength(1);
+  it("supports small, medium and large", () => {
+    expect(today).toMatch(/\.supportedFamilies\(\[\.systemSmall, \.systemMedium, \.systemLarge\]\)/);
+    expect(today).not.toMatch(/accessoryRectangular|systemExtraLarge/);
   });
 
-  it("shows calories in Bands, and the score meter when there are none", () => {
-    expect(body("bandsMiddle")).toMatch(/calorieFigure\(calories[\s\S]*else[\s\S]*bandsMeter/);
-    for (const name of ["bandsBothMedium", "bandsBothSmall"]) expect(body(name)).toContain("bandsMiddle");
-    for (const name of ["bandsMicroMedium", "bandsMicroSmall"]) expect(body(name)).toContain("bandsMeter");
+  it("has Show as its only setting, so a widget saved with a Style still decodes", () => {
+    const intent = today.split("struct TodayWidgetIntent: WidgetConfigurationIntent {")[1].split("\n}\n")[0];
+    expect(intent.match(/@Parameter/g)).toHaveLength(1);
+    expect(intent).toContain('@Parameter(title: "Show", default: .both)\n    var show: TodayWidgetContent');
+    expect(today).toMatch(/case micro, macro, both/);
+    expect(today).not.toMatch(/TodayWidgetStyle|configuration\.style|\.ledger|\.orbit|\.bands/);
   });
 
-  it("spreads macro rows over the height, so rows without a target bar leave no gap", () => {
-    expect(body("macroRowsStacked")).toContain("Spacer(minLength: 4)");
+  it("has a layout for every size and Show choice", () => {
+    for (const size of ["small", "medium", "large"]) {
+      for (const content of ["Both", "Macro", "Micro"]) {
+        expect(body(`${size}${content}`), `${size}${content}`).not.toBe("");
+      }
+    }
+  });
+
+  it("puts the score ring in every layout that shows micronutrients, and calories in every one with macros", () => {
+    for (const name of ["smallBoth", "smallMicro", "mediumMicro", "largeMicro"]) expect(body(name), name).toMatch(/ring\(\d+\)/);
+    for (const name of ["mediumBoth", "largeBoth"]) expect(body(name), name).toMatch(/ringColumn\(\d+\)/);
+    for (const size of ["small", "medium", "large"]) {
+      for (const content of ["Both", "Macro"]) expect(body(`${size}${content}`)).toContain("kcalHeadline(");
+    }
+    expect(snapshot).toMatch(/let calories: Calories\?/);
+  });
+
+  it("scales one margin rule with the widget, with no system margins on top", () => {
+    expect(today).toContain(".contentMarginsDisabled()");
+    expect(today.match(/\.padding\(margin\)/g)).toHaveLength(1);
+    expect(today).toContain(".scaleEffect(scale)");
+  });
+
+  it("has no illustration: no drawings or pictures beside the ring and meters", () => {
+    expect(today).not.toMatch(/Image\(|Path\s*\{|WidgetMark/);
   });
 
   it("says so when no nutrient is below target, instead of leaving a hole", () => {
-    expect(todayWidget).toContain("Nothing below target");
+    expect(today).toContain("Nothing below target");
+  });
+});
+
+describe("the score ring is Today's ring", () => {
+  it("uses Today's proportions: the line width and the gap between families", () => {
+    expect(today).toContain(`diameter * ${RING_SHAPE.stroke} / ${RING_SHAPE.size}`);
+    expect(today).toContain(`${RING_SHAPE.gapDeg} / 360.0`);
+    expect(today).toContain("lineCap: .butt");
+    expect(today).toMatch(/\.rotationEffect\(\.degrees\(-90\)\)/);
+  });
+
+  it("fills each family's arc by how many of its nutrients are on target", () => {
+    expect(today).toContain("Double(family.covered) / Double(family.total)");
+    expect(today).toContain("usable * Double(family.total) / Double(total)");
+    expect(snapshot).toMatch(/let families: \[Family\]/);
+  });
+
+  it("falls back to one arc of the score for a snapshot without families", () => {
+    expect(snapshot).toContain("(try? c.decodeIfPresent([Family].self, forKey: .families)) ?? []");
+    expect(today).toMatch(/if arcs\.isEmpty \{[\s\S]*?Double\(value\) \/ 100/);
+    expect(snapshot).toMatch(/let group: String\?/);
   });
 });
 
@@ -112,70 +135,56 @@ describe("deployment targets", () => {
   });
 });
 
-describe("visual spec colors", () => {
-  it("uses the specified dark palette", () => {
-    // Background #191815, ink #F5F1E9, muted #B8B2A9
-    expect(todayWidget).toMatch(/0x191815/);
-    expect(todayWidget).toMatch(/0xF5F1E9/);
-    expect(todayWidget).toMatch(/0xB8B2A9/);
-    // Clay #E8A87C
-    expect(todayWidget).toMatch(/0xE8A87C/);
-    // Protein blue #93AEE3, carbs amber #E3B062, fat salmon #E2876F
-    expect(todayWidget).toMatch(/0x93AEE3/);
-    expect(todayWidget).toMatch(/0xE3B062/);
-    expect(todayWidget).toMatch(/0xE2876F/);
+describe("colours", () => {
+  const swiftHex = (css: string) => `0x${css.replace("#", "").toUpperCase()}`;
+  const theme = today.split("struct PaperTheme {")[1].split("\n}\n")[0];
+  const fullColor = theme.slice(theme.lastIndexOf("return PaperTheme("));
+  const token = (source: string, name: string) => source.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`))![1];
+  const glance = readStyles("src/styles/today-summary.css").split(".mike-bento-score.is-glance {")[1];
+  const hybridDark = readStyles("src/styles/v7/hybrid-dark.css").split(".mike-bento-score.is-glance {")[1];
+
+  it("draws the macros in Today's macro colours, the same in light and dark", () => {
+    expect(fullColor).toContain(`protein: Color(hex: ${swiftHex(MACRO_COLORS.protein)})`);
+    expect(fullColor).toContain(`carbs: Color(hex: ${swiftHex(MACRO_COLORS.carbohydrates)})`);
+    expect(fullColor).toContain(`fat: Color(hex: ${swiftHex(MACRO_COLORS.totalFat)})`);
+    expect(today).toMatch(/case "protein": return protein/);
+    expect(today).toMatch(/case "carbohydrates": return carbs/);
+    expect(today).toMatch(/case "totalFat": return fat/);
   });
 
-  it("provides light equivalents for every dark color", () => {
-    // The theme struct must have both dark and light branches
-    expect(todayWidget).toMatch(/if colorScheme == \.dark/);
-    expect(todayWidget).toMatch(/static func palette\(_ colorScheme: ColorScheme\) -> WidgetTheme/);
-  });
-});
-
-describe("Ledger style structure", () => {
-  it("renders a 42pt score with a 20-segment meter for medium+both", () => {
-    expect(todayWidget).toMatch(/size: 42, weight: \.bold/);
-    expect(todayWidget).toMatch(/segmentCount: 20/);
-  });
-
-  it("uses clay for the segment meter fill", () => {
-    expect(todayWidget).toMatch(/segmentMeter[\s\S]*?theme\.clay/);
-  });
-});
-
-describe("Orbit style structure", () => {
-  it("renders a circular progress ring with the score inside", () => {
-    expect(todayWidget).toMatch(/progressRing/);
-    expect(todayWidget).toMatch(/\.trim\(from: 0, to: progress\)/);
-    expect(todayWidget).toMatch(/\.rotationEffect\(\.degrees\(-90\)\)/);
-  });
-
-  it("puts calories in every Orbit layout that shows macros, and falls back without them", () => {
-    for (const name of ["orbitBothMedium", "orbitBothSmall", "orbitMacroMedium", "orbitMacroSmall"]) {
-      const body = todayWidget.split(`private var ${name}: some View {`)[1].split("private var ")[0];
-      expect(body, name).toMatch(/calorieFigure\(calories/);
-      expect(body, name).toMatch(/else \{/);
+  it("takes the ring, ink and track from the Today summary card", () => {
+    for (const [field, name] of [["ink", "glance-ink"], ["muted", "glance-grey"], ["track", "glance-track"]]) {
+      expect(fullColor).toContain(`${field}: Color(hex: dark ? ${swiftHex(token(hybridDark, name))} : ${swiftHex(token(glance, name))})`);
     }
-    expect(snapshot).toMatch(/let calories: Calories\?/);
+    expect(fullColor).toContain(`vitamin: Color(hex: ${swiftHex(token(glance, "gauge-vitamin"))})`);
+    const dark = readStyles("src/styles/today-summary.css").split(':root[data-theme="dark"] .mike-bento-score.is-glance {')[1];
+    for (const family of ["mineral", "electrolyte"]) {
+      expect(fullColor).toContain(`${family}: Color(hex: dark ? ${swiftHex(token(dark, `gauge-${family}`))} : ${swiftHex(token(glance, `gauge-${family}`))})`);
+    }
   });
 
-  it("uses clay for the ring stroke", () => {
-    expect(todayWidget).toMatch(/\.stroke\(theme\.clay/);
-  });
-});
-
-describe("Bands style structure", () => {
-  it("renders a full-width top micro row and three macro columns", () => {
-    // Bands medium+both has the micro row then HStack of macro columns
-    expect(todayWidget).toMatch(/bandsBothMedium[\s\S]*?HStack[\s\S]*?ForEach\(macros\)/);
+  it("sits on Paper Light in light and dark, with a hairline border", () => {
+    expect(theme).toContain("paper: Color(hex: dark ? 0x141210 : 0xFBF9F5)");
+    expect(today).toContain("Color.white.opacity(0.1) : Color.black.opacity(0.05)");
   });
 
-  it("colors each macro bar by macro type", () => {
-    expect(todayWidget).toMatch(/theme\.macroColor\(for: macro\.id\)/);
-    expect(todayWidget).toMatch(/case "protein": return protein/);
-    expect(todayWidget).toMatch(/case "carbohydrates": return carbs/);
-    expect(todayWidget).toMatch(/case "totalFat": return fat/);
+  it("stays readable tinted: filled parts are accented and the track differs by opacity", () => {
+    expect(theme).toContain("track: .primary.opacity(0.22)");
+    expect(today).toContain("renderingMode == .fullColor");
+    expect(today).toContain(".widgetAccentable(index < filled)");
+    expect(today.match(/\.widgetAccentable\(\)/g)!.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("leaves the Water widget and the workout Live Activity their own theme", () => {
+    const shared = todayWidget.split("struct WidgetTheme {")[1].split("\n}\n")[0];
+    for (const hex of ["0x191815", "0xF5F1E9", "0xB8B2A9", "0x2E2B26", "0xE8A87C", "0xFAF7F2", "0x1C1A17", "0x78716C", "0xE8E2D9", "0xC97B4A"]) {
+      expect(shared).toContain(hex);
+    }
+    for (const [, member] of readWidget("MikeWorkoutLiveActivity.swift").matchAll(/\btheme\.(\w+)/g)) {
+      expect(shared).toContain(`let ${member}: Color`);
+    }
+    expect(todayWidget).toContain(".containerBackground(theme.background, for: .widget)");
+    expect(todayWidget).toContain(".supportedFamilies([.systemSmall, .systemMedium])");
   });
 });
 
@@ -210,7 +219,9 @@ describe("preserved contracts", () => {
     expect(todayWidget).toMatch(/\.after\(now\.addingTimeInterval\(15 \* 60\)\)/);
   });
 
-  it("keeps content modes micro, macro, both", () => {
-    expect(todayWidget).toMatch(/case micro, macro, both/);
+  it("labels the ring, calories and macros for VoiceOver", () => {
+    for (const label of ['.accessibilityLabel("Micro score")', '.accessibilityLabel("Calories")', ".accessibilityLabel(macro.label)"]) {
+      expect(today).toContain(label);
+    }
   });
 });

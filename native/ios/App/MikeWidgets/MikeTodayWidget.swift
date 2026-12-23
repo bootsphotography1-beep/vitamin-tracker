@@ -2,20 +2,6 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-// MARK: - Style
-
-@available(iOS 17.0, *)
-enum TodayWidgetStyle: String, AppEnum {
-    case ledger, orbit, bands
-
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Style"
-    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
-        .ledger: DisplayRepresentation(title: "Ledger", subtitle: "Score with a segment meter, macros on the right"),
-        .orbit: DisplayRepresentation(title: "Orbit", subtitle: "Calories ring around the score, macros on the right"),
-        .bands: DisplayRepresentation(title: "Bands", subtitle: "Score row above three macro columns")
-    ]
-}
-
 // MARK: - Content
 
 @available(iOS 17.0, *)
@@ -26,12 +12,14 @@ enum TodayWidgetContent: String, AppEnum {
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
         .micro: DisplayRepresentation(title: "Micronutrients", subtitle: "Micro score and what is still to go"),
         .macro: DisplayRepresentation(title: "Macronutrients", subtitle: "Protein, carbs and fat"),
-        .both: DisplayRepresentation(title: "Both", subtitle: "Micros first, macros beside them")
+        .both: DisplayRepresentation(title: "Both", subtitle: "Macros with the micro score ring")
     ]
 }
 
 // MARK: - Intent
 
+/// "Show" is the only setting. Widgets placed while there was also a "Style" setting keep working: the
+/// intent's name and its `show` parameter are unchanged, and the stored style has no parameter to fill.
 @available(iOS 17.0, *)
 struct TodayWidgetIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Mike"
@@ -40,23 +28,16 @@ struct TodayWidgetIntent: WidgetConfigurationIntent {
     @Parameter(title: "Show", default: .both)
     var show: TodayWidgetContent
 
-    @Parameter(title: "Style", default: .orbit)
-    var style: TodayWidgetStyle
-
     init() {
         self.show = .both
-        self.style = .orbit
     }
 
-    init(show: TodayWidgetContent, style: TodayWidgetStyle = .orbit) {
+    init(show: TodayWidgetContent) {
         self.show = show
-        self.style = style
     }
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Show \(\.$show)") {
-            \.$style
-        }
+        Summary("Show \(\.$show)")
     }
 }
 
@@ -66,7 +47,6 @@ struct TodayWidgetIntent: WidgetConfigurationIntent {
 struct TodayWidgetEntry: TimelineEntry {
     let date: Date
     let content: TodayWidgetContent
-    let style: TodayWidgetStyle
     let snapshot: TodayWidgetSnapshot?
 }
 
@@ -75,38 +55,42 @@ struct TodayWidgetEntry: TimelineEntry {
 @available(iOS 17.0, *)
 struct TodayWidgetProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> TodayWidgetEntry {
-        TodayWidgetEntry(date: .now, content: .both, style: .orbit, snapshot: nil)
+        TodayWidgetEntry(date: .now, content: .both, snapshot: nil)
     }
 
     func snapshot(for configuration: TodayWidgetIntent, in context: Context) async -> TodayWidgetEntry {
         let now = Date()
         let snapshot = context.isPreview ? Self.galleryExample : TodayWidgetSnapshot.load(at: now)
-        return TodayWidgetEntry(date: now, content: configuration.show, style: configuration.style, snapshot: snapshot)
+        return TodayWidgetEntry(date: now, content: configuration.show, snapshot: snapshot)
     }
 
     func timeline(for configuration: TodayWidgetIntent, in context: Context) async -> Timeline<TodayWidgetEntry> {
         let now = Date()
         let snapshot = TodayWidgetSnapshot.load(at: now)
-        let current = TodayWidgetEntry(date: now, content: configuration.show, style: configuration.style, snapshot: snapshot)
+        let current = TodayWidgetEntry(date: now, content: configuration.show, snapshot: snapshot)
         guard let nextDay = snapshot?.nextDay(after: now) else {
             // Retry periodically instead of `.never` so a widget added before the
             // first snapshot (or after midnight rollover) refreshes automatically.
             return Timeline(entries: [current], policy: .after(now.addingTimeInterval(15 * 60)))
         }
-        let expired = TodayWidgetEntry(date: nextDay, content: configuration.show, style: configuration.style, snapshot: nil)
+        let expired = TodayWidgetEntry(date: nextDay, content: configuration.show, snapshot: nil)
         return Timeline(entries: [current, expired], policy: .after(nextDay))
     }
 
     // Illustrative values for the system gallery.
     private static let galleryExample = TodayWidgetSnapshot(
         date: "", cutoffHour: 0, updatedAt: 0,
-        micro: .init(score: 68, covered: 14, total: 22),
+        micro: .init(score: 68, covered: 14, total: 28, families: [
+            .init(id: "vitamin", covered: 8, total: 14),
+            .init(id: "mineral", covered: 5, total: 12),
+            .init(id: "electrolyte", covered: 1, total: 2)
+        ]),
         calories: .init(value: "1,420", target: "2,000", fill: 0.71),
         lowest: [
-            .init(id: "vitaminD", label: "Vitamin D", value: "40%", fill: 0.4),
-            .init(id: "magnesium", label: "Magnesium", value: "55%", fill: 0.55),
-            .init(id: "potassium", label: "Potassium", value: "58%", fill: 0.58),
-            .init(id: "folate", label: "Folate", value: "66%", fill: 0.66)
+            .init(id: "vitaminD", label: "Vitamin D", value: "40%", fill: 0.4, group: "vitamin"),
+            .init(id: "magnesium", label: "Magnesium", value: "55%", fill: 0.55, group: "mineral"),
+            .init(id: "potassium", label: "Potassium", value: "58%", fill: 0.58, group: "electrolyte"),
+            .init(id: "folate", label: "Folate", value: "66%", fill: 0.66, group: "vitamin")
         ],
         macros: [
             .init(id: "protein", label: "Protein", value: "92 / 100 g", fill: 0.92, grams: 92, targetGrams: 100),
@@ -118,15 +102,13 @@ struct TodayWidgetProvider: AppIntentTimelineProvider {
 
 // MARK: - Theme
 
+/// The colours of the Water widget and the workout Live Activity.
 struct WidgetTheme {
     let background: Color
     let ink: Color
     let muted: Color
     let track: Color
     let clay: Color
-    let protein: Color
-    let carbs: Color
-    let fat: Color
 
     static func palette(_ colorScheme: ColorScheme) -> WidgetTheme {
         if colorScheme == .dark {
@@ -135,10 +117,7 @@ struct WidgetTheme {
                 ink: Color(hex: 0xF5F1E9),
                 muted: Color(hex: 0xB8B2A9),
                 track: Color(hex: 0x2E2B26),
-                clay: Color(hex: 0xE8A87C),
-                protein: Color(hex: 0x93AEE3),
-                carbs: Color(hex: 0xE3B062),
-                fat: Color(hex: 0xE2876F)
+                clay: Color(hex: 0xE8A87C)
             )
         }
         return WidgetTheme(
@@ -146,10 +125,57 @@ struct WidgetTheme {
             ink: Color(hex: 0x1C1A17),
             muted: Color(hex: 0x78716C),
             track: Color(hex: 0xE8E2D9),
-            clay: Color(hex: 0xC97B4A),
-            protein: Color(hex: 0x6B8CC7),
-            carbs: Color(hex: 0xB8842E),
-            fat: Color(hex: 0xC95F42)
+            clay: Color(hex: 0xC97B4A)
+        )
+    }
+}
+
+/// The Today widget's Paper Light colours. Macro, ring and track colours are the Today screen's own:
+/// src/lib/macroColors.ts, and the summary card's tokens in today-summary.css and hybrid-dark.css.
+struct PaperTheme {
+    let paper: Color
+    let ink: Color
+    let muted: Color
+    let track: Color
+    let accent: Color
+    let protein: Color
+    let carbs: Color
+    let fat: Color
+    let vitamin: Color
+    let mineral: Color
+    let electrolyte: Color
+
+    /// Tinted and clear Home Screens keep only each colour's opacity. There the track and the quiet
+    /// text have to differ from the filled parts by opacity alone.
+    static func make(_ colorScheme: ColorScheme, fullColor: Bool) -> PaperTheme {
+        let dark = colorScheme == .dark
+        if !fullColor {
+            return PaperTheme(
+                paper: Color(hex: dark ? 0x141210 : 0xFBF9F5),
+                ink: .primary,
+                muted: .primary.opacity(0.65),
+                track: .primary.opacity(0.22),
+                accent: .primary,
+                protein: .primary,
+                carbs: .primary,
+                fat: .primary,
+                vitamin: .primary,
+                mineral: .primary,
+                electrolyte: .primary
+            )
+        }
+        return PaperTheme(
+            paper: Color(hex: dark ? 0x141210 : 0xFBF9F5),
+            ink: Color(hex: dark ? 0xF5F2ED : 0x101010),
+            muted: Color(hex: dark ? 0xADA79F : 0x5D5D5D),
+            track: Color(hex: dark ? 0x36332E : 0xDEDEDE),
+            accent: Color(hex: dark ? 0xE8A87C : 0xB4582F),
+            protein: Color(hex: 0x5DBB3F),
+            carbs: Color(hex: 0x4C7DF0),
+            fat: Color(hex: 0xF0604D),
+            vitamin: Color(hex: 0xFF8A3D),
+            mineral: Color(hex: dark ? 0x4DA3FF : 0x1E7FE8),
+            electrolyte: Color(hex: dark ? 0xAFF36A : 0x1F9254)
         )
     }
 
@@ -158,8 +184,109 @@ struct WidgetTheme {
         case "protein": return protein
         case "carbohydrates": return carbs
         case "totalFat": return fat
-        default: return clay
+        default: return accent
         }
+    }
+
+    func familyColor(for id: String?) -> Color {
+        switch id {
+        case "vitamin": return vitamin
+        case "mineral": return mineral
+        case "electrolyte": return electrolyte
+        default: return accent
+        }
+    }
+}
+
+// MARK: - Score ring
+
+/// Today's micronutrient score ring: a 6 pt line on a 78 pt circle, one arc per family, each as wide
+/// as its share of the nutrients and filled by how many of them are on target, 4.6 degrees apart.
+/// The same geometry as micronutrientGaugeGeometry.ts, scaled to `diameter`.
+@available(iOS 17.0, *)
+struct MicroScoreRing: View {
+    let score: TodayWidgetSnapshot.Score?
+    let diameter: CGFloat
+    let theme: PaperTheme
+
+    /// One family's slice of the circle, as fractions of a turn from 12 o'clock.
+    private struct RingArc: Identifiable {
+        let id: String
+        let start: Double
+        let span: Double
+        let fill: Double
+    }
+
+    private var arcs: [RingArc] {
+        let families = (score?.families ?? []).filter { $0.total > 0 }
+        let total = families.reduce(0) { $0 + $1.total }
+        guard total > 0 else { return [] }
+        let gap = 4.6 / 360.0
+        let usable = 1 - gap * Double(families.count)
+        var cursor = gap / 2
+        var result: [RingArc] = []
+        for family in families {
+            let span = usable * Double(family.total) / Double(total)
+            let fill = min(1, max(0, Double(family.covered) / Double(family.total)))
+            result.append(RingArc(id: family.id, start: cursor, span: span, fill: fill))
+            cursor += span + gap
+        }
+        return result
+    }
+
+    var body: some View {
+        let width = diameter * 6 / 78
+        let compact = diameter < 64
+        return ZStack {
+            if arcs.isEmpty {
+                // A snapshot from an earlier build has no families: one arc, as long as the score.
+                stroke(from: 0, to: 1, color: theme.track, width: width)
+                if let value = score?.score, value > 0 {
+                    stroke(from: 0, to: min(1, Double(value) / 100), color: theme.accent, width: width)
+                        .widgetAccentable()
+                }
+            } else {
+                ForEach(arcs) { arc in
+                    stroke(from: arc.start, to: arc.start + arc.span, color: theme.track, width: width)
+                    if arc.fill > 0 {
+                        stroke(from: arc.start, to: arc.start + arc.span * arc.fill, color: theme.familyColor(for: arc.id), width: width)
+                            .widgetAccentable()
+                    }
+                }
+            }
+            VStack(spacing: 0) {
+                Text(score?.score.map(String.init) ?? "—")
+                    .font(.system(size: compact ? diameter * 0.32 : diameter * 21 / 78, weight: .semibold))
+                    .foregroundStyle(theme.ink)
+                    .monospacedDigit()
+                if !compact {
+                    Text("of 100")
+                        .font(.system(size: diameter * 11 / 78, weight: .medium))
+                        .foregroundStyle(theme.muted)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(width + 2)
+        }
+        .frame(width: diameter, height: diameter)
+        .privacySensitive()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Micro score")
+        .accessibilityValue(spokenValue)
+    }
+
+    private func stroke(from start: Double, to end: Double, color: Color, width: CGFloat) -> some View {
+        Circle()
+            .inset(by: width / 2)
+            .trim(from: start, to: end)
+            .stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .butt))
+            .rotationEffect(.degrees(-90))
+    }
+
+    private var spokenValue: String {
+        guard let score, let value = score.score else { return "Unavailable" }
+        return "\(value) out of 100, \(score.covered) of \(score.total) on target"
     }
 }
 
@@ -174,7 +301,7 @@ struct MikeTodayWidget: Widget {
         }
         .configurationDisplayName("Today")
         .description("Choose which scores this widget shows")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }
 }
@@ -185,15 +312,26 @@ struct MikeTodayWidget: Widget {
 struct TodayWidgetView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: TodayWidgetEntry
 
-    private let referenceHeight: CGFloat = 158
-    private var medium: Bool { family == .systemMedium }
-    private var theme: WidgetTheme { WidgetTheme.palette(colorScheme) }
+    private var theme: PaperTheme { PaperTheme.make(colorScheme, fullColor: renderingMode == .fullColor) }
     private var micro: TodayWidgetSnapshot.Score? { entry.snapshot?.micro }
     private var calories: TodayWidgetSnapshot.Calories? { entry.snapshot?.calories }
     private var lowest: [TodayWidgetSnapshot.Reading] { entry.snapshot?.lowest ?? [] }
     private var macros: [TodayWidgetSnapshot.Macro] { entry.snapshot?.macros ?? [] }
+    private var families: [TodayWidgetSnapshot.Family] { (micro?.families ?? []).filter { $0.total > 0 } }
+
+    /// The size each family is drawn at; the drawing is then scaled to the widget it lands in.
+    private var referenceSize: CGSize {
+        switch family {
+        case .systemMedium: return CGSize(width: 338, height: 158)
+        case .systemLarge: return CGSize(width: 338, height: 354)
+        default: return CGSize(width: 158, height: 158)
+        }
+    }
+
+    private var margin: CGFloat { family == .systemSmall ? 14 : 16 }
 
     private var hasContent: Bool {
         let hasMicro = entry.content != .macro && micro?.score != nil
@@ -203,91 +341,125 @@ struct TodayWidgetView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let width: CGFloat = medium ? 338 : 158
-            let rawScale = min(geometry.size.width / width, geometry.size.height / referenceHeight)
+            let reference = referenceSize
+            let rawScale = min(geometry.size.width / reference.width, geometry.size.height / reference.height)
             let scale = rawScale.isFinite && rawScale > 0.01 ? rawScale : 1
-            // Every style fills the widget from its top edge, whatever Edit Widget picks and whichever rows are missing.
             layout
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(16)
-                .frame(width: width, height: referenceHeight)
+                .padding(margin)
+                .frame(width: reference.width, height: reference.height)
                 .scaleEffect(scale)
                 .frame(width: max(0, geometry.size.width), height: max(0, geometry.size.height))
         }
         .containerBackground(for: .widget) {
             ContainerRelativeShape()
-                .fill(theme.background)
+                .fill(theme.paper)
                 .overlay {
-                    if colorScheme == .dark {
-                        ContainerRelativeShape().strokeBorder(.white.opacity(0.08), lineWidth: 1)
-                    }
+                    ContainerRelativeShape()
+                        .strokeBorder(colorScheme == .dark ? Color.white.opacity(0.1) : Color.black.opacity(0.05), lineWidth: 1)
                 }
         }
     }
 
     @ViewBuilder
     private var layout: some View {
-        if hasContent {
-            switch (medium, entry.content, entry.style) {
-            // Small
-            case (false, .micro, .ledger): ledgerMicroSmall
-            case (false, .micro, .orbit): orbitMicroSmall
-            case (false, .micro, .bands): bandsMicroSmall
-            case (false, .macro, .orbit): orbitMacroSmall
-            case (false, .macro, _): macroSmall
-            case (false, .both, .ledger): ledgerBothSmall
-            case (false, .both, .orbit): orbitBothSmall
-            case (false, .both, .bands): bandsBothSmall
-            // Medium
-            case (true, .micro, .ledger): ledgerMicroMedium
-            case (true, .micro, .orbit): orbitMicroMedium
-            case (true, .micro, .bands): bandsMicroMedium
-            case (true, .macro, .ledger): ledgerMacroMedium
-            case (true, .macro, .orbit): orbitMacroMedium
-            case (true, .macro, .bands): bandsMacroMedium
-            case (true, .both, .ledger): ledgerBothMedium
-            case (true, .both, .orbit): orbitBothMedium
-            case (true, .both, .bands): bandsBothMedium
-            }
-        } else {
+        if !hasContent {
             empty
+        } else {
+            switch family {
+            case .systemMedium:
+                switch entry.content {
+                case .micro: mediumMicro
+                case .macro: mediumMacro
+                case .both: mediumBoth
+                }
+            case .systemLarge:
+                switch entry.content {
+                case .micro: largeMicro
+                case .macro: largeMacro
+                case .both: largeBoth
+                }
+            default:
+                switch entry.content {
+                case .micro: smallMicro
+                case .macro: smallMacro
+                case .both: smallBoth
+                }
+            }
         }
     }
 
     // MARK: Empty
 
+    private var emptyMessage: String {
+        if entry.snapshot == nil { return "Open Mike to update" }
+        return macros.isEmpty ? "No food logged yet" : "No macros in today’s food"
+    }
+
+    private var emptyTitle: String {
+        switch entry.content {
+        case .micro: return "Micro score"
+        case .macro: return "Macros"
+        case .both: return "Today"
+        }
+    }
+
+    private var emptyText: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            line(emptyTitle, size: 15, weight: .semibold, color: theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            line(emptyMessage, size: 12, color: theme.muted)
+        }
+    }
+
+    private var emptyFigure: some View {
+        Text("—")
+            .font(.system(size: 32, weight: .semibold))
+            .foregroundStyle(theme.muted)
+    }
+
+    @ViewBuilder
     private var empty: some View {
-        let message = entry.snapshot == nil ? "Open Mike to update"
-            : macros.isEmpty ? "No food logged yet" : "No macros in today’s food"
-        return VStack(alignment: .leading, spacing: 12) {
-            header(entry.content == .micro ? "Micro score" : entry.content == .macro ? "Macros" : "Today")
-            if entry.content != .macro {
-                Text("—")
-                    .font(.system(size: 32, weight: .semibold))
-                    .foregroundStyle(theme.muted)
-                    .monospacedDigit()
+        switch family {
+        case .systemMedium:
+            HStack(spacing: 16) {
+                emptyText
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if entry.content == .macro {
+                    emptyFigure
+                } else {
+                    ring(100)
+                }
             }
-            line(message, size: 12, color: theme.muted)
+            .frame(maxHeight: .infinity)
+        case .systemLarge:
+            VStack(spacing: 24) {
+                if entry.content == .macro {
+                    emptyFigure
+                } else {
+                    ring(132)
+                }
+                VStack(spacing: 4) {
+                    line(emptyTitle, size: 17, weight: .semibold, color: theme.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    line(emptyMessage, size: 13, color: theme.muted)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        default:
+            VStack(alignment: .leading, spacing: 0) {
+                if entry.content == .macro {
+                    emptyFigure
+                } else {
+                    ring(68)
+                }
+                Spacer(minLength: 8)
+                emptyText
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
-    // MARK: - Shared components
-
-    private func header(_ title: String, showsMark: Bool = true) -> some View {
-        HStack(spacing: 6) {
-            if showsMark {
-                Image("WidgetMark")
-                    .resizable()
-                    .frame(width: 26.4, height: 26.4)
-                    .frame(width: 20, height: 20)
-                    .clipped()
-                    .accessibilityHidden(true)
-            }
-            line(title, size: 13, weight: .semibold, color: theme.ink)
-        }
-        .accessibilityAddTraits(.isHeader)
-    }
+    // MARK: Shared pieces
 
     private func line(_ title: String, size: CGFloat, weight: Font.Weight = .regular, color: Color) -> some View {
         Text(title)
@@ -301,192 +473,188 @@ struct TodayWidgetView: View {
         line(title, size: size, weight: weight, color: color).monospacedDigit()
     }
 
-    /// A horizontal meter of thin vertical segments, filled clay up to the score percentage.
-    private func segmentMeter(score: Int?, segmentCount: Int, height: CGFloat, segmentWidth: CGFloat = 3) -> some View {
-        let progress = min(1, max(0, Double(score ?? 0) / 100))
-        let filled = Int((progress * Double(segmentCount)).rounded())
+    private var hairline: some View {
+        Rectangle()
+            .fill(theme.track)
+            .frame(height: 1)
+            .accessibilityHidden(true)
+    }
+
+    private func ring(_ diameter: CGFloat) -> some View {
+        MicroScoreRing(score: micro, diameter: diameter, theme: theme)
+    }
+
+    /// The ring with "8/28 on target" centred under it.
+    private func ringColumn(_ diameter: CGFloat) -> some View {
+        VStack(spacing: 8) {
+            ring(diameter)
+            if let micro, micro.score != nil {
+                figure("\(micro.covered)/\(micro.total) on target", size: 11, weight: .medium, color: theme.muted)
+                    .privacySensitive()
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(width: diameter)
+    }
+
+    /// A row of dashes filled up to `fill`, stretched over the width it is given.
+    private func dashes(fill: Double, color: Color, count: Int) -> some View {
+        let clamped = fill.isFinite ? min(1, max(0, fill)) : 0
+        let filled = Int((clamped * Double(count)).rounded())
         return HStack(spacing: 2) {
-            ForEach(0..<segmentCount, id: \.self) { index in
+            ForEach(0..<count, id: \.self) { index in
                 Capsule()
-                    .fill(index < filled ? theme.clay : theme.track)
-                    .frame(width: segmentWidth, height: height)
+                    .fill(index < filled ? color : theme.track)
+                    .frame(maxWidth: .infinity)
+                    .widgetAccentable(index < filled)
             }
         }
-        .frame(height: height)
+        .frame(height: 8)
         .privacySensitive()
         .accessibilityHidden(true)
     }
 
-    /// A circular progress ring with the score inside.
-    private func progressRing(score: TodayWidgetSnapshot.Score?, size: CGFloat, weight: CGFloat, typeSize: CGFloat) -> some View {
-        let progress = min(1, max(0, Double(score?.score ?? 0) / 100))
-        return ZStack {
-            Circle().strokeBorder(theme.track, lineWidth: weight)
-            Circle()
-                .inset(by: weight / 2)
-                .trim(from: 0, to: progress)
-                .stroke(theme.clay, lineWidth: weight)
-                .rotationEffect(.degrees(-90))
-                .widgetAccentable()
-            figure(score?.score.map(String.init) ?? "—", size: typeSize, weight: .semibold, color: theme.ink)
-        }
-        .frame(width: size, height: size)
-        .privacySensitive()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Micro score")
-        .accessibilityValue(score?.score.map { "\($0) out of 100" } ?? "Unavailable")
-    }
-
-    /// Orbit's rings: calories travel the outer track, the micro score the inner
-    /// one. Without a calorie target there is nothing to orbit, so the micro ring
-    /// takes the full size.
-    @ViewBuilder
-    private func orbitRings(size: CGFloat, weight: CGFloat, typeSize: CGFloat) -> some View {
-        if let calories, calories.target != nil {
-            ZStack {
-                calorieRing(fill: calories.fill, size: size, weight: weight)
-                progressRing(score: micro, size: size - 2 * (weight + 2), weight: weight, typeSize: typeSize)
-            }
-            .frame(width: size, height: size)
-        } else {
-            progressRing(score: micro, size: size, weight: weight, typeSize: typeSize)
-        }
-    }
-
-    /// The calorie arc, in ink so it pairs with the calorie figure.
-    private func calorieRing(fill: Double, size: CGFloat, weight: CGFloat) -> some View {
-        ZStack {
-            Circle().strokeBorder(theme.track, lineWidth: weight)
-            Circle()
-                .inset(by: weight / 2)
-                .trim(from: 0, to: fill)
-                .stroke(theme.ink, style: StrokeStyle(lineWidth: weight, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-        }
-        .frame(width: size, height: size)
-        .privacySensitive()
-        .accessibilityHidden(true)
-    }
-
-    /// Calories as a headline: "1,420" with "/ 2,000 kcal" beside it or "of 2,000 kcal" beneath.
-    private func calorieFigure(_ calories: TodayWidgetSnapshot.Calories, size: CGFloat, unitSize: CGFloat, stacked: Bool = false) -> some View {
-        let unit = calories.target.map { "\(stacked ? "of" : "/") \($0) kcal" } ?? "kcal"
+    /// Calories as a headline: "1,420 of 2,000 kcal", on one baseline or with the target beneath.
+    private func kcalHeadline(size: CGFloat, unitSize: CGFloat, stacked: Bool) -> some View {
+        let value = calories?.value ?? "—"
+        let unit = calories?.target.map { "of \($0) kcal" } ?? "kcal"
         let stack = stacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 4))
         return stack {
-            figure(calories.value, size: size, weight: .bold, color: theme.ink)
+            figure(value, size: size, weight: .bold, color: theme.ink)
                 .layoutPriority(1)
-            figure(unit, size: unitSize, color: theme.muted)
+            figure(unit, size: unitSize, weight: .medium, color: theme.muted)
         }
         .privacySensitive()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Calories")
-        .accessibilityValue(calories.target.map { "\(calories.value) of \($0)" } ?? calories.value)
+        .accessibilityValue(spokenCalories)
     }
 
-    /// A slim horizontal bar filled with the macro's color.
-    private func macroBar(fill: Double, color: Color, height: CGFloat) -> some View {
-        let clamped = fill.isFinite ? min(1, max(0, fill)) : 0
-        return GeometryReader { geometry in
-            let barWidth = geometry.size.width.isFinite && geometry.size.width > 0 ? geometry.size.width * clamped : 0
-            Capsule().fill(theme.track)
-                .overlay(alignment: .leading) {
-                    Capsule()
-                        .fill(color)
-                        .frame(width: barWidth)
-                }
-        }
-        .frame(height: height)
-        .accessibilityHidden(true)
+    private var spokenCalories: String {
+        guard let calories else { return "Unavailable" }
+        guard let target = calories.target else { return calories.value }
+        return "\(calories.value) of \(target)"
     }
 
-    /// One macro row: label on the left, value right-aligned, slim bar beneath.
-    private func macroRow(_ macro: TodayWidgetSnapshot.Macro) -> some View {
-        let size: CGFloat = macro.targetGrams == nil ? 14 : 12
-        return VStack(spacing: 3) {
-            HStack(spacing: 5) {
-                line(macro.label, size: size, color: theme.muted)
-                Spacer(minLength: 0)
-                figure(macro.value, size: size, weight: .semibold, color: theme.ink)
-                    .layoutPriority(1)
-            }
+    /// "67" in bold ink, then " / 130 g" (or " g" without a target) in the quiet colour.
+    private func amount(_ macro: TodayWidgetSnapshot.Macro, size: CGFloat, showsTarget: Bool = true) -> some View {
+        let grams = macro.grams.map(String.init) ?? "—"
+        let target = showsTarget ? macro.targetGrams : nil
+        let rest = target.map { " / \($0) g" } ?? (macro.grams == nil ? "" : " g")
+        return (Text(grams).font(.system(size: size, weight: .bold)).foregroundStyle(theme.ink)
+            + Text(rest).font(.system(size: size, weight: .medium)).foregroundStyle(theme.muted))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+
+    private func spoken(_ macro: TodayWidgetSnapshot.Macro) -> String {
+        guard let grams = macro.grams else { return "No amount yet" }
+        guard let target = macro.targetGrams else { return "\(grams) grams" }
+        return "\(grams) of \(target) grams"
+    }
+
+    /// Marks a macro that has no target, and so no dashes, with its colour.
+    private func macroDot(_ macro: TodayWidgetSnapshot.Macro) -> some View {
+        Circle()
+            .fill(theme.macroColor(for: macro.id))
+            .frame(width: 6, height: 6)
+            .widgetAccentable()
+    }
+
+    /// Label, dashes and amount on one line.
+    private func macroRow(_ macro: TodayWidgetSnapshot.Macro, size: CGFloat, labelWidth: CGFloat, valueWidth: CGFloat, count: Int) -> some View {
+        HStack(spacing: 8) {
             if macro.targetGrams != nil {
-                macroBar(fill: macro.fill, color: theme.macroColor(for: macro.id), height: 4)
+                line(macro.label, size: size, weight: .medium, color: theme.muted)
+                    .frame(width: labelWidth, alignment: .leading)
+                dashes(fill: macro.fill, color: theme.macroColor(for: macro.id), count: count)
+                amount(macro, size: size)
+                    .frame(width: valueWidth, alignment: .trailing)
+            } else {
+                macroDot(macro)
+                line(macro.label, size: size, weight: .medium, color: theme.muted)
+                Spacer(minLength: 0)
+                amount(macro, size: size)
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(macro.label)
+        .accessibilityValue(spoken(macro))
         .privacySensitive()
     }
 
-    /// The macro rows, spread over all the height left for them.
-    private func macroRowsStacked(belowTitle: Bool = true) -> some View {
-        VStack(spacing: 0) {
-            ForEach(macros) { macro in
-                if belowTitle || macro.id != macros.first?.id {
-                    Spacer(minLength: 4)
+    /// Label and amount, with the dashes beneath across the whole width.
+    private func macroBlock(_ macro: TodayWidgetSnapshot.Macro, size: CGFloat, valueSize: CGFloat, count: Int, gap: CGFloat) -> some View {
+        VStack(spacing: gap) {
+            HStack(spacing: 6) {
+                if macro.targetGrams == nil {
+                    macroDot(macro)
                 }
-                macroRow(macro)
+                line(macro.label, size: size, weight: .medium, color: theme.muted)
+                Spacer(minLength: 0)
+                amount(macro, size: valueSize)
+            }
+            if macro.targetGrams != nil {
+                dashes(fill: macro.fill, color: theme.macroColor(for: macro.id), count: count)
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(macro.label)
+        .accessibilityValue(spoken(macro))
+        .privacySensitive()
     }
 
-    /// Compact macro rows for small widgets: label + value only, tiny bar.
-    private func macroRowsCompact() -> some View {
-        VStack(spacing: 4) {
+    /// The three rows of a small widget: initial, dashes and grams.
+    private var smallMacros: some View {
+        VStack(spacing: 6) {
             ForEach(macros) { macro in
                 HStack(spacing: 6) {
-                    Circle()
-                        .fill(theme.macroColor(for: macro.id))
-                        .frame(width: 6, height: 6)
-                    line(macro.label, size: 10, color: theme.muted)
-                    Spacer(minLength: 0)
-                    figure(macro.value, size: 10, weight: .semibold, color: theme.ink)
-                        .layoutPriority(1)
+                    if macro.targetGrams != nil {
+                        line(String(macro.label.prefix(1)), size: 11, weight: .semibold, color: theme.muted)
+                            .frame(width: 9, alignment: .leading)
+                        dashes(fill: macro.fill, color: theme.macroColor(for: macro.id), count: 12)
+                        amount(macro, size: 11, showsTarget: false)
+                            .frame(width: 36, alignment: .trailing)
+                    } else {
+                        macroDot(macro)
+                        line(macro.label, size: 11, weight: .medium, color: theme.muted)
+                        Spacer(minLength: 0)
+                        amount(macro, size: 11)
+                    }
                 }
-                .accessibilityElement(children: .combine)
-                .privacySensitive()
-            }
-        }
-    }
-
-    /// Target stat: "14/22" large with "on target" beneath.
-    private func targetStat(_ score: TodayWidgetSnapshot.Score?, size: CGFloat) -> some View {
-        Group {
-            if let score, score.score != nil {
-                VStack(alignment: .leading, spacing: 0) {
-                    figure("\(score.covered)/\(score.total)", size: size, weight: .semibold, color: theme.ink)
-                    line("on target", size: 11, color: theme.muted)
-                }
+                .frame(height: 13)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(score.covered) of \(score.total) on target")
+                .accessibilityLabel(macro.label)
+                .accessibilityValue(spoken(macro))
                 .privacySensitive()
             }
         }
     }
 
-    /// Inline target text: "14/22 on target".
-    private func targetInline(_ score: TodayWidgetSnapshot.Score?, size: CGFloat = 11) -> some View {
-        Group {
-            if let score, score.score != nil {
-                figure("\(score.covered)/\(score.total) on target", size: size, color: theme.muted)
-                    .privacySensitive()
-            }
-        }
-    }
-
-    /// Label and value rows for the nutrients furthest from target, or a line saying there are none.
+    /// The nutrients furthest from target. With a label width each row also gets dashes.
     @ViewBuilder
-    private func lowestRows(_ count: Int, size: CGFloat, spacing: CGFloat) -> some View {
+    private func lowestRows(_ count: Int, size: CGFloat, spacing: CGFloat, labelWidth: CGFloat? = nil, segments: Int = 10) -> some View {
         if lowest.isEmpty {
-            nothingLow(size: size)
+            line("Nothing below target", size: size, color: theme.muted)
+                .privacySensitive()
         } else {
             VStack(spacing: spacing) {
                 ForEach(lowest.prefix(count)) { reading in
-                    HStack(spacing: 6) {
-                        line(reading.label, size: size, color: theme.muted)
-                        Spacer(minLength: 0)
-                        figure(reading.value, size: size, weight: .semibold, color: theme.ink)
+                    HStack(spacing: 8) {
+                        if let labelWidth {
+                            line(reading.label, size: size, weight: .medium, color: theme.muted)
+                                .frame(width: labelWidth, alignment: .leading)
+                            dashes(fill: reading.fill, color: theme.familyColor(for: reading.group), count: segments)
+                            figure(reading.value, size: size, weight: .bold, color: theme.ink)
+                                .frame(width: 36, alignment: .trailing)
+                        } else {
+                            line(reading.label, size: size, weight: .medium, color: theme.muted)
+                            Spacer(minLength: 0)
+                            figure(reading.value, size: size, weight: .bold, color: theme.ink)
+                        }
                     }
                     .accessibilityElement(children: .combine)
                     .privacySensitive()
@@ -495,381 +663,198 @@ struct TodayWidgetView: View {
         }
     }
 
-    private func nothingLow(size: CGFloat) -> some View {
-        line("Nothing below target", size: size, color: theme.muted)
-            .privacySensitive()
-    }
-
-    /// Three macro columns. A macro without a target has no bar, so its amount takes that room.
-    private func macroColumns(size: CGFloat, barHeight: CGFloat) -> some View {
-        HStack(alignment: .bottom, spacing: 12) {
-            ForEach(macros) { macro in
-                VStack(alignment: .leading, spacing: 4) {
-                    line(macro.label, size: size, weight: .semibold, color: theme.muted)
-                    if macro.targetGrams != nil {
-                        macroBar(fill: macro.fill, color: theme.macroColor(for: macro.id), height: barHeight)
-                    }
-                    figure(macro.value, size: macro.targetGrams == nil ? 20 : size, weight: .semibold, color: theme.ink)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
-                .privacySensitive()
-            }
-        }
-    }
-
-    // MARK: - Ledger style
-
-    /// Ledger medium + both: left score panel with segment meter, right macro rows.
-    private var ledgerBothMedium: some View {
-        HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                header("Micro score")
-                figure(micro?.score.map(String.init) ?? "—", size: 42, weight: .bold, color: theme.ink)
-                    .privacySensitive()
-                segmentMeter(score: micro?.score, segmentCount: 20, height: 22, segmentWidth: 4)
-                    .frame(width: 130, alignment: .leading)
-                targetInline(micro, size: 11)
-            }
-            .frame(width: 140, alignment: .leading)
-
-            VStack(alignment: .leading, spacing: 2) {
-                header("Macros", showsMark: false)
-                macroRowsStacked()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    /// Ledger medium + micro only: score panel full width, lowest nutrients below.
-    private var ledgerMicroMedium: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            header("Micro score")
-            HStack(alignment: .bottom, spacing: 16) {
-                VStack(alignment: .leading, spacing: 6) {
-                    figure(micro?.score.map(String.init) ?? "—", size: 42, weight: .bold, color: theme.ink)
-                        .privacySensitive()
-                    segmentMeter(score: micro?.score, segmentCount: 20, height: 22, segmentWidth: 4)
-                        .frame(width: 130, alignment: .leading)
-                    targetInline(micro, size: 11)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    if !lowest.isEmpty {
-                        line("Still to go", size: 12, weight: .semibold, color: theme.muted)
-                    }
-                    lowestRows(4, size: 12, spacing: 6)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
-    /// Ledger medium + macro only: macro rows full width.
-    private var ledgerMacroMedium: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            header("Macros")
-            macroRowsStacked()
-        }
-    }
-
-    /// Ledger small + both: score + segments on top, compact macros below.
-    private var ledgerBothSmall: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            header("Micro score")
-            HStack(alignment: .bottom, spacing: 8) {
-                figure(micro?.score.map(String.init) ?? "—", size: 28, weight: .bold, color: theme.ink)
-                    .privacySensitive()
-                segmentMeter(score: micro?.score, segmentCount: 12, height: 16, segmentWidth: 3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            targetInline(micro, size: 10)
-            macroRowsCompact()
-        }
-    }
-
-    /// Ledger small + micro only: score + segments + target.
-    private var ledgerMicroSmall: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            header("Micro score")
-            figure(micro?.score.map(String.init) ?? "—", size: 26, weight: .bold, color: theme.ink)
-                .privacySensitive()
-            segmentMeter(score: micro?.score, segmentCount: 16, height: 14, segmentWidth: 3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            targetInline(micro, size: 11)
-            Spacer(minLength: 0)
-            lowestRows(2, size: 11, spacing: 3)
-        }
-    }
-
-    // MARK: - Orbit style
-
-    /// Orbit medium + both: calories orbit the micro score, and head the macro rows.
-    private var orbitBothMedium: some View {
-        HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                header("Micro score")
-                HStack(spacing: 10) {
-                    orbitRings(size: 92, weight: 7, typeSize: 24)
-                    targetStat(micro, size: 18)
-                }
-            }
-            .frame(width: 154, alignment: .leading)
-
-            VStack(alignment: .leading, spacing: 2) {
-                if let calories {
-                    calorieFigure(calories, size: 22, unitSize: 12)
-                } else {
-                    header("Macros", showsMark: false)
-                }
-                macroRowsStacked()
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    /// Orbit medium + micro only: ring + target, lowest nutrients beside.
-    private var orbitMicroMedium: some View {
-        HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 8) {
-                header("Micro score")
-                progressRing(score: micro, size: 72, weight: 8, typeSize: 26)
-                targetInline(micro, size: 11)
-            }
-            .frame(width: 120, alignment: .leading)
-
-            if lowest.isEmpty {
-                nothingLow(size: 12)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            } else {
-                VStack(alignment: .leading, spacing: 12) {
-                    line("Still to go", size: 12, weight: .semibold, color: theme.muted)
-                    ForEach(lowest.prefix(4)) { reading in
-                        HStack(spacing: 8) {
-                            line(reading.label, size: 12, color: theme.ink)
-                                .frame(width: 72, alignment: .leading)
-                            macroBar(fill: reading.fill, color: theme.clay, height: 4)
-                                .frame(width: 52)
-                            figure(reading.value, size: 12, weight: .semibold, color: theme.ink)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .privacySensitive()
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
-    /// Orbit medium + macro only: calories in their ring, macro rows beside it.
-    @ViewBuilder
-    private var orbitMacroMedium: some View {
-        if let calories {
-            HStack(spacing: 18) {
-                if calories.target != nil {
-                    ZStack {
-                        calorieRing(fill: calories.fill, size: 116, weight: 9)
-                        calorieFigure(calories, size: 24, unitSize: 11, stacked: true)
-                            .frame(width: 84)
-                    }
-                } else {
-                    calorieFigure(calories, size: 30, unitSize: 12, stacked: true)
-                }
-                macroRowsStacked(belowTitle: false)
-                    .padding(.vertical, 5)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            ledgerMacroMedium
-        }
-    }
-
-    /// Orbit small + macro only: calories head the macro rows.
-    @ViewBuilder
-    private var orbitMacroSmall: some View {
-        if let calories {
-            VStack(alignment: .leading, spacing: 2) {
-                calorieFigure(calories, size: 22, unitSize: 11)
-                macroRowsStacked()
-            }
-        } else {
-            macroSmall
-        }
-    }
-
-    /// Orbit small + both: rings beside the calories, micros and macros below.
-    private var orbitBothSmall: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let calories {
-                HStack(spacing: 6) {
-                    orbitRings(size: 56, weight: 5, typeSize: 16)
-                    calorieFigure(calories, size: 20, unitSize: 10, stacked: true)
-                }
-                Spacer(minLength: 6)
-                VStack(spacing: 4) {
-                    microRowCompact
-                    macroRowsCompact()
-                }
-            } else {
-                HStack(spacing: 10) {
-                    progressRing(score: micro, size: 56, weight: 6, typeSize: 20)
-                    VStack(alignment: .leading, spacing: 0) {
-                        line("Micro score", size: 12, weight: .semibold, color: theme.ink)
-                        targetInline(micro, size: 10)
-                    }
-                }
-                Spacer(minLength: 6)
-                macroRowsCompact()
-            }
-        }
-    }
-
-    /// The micro line above the compact macros: its clay dot names the clay ring.
-    private var microRowCompact: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(theme.clay)
-                .frame(width: 6, height: 6)
-            line("Micros", size: 10, color: theme.muted)
-            Spacer(minLength: 0)
-            figure(micro?.score == nil ? "—" : "\(micro?.covered ?? 0)/\(micro?.total ?? 0) on target", size: 10, weight: .semibold, color: theme.ink)
+    /// "8/28" large with "on target" beside it or beneath it.
+    private func onTarget(size: CGFloat, unitSize: CGFloat, stacked: Bool) -> some View {
+        let stack = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 4))
+        return stack {
+            figure(micro.map { "\($0.covered)/\($0.total)" } ?? "—", size: size, weight: .bold, color: theme.ink)
                 .layoutPriority(1)
+            line("on target", size: unitSize, weight: .medium, color: theme.muted)
         }
-        .accessibilityElement(children: .combine)
         .privacySensitive()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(micro.map { "\($0.covered) of \($0.total) on target" } ?? "Unavailable")
     }
 
-    /// Orbit small + micro only: mini ring + target + lowest.
-    private var orbitMicroSmall: some View {
+    private func familyName(_ id: String) -> String {
+        switch id {
+        case "vitamin": return "Vitamins"
+        case "mineral": return "Minerals"
+        case "electrolyte": return "Electrolytes"
+        default: return "Nutrients"
+        }
+    }
+
+    /// Today's legend: one row per family, one dash per nutrient.
+    private var familyRows: some View {
+        VStack(spacing: 10) {
+            ForEach(families) { group in
+                VStack(spacing: 4) {
+                    HStack(spacing: 6) {
+                        line(familyName(group.id), size: 12, weight: .medium, color: theme.ink)
+                        Spacer(minLength: 0)
+                        figure("\(group.covered)/\(group.total)", size: 12, weight: .semibold, color: theme.ink)
+                    }
+                    dashes(fill: Double(group.covered) / Double(group.total), color: theme.familyColor(for: group.id), count: group.total)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(familyName(group.id)), \(group.covered) of \(group.total) on target")
+                .privacySensitive()
+            }
+        }
+    }
+
+    // MARK: Small
+
+    /// Calories beside the ring, three macro rows beneath.
+    private var smallBoth: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                progressRing(score: micro, size: 54, weight: 6, typeSize: 20)
-                targetStat(micro, size: 18)
+            HStack(spacing: 8) {
+                kcalHeadline(size: 24, unitSize: 10.5, stacked: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                ring(56)
             }
             Spacer(minLength: 8)
-            lowestRows(3, size: 11, spacing: 6)
+            smallMacros
         }
     }
 
-    // MARK: - Bands style
-
-    /// The score row every medium Bands widget starts with.
-    private var bandsScoreRow: some View {
-        HStack(spacing: 10) {
-            header("Micro score", showsMark: true)
-            figure(micro?.score.map(String.init) ?? "—", size: 24, weight: .bold, color: theme.ink)
-                .privacySensitive()
-            targetInline(micro, size: 12)
-            Spacer(minLength: 0)
-        }
-    }
-
-    /// The middle band: calories, or the score's meter while calories are unknown.
-    @ViewBuilder
-    private var bandsMiddle: some View {
-        if let calories {
-            calorieFigure(calories, size: 22, unitSize: 12)
-        } else {
-            bandsMeter
-        }
-    }
-
-    /// The score's meter across the whole widget.
-    private var bandsMeter: some View {
-        segmentMeter(score: micro?.score, segmentCount: medium ? 51 : 25, height: 16, segmentWidth: medium ? 4 : 3)
-    }
-
-    /// Bands medium + both: micro row on top, calories, then three macro columns along the bottom edge.
-    private var bandsBothMedium: some View {
+    private var smallMacro: some View {
         VStack(alignment: .leading, spacing: 0) {
-            bandsScoreRow
-            Spacer(minLength: 6)
-            bandsMiddle
-            Spacer(minLength: 6)
-            macroColumns(size: 11, barHeight: 6)
+            kcalHeadline(size: 30, unitSize: 11, stacked: true)
+            Spacer(minLength: 8)
+            smallMacros
         }
     }
 
-    /// Bands medium + micro only: top row + lowest nutrients in columns.
-    private var bandsMicroMedium: some View {
+    private var smallMicro: some View {
         VStack(alignment: .leading, spacing: 0) {
-            bandsScoreRow
-            Spacer(minLength: 6)
-            bandsMeter
-            Spacer(minLength: 6)
-            if lowest.isEmpty {
-                nothingLow(size: 12)
-            } else {
-                HStack(spacing: 12) {
-                    ForEach(lowest.prefix(4)) { reading in
-                        VStack(alignment: .leading, spacing: 4) {
-                            line(reading.label, size: 11, weight: .semibold, color: theme.muted)
-                            macroBar(fill: reading.fill, color: theme.clay, height: 6)
-                            figure(reading.value, size: 11, weight: .semibold, color: theme.ink)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityElement(children: .combine)
-                        .privacySensitive()
+            HStack(spacing: 10) {
+                ring(68)
+                onTarget(size: 18, unitSize: 11, stacked: true)
+            }
+            Spacer(minLength: 8)
+            lowestRows(3, size: 11, spacing: 5)
+        }
+    }
+
+    // MARK: Medium
+
+    /// Macros on the left, the ring on the right.
+    private var mediumBoth: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 0) {
+                kcalHeadline(size: 28, unitSize: 12, stacked: false)
+                Spacer(minLength: 8)
+                hairline
+                Spacer(minLength: 8)
+                VStack(spacing: 8) {
+                    ForEach(macros) { macro in
+                        macroRow(macro, size: 12, labelWidth: 46, valueWidth: 70, count: 10)
                     }
+                }
+            }
+            ringColumn(100)
+        }
+    }
+
+    private var mediumMacro: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            kcalHeadline(size: 30, unitSize: 13, stacked: false)
+            Spacer(minLength: 8)
+            hairline
+            Spacer(minLength: 8)
+            VStack(spacing: 10) {
+                ForEach(macros) { macro in
+                    macroRow(macro, size: 13, labelWidth: 52, valueWidth: 84, count: 22)
                 }
             }
         }
     }
 
-    /// Bands medium + macro only: calories above three macro columns.
-    @ViewBuilder
-    private var bandsMacroMedium: some View {
-        if let calories {
+    private var mediumMicro: some View {
+        HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 0) {
-                header("Macros")
-                Spacer(minLength: 6)
-                calorieFigure(calories, size: 26, unitSize: 13)
-                Spacer(minLength: 6)
-                macroColumns(size: 12, barHeight: 8)
+                onTarget(size: 26, unitSize: 12, stacked: false)
+                Spacer(minLength: 8)
+                hairline
+                Spacer(minLength: 8)
+                lowestRows(4, size: 12, spacing: 4, labelWidth: 82, segments: 8)
             }
-        } else {
-            ledgerMacroMedium
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ring(104)
         }
     }
 
-    /// The score row every small Bands widget starts with.
-    private var bandsScoreRowSmall: some View {
-        HStack(spacing: 6) {
-            line("Micro", size: 11, weight: .semibold, color: theme.muted)
-            figure(micro?.score.map(String.init) ?? "—", size: 20, weight: .bold, color: theme.ink)
-                .privacySensitive()
-            targetInline(micro, size: 10)
-        }
-    }
+    // MARK: Large
 
-    /// Bands small + both: inline micro row, calories, compact macros along the bottom edge.
-    private var bandsBothSmall: some View {
+    /// The ring beside the macros, then the nutrients furthest from target.
+    private var largeBoth: some View {
         VStack(alignment: .leading, spacing: 0) {
-            bandsScoreRowSmall
-            Spacer(minLength: 6)
-            bandsMiddle
-            Spacer(minLength: 6)
-            macroRowsCompact()
+            HStack(spacing: 20) {
+                VStack(alignment: .leading, spacing: 10) {
+                    kcalHeadline(size: 34, unitSize: 12, stacked: true)
+                    ForEach(macros) { macro in
+                        macroBlock(macro, size: 12, valueSize: 12, count: 20, gap: 4)
+                    }
+                }
+                ringColumn(120)
+            }
+            Spacer(minLength: 12)
+            hairline
+            Spacer(minLength: 12)
+            VStack(alignment: .leading, spacing: 10) {
+                line("Furthest from target", size: 12, weight: .semibold, color: theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                lowestRows(4, size: 12, spacing: 7, labelWidth: 82, segments: 20)
+            }
         }
     }
 
-    /// Bands small + micro only: inline micro row + lowest nutrients.
-    private var bandsMicroSmall: some View {
+    private var largeMacro: some View {
         VStack(alignment: .leading, spacing: 0) {
-            bandsScoreRowSmall
-            Spacer(minLength: 6)
-            bandsMeter
-            Spacer(minLength: 6)
-            lowestRows(3, size: 11, spacing: 6)
+            kcalHeadline(size: 44, unitSize: 15, stacked: false)
+            if let calories, calories.target != nil {
+                dashes(fill: calories.fill, color: theme.ink, count: 30)
+                    .padding(.top, 12)
+            }
+            Spacer(minLength: 16)
+            hairline
+            ForEach(macros) { macro in
+                Spacer(minLength: 16)
+                macroBlock(macro, size: 15, valueSize: 17, count: 30, gap: 8)
+            }
         }
     }
 
-    // MARK: - Macro-only small (shared across styles)
-
-    private var macroSmall: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            header("Macros")
-            macroRowsStacked()
+    private var largeMicro: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 20) {
+                ring(124)
+                if families.isEmpty {
+                    onTarget(size: 28, unitSize: 13, stacked: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    familyRows
+                }
+            }
+            Spacer(minLength: 16)
+            hairline
+            Spacer(minLength: 16)
+            VStack(spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    line("Furthest from target", size: 13, weight: .semibold, color: theme.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    if let micro {
+                        figure("\(micro.covered)/\(micro.total) on target", size: 11, weight: .medium, color: theme.muted)
+                            .privacySensitive()
+                    }
+                }
+                lowestRows(4, size: 13, spacing: 12, labelWidth: 88, segments: 18)
+            }
         }
     }
 }

@@ -74,6 +74,24 @@ describe("Today widget snapshot", () => {
     }
   });
 
+  it("sends the family split Today's ring draws, so the widget never works one out", () => {
+    const snapshot = buildTodayWidgetSnapshot([entry], getFood, {}, personalTargets, date, 0, updatedAt);
+    const { totals } = computeTotals([entry], getFood);
+    const micros = buildMicronutrientScore(totals, {}, true);
+
+    expect(snapshot.micro.families).toEqual([
+      { id: "vitamin", ...micros.vitamins },
+      { id: "mineral", ...micros.minerals },
+      { id: "electrolyte", ...micros.electrolytes },
+    ]);
+    // The families are the whole ring: nothing is left out or counted twice.
+    expect(snapshot.micro.families.reduce((sum, f) => sum + f.total, 0)).toBe(snapshot.micro.total);
+    expect(snapshot.micro.families.reduce((sum, f) => sum + f.covered, 0)).toBe(snapshot.micro.covered);
+    for (const reading of snapshot.lowest) {
+      expect(reading.group).toBe(micros.segments.find((segment) => segment.id === reading.id)?.group);
+    }
+  });
+
   it("shows only grams without personalized targets, including track-only mode", () => {
     const defaultProfile = buildTodayWidgetSnapshot([entry], getFood, {}, null, date, 0, updatedAt);
     const trackOnly = buildTodayWidgetSnapshot([entry], getFood, { goal: "track-only" }, personalTargets, date, 0, updatedAt);

@@ -20,15 +20,39 @@ struct TodayWidgetSnapshot: Codable {
         return min(1, max(0, value))
     }
 
+    /// Vitamins, minerals or electrolytes: one arc of Today's score ring.
+    struct Family: Codable, Identifiable {
+        /// "vitamin", "mineral" or "electrolyte".
+        let id: String
+        let covered: Int
+        let total: Int
+
+        init(id: String, covered: Int, total: Int) {
+            self.id = id
+            self.covered = covered
+            self.total = total
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            covered = TodayWidgetSnapshot.decodeRoundedInt(from: c, forKey: .covered) ?? 0
+            total = TodayWidgetSnapshot.decodeRoundedInt(from: c, forKey: .total) ?? 0
+        }
+    }
+
     struct Score: Codable {
         let score: Int?
         let covered: Int
         let total: Int
+        /// Empty for snapshots saved by earlier builds: the ring is then one arc.
+        let families: [Family]
 
-        init(score: Int?, covered: Int, total: Int) {
+        init(score: Int?, covered: Int, total: Int, families: [Family] = []) {
             self.score = score
             self.covered = covered
             self.total = total
+            self.families = families
         }
 
         init(from decoder: Decoder) throws {
@@ -36,6 +60,7 @@ struct TodayWidgetSnapshot: Codable {
             score = TodayWidgetSnapshot.decodeRoundedInt(from: c, forKey: .score)
             covered = TodayWidgetSnapshot.decodeRoundedInt(from: c, forKey: .covered) ?? 0
             total = TodayWidgetSnapshot.decodeRoundedInt(from: c, forKey: .total) ?? 0
+            families = (try? c.decodeIfPresent([Family].self, forKey: .families)) ?? []
         }
     }
 
@@ -44,10 +69,13 @@ struct TodayWidgetSnapshot: Codable {
         let label: String
         let value: String
         let fill: Double
+        /// The nutrient's family, for its colour. Nil for snapshots saved by earlier builds.
+        let group: String?
 
-        init(id: String, label: String, value: String, fill: Double) {
+        init(id: String, label: String, value: String, fill: Double, group: String? = nil) {
             self.id = id
             self.label = label
+            self.group = group
             self.value = value
             self.fill = TodayWidgetSnapshot.clampUnit(fill)
         }
@@ -59,6 +87,7 @@ struct TodayWidgetSnapshot: Codable {
             value = try c.decode(String.self, forKey: .value)
             let rawFill = (try? c.decode(Double.self, forKey: .fill)) ?? 0
             fill = TodayWidgetSnapshot.clampUnit(rawFill)
+            group = try? c.decodeIfPresent(String.self, forKey: .group)
         }
     }
 

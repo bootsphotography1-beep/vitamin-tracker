@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { haptic } from "../lib/haptics";
+import { useDismissOverlays } from "../lib/dismissOverlays";
 import { springCss } from "../lib/spring";
 import { Icon, type IconName } from "./ui/Icon";
 import { useReducedMotion } from "./motion/useReducedMotion";
@@ -94,6 +95,7 @@ export function LogMenu({ open, anchor, actions, onClose, onToggle, onSettled }:
   const settledRef = useRef(onSettled);
   settledRef.current = onSettled;
   phaseRef.current = phase;
+  useDismissOverlays(open, () => onClose("dismiss"));
 
   const measure = useCallback(() => {
     if (!anchor) return;
