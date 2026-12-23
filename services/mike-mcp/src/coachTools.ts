@@ -12,7 +12,7 @@ const MAX_NUTRITION_DAYS = 92;
 const MAX_WORKOUT_DAYS = 366;
 /** About six years of training five times a week. */
 const MAX_SESSIONS = 1500;
-const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const;
 
 const shift = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 

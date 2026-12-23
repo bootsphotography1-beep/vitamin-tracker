@@ -17,6 +17,9 @@ export interface Env {
    *  Turn one on only once Supabase can serve it: Apple needs web Sign in with Apple (a Services ID and secret);
    *  email needs custom SMTP and a code ({{ .Token }}) in the magic-link template. */
   SIGNIN_METHODS?: string;
+  /** The domain-verification token OpenAI's plugin portal shows when this server is submitted. Served as it is at
+   *  /.well-known/openai-apps-challenge; unset, that address is a 404. Not a secret. */
+  OPENAI_APPS_CHALLENGE?: string;
   // secrets
   SUPABASE_ANON_KEY: string;
   /** 32 random bytes, base64. Encrypts the stored Supabase refresh tokens (AES-GCM). */

@@ -8,6 +8,10 @@
     "source": "github"
   },
   "version": "0.1.0",
+  "websiteUrl": "https://mike-mcp.bootsphotography1.workers.dev/",
+  "icons": [
+    { "src": "https://mike-mcp.bootsphotography1.workers.dev/icon-512.png", "mimeType": "image/png", "sizes": ["512x512"] }
+  ],
   "remotes": [
     {
       "type": "streamable-http",

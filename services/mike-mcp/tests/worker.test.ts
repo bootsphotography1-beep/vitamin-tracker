@@ -1,6 +1,8 @@
 import { env, exports } from "cloudflare:workers";
+import { createExecutionContext } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
+import worker from "../src/index";
 import { SupabaseMock } from "./support/supabase-mock";
 import wranglerRaw from "../wrangler.jsonc?raw";
 
@@ -52,6 +54,25 @@ describe("OAuth discovery", () => {
     const res = await get("/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     expect(res.status).toBe(401);
     expect(res.headers.get("www-authenticate")).toMatch(/Bearer/i);
+  });
+
+  it("answers OpenAI's domain check only when a token is configured", async () => {
+    expect((await get("/.well-known/openai-apps-challenge")).status).toBe(404);
+    const url = `${BASE}/.well-known/openai-apps-challenge`;
+    const res = await worker.fetch(new Request(url), { ...(env as unknown as Env), OPENAI_APPS_CHALLENGE: "token-123" }, createExecutionContext());
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/plain");
+    expect(await res.text()).toBe("token-123");
+  });
+
+  it("answers a browser preflight and HEAD on /mcp with the same discovery challenge, never a 403", async () => {
+    const preflight = await get("/mcp", { method: "OPTIONS", headers: { origin: "https://chatgpt.com", "access-control-request-method": "POST" } });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe("https://chatgpt.com");
+    expect(preflight.headers.get("access-control-expose-headers")).toContain("WWW-Authenticate");
+    const head = await get("/mcp", { method: "HEAD" });
+    expect(head.status).toBe(401);
+    expect(head.headers.get("www-authenticate")).toContain(`resource_metadata="${BASE}/.well-known/oauth-protected-resource/mcp"`);
   });
 
   it("points the retired /sse address at /mcp", async () => {

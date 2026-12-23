@@ -46,6 +46,9 @@ const defaultHandler = {
       if (provider && request.method === "GET") return await handleProviderStart(request, env, provider[1]);
       if (path === "/callback" && request.method === "GET") return await handleCallback(request, env);
       if (path === "/api/grants" || path.startsWith("/api/grants/")) return await handleGrantsApi(request, env);
+      if (path === "/.well-known/openai-apps-challenge" && env.OPENAI_APPS_CHALLENGE) {
+        return new Response(env.OPENAI_APPS_CHALLENGE, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+      }
       if (path === "/health") {
         return Response.json({ name: "Mike Agent Connector", mcp: `${baseUrl(env, request)}/mcp`, status: "ok" });
       }

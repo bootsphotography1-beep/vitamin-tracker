@@ -88,7 +88,15 @@ describe("OAuth sign-in, consent and a real MCP session", () => {
     const { client, connect: open } = mcp(token.access_token);
     await open();
     expect(client.getInstructions()).toMatch(/search_foods/);
-    expect((await client.listTools()).tools.map((t) => t.name)).toContain("log_meal");
+    // what a client shows for the connector: a name and an icon it can fetch
+    expect(client.getServerVersion()).toMatchObject({ name: "mike", title: "Mike", websiteUrl: `${BASE}/` });
+    expect(client.getServerVersion()?.icons?.[0]).toEqual({ src: `${BASE}/icon-512.png`, mimeType: "image/png", sizes: ["512x512"] });
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name)).toContain("log_meal");
+    // OpenAI's review asks for all three hints, spelled out, on every tool
+    for (const tool of tools) {
+      for (const hint of ["readOnlyHint", "destructiveHint", "openWorldHint"] as const) expect(typeof tool.annotations?.[hint], `${tool.name}.${hint}`).toBe("boolean");
+    }
 
     const found = (await client.callTool({ name: "search_foods", arguments: { query: "banana", limit: 2 } })) as unknown as { structuredContent: { foods: { id: string }[] } };
     expect(found.structuredContent.foods[0].id).toBe("usda-173944");

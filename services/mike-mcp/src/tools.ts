@@ -156,7 +156,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
         query: z.string().trim().min(1).max(100).describe('Food name, e.g. "salmon fillet baked" or "oatmeal cooked".'),
         limit: z.number().int().min(1).max(20).default(5).describe("How many matches to return (default 5)."),
       },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async ({ query, limit }) => {
       const denied = needScope(ctx, "diary:read");
@@ -258,7 +258,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
         timezone: z.string().max(64).optional().describe("IANA time zone. Defaults to the one on the person's diary."),
         include_micros: z.boolean().optional().describe("Also return the day's amount, target and percent for all 28 vitamins and minerals."),
       },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async (input) => {
       const denied = needScope(ctx, "diary:read");
@@ -306,7 +306,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
       title: "The person's nutrition targets",
       description: "The person's daily calorie, macro and 28 vitamin and mineral targets. Call at most once per conversation. If no profile is synced, general FDA Daily Values are returned and the response says so.",
       inputSchema: {},
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async () => {
       const denied = needScope(ctx, "diary:read");
@@ -400,7 +400,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
       description:
         "Read the ONE workout summary the person explicitly chose to share with this connection. It is not their diary, their full training history (use list_workouts for that) or anything an agent queued for review. If they have not shared one, summary is null. Call it only when the person asks about the workout summary they shared.",
       inputSchema: {},
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async () => {
       const denied = needScope(ctx, "workout:read");

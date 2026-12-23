@@ -306,7 +306,8 @@ describe("Connect your AI: hidden until VITE_AGENT_MCP_URL is set", () => {
 
     const steps = (id: string) => host.querySelector<HTMLElement>(`[data-testid="fm-connect-agent-steps-${id}"]`)!;
     expect(steps("claude").textContent).toContain("Choose Add custom connector and paste your Mike link");
-    expect(steps("chatgpt").textContent).toContain("Developer mode");
+    expect(steps("chatgpt").textContent).toContain("Add custom MCP server");
+    expect(steps("chatgpt").textContent).not.toContain("Developer mode");
     expect(steps("grok").textContent).toContain("grok.com/connectors");
     expect(steps("other").textContent).toContain("Add a remote MCP server");
     for (const id of ["claude", "chatgpt", "grok", "other"]) expect(steps(id).querySelectorAll("li")).toHaveLength(4);

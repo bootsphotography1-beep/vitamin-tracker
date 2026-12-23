@@ -49,8 +49,8 @@ const APPS: ReadonlyArray<{ id: string; name: string; steps: readonly string[] }
     id: "chatgpt",
     name: "ChatGPT",
     steps: [
-      msg("On chatgpt.com, open Settings, Apps, Advanced settings and turn on Developer mode (not on every plan)"),
-      msg("Choose Create app and paste your Mike link"),
+      msg("On chatgpt.com in a web browser, open Plugins, choose + and then Add custom MCP server (not on every plan)"),
+      msg("Name it Mike, paste your Mike link and choose Create as a plugin"),
       ...PASTE_AND_SIGN_IN,
     ],
   },

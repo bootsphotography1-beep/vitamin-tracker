@@ -5,7 +5,7 @@ import { registerMikeTools } from "./tools";
 
 /** One Durable Object per MCP session. Auth props come from the OAuth grant (`ctx.props`). */
 export class MikeMcpAgent extends McpAgent<Env, unknown, GrantProps> {
-  server = createMikeServer();
+  server = createMikeServer(this.env.PUBLIC_BASE_URL);
 
   async init(): Promise<void> {
     const props = this.props;
