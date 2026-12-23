@@ -113,7 +113,7 @@
 /* Holds the figures' space while they mount after the tab switch (122:250 each, 40% wide). */
 .tr-mmap-figures-pending { aspect-ratio: 8 / 7; }
 
-.tr .tr-mmap :is(.tr-pilltabs-thumb, .tr-pilltabs-ink, .tr-pilltabs button) { transition-timing-function: var(--mm-curve); }
+.tr .tr-mmap :is(.tr-pilltabs-thumb, .tr-pilltabs button) { transition-timing-function: var(--mm-curve); }
 .tr .tr-mmap .tr-mmap-muscle[data-muscle] {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;

@@ -89,7 +89,6 @@
 .tr .tr-lifts-detail .tr-pilltabs { align-self: stretch; margin: 0 -8px; background: var(--hd-well, var(--tr-field)); }
 /* Five numbers to pick from: set a size down so they all show on a phone. */
 :is(.tr .tr-lifts-detail, .tr.tr-lift-page) .tr-pilltabs:not([data-testid=lift-trend-range]) > button { padding: 0 9px; font-size: 13px; }
-:is(.tr .tr-lifts-detail, .tr.tr-lift-page) .tr-pilltabs:not([data-testid=lift-trend-range]) .tr-pilltabs-ink > i { font-size: 13px; }
 .tr-lift-growth { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .tr-lift-growth[data-tall] { min-height: 276px; }
 .tr-lift-growth > .tr-trend-note { margin: auto 0; text-align: center; }

@@ -247,6 +247,7 @@
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-pilltabs {
     background: var(--hd-well);
     box-shadow: var(--hd-well-edge);
+    --pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -4px 8px -5px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(0, 0, 0, 0.35);
   }
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-set label,
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-set > input,
@@ -265,8 +266,6 @@
   }
 
   /* Selected segment: warm off-white pill, dark text. */
-  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr-pilltabs-thumb { background: var(--hd-pill-on); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) inset, 0 4px 12px rgba(0, 0, 0, 0.35); }
-  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-pilltabs > button[aria-pressed="true"] { color: var(--hd-pill-on-ink); }
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr :is(.tr-primary, .tr-today-start) { background: var(--hd-pill-on); color: var(--hd-pill-on-ink); }
 
   /* ---------- 6 · tab bar and + ---------- */
@@ -365,7 +364,6 @@
   }
 
   /* Pills: the warm off-white, a hair translucent, with a bright top edge and a soft lower shade. */
-  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr-pilltabs-thumb,
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .phone-bottom .ms-dock .ms-dock-pill {
     background-color: var(--hd-glass-pill);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -4px 8px -5px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(0, 0, 0, 0.35);
@@ -387,7 +385,6 @@
     :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-card:not(.tr-focus),
     :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr.tr-card,
     :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mike-today .mike-today-hero.is-bento .mike-bento-score.is-glance { background-color: var(--hd-card); }
-    :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr-pilltabs-thumb,
     :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .phone-bottom .ms-dock .ms-dock-pill { background-color: var(--hd-pill-on); }
   }
 
@@ -634,6 +631,7 @@
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-pilltabs {
   background: var(--hd-well);
   box-shadow: var(--hd-well-edge);
+  --pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -4px 8px -5px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-set label,
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-set > input,
@@ -652,8 +650,6 @@
 }
 
 /* Selected segment: warm off-white pill, dark text. */
-:root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr-pilltabs-thumb { background: var(--hd-pill-on); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) inset, 0 4px 12px rgba(0, 0, 0, 0.35); }
-:root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-pilltabs > button[aria-pressed="true"] { color: var(--hd-pill-on-ink); }
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr :is(.tr-primary, .tr-today-start) { background: var(--hd-pill-on); color: var(--hd-pill-on-ink); }
 
 /* ---------- 6 · tab bar and + ---------- */
@@ -752,7 +748,6 @@
 }
 
 /* Pills: the warm off-white, a hair translucent, with a bright top edge and a soft lower shade. */
-:root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr-pilltabs-thumb,
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .phone-bottom .ms-dock .ms-dock-pill {
   background-color: var(--hd-glass-pill);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -4px 8px -5px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(0, 0, 0, 0.35);
@@ -774,7 +769,6 @@
   :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-card:not(.tr-focus),
   :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr.tr-card,
   :root:root:root[data-skin="bone-mono"][data-theme="dark"] .mike-today .mike-today-hero.is-bento .mike-bento-score.is-glance { background-color: var(--hd-card); }
-  :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr-pilltabs-thumb,
   :root:root:root[data-skin="bone-mono"][data-theme="dark"] .phone-bottom .ms-dock .ms-dock-pill { background-color: var(--hd-pill-on); }
 }
 

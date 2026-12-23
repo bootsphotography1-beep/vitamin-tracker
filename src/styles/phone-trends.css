@@ -146,7 +146,7 @@
 .tt-overlay .trends-range.trends-range { display: block; margin: 0; min-width: 0; }
 .tt-overlay .trends-range .tr-pilltabs { margin: 0; background: var(--hd-well, var(--mike-sunken)); }
 .tt-overlay .trends-range .tr-pilltabs > button { flex: 1 1 0; min-width: 0; }
-.tt-overlay .trends-range .tr-pilltabs :is(.tr-pilltabs-thumb, .tr-pilltabs-ink, button) {
+.tt-overlay .trends-range .tr-pilltabs :is(.tr-pilltabs-thumb, button) {
   transition-duration: 320ms;
   transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
 }
@@ -183,7 +183,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .phone-shell .trends-connect, .tt-overlay .trends-action { transition: none; }
-  .tt-overlay .trends-range .tr-pilltabs :is(.tr-pilltabs-thumb, .tr-pilltabs-ink, button) { transition-duration: 0ms; }
+  .tt-overlay .trends-range .tr-pilltabs :is(.tr-pilltabs-thumb, button) { transition-duration: 0ms; }
 }
 
 /* ---- Trends: v9.1 green (light) and lime (dark) instead of teal ----

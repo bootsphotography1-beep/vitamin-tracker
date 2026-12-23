@@ -39,8 +39,7 @@
 .tr-graph { margin-top: 12px; }
 .tr .tr-graph .tr-pilltabs { margin: 0; background: var(--tr-field); }
 .tr .tr-graph .tr-pilltabs > button { padding: 0 6px; font-size: 13px; }
-.tr .tr-graph .tr-pilltabs-ink > i { font-size: 13px; }
-.tr .tr-graph :is(.tr-pilltabs-thumb, .tr-pilltabs-ink, .tr-pilltabs button) { transition-duration: 320ms; transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+.tr .tr-graph :is(.tr-pilltabs-thumb, .tr-pilltabs button) { transition-duration: 320ms; transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
 .tr-graph-readout { margin-top: 14px; }
 .tr-graph-readout-in { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; }
 .tr-graph-date { font-size: 15px; font-weight: 600; }
