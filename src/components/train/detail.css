@@ -15,23 +15,17 @@
 .tr-ex-demo-card { margin-top: 14px; padding: 14px; border-radius: 24px; animation: tr-ex-in 240ms var(--tr-ease) both; }
 /* A short, wide stage (frame 17) with the 4:3 animation centred in it; no hairline on dark. */
 .tr-ex-media {
-  display: flex; justify-content: center;
+  position: relative; display: flex; justify-content: center; align-items: stretch; width: 100%; padding: 0;
   background:var(--tr-media); border-radius: 18px; aspect-ratio: 16 / 9; overflow: hidden;
   box-shadow: inset 0 0 0 1px light-dark(rgba(16,17,19,.05), transparent);
 }
-.tr-ex-strip { height: 100%; aspect-ratio: 4 / 3; background-repeat: no-repeat; }
+.tr button.tr-ex-media:active { scale: .99; }
+.tr-ex-strip { display: block; height: 100%; aspect-ratio: 4 / 3; background-repeat: no-repeat; }
+/* Shown only while the loop rests: the cue that a tap plays it. */
+.tr-ex-paused { position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--tr-field); color: var(--tr-ink); box-shadow: 0 1px 6px rgba(0,0,0,.14); opacity: 0; transform: scale(.85); pointer-events: none; transition: opacity 220ms cubic-bezier(0.65, 0, 0.35, 1), transform 220ms cubic-bezier(0.65, 0, 0.35, 1); }
+.tr-ex-media[data-playing="false"] .tr-ex-paused { opacity: 1; transform: none; }
 @keyframes tr-ex-strip { from { background-position-x: 0%; } to { background-position-x: 100%; } }
 .tr-ex-media-empty { display: grid; place-items: center; color: var(--tr-muted); font: 700 34px/1 Inter, sans-serif; }
-.tr-ex-controls { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
-.tr-ex-scrub { flex: 1; min-width: 0; height: 32px; display: flex; align-items: center; cursor: pointer; touch-action: none; border-radius: 8px; }
-.tr-ex-scrub:active { scale: none; }
-.tr-ex-scrub:focus-visible { outline: 2px solid var(--tr-green); outline-offset: 2px; }
-.tr-ex-track { position: relative; display: block; width: 100%; height: 4px; border-radius: 3px; background: var(--tr-line); }
-.tr-ex-fill { display: block; height: 100%; border-radius: 3px; background: var(--tr-green); transform-origin: left center; }
-.tr-ex-knob { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: var(--tr-green); transform: translate(-50%, -50%); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
-.tr-ex-time { flex: none; font-size: 13px; font-weight: 500; color: var(--tr-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tr-ex-play { flex: none; width: 36px; height: 36px; min-height: 36px; border-radius: 50%; background: var(--tr-field); color: var(--tr-ink); box-shadow: 0 1px 6px rgba(0,0,0,.08), inset 0 0 0 1px light-dark(rgba(16,17,19,.05), rgba(255,255,255,.06)); }
-.tr-ex-play:active { scale: .94; }
 
 .tr-ex-card { margin-top: 12px; padding: 18px; border-radius: 24px; }
 .tr-ex-card h2 { font-size: 17px; font-weight: 650; line-height: 1.25; }
@@ -41,12 +35,36 @@
 .tr-ex-step-text { flex: 1; min-width: 0; font-size: 15px; font-weight: 450; line-height: 1.45; color: var(--tr-ink); }
 @keyframes tr-ex-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-.tr-ex-previous { margin-top: 6px; }
-.tr-ex-session { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 9px 0; }
-.tr-ex-session-left { display: flex; flex-direction: column; min-width: 0; }
-.tr-ex-session-date { font-size: 15px; font-weight: 600; line-height: 1.35; }
-.tr-ex-session-meta { margin-top: 1px; font-size: 13px; font-weight: 450; line-height: 1.4; color: var(--tr-muted); }
-.tr-ex-session-sets { flex: none; text-align: right; font-size: 15px; font-weight: 500; line-height: 1.4; font-variant-numeric: tabular-nums; }
+/* Previous sessions: metric switch, readout for the picked session, dot graph. */
+.tr-graph { margin-top: 12px; }
+.tr .tr-graph .tr-pilltabs { margin: 0; background: var(--tr-field); }
+.tr .tr-graph .tr-pilltabs > button { padding: 0 6px; font-size: 13px; }
+.tr .tr-graph :is(.tr-pilltabs-thumb, .tr-pilltabs button) { transition-duration: 320ms; transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+.tr-graph-readout { margin-top: 14px; }
+.tr-graph-readout-in { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; }
+.tr-graph-date { font-size: 15px; font-weight: 600; }
+.tr-graph-meta { font-size: 13px; font-weight: 450; color: var(--tr-muted); }
+.tr-graph-value { display: block; margin-top: 2px; font-size: 28px; font-weight: 750; line-height: 1.2; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.tr-graph-sets { display: grid; margin-top: 2px; font-size: 14px; font-weight: 500; line-height: 1.4; color: var(--tr-muted); font-variant-numeric: tabular-nums; }
+.tr-graph-sets > span { grid-area: 1 / 1; min-width: 0; }
+.tr-graph-sizer::before { content: attr(data-text); visibility: hidden; }
+.tr-graph-readout-in, .tr-graph-value, .tr-graph-sets-now, .tr-graph-axis { animation: tr-graph-in 320ms cubic-bezier(0.65, 0, 0.35, 1) both; }
+@keyframes tr-graph-in { from { opacity: 0; } to { opacity: 1; } }
+.tr-graph-plot { margin-top: 8px; }
+.tr-graph-plot svg { display: block; overflow: visible; touch-action: pan-y; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.tr-graph-grid { stroke: var(--tr-line); stroke-width: 1; }
+.tr-graph-plot text { fill: var(--tr-muted); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.tr-graph-mark { transition: opacity 320ms cubic-bezier(0.65, 0, 0.35, 1); }
+.tr-graph-mark[data-hidden="true"] { opacity: 0; }
+.tr-graph-guide { stroke: var(--tr-green); stroke-width: 1; opacity: .45; }
+.tr-graph-halo { fill: var(--tr-green); opacity: .2; }
+.tr-graph-line { fill: none; stroke: var(--tr-green); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
+.tr-graph-dot { outline: none; transition: opacity 320ms cubic-bezier(0.65, 0, 0.35, 1); animation: tr-graph-in 320ms cubic-bezier(0.65, 0, 0.35, 1) backwards; }
+.tr-graph-dot[data-empty="true"] { opacity: 0; pointer-events: none; }
+.tr-graph-point { fill: var(--tr-green); stroke: var(--tr-card); stroke-width: 2; transition: r 200ms cubic-bezier(0.65, 0, 0.35, 1); }
+.tr-graph-ring { fill: transparent; stroke: transparent; stroke-width: 2; }
+.tr-graph-dot:focus-visible .tr-graph-ring { stroke: var(--tr-green); }
+.tr-graph-caption { margin-top: 6px; text-align: right; font-size: 12px; color: var(--tr-muted); }
 .tr-ex-empty { margin-top: 12px; text-align: center; font-size: 14px; font-weight: 450; line-height: 1.5; color: var(--tr-muted); }
 .tr-ex-card .tr-ex-empty { margin-inline: auto; max-width: 320px; }
 .tr-ex-footer { display: block; margin-top: 14px; padding: 0; min-height: 44px; justify-content: flex-start; text-align: left; font-size: 13px; font-weight: 450; color: var(--tr-muted); }
@@ -104,6 +122,10 @@ button.tr-ex-footer:active { scale: .975; }
 @media (prefers-reduced-motion: reduce) {
   .tr-ex-demo-card, .tr-ex-step { animation: tr-fade 160ms linear both !important; transform: none !important; }
   .tr-detail-page { animation: tr-fade 160ms linear both !important; }
+  /* app.css and train.css stop every animation here; a tap on the demo is an explicit ask to play it. */
+  .tr .tr-ex-strip { animation: tr-ex-strip var(--tr-ex-ms) steps(var(--tr-ex-frames), jump-none) infinite paused !important; }
+  .tr .tr-ex-strip[data-playing="true"] { animation-play-state: running !important; }
+  .tr-ex-paused, .tr-graph-mark, .tr-graph-dot, .tr-graph-point { transition: none; }
   .tr-tset-seg-thumb { transition: none; }
   .tr-tset-thumb { transition: none; }
   .tr-tset-seg button { transition: color 160ms linear; }

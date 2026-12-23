@@ -41,6 +41,37 @@ function seed(overrides: Partial<Training>): Training {
   return training;
 }
 
+const dots = (host: HTMLElement) => Array.from(host.querySelectorAll<SVGGElement>(".tr-graph-dot"));
+const readout = (host: HTMLElement) => {
+  const box = host.querySelector(".tr-graph-readout")!;
+  return box.textContent ?? "";
+};
+const click = (el: Element) => act(() => { el.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+const metricButton = (host: HTMLElement, label: string) =>
+  Array.from(host.querySelectorAll<HTMLButtonElement>("[data-testid=session-metric] button")).find(b => b.textContent === label);
+const key = (el: Element, name: string) => act(() => { el.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })); });
+const pointer = (el: Element, type: string, init: PointerEventInit) =>
+  act(() => { el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, ...init })); });
+
+/** Matches reduced motion, so the graph's values land at once. */
+function reduceMotion() {
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({
+    matches: query.includes("reduced-motion"), media: query, onchange: null,
+    addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {},
+    dispatchEvent: () => false,
+  }) as MediaQueryList);
+}
+
+function threeSessions() {
+  seed({ sessions: [
+    session("a", "2026-12-01", "2026-12-01T18:00:00.000Z", [{ amount: 20, unit: "kg" }]),
+    session("b", "2026-12-05", "2026-12-05T18:00:00.000Z", [{ amount: 40, unit: "kg" }, { amount: 40, unit: "kg" }]),
+    session("c", "2026-12-11", "2026-12-11T18:00:00.000Z", [{ amount: 30, unit: "kg" }]),
+  ] });
+}
+
+const detail = () => renderPage(createElement(ExerciseDetail, { exerciseId: "incline-dumbbell-press" }));
+
 function renderPage(node: React.ReactNode, route: TrainRoute = { name: "home" }) {
   const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
   const prev = env.IS_REACT_ACT_ENVIRONMENT;
@@ -69,9 +100,9 @@ function renderPage(node: React.ReactNode, route: TrainRoute = { name: "home" })
 
 describe("Train exercise detail, settings and acknowledgements", () => {
   beforeEach(() => { localStorage.clear(); });
-  afterEach(() => { document.body.innerHTML = ""; localStorage.clear(); });
+  afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ""; localStorage.clear(); });
 
-  it("shows previous sessions newest first, hides deleted ones, and converts lb sets with approx + logged-in note", () => {
+  it("graphs previous sessions oldest first, hides deleted ones, and converts lb sets with approx + logged-in note", () => {
     const newer = session("s-new", "2026-12-11", "2026-12-11T18:00:00.000Z", [
       { amount: 30, unit: "kg" }, { amount: 30, unit: "kg" }, { amount: 28, unit: "kg" },
     ]);
@@ -85,17 +116,19 @@ describe("Train exercise detail, settings and acknowledgements", () => {
 
     const view = renderPage(createElement(ExerciseDetail, { exerciseId: "incline-dumbbell-press" }));
     try {
-      const text = view.host.textContent ?? "";
-      expect(text).toContain("Incline dumbbell press");
-      expect(text).toContain("30 kg × 10, 30 × 10, 28 × 10");
-      expect(text.indexOf("Dec 11")).toBeGreaterThan(-1);
-      expect(text.indexOf("Dec 11")).toBeLessThan(text.indexOf("Dec 7"));
-      expect(text).not.toContain("99");
-      expect(text).not.toContain("Dec 14");
-      expect(text).toContain("≈");
-      expect(text).toContain("logged in lbs");
-      expect(text).not.toMatch(/Last time/i);
-      expect(text).not.toMatch(/this iPhone|this device|on this device/i);
+      expect(view.host.textContent).toContain("Incline dumbbell press");
+      // The newest session is picked on arrival; the dots run oldest to newest.
+      expect(readout(view.host)).toContain("Dec 11");
+      expect(readout(view.host)).toContain("30 kg × 10, 30 × 10, 28 × 10");
+      expect(dots(view.host).map(d => d.getAttribute("aria-label")!.slice(0, 11))).toEqual(["Mon, Dec 7:", "Fri, Dec 11"]);
+      click(dots(view.host)[0]!);
+      expect(readout(view.host)).toContain("≈");
+      expect(readout(view.host)).toContain("logged in lbs");
+      const all = view.host.innerHTML;
+      expect(all).not.toContain("99 kg");
+      expect(all).not.toContain("Dec 14");
+      expect(all).not.toMatch(/Last time/i);
+      expect(all).not.toMatch(/this iPhone|this device|on this device/i);
 
       const media = EXERCISE_MEDIA["incline-dumbbell-press"]!;
       const strip = view.host.querySelector<HTMLElement>(".tr-ex-strip");
@@ -103,6 +136,124 @@ describe("Train exercise detail, settings and acknowledgements", () => {
       expect(strip!.style.backgroundSize).toBe(`${media.frames * 100}% 100%`);
       expect(strip!.style.animation).toContain(`steps(${media.frames}, jump-none)`);
       expect(view.host.querySelector(".tr-ex-media")).toBeTruthy();
+    } finally { view.unmount(); }
+  });
+
+  it("has no time bar under the demo; a tap on the animation pauses and plays it", () => {
+    seed({ sessions: [] });
+    const view = detail();
+    try {
+      expect(view.host.querySelector("[role=slider], .tr-ex-scrub, .tr-ex-controls, .tr-ex-time")).toBeNull();
+      expect(view.host.textContent).not.toMatch(/\d \/ \d+\.\d+ s/);
+      const media = view.host.querySelector<HTMLButtonElement>("button.tr-ex-media")!;
+      const strip = view.host.querySelector<HTMLElement>(".tr-ex-strip")!;
+      expect(strip.style.animationPlayState).toBe("running");
+      expect(media.getAttribute("aria-label")).toBe("Pause demo");
+      click(media);
+      expect(strip.style.animationPlayState).toBe("paused");
+      expect(media.getAttribute("aria-label")).toBe("Play demo");
+      click(media);
+      expect(strip.style.animationPlayState).toBe("running");
+    } finally { view.unmount(); }
+  });
+
+  it("rests the demo under Reduce Motion until it is tapped", () => {
+    reduceMotion();
+    seed({ sessions: [] });
+    const view = detail();
+    try {
+      const strip = view.host.querySelector<HTMLElement>(".tr-ex-strip")!;
+      expect(strip.dataset.playing).toBe("false");
+      click(view.host.querySelector("button.tr-ex-media")!);
+      expect(strip.dataset.playing).toBe("true");
+      // The app-wide reduced-motion rule kills animations, so the tap needs its own override.
+      const css = readFileSync(process.cwd() + "/src/components/train/detail.css", "utf8");
+      expect(css).toContain('.tr .tr-ex-strip[data-playing="true"] { animation-play-state: running !important; }');
+    } finally { view.unmount(); }
+  });
+
+  it("draws one dot per session and a metric switch moves them and the value", () => {
+    reduceMotion();
+    threeSessions();
+    const view = detail();
+    try {
+      expect(dots(view.host)).toHaveLength(3);
+      expect(view.host.querySelector(".tr-graph-line")).toBeTruthy();
+      const heights = () => dots(view.host).map(d => Number(d.querySelector(".tr-graph-point")!.getAttribute("cy")));
+      const value = () => view.host.querySelector(".tr-graph-value")!.textContent;
+      expect(value()).toBe("300 kg");
+      const volume = heights();
+      expect(volume[1]).toBeLessThan(volume[0]!);
+      for (const [label, expected] of [["Top weight", "30 kg"], ["Est. 1RM", "40 kg"], ["Sets", "1 set"], ["Reps", "10 reps"]]) {
+        click(metricButton(view.host, label!)!);
+        expect(metricButton(view.host, label!)!.getAttribute("aria-pressed")).toBe("true");
+        expect(value()).toBe(expected);
+      }
+      expect(heights()).not.toEqual(volume);
+    } finally { view.unmount(); }
+  });
+
+  it("reads out the picked session from a tap, a drag or the arrow keys", () => {
+    reduceMotion();
+    threeSessions();
+    const view = detail();
+    try {
+      const svg = view.host.querySelector(".tr-graph-plot svg")!;
+      const x = (i: number) => Number(dots(view.host)[i]!.querySelector(".tr-graph-point")!.getAttribute("cx"));
+      expect(view.host.querySelector(".tr-graph-readout")!.getAttribute("aria-live")).toBe("polite");
+
+      pointer(svg, "pointerdown", { pointerType: "touch", clientX: x(0) + 3, clientY: 50 });
+      pointer(svg, "pointerup", { pointerType: "touch", clientX: x(0) + 3, clientY: 50 });
+      expect(readout(view.host)).toContain("Dec 1");
+      expect(readout(view.host)).toContain("20 kg × 10");
+      expect(Number(view.host.querySelector(".tr-graph-halo")!.getAttribute("cx"))).toBeCloseTo(x(0));
+
+      // A vertical swipe is a scroll: it leaves the pick alone.
+      pointer(svg, "pointerdown", { pointerType: "touch", clientX: x(2), clientY: 50 });
+      pointer(svg, "pointermove", { pointerType: "touch", clientX: x(2), clientY: 90 });
+      pointer(svg, "pointercancel", { pointerType: "touch" });
+      expect(readout(view.host)).toContain("20 kg × 10");
+
+      pointer(svg, "pointerdown", { pointerType: "touch", clientX: x(0), clientY: 50 });
+      pointer(svg, "pointermove", { pointerType: "touch", clientX: x(1), clientY: 52 });
+      expect(readout(view.host)).toContain("40 kg × 10, 40 × 10");
+      pointer(svg, "pointerup", { pointerType: "touch", clientX: x(1), clientY: 52 });
+
+      expect(dots(view.host).map(d => d.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
+      key(dots(view.host)[1]!, "ArrowRight");
+      expect(readout(view.host)).toContain("Dec 11");
+      expect(document.activeElement).toBe(dots(view.host)[2]);
+      key(dots(view.host)[2]!, "Home");
+      expect(readout(view.host)).toContain("Dec 1");
+    } finally { view.unmount(); }
+  });
+
+  it("centres a single session with no line", () => {
+    seed({ sessions: [session("a", "2026-12-01", "2026-12-01T18:00:00.000Z", [{ amount: 20, unit: "kg" }])] });
+    const view = detail();
+    try {
+      expect(dots(view.host)).toHaveLength(1);
+      expect(view.host.querySelector(".tr-graph-line")).toBeNull();
+      // Default width 320: the plot runs 44..308.
+      expect(dots(view.host)[0]!.querySelector(".tr-graph-point")!.getAttribute("cx")).toBe("176");
+    } finally { view.unmount(); }
+  });
+
+  it("offers only sets and reps for bodyweight work, and caps a long history", () => {
+    const sessions = Array.from({ length: 20 }, (_, i) => {
+      const day = "2026-11-" + String(i + 1).padStart(2, "0");
+      const s = session("p" + i, day, day + "T18:00:00.000Z", [{ amount: 1, unit: "kg" }]);
+      s.exercises[0]!.exerciseId = "push-up";
+      s.exercises[0]!.sets[0]!.load = null;
+      return s;
+    });
+    seed({ sessions });
+    const view = renderPage(createElement(ExerciseDetail, { exerciseId: "push-up" }));
+    try {
+      const labels = Array.from(view.host.querySelectorAll("[data-testid=session-metric] button")).map(b => b.textContent);
+      expect(labels).toEqual(["Sets", "Reps"]);
+      expect(dots(view.host)).toHaveLength(16);
+      expect(view.host.textContent).toContain("Last 16 sessions");
     } finally { view.unmount(); }
   });
 
@@ -121,6 +272,7 @@ describe("Train exercise detail, settings and acknowledgements", () => {
       expect(view.host.textContent).toContain(
         "No previous sessions yet",
       );
+      expect(view.host.querySelector(".tr-graph")).toBeNull();
     } finally { view.unmount(); }
   });
 
