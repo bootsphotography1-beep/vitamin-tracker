@@ -1,6 +1,7 @@
 import { useId, type PointerEvent } from "react";
 import { haptic } from "../../lib/haptics";
 import "./stockLine.css";
+import { chartScrubProps } from "../motion/chartScrub";
 
 /**
  * The one line every Trends card draws: a clean curve with a soft fill under it and a dot on the latest value,
@@ -68,8 +69,13 @@ export function StockLine({ points, color = "var(--mike-accent)", label, picked 
     points.forEach((p, i) => { if (Math.abs(p.x - x) < Math.abs(points[near].x - x)) near = i; });
     if (near !== picked) { haptic("selection"); onPick(near); }
   };
+  // Held, so a finger that leaves the line keeps reading it.
+  const start = (e: PointerEvent<HTMLSpanElement>) => {
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* optional */ }
+    pick(e);
+  };
   return <span className="sl" role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}
-    data-live={onPick ? "true" : undefined} onPointerDown={onPick ? pick : undefined} onPointerMove={onPick ? pick : undefined} style={{ color }}>
+    data-live={onPick ? "true" : undefined} {...chartScrubProps(!!onPick, onPick ? { onPointerDown: start } : {})} onPointerMove={onPick ? pick : undefined} style={{ color }}>
     <svg key={drawKey} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
       <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stopColor="currentColor" stopOpacity=".26"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></linearGradient></defs>

@@ -42,6 +42,7 @@ import { TrendTile, TrendTileLink } from "./trends/TrendTile";
 import { ChartsDetailShell } from "./ChartsDetailPages";
 import { Icon } from "./ui/Icon";
 import "../styles/glucose.css";
+import { chartScrubProps } from "./motion/chartScrub";
 
 /** Glucose from Apple Health: the Trends square, its pushed page, the day chart
  *  and the optional Today card.
@@ -308,14 +309,15 @@ export function GlucoseDayChart({ samples, dateKey, unit, markers = [], compact 
         aria-label={t("Glucose readings, {date}", { date: formatShort(dateKey) })}
         aria-describedby={describedBy}
         data-testid="glucose-day-chart"
-        onPointerDown={(e) => {
+        {...chartScrubProps<HTMLDivElement>(samples.length > 0, { onPointerDown: (e) => {
           try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* optional */ }
           pick(e);
-        }}
+        } })}
         onPointerMove={(e) => {
           if (e.pointerType === "mouse" || e.buttons > 0) pick(e);
         }}
         onPointerUp={(e) => { if (e.pointerType !== "mouse") setActive(null); }}
+        onPointerCancel={() => setActive(null)}
         onPointerLeave={() => setActive(null)}
       >
         <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" focusable="false">

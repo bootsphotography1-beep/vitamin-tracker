@@ -45,6 +45,7 @@ import {
   lockPortrait,
 } from "../lib/nativeOrientation";
 import "../styles/sleep-landscape.css";
+import { chartScrubProps } from "./motion/chartScrub";
 
 /** The landscape "Full night" view (round 10, frame 4): cycle band, four stage
  *  lanes and the heart-rate line on one shared time axis, with one scrub
@@ -417,7 +418,7 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
             aria-valuenow={Math.round(reading.ms)}
             aria-valuetext={formatReading(reading)}
             aria-describedby={describedBy}
-            onPointerDown={onPointerDown}
+            {...chartScrubProps(true, { onPointerDown })}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}

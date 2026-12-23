@@ -401,10 +401,11 @@ describe("the chart surface", () => {
     chart.unmount();
   });
 
-  it("keeps a swipe inside the panel: tab swipes ignore the card and a vertical drag is left to the page", () => {
+  it("keeps a swipe inside the panel: tab swipes ignore the chart and a vertical drag is left to the page", () => {
     const totals = totalsFor({ energy: 1482, ...BOARD_MACROS });
     const chart = mountChart(buildMacroSplit(totals, macroEnergyShares(totals), BOARD_TARGETS));
-    expect(chart.container.querySelector(".mike-macro-card")?.hasAttribute("data-page-swipe-ignore")).toBe(true);
+    // Only the chart's own pages keep a sideways drag; the table below swipes tabs like the page.
+    expect(chart.container.querySelector(".mike-chart-pages")?.hasAttribute("data-chart-scrub")).toBe(true);
     chart.unmount();
   });
 

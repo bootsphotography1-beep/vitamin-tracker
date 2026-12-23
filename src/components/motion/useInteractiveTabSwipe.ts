@@ -10,11 +10,12 @@ import { useCallback, useLayoutEffect, useRef, type MouseEvent, type RefObject, 
 import { restingFrame, slideFrame, type SwipeRelease } from "./RouteBlend";
 import { beginDockSwipe, clearDockSwipe, isDockSwiping, paintDockSwipe } from "./dockSwipeFollow";
 import "./tabSwipeCanvas.css";
+import { CHART_SCRUB } from "./chartScrub";
 
 export type SwipeDirection = "previous" | "next";
 
 const NON_SWIPEABLE =
-  "input, select, textarea, [contenteditable], [role='dialog'], [role='slider'], [data-page-swipe-ignore]";
+  `input, select, textarea, [contenteditable], [role='dialog'], [role='slider'], [data-page-swipe-ignore], ${CHART_SCRUB}`;
 const dockRebounds = new WeakMap<HTMLElement, Animation>();
 
 export interface InteractiveTabSwipeOptions {
@@ -168,6 +169,8 @@ export function useInteractiveTabSwipe({
       return;
     }
     if (document.documentElement.hasAttribute("data-mike-voice-over")) return;
+    // React bubbles touches out of portals: a page or overlay on <body> never drives the tabs behind it.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     if ((event.target as Element).closest(NON_SWIPEABLE)) return;
 
     const touch = event.touches[0];

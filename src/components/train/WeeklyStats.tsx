@@ -15,6 +15,7 @@ import { useTrainNav } from "./nav";
 import { useTraining } from "./TrainingContext";
 import { weekRange } from "./weekRange";
 import "./stats.css";
+import { chartScrubProps } from "../motion/chartScrub";
 
 export { layoutWeeklyChart } from "../../lib/train/chartLayout";
 export type { ChartBox, WeeklyChartLayout } from "../../lib/train/chartLayout";
@@ -178,7 +179,7 @@ export function WeeklyStatsPage() {
       </div>
     </header>
     <div className="tr-scroll">
-      <section className="tr-card tr-stats-card tr-stats-volume" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <section className="tr-card tr-stats-card tr-stats-volume" {...chartScrubProps(true, { onTouchStart })} onTouchEnd={onTouchEnd}>
         <div className="tr-stats-volume-head">
           <span className="tr-stats-card-title">{t("Weekly volume")}</span>
           {!empty ? <span className={"tr-stats-delta" + (stats.delta > 0 ? " tr-stats-delta-pos" : "")}>{deltaText}</span> : null}

@@ -47,6 +47,7 @@ import {
   type TrendRangeId,
   type TrendSmoothing,
 } from "./trendChartModel";
+import { chartScrubProps } from "../motion/chartScrub";
 
 export type { TrendPoint, TrendRangeId, TrendSmoothing } from "./trendChartModel";
 
@@ -352,7 +353,7 @@ export function TrendChart(props: TrendChartProps) {
             aria-label={t("{label} chart", { label: chartLabel })}
             aria-roledescription={t("interactive chart")}
             aria-describedby={hintId}
-            onPointerDown={onPointerDown}
+            {...chartScrubProps(true, { onPointerDown })}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerEnd}
             onPointerCancel={onPointerEnd}

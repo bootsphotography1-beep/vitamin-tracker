@@ -10,6 +10,7 @@ import { displayLoad, formatAmount, loggedInNote, unitLabel } from "../../lib/tr
 import { cubicBezier } from "../ScoreRing3D";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { PillTabs } from "./PillTabs";
+import { chartScrubProps } from "../motion/chartScrub";
 
 const HEIGHT = 168;
 const PLOT = { left: 44, right: 12, top: 12, bottom: 140 };
@@ -207,7 +208,7 @@ export function SessionGraph({ points, total, unit }: { points: SessionPoint[]; 
     <div ref={wrap} className="tr-graph-plot">
       <svg width="100%" height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} role="group"
         aria-label={t("{metric} by session", { metric: names[metric] })}
-        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}>
+        {...chartScrubProps(reachable.length > 1, { onPointerDown: onDown })} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}>
         <g key={metric} className="tr-graph-axis" aria-hidden="true">
           {scale.ticks.map(v => <g key={v}>
             <line className="tr-graph-grid" x1={PLOT.left} x2={width - PLOT.right} y1={yOf(v)} y2={yOf(v)} />

@@ -13,6 +13,7 @@ import {
 } from "./macroRingLayout";
 import "../styles/today-health-and-macro.css";
 import { msg, t, useT } from "../i18n";
+import { chartScrubProps } from "./motion/chartScrub";
 
 /** The Macro split card (docs/design/mike-daily-flow/README.md ·
  *  "Nutrients uses a two-page horizontal chart region of equal height").
@@ -127,7 +128,7 @@ export function MacroChart({ model }: MacroChartProps) {
   };
 
   return (
-    <section className="mike-macro-card" aria-label={t("Macro split")} data-page-swipe-ignore>
+    <section className="mike-macro-card" aria-label={t("Macro split")}>
       <div className="mike-macro-head">
         <h2 className="mike-macro-title">{t("Macro split")}</h2>
       </div>
@@ -140,7 +141,7 @@ export function MacroChart({ model }: MacroChartProps) {
             className="mike-chart-pages"
             data-testid="macro-chart"
             data-view={view}
-            onTouchStart={onTouchStart}
+            {...chartScrubProps(true, { onTouchStart })}
             onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
             onTouchCancel={cancelSwipe}

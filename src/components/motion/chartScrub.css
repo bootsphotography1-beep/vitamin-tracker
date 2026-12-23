@@ -1,0 +1,2 @@
+/* chartScrub.ts. No specificity, so a chart that takes the whole gesture can still say `none`. */
+:where([data-chart-scrub]) { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
