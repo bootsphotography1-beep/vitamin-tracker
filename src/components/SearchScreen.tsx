@@ -25,6 +25,7 @@ import {
   usualExplanation,
 } from "../lib/usualFoods";
 import { DeferredScreen, deferredScreen } from "./DeferredScreen";
+import { PackageScan } from "./DeferredPackageScan";
 import { Icon } from "./ui/Icon";
 import { usePresence } from "./motion/usePresence";
 import { useUndoToastOptional } from "./motion/UndoToast";
@@ -75,7 +76,6 @@ function exclusionLabel(id: string): string {
 }
 
 const BarcodeScan = deferredScreen(async () => (await import("./BarcodeScan")).BarcodeScan);
-const PackageScan = deferredScreen(async () => (await import("./PackageScan")).PackageScan);
 
 /** The draft destination of the search surface.
  *

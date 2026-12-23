@@ -1,6 +1,7 @@
 import "../../styles/icons.css";
 
 export type IconName =
+  | "photo"
   | "train" | "gift" | "trophy" | "timer" | "today" | "trends" | "mike" | "you" | "plus" | "search" | "barcode" | "camera" | "mic" | "quickLog" | "custom" | "library" | "history" | "energy"
   | "breakfast" | "lunch" | "dinner" | "snacks" | "mealGeneric" | "edit" | "copy" | "trash" | "more" | "close" | "back" | "chevronLeft" | "chevronRight" | "chevronDown" | "check" | "info" | "warning"
   | "synced" | "syncing" | "offline" | "error" | "lock" | "account" | "reminders" | "rhythm" | "timing" | "education" | "help" | "export" | "appearance" | "trendUp" | "trendDown" | "steady" | "calendar" | "weight" | "water" | "sleep"
@@ -29,6 +30,7 @@ const paths: Record<IconName, string> = {
   barcode: "M4 8V5h3 M17 5h3v3 M20 16v3h-3 M7 19H4v-3 M8 9v6 M11 8v8 M14 9v6 M17 8v8",
   scan: "M5 9V5h4 M15 5h4v4 M19 15v4h-4 M9 19H5v-4 M8 12h8",
   camera: "M4 8h3l2-2h6l2 2h3v12H4z M15 13a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+  photo: "M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z M3 16l5-5 5 5 3-3 5 5 M16.5 8.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0",
   mic: "M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M19 11a7 7 0 0 1-14 0 M12 18v4 M9 22h6",
   quickLog: "M13 2 4 14h7l-1 8 10-13h-7z",
   custom: "M5 4h14v16H5z M8 8h8 M8 12h5 M8 16h7",

@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
 import { useAppState } from "../state/AppStateContext";
 import { type NutrientId } from "../data/nutrients";
-import { submitBarcodeLabel } from "../lib/labelOcr";
+import { submitBarcodeLabel, type CustomFoodDraft } from "../lib/labelOcr";
+import { packageScanAvailable } from "../lib/packageScan";
+import { haptic } from "../lib/haptics";
+import { DeferredScreen } from "./DeferredScreen";
+import { PackageScan } from "./DeferredPackageScan";
 import { customFoodFromDraft, draftErrors } from "../lib/customFoodDraft";
 import { Icon } from "./ui/Icon";
 import { FoodRowIcon } from "./ui/FoodRowIcon";
@@ -45,6 +49,25 @@ export function CustomFoodScreen({
   const [errors, setErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const [scanSource, setScanSource] = useState<"camera" | "library" | null>(null);
+  const scanButton = useRef<HTMLButtonElement | null>(null);
+  const openScanner = (source: "camera" | "library", button: HTMLButtonElement) => {
+    scanButton.current = button;
+    haptic("selection");
+    PackageScan.preload();
+    setScanSource(source);
+  };
+  const closeScanner = () => {
+    setScanSource(null);
+    requestAnimationFrame(() => scanButton.current?.focus({ preventScroll: true }));
+  };
+  const applyScan = (result: CustomFoodDraft) => {
+    // Replace the whole panel together, so an unprinted nutrient can't survive a rescan.
+    // Sharing is a choice on the form, independent of what the reader found.
+    dispatch({ type: "setCustomDraft", draft: { ...result, shareOptOut: draft.shareOptOut } });
+    setErrors({});
+    closeScanner();
+  };
   const [open, setOpen] = useState<{ vitamins: boolean; minerals: boolean }>({ vitamins: false, minerals: false });
 
   // A failed write leaves the form open: let the person try again.
@@ -163,7 +186,12 @@ export function CustomFoodScreen({
   };
 
   return (
-    <div className="cf-screen">
+    <div className="cf-screen" {...(scanSource ? { inert: "", "aria-hidden": true } : {})}>
+      {scanSource && (
+        <DeferredScreen onError={closeScanner}>
+          <PackageScan source={scanSource} barcode={draft.gtinUpc} onClose={closeScanner} onScanned={applyScan} />
+        </DeferredScreen>
+      )}
       <div className="cf-head">
         <button
           type="button"
@@ -189,6 +217,19 @@ export function CustomFoodScreen({
             <p className="cf-tile-sub">{label.per100 ? t("Custom food · per {amount}", { amount: label.hundred }) : t("Custom food · per serving")}</p>
           </div>
         </div>
+
+        {mobile && packageScanAvailable() && (
+          <div className="cf-scan">
+            <button type="button" aria-haspopup="dialog" disabled={saving} onClick={(e) => openScanner("camera", e.currentTarget)}>
+              <Icon name="camera" size={24} />
+              {t("Take a picture")}
+            </button>
+            <button type="button" className="cf-library" aria-label={t("Choose photo")} aria-haspopup="dialog"
+              disabled={saving} onClick={(e) => openScanner("library", e.currentTarget)}>
+              <Icon name="photo" size={24} />
+            </button>
+          </div>
+        )}
 
         {summary ? <p className="cf-summary" role="alert" data-testid="custom-food-summary">{summary}</p> : null}
 
@@ -253,6 +294,21 @@ export function CustomFoodScreen({
               />
             </div>
           </div>
+          {mobile && draft.sourceLabelPhotoScanned && (
+            <div className="cf-row-wrap">
+              <div className="cf-row">
+                <span className="cf-label"><label htmlFor="custom-category">{t("Category")}</label></span>
+                <input
+                  id="custom-category"
+                  className="cf-value cf-value-text"
+                  placeholder={t("Optional")}
+                  value={draft.category ?? ""}
+                  onChange={(e) => update({ category: e.target.value })}
+                  autoComplete="off"
+                />
+              </div>
+            </div>
+          )}
           <div className="cf-row-wrap">
             <div className="cf-row" data-serving="true">
               <span className="cf-label"><label htmlFor="custom-serving">{mobile ? t("Serving size") : t("Amount")}</label></span>

@@ -1,8 +1,7 @@
 /* Add a packaged food from photos (Fin, 2026-12-20): camera, reading and review, in Quick Log's language
- * (src/components/train/localLog.css, mealReview.css). Motion follows Emil Kowalski: ease-out on the --tr-ease curve,
- * only transform and opacity, nothing pops in, and reduced motion fades. */
+ * (src/components/train/localLog.css, mealReview.css). Match the Add food sheet's S-curve. */
 
-.tr.tr-full.package-scan { z-index: 175; }
+.tr.tr-full.package-scan { --tr-ease: var(--mike-ease-s, cubic-bezier(0.65, 0, 0.35, 1)); z-index: 175; }
 .package-scan > header .package-type-in { gap: 6px; font-size: 15px; padding-inline: 4px; }
 
 /* ------------------------------- Camera -------------------------------- */

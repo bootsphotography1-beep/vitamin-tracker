@@ -829,7 +829,7 @@
       "refs": [
         "App.tsx:1148",
         "components/AddFoodSheet.tsx:743",
-        "components/PackageScan.tsx:166"
+        "components/PackageScan.tsx:180"
       ],
       "more": 5
     },
@@ -1421,7 +1421,7 @@
     "Amount": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:258",
+        "components/CustomFoodScreen.tsx:314",
         "components/GramsAmountInput.tsx:38",
         "components/orbit/OrbitDetail.tsx:328"
       ],
@@ -2287,7 +2287,7 @@
     "Barcode": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:712",
+        "components/PackageScan.tsx:729",
         "components/QuickLogScreen.tsx:105"
       ]
     },
@@ -2361,7 +2361,7 @@
     "Basics": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:222"
+        "components/CustomFoodScreen.tsx:263"
       ]
     },
     "Basketball": {
@@ -2888,8 +2888,8 @@
     "Brand": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:245",
-        "components/PackageScan.tsx:699"
+        "components/CustomFoodScreen.tsx:286",
+        "components/PackageScan.tsx:716"
       ]
     },
     "Brand · USDA branded label": {
@@ -3183,7 +3183,7 @@
     "Camera access is off for Mike. Choose photos instead, or type it in.": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:63"
+        "components/PackageScan.tsx:71"
       ]
     },
     "Camera access is unavailable here. Enter the digits under the barcode to look up the food.": {
@@ -3246,7 +3246,7 @@
     "Capture the name and brand to send both photos to Google Gemini.": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:23"
+        "lib/packageScan.ts:22"
       ]
     },
     "Carbohydrate": {
@@ -3310,8 +3310,9 @@
     "Category": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:523",
-        "components/PackageScan.tsx:707"
+        "components/CustomFoodScreen.tsx:300",
+        "components/PackageScan.tsx:540",
+        "components/PackageScan.tsx:724"
       ]
     },
     "Center a padded barbell across your hip crease and set your feet so your shins stand vertical at lockout.": {
@@ -3697,7 +3698,7 @@
     "Choose": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:509"
+        "components/PackageScan.tsx:526"
       ]
     },
     "Choose Add custom connector and paste your Mike link": {
@@ -3784,13 +3785,13 @@
     "Choose a photo of the front of the package": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:440"
+        "components/PackageScan.tsx:457"
       ]
     },
     "Choose a photo of the nutrition label": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:440"
+        "components/PackageScan.tsx:457"
       ]
     },
     "Choose a plan": {
@@ -3874,8 +3875,9 @@
     "Choose photo": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:456",
-        "components/PackageScan.tsx:459"
+        "components/CustomFoodScreen.tsx:227",
+        "components/PackageScan.tsx:473",
+        "components/PackageScan.tsx:476"
       ]
     },
     "Choose portion": {
@@ -4073,7 +4075,7 @@
       "refs": [
         "components/BarcodeScan.tsx:360",
         "components/CopyMealSheet.tsx:207",
-        "components/CustomFoodScreen.tsx:171"
+        "components/CustomFoodScreen.tsx:199"
       ],
       "more": 35
     },
@@ -4159,7 +4161,7 @@
     "Cloud AI is off, so Mike can’t read the label. Type it in instead.": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:55"
+        "lib/packageScan.ts:54"
       ]
     },
     "Cloud AI, your data and the privacy policy": {
@@ -5160,8 +5162,8 @@
     "Couldn’t read the label. Try again, or type it in.": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:118",
-        "lib/packageScan.ts:56"
+        "components/PackageScan.tsx:132",
+        "lib/packageScan.ts:55"
       ]
     },
     "Couldn’t read the saved data.": {
@@ -5246,7 +5248,7 @@
     "Couldn’t save this food. Check device storage and try again.": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:603"
+        "components/PackageScan.tsx:620"
       ]
     },
     "Couldn’t save this meal. Check device storage and retry.": {
@@ -5289,7 +5291,7 @@
     "Couldn’t take that picture. Try again.": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:398"
+        "components/PackageScan.tsx:415"
       ]
     },
     "Couldn’t turn this on. Check your connection and try again.": {
@@ -5313,7 +5315,7 @@
     "Couldn’t use that photo. Try another one.": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:380"
+        "components/PackageScan.tsx:397"
       ]
     },
     "Count slow five-second exhales as reps while holding a straight line from ears to ankles.": {
@@ -5555,7 +5557,7 @@
       "refs": [
         "App.tsx:1150",
         "components/AppShell.tsx:644",
-        "components/CustomFoodScreen.tsx:180"
+        "components/CustomFoodScreen.tsx:208"
       ],
       "more": 3
     },
@@ -5574,13 +5576,13 @@
     "Custom food · per serving": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:189"
+        "components/CustomFoodScreen.tsx:217"
       ]
     },
     "Custom food · per {amount}": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:189"
+        "components/CustomFoodScreen.tsx:217"
       ]
     },
     "Custom foods": {
@@ -6179,7 +6181,7 @@
     "Details": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:685",
+        "components/PackageScan.tsx:702",
         "components/train/PastLifts.tsx:479"
       ]
     },
@@ -6972,7 +6974,7 @@
     "Edit all fields": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:729"
+        "components/PackageScan.tsx:746"
       ]
     },
     "Edit custom meal": {
@@ -7016,7 +7018,7 @@
     "Edit name, {name}": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:653"
+        "components/PackageScan.tsx:670"
       ]
     },
     "Edit plan": {
@@ -7163,13 +7165,13 @@
     "Energy and macros": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:290"
+        "components/CustomFoodScreen.tsx:346"
       ]
     },
     "Energy and macros · {basis}": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:290"
+        "components/CustomFoodScreen.tsx:346"
       ]
     },
     "Energy needs are individualized; no general reference value is applied.": {
@@ -7818,13 +7820,13 @@
     "Fats, carbs and salt": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:720"
+        "components/PackageScan.tsx:737"
       ]
     },
     "Fats, carbs and sodium": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:479"
+        "components/PackageScan.tsx:496"
       ]
     },
     "Fatty fish, egg yolks, and milk or plant drinks fortified with vitamin D.": {
@@ -7894,7 +7896,7 @@
     "Fill the frame with the Nutrition Facts panel. Avoid glare.": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:22"
+        "lib/packageScan.ts:21"
       ]
     },
     "Fills in your body details": {
@@ -8198,7 +8200,7 @@
     "Food details": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:684",
+        "components/PackageScan.tsx:701",
         "components/PortionScreen.tsx:729",
         "components/orbit/OrbitDetail.tsx:312"
       ]
@@ -8242,7 +8244,7 @@
     "Food name": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:646"
+        "components/PackageScan.tsx:663"
       ]
     },
     "Food results": {
@@ -8623,8 +8625,8 @@
     "Front of the package": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:189",
-        "components/PackageScan.tsx:639"
+        "components/PackageScan.tsx:204",
+        "components/PackageScan.tsx:656"
       ]
     },
     "Full backup exported.": {
@@ -10664,8 +10666,8 @@
     "Label not read": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:175",
-        "components/PackageScan.tsx:181"
+        "components/PackageScan.tsx:190",
+        "components/PackageScan.tsx:196"
       ]
     },
     "Label standard": {
@@ -13240,7 +13242,7 @@
     "Mike reads the label and the front of the package. You check everything next.": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:191"
+        "components/PackageScan.tsx:206"
       ]
     },
     "Mike rises from the bottom of the screen, smiling calmly": {
@@ -13413,7 +13415,7 @@
       "part": "core",
       "refs": [
         "components/ChartsRingCards.tsx:218",
-        "components/CustomFoodScreen.tsx:294",
+        "components/CustomFoodScreen.tsx:350",
         "components/DiaryNutrientPreview.tsx:307"
       ],
       "more": 3
@@ -13708,7 +13710,7 @@
     "Name": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:226",
+        "components/CustomFoodScreen.tsx:267",
         "components/more/YouScreen.tsx:182",
         "components/more/YouScreen.tsx:234"
       ],
@@ -13723,13 +13725,13 @@
     "Name this food": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:646"
+        "components/PackageScan.tsx:663"
       ]
     },
     "Name your food": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:188"
+        "components/CustomFoodScreen.tsx:216"
       ]
     },
     "Nearby wearables": {
@@ -13754,7 +13756,7 @@
       "part": "core",
       "refs": [
         "components/NutritionInServing.tsx:27",
-        "components/PackageScan.tsx:611",
+        "components/PackageScan.tsx:628",
         "data/nutrients.ts:234"
       ]
     },
@@ -14818,7 +14820,7 @@
     "Now take a picture of the front of the package": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:23"
+        "lib/packageScan.ts:22"
       ]
     },
     "Now, {time}": {
@@ -14961,15 +14963,15 @@
       "part": "core",
       "refs": [
         "components/LabelEntryControls.tsx:41",
-        "components/PackageScan.tsx:185",
-        "components/PackageScan.tsx:639"
+        "components/PackageScan.tsx:200",
+        "components/PackageScan.tsx:656"
       ],
       "more": 2
     },
     "Nutrition label photo": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:449"
+        "components/PackageScan.tsx:466"
       ]
     },
     "Nutrition label · entered by you": {
@@ -15011,7 +15013,7 @@
     "Off": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:313",
+        "components/CustomFoodScreen.tsx:369",
         "components/CustomMealSheet.tsx:644",
         "components/PreferencesScreen.tsx:489"
       ],
@@ -15086,7 +15088,7 @@
     "On": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:313",
+        "components/CustomFoodScreen.tsx:369",
         "components/CustomMealSheet.tsx:644",
         "components/PreferencesScreen.tsx:489"
       ],
@@ -15444,11 +15446,11 @@
     "Optional": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:249",
-        "components/PackageScan.tsx:701",
-        "components/train/LocalLog.tsx:356"
+        "components/CustomFoodScreen.tsx:290",
+        "components/CustomFoodScreen.tsx:304",
+        "components/PackageScan.tsx:718"
       ],
-      "more": 1
+      "more": 2
     },
     "Optional. With Apple Health, Mike can use your active and resting energy to estimate how much you burn each day, which helps set your calorie target.": {
       "part": "core",
@@ -15477,7 +15479,7 @@
     "Other": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:482",
+        "components/PackageScan.tsx:499",
         "components/firstmeal/FirstMealConnectAgent.tsx:68",
         "components/nutrition-setup/GenderSwitch.tsx:11"
       ],
@@ -15492,7 +15494,7 @@
     "Other nutrients": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:296"
+        "components/CustomFoodScreen.tsx:352"
       ]
     },
     "Other services Mike uses": {
@@ -15776,7 +15778,7 @@
       "refs": [
         "components/LabelEntryControls.tsx:52",
         "components/NutritionInServing.tsx:248",
-        "components/PackageScan.tsx:673"
+        "components/PackageScan.tsx:690"
       ]
     },
     "Per serving, calculated from USDA": {
@@ -15796,7 +15798,7 @@
       "refs": [
         "components/LabelEntryControls.tsx:52",
         "components/NutritionInServing.tsx:247",
-        "components/PackageScan.tsx:673"
+        "components/PackageScan.tsx:690"
       ],
       "more": 1
     },
@@ -17334,7 +17336,7 @@
     "Read again": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:732"
+        "components/PackageScan.tsx:749"
       ]
     },
     "Read liquids at eye level": {
@@ -17407,20 +17409,20 @@
     "Reading label": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:175",
-        "components/PackageScan.tsx:181"
+        "components/PackageScan.tsx:190",
+        "components/PackageScan.tsx:196"
       ]
     },
     "Reading labels needs Mike’s cloud AI. Type it in instead.": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:54"
+        "lib/packageScan.ts:53"
       ]
     },
     "Reading label…": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:187"
+        "components/PackageScan.tsx:202"
       ]
     },
     "Reading what you allow": {
@@ -17816,7 +17818,7 @@
     "Required": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:230"
+        "components/CustomFoodScreen.tsx:271"
       ]
     },
     "Research has established no chromium deficiency syndrome in healthy people. The older adequate-intake values reflect limited evidence.": {
@@ -18096,15 +18098,15 @@
     "Retake": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:177",
-        "components/PackageScan.tsx:731",
+        "components/PackageScan.tsx:192",
+        "components/PackageScan.tsx:748",
         "components/train/MealReviewScreen.tsx:290"
       ]
     },
     "Retake label": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:195"
+        "components/PackageScan.tsx:210"
       ]
     },
     "Retrying that meal request": {
@@ -18197,7 +18199,7 @@
     "Review food": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:635"
+        "components/PackageScan.tsx:652"
       ]
     },
     "Review foods": {
@@ -18472,13 +18474,13 @@
     "Save custom food": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:335"
+        "components/CustomFoodScreen.tsx:391"
       ]
     },
     "Save food": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:740"
+        "components/PackageScan.tsx:757"
       ]
     },
     "Save for later": {
@@ -18668,8 +18670,8 @@
     "Saving…": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:332",
-        "components/PackageScan.tsx:740",
+        "components/CustomFoodScreen.tsx:388",
+        "components/PackageScan.tsx:757",
         "components/firstmeal/FirstMealReview.tsx:227"
       ],
       "more": 1
@@ -18751,7 +18753,7 @@
     "Search": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:428",
+        "components/PackageScan.tsx:445",
         "components/QuickLogScreen.tsx:109",
         "components/VoiceFoodLogCard.tsx:309"
       ]
@@ -19025,7 +19027,7 @@
     "Serving": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:687",
+        "components/PackageScan.tsx:704",
         "components/PortionScreen.tsx:657"
       ]
     },
@@ -19044,27 +19046,27 @@
     "Serving amount": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:270"
+        "components/CustomFoodScreen.tsx:326"
       ]
     },
     "Serving size": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:258",
+        "components/CustomFoodScreen.tsx:314",
         "components/orbit/OrbitDetail.tsx:355"
       ]
     },
     "Serving unit": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:693"
+        "components/PackageScan.tsx:710"
       ]
     },
     "Serving weight wasn’t printed. Check it before saving.": {
       "part": "core",
       "refs": [
         "lib/labelOcr.ts:75",
-        "lib/packageScan.ts:121"
+        "lib/packageScan.ts:120"
       ]
     },
     "Servings": {
@@ -21511,7 +21513,7 @@
     "Supplement label": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:668"
+        "components/PackageScan.tsx:685"
       ]
     },
     "Supplement or vitamin": {
@@ -21841,6 +21843,12 @@
         "lib/train/exerciseMedia.ts:66"
       ]
     },
+    "Take a picture": {
+      "part": "core",
+      "refs": [
+        "components/CustomFoodScreen.tsx:225"
+      ]
+    },
     "Take a shoulder-width underhand grip and brace your legs gently in front of you.": {
       "part": "content",
       "refs": [
@@ -21886,14 +21894,14 @@
     "Take picture of nutrition label": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:452",
-        "lib/packageScan.ts:22"
+        "components/PackageScan.tsx:469",
+        "lib/packageScan.ts:21"
       ]
     },
     "Take picture of the front of the package": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:452"
+        "components/PackageScan.tsx:469"
       ]
     },
     "Take short, quick steps so the bar stays steady without swinging into your shins.": {
@@ -23157,7 +23165,7 @@
       "part": "core",
       "refs": [
         "components/NutritionInServing.tsx:24",
-        "components/PackageScan.tsx:612",
+        "components/PackageScan.tsx:629",
         "lib/customFoodForm.ts:39"
       ]
     },
@@ -23191,13 +23199,13 @@
     "Total per serving": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:210"
+        "components/CustomFoodScreen.tsx:251"
       ]
     },
     "Total per {amount}": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:210"
+        "components/CustomFoodScreen.tsx:251"
       ]
     },
     "Total polyunsaturated fatty acids. No Daily Value is established.": {
@@ -23483,7 +23491,7 @@
     "Turn the package to the Nutrition Facts panel. Retake the whole panel in good light.": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:53"
+        "lib/packageScan.ts:52"
       ]
     },
     "Turn your chest and hips away from the pulley and draw the handle diagonally toward the opposite hip.": {
@@ -23540,7 +23548,7 @@
     "Type it in": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:27"
+        "lib/packageScan.ts:26"
       ]
     },
     "Type one thing you ate today, even just a coffee, or scan one thing from your kitchen. I will show you what it adds up to, and we will build from that single step.": {
@@ -23682,7 +23690,7 @@
     "Unit": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:277",
+        "components/CustomFoodScreen.tsx:333",
         "components/more/MoSheets.tsx:135",
         "components/more/MoSheets.tsx:209"
       ],
@@ -24383,7 +24391,7 @@
       "part": "core",
       "refs": [
         "components/ChartsRingCards.tsx:217",
-        "components/CustomFoodScreen.tsx:293",
+        "components/CustomFoodScreen.tsx:349",
         "components/DiaryNutrientPreview.tsx:306"
       ],
       "more": 2
@@ -26252,7 +26260,7 @@
     "auto": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:108",
+        "components/CustomFoodScreen.tsx:131",
         "components/CustomMealSheet.tsx:724"
       ]
     },
@@ -26419,7 +26427,7 @@
     "carbs": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:217",
+        "components/CustomFoodScreen.tsx:258",
         "components/MacroColumns.tsx:10",
         "lib/nutrientNudges.ts:218"
       ]
@@ -26550,7 +26558,7 @@
     "fat": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:218",
+        "components/CustomFoodScreen.tsx:259",
         "components/MacroColumns.tsx:11",
         "lib/nutrientNudges.ts:219"
       ]
@@ -27147,7 +27155,7 @@
     "protein": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:216",
+        "components/CustomFoodScreen.tsx:257",
         "components/MacroColumns.tsx:9",
         "lib/nutrientNudges.ts:217"
       ]
@@ -28691,7 +28699,7 @@
     "{filled} of {total}": {
       "part": "core",
       "refs": [
-        "components/CustomFoodScreen.tsx:154"
+        "components/CustomFoodScreen.tsx:177"
       ]
     },
     "{first} & {second}": {
@@ -29917,7 +29925,7 @@
     "{step} of {total}": {
       "part": "core",
       "refs": [
-        "components/PackageScan.tsx:433",
+        "components/PackageScan.tsx:450",
         "components/nutrition-setup/NutritionSetup.tsx:1083",
         "components/nutrition-setup/TargetsProgress.tsx:24"
       ],

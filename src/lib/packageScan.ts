@@ -1,8 +1,7 @@
 import { isLabelRegion } from "./labelRegion";
 /**
- * Add a packaged food from photos (Fin, 2026-12-20): a barcode no food database knows → "Add food" → a photo of the
- * nutrition label, then one of the front of the package → Mike reads both and fills in an editable food, saved under
- * the barcode so the next scan of that product finds it.
+ * Read the nutrition label and package front into an editable custom food. When the scan started with
+ * a barcode miss, keep that barcode so the next lookup finds the saved food.
  *
  * Gateway builds use /label-scan exclusively. The Worker owns outage handling and spend limits.
  * Builds without a gateway use mike-chat label_ocr.
@@ -91,8 +90,8 @@ function positive(value: number | null | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
-/** Turn a /label-scan reply into the editable custom food draft, tied to the scanned barcode. */
-export function draftFromLabelScan(reply: LabelScanReply, barcode: string): CustomFoodDraft {
+/** Only a barcode supplied by the scanner can link the food to a product. */
+export function draftFromLabelScan(reply: LabelScanReply, barcode?: string): CustomFoodDraft {
   const serving = reply.serving ?? {};
   // The draft holds one amount and one unit, and the food's weight is amount × unit: a printed metric weight is exact
   // and wins; otherwise a household amount Mike can weigh ("1 cup"); otherwise the person fills it in.
@@ -120,18 +119,16 @@ export function draftFromLabelScan(reply: LabelScanReply, barcode: string): Cust
   if (!servingGrams && !warnings.some((w) => w.startsWith("Serving weight"))) {
     warnings.unshift(t("Serving weight wasn’t printed. Check it before saving."));
   }
-  const code = barcode.replace(/\D/g, "");
+  const code = barcode?.replace(/\D/g, "");
   return {
     name: typeof reply.name === "string" ? reply.name.trim() : "",
     ...(typeof reply.brand === "string" && reply.brand.trim() ? { brand: reply.brand.trim() } : {}),
     ...(reply.category ? { category: reply.category } : {}),
-    ...(code ? { gtinUpc: code } : {}),
+    ...(code ? { gtinUpc: code, submitToDb: true } : {}),
     ...(warnings.length ? { ocrWarnings: warnings } : {}),
     ...(isLabelRegion(reply.region) ? { labelRegion: reply.region } : {}),
     ...(reply.supplement ? { supplement: true } : {}),
     sourceLabelPhotoScanned: true,
-    // A barcode food is always shared with the food databases: no opt-out (lesson, 2026-12).
-    submitToDb: true,
     servingGrams,
     servingUnitId,
     values,
@@ -160,11 +157,11 @@ function checkedDraft(draft: CustomFoodDraft): CustomFoodDraft {
   return draft;
 }
 
-async function readWithCloudOcr(photos: PackagePhotos, barcode: string, signal?: AbortSignal): Promise<CustomFoodDraft> {
+async function readWithCloudOcr(photos: PackagePhotos, barcode?: string, signal?: AbortSignal): Promise<CustomFoodDraft> {
   try {
     const draft = checkedDraft(await analyzeNutritionLabelPhoto(photos.label, barcode, signal, photos.confirmedScan ? { front: photos.front } : undefined));
     // Barcode foods are always shared (no opt-out); the older reader has no category.
-    return { ...draft, submitToDb: true };
+    return { ...draft, submitToDb: !!barcode };
   } catch (err) {
     if (isAbort(err) || err instanceof PackageScanError) throw err;
     if (err instanceof Error && err.message === "HTTP 422") throw new PackageScanError(t(UNREADABLE), "unreadable");
@@ -175,7 +172,7 @@ async function readWithCloudOcr(photos: PackagePhotos, barcode: string, signal?:
 }
 
 /** Read the photos into a custom food draft. Throws PackageScanError (or an AbortError when cancelled). */
-export async function readPackage(photos: PackagePhotos, barcode: string, signal?: AbortSignal): Promise<CustomFoodDraft> {
+export async function readPackage(photos: PackagePhotos, barcode?: string, signal?: AbortSignal): Promise<CustomFoodDraft> {
   if (gatewayAvailable()) {
     try {
       const reply = await labelScan({ confirmedScan: photos.confirmedScan, label: photos.label, front: photos.front, barcode, signal });
