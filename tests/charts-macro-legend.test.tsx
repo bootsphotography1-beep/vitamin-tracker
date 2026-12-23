@@ -5,17 +5,19 @@ import type { NutrientId } from "../src/data/nutrients";
 import type { NutrientTotal } from "../src/lib/nutrition";
 import { macroEnergyShares } from "../src/lib/nutritionTargets";
 import { buildMacroSplit, type MacroSplitModel } from "../src/components/macroTotalsModel";
-import { MacrosRingCard, macroLegendPercents } from "../src/components/ChartsRingCards";
+import { MacrosMeter, macroLegendPercents } from "../src/components/ChartsRingCards";
 
-/* The Macros card legend on the Charts page (owner request: "have the
- * percentage of macros makeup on the macros card beside each of the colors").
+/* Each macro's share of the day on Trends (owner request: "have the percentage
+ * of macros makeup on the macros card beside each of the colors"). Since Build
+ * 180 round 2 the square is the tick ring: the three shares are read in its
+ * label, and in the card it grows into each macro's row says its share.
  *
  *  Pinned here:
  *   - each share is 4 kcal/g for protein and carbs and 9 kcal/g for fat;
  *   - the three whole-number shares always add up to exactly 100;
- *   - the legend rows carry the donut's own colour classes, in donut order;
- *   - with nothing logged, every row reads an em dash and the caption holds;
- *   - the accessible label names the same percentages the legend shows. */
+ *   - the ring fills in macro order with the macro colour tokens;
+ *   - with nothing logged, no share is invented and the words say so;
+ *   - the accessible label names the same percentages. */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -96,48 +98,49 @@ describe("macroLegendPercents", () => {
   });
 });
 
-describe("Macros card legend", () => {
-  const mountCard = (split: MacroSplitModel, hasEntries: boolean) => {
+describe("Macros square", () => {
+  const mountSquare = (split: MacroSplitModel, hasEntries: boolean) => {
     const host = document.createElement("div");
     host.className = "phone-shell";
     document.body.appendChild(host);
     const root = createRoot(host);
-    act(() => root.render(createElement(MacrosRingCard, { split, hasEntries, onOpen: () => {} })));
+    act(() => root.render(createElement(MacrosMeter, { split, hasEntries, onOpen: () => {} })));
     mounted = { root, host };
     return host.querySelector<HTMLButtonElement>('[data-testid="charts-card-macros"]')!;
   };
 
-  const legendRows = (card: HTMLElement) =>
-    Array.from(card.querySelectorAll<HTMLElement>(".charts-macro-legend-row")).map((row) => ({
-      name: row.querySelector(".charts-macro-name")!.textContent,
-      pct: row.querySelector(".charts-macro-pct")!.textContent,
-      dot: row.querySelector(".charts-macro-dot")!.className,
-    }));
+  /** The tick colours in ring order, each run of one colour once. */
+  const colours = (square: HTMLElement) => Array.from(square.querySelectorAll<SVGElement>('.ring-meter-tick[data-owner="part"]'))
+    .map((tick) => tick.style.getPropertyValue("--tick-color"))
+    .filter((colour, i, all) => colour !== all[i - 1]);
 
-  it("shows one row per macro in donut order, each with its donut colour and share", () => {
-    const card = mountCard(splitFor(dayFromGrams({ protein: 30, carbohydrates: 40, totalFat: 15 })), true);
-    expect(legendRows(card)).toEqual([
-      { name: "Protein", pct: "29%", dot: "charts-macro-dot is-protein" },
-      { name: "Carbs", pct: "39%", dot: "charts-macro-dot is-carbohydrates" },
-      { name: "Fat", pct: "32%", dot: "charts-macro-dot is-total-fat" },
-    ]);
-    // The dots use the same colours as the donut arcs of the same macro.
-    expect(card.querySelectorAll(".charts-ring-arc")).toHaveLength(3);
-    expect(card.querySelector(".charts-ring-arc.is-protein")).not.toBeNull();
-    expect(card.querySelector(".charts-ring-arc.is-carbohydrates")).not.toBeNull();
-    expect(card.querySelector(".charts-ring-arc.is-total-fat")).not.toBeNull();
+  it("fills the 48-tick ring in macro order with the macro colours", () => {
+    const square = mountSquare(splitFor(dayFromGrams({ protein: 30, carbohydrates: 40, totalFat: 15 })), true);
+    expect(square.querySelectorAll(".ring-meter-tick")).toHaveLength(48);
+    expect(colours(square)).toEqual(["var(--mike-protein)", "var(--mike-carbs)", "var(--mike-fat)"]);
   });
 
-  it("reads an em dash on every row when nothing is logged, and keeps its caption", () => {
-    const card = mountCard(splitFor(dayFromGrams({ protein: null, carbohydrates: null, totalFat: null })), false);
-    expect(legendRows(card).map((row) => row.pct)).toEqual(["—", "—", "—"]);
-    expect(card.querySelector(".chart-bento-foot-target")!.textContent).toBe("Log food to see macros");
+  it("invents no share when nothing is logged, and says so", () => {
+    const square = mountSquare(splitFor(dayFromGrams({ protein: null, carbohydrates: null, totalFat: null })), false);
+    expect(square.querySelectorAll('.ring-meter-tick[data-owner="part"]')).toHaveLength(0);
+    expect(square.querySelector(".ring-meter-pct")!.textContent).toBe("—");
+    expect(square.querySelector(".tt-note")!.textContent).toBe("Nothing logged yet");
+    expect(square.getAttribute("aria-label")).toBe("Macros. Log food to see macros");
   });
 
   it("puts the same percentages in the accessible label", () => {
-    const card = mountCard(splitFor(dayFromGrams({ protein: 30, carbohydrates: 40, totalFat: 15 })), true);
-    const label = card.querySelector('[role="img"]')!.getAttribute("aria-label");
-    expect(label).toBe("Share of macro calories: Protein 29%, Carbs 39%, Fat 32%");
-    expect(card.querySelector(".sr-only")!.textContent).toContain("Protein 29%, Carbs 39%, Fat 32%");
+    const square = mountSquare(splitFor(dayFromGrams({ protein: 30, carbohydrates: 40, totalFat: 15 })), true);
+    expect(square.getAttribute("aria-label")).toContain("Protein 29%, Carbs 39%, Fat 32%");
+  });
+
+  it("says each share on its row in the open card", () => {
+    const square = mountSquare(splitFor(dayFromGrams({ protein: 30, carbohydrates: 40, totalFat: 15 })), true);
+    act(() => square.click());
+    const words = () => document.body.querySelector(".tt-scroll .rm-words")!.textContent;
+    const pick = (id: string) => act(() => document.body.querySelector<HTMLButtonElement>(`[data-testid="charts-card-macros-row-${id}"]`)!.click());
+    for (const [id, name] of [["protein", "Protein"], ["carbohydrates", "Carbs"], ["total-fat", "Fat"]] as const) {
+      pick(id);
+      expect(words()).toMatch(new RegExp(`^${name} · .+ of calories$`));
+    }
   });
 });

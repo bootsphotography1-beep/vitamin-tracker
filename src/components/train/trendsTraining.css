@@ -1,13 +1,14 @@
 /* Training on the Trends tab: lifts, training next to body and food, twelve months. */
-.tr.trends-focus { display: grid; gap: 12px; }
+.tr.trends-focus:where(:not(.tt-overlay)) { display: grid; gap: 12px; }
 .tr.trends-focus > *, .tr-trend > * { min-width: 0; }
 .tr .tr-trend { padding: 16px; }
+.tr .tt-headline { color: var(--tr-ink); }
 .tr .tr-trend.tr-focus .tr-pilltabs { align-self: stretch; margin: 0; max-width: 100%; background: var(--hd-well, var(--tr-field)); }
 .tr-trend-title { display: block; font-size: 17px; font-weight: 650; letter-spacing: -.02em; }
 .tr .tr-trend-value { margin: 6px 0 0; padding: 0; color: var(--tr-muted); font-size: 16px; font-weight: 600; }
 .tr-trend-value strong { color: var(--tr-ink); font-size: 30px; font-weight: 750; letter-spacing: -.045em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .tr .tr-trend-note { margin: 2px 0 0; padding: 0; color: var(--tr-muted); font-size: 14px; line-height: 1.4; font-variant-numeric: tabular-nums; }
-.tr-trend-note [data-up=true], .tr-trend-now [data-up=true] { color: var(--tr-green); }
+.tr-trend-note [data-up=true], .tr-trend-now [data-up=true], .tr .tr-tile-growth[data-up=true] { color: var(--tr-green); }
 .tr .tr-trend-empty { padding: 26px 8px; text-align: center; }
 
 .tr-trend-bars { display: flex; align-items: stretch; height: 96px; margin-inline: -3px; }
@@ -23,33 +24,43 @@
 .tr-trend-now b { display: block; font-weight: 650; }
 .tr .tr-trend-now small { display: block; margin-top: 1px; font-size: 13px; }
 .tr-spark { flex: none; width: 56px; height: 24px; overflow: visible; }
-.tr-spark path, .tr-line-path { fill: none; stroke: var(--tr-green); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: tr-draw 700ms cubic-bezier(.65,0,.35,1) both; }
+.tr-spark path { fill: none; stroke: var(--tr-green); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: tr-draw 700ms cubic-bezier(.65,0,.35,1) both; }
 @keyframes tr-draw { from { stroke-dashoffset: 1; opacity: 0; } to { stroke-dashoffset: 0; opacity: 1; } }
 .tr-trend-under { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-top: -8px; }
 .tr .tr-trend-under small { font-size: 13px; }
 .tr .tr-trend-all { min-height: 44px; font-size: 14px; font-weight: 600; color: var(--tr-ink); }
 
-.tr-line-chart { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; cursor: crosshair; }
-.tr-line-path { stroke: var(--tr-ink); stroke-width: 2.2; }
-.tr-lift-page .tr-line-path { stroke: var(--tr-green); }
-.tr-line-dot { fill: var(--tr-green); transform-box: fill-box; transform-origin: center; animation: tr-dot 260ms cubic-bezier(.65,0,.35,1) both; }
+/* A StockLine in a card: room for its end dot. */
+.tr-big-line { height: 180px; margin-inline: 4px; }
+.tr-big-line + .tt-axis { margin-top: -6px; }
+.tr-overlay-plot { position: relative; height: 152px; margin-inline: 5px; }
+/* Training days, on the line: StockLine's own scale, under its picked dot. */
+.tr-overlay-dots { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.tr-overlay-dots i { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--tr-green); box-shadow: 0 0 0 1.5px var(--hd-card, var(--mike-surface)); animation: tr-dot 260ms cubic-bezier(.65,0,.35,1) both; animation-delay: calc(80ms + var(--at) * 480ms); }
+.tr-overlay-plot .sl-at { z-index: 2; }
+/* An ink fill reads heavier than a green one. */
+.tr-overlay-plot .sl-fill { opacity: .6; }
 @keyframes tr-dot { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
-.tr-line-target { stroke: var(--tr-faint); stroke-width: 1.2; stroke-dasharray: 3 5; stroke-linecap: round; }
-.tr-line-pick { transition: transform 140ms cubic-bezier(.65,0,.35,1); }
-.tr-line-pick line { stroke: var(--tr-faint); stroke-width: 1; }
-.tr-line-pick circle { fill: var(--tr-ink); }
 .tr-trend-axis { display: flex; justify-content: space-between; gap: 10px; margin-top: -6px; color: var(--tr-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 
+/* The body card: a little more air, and every change of metric fades across. */
+.tr .tr-trend.tr-overlay { padding: 20px 18px; gap: 16px; }
+.tr-overlay-body { display: flex; flex-direction: column; justify-content: flex-start; gap: 14px; min-width: 0; }
+.tr-overlay-body > .tr-trend-empty { margin-block: auto; }
+.tr-swap { animation: tr-swap 280ms cubic-bezier(.65,0,.35,1) both; }
+@keyframes tr-swap { from { opacity: 0; } to { opacity: 1; } }
 .tr-overlay-weeks { display: flex; gap: 4px; height: 34px; }
 .tr-overlay-weeks i { flex: 1; display: flex; align-items: flex-end; }
 .tr-overlay-weeks b { flex: 1; height: 100%; border-radius: 4px; background: var(--tr-green); opacity: .5; transform-origin: bottom; transition: transform 520ms cubic-bezier(.65,0,.35,1); }
-.tr-overlay-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.tr-overlay-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start; }
+/* With a target there is a third line; the space is held so changing metric does not move the page. */
+.tr-overlay-sides[data-targets] { min-height: 66px; }
 .tr .tr-overlay-sides small { display: block; font-size: 13px; }
 .tr-overlay-sides b { display: block; margin: 2px 0; font-size: 18px; font-weight: 700; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
 
 .tr-year { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 18px; }
-.tr-year-month { opacity: 0; transform: translateY(8px); transition: opacity 320ms cubic-bezier(.65,0,.35,1), transform 320ms cubic-bezier(.65,0,.35,1); }
-[data-seen=true] .tr-year-month { opacity: 1; transform: none; }
+.tr-year-month { animation: tr-month 340ms cubic-bezier(.65,0,.35,1) both; }
+@keyframes tr-month { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .tr .tr-year-month small { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
 .tr-year-month > div { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
 .tr-year-month i, .tr .tr-year-month button { display: block; width: 100%; min-width: 0; min-height: 0; padding: 0; aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, var(--tr-ink) 9%, transparent); }
@@ -62,6 +73,33 @@
 .tr-year-key { display: flex; gap: 18px; color: var(--tr-muted); font-size: 13px; }
 .tr-year-key span { display: inline-flex; align-items: center; gap: 7px; }
 .tr-year-key i { width: 10px; height: 10px; border-radius: 50%; }
+
+/* ── The squares ── */
+.tr .tr-tile-growth { font-weight: 650; }
+.tr-tile-empty { display: flex; flex: 1; align-items: center; justify-content: center; padding-bottom: 10px; color: var(--tr-muted); font-size: 12px; line-height: 16px; text-align: center; text-wrap: balance; }
+.tr-quarter { display: flex; margin-block: 8px 6px; }
+.tr-quarter svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.tr-quarter circle { fill: color-mix(in srgb, var(--tr-ink) 10%, transparent); }
+.tr-quarter circle[data-later] { opacity: .45; }
+.tr-quarter circle[data-mark=lift] { fill: var(--tr-green); }
+.tr-quarter circle[data-mark=other] { fill: color-mix(in srgb, var(--tr-green) 38%, transparent); }
+.tr-quarter .tr-quarter-today { fill: none; stroke: var(--tr-ink); stroke-width: .16; }
+
+/* ── The Lifts card ── */
+.tr .tr-lifts-detail .tr-pilltabs { align-self: stretch; margin: 0 -8px; background: var(--hd-well, var(--tr-field)); }
+/* Five numbers to pick from: set a size down so they all show on a phone. */
+:is(.tr .tr-lifts-detail, .tr.tr-lift-page) .tr-pilltabs:not([data-testid=lift-trend-range]) > button { padding: 0 9px; font-size: 13px; }
+:is(.tr .tr-lifts-detail, .tr.tr-lift-page) .tr-pilltabs:not([data-testid=lift-trend-range]) .tr-pilltabs-ink > i { font-size: 13px; }
+.tr-lift-growth { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tr-lift-growth[data-tall] { min-height: 276px; }
+.tr-lift-growth > .tr-trend-note { margin: auto 0; text-align: center; }
+.tr-lift-volume { display: grid; gap: 2px; padding-top: 16px; border-top: 1px solid var(--tr-line); }
+.tr .tr-lift-volume .tr-trend-value { margin: 0; }
+.tr-lift-volume .tr-trend-bars { height: 72px; margin-top: 8px; }
+/* The rest of the lifts unfold under the first five. */
+.tr-more { display: grid; grid-template-rows: 0fr; visibility: hidden; opacity: 0; transition: grid-template-rows 320ms cubic-bezier(.65,0,.35,1), opacity 320ms cubic-bezier(.65,0,.35,1), visibility 320ms; }
+.tr-more[data-open=true] { grid-template-rows: 1fr; visibility: visible; opacity: 1; }
+.tr-more > ul { min-height: 0; overflow: hidden; }
 
 .tr.tr-lift-page { margin: 0; padding: 4px 0 28px; }
 .tr-lift-page-name { display: flex; align-items: center; gap: 14px; }
@@ -81,7 +119,7 @@
 .tr-pushed-workout .tr-page .tr-hist-sticky { bottom: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .tr-spark path, .tr-line-path, .tr-line-dot { animation: none; }
-  .tr-trend-bars i, .tr-overlay-weeks b, .tr-line-pick { transition: none; }
-  .tr-year-month { transform: none; transition: opacity 150ms linear; }
+  .tr-spark path, .tr-overlay-dots i { animation: none; }
+  .tr-trend-bars i, .tr-overlay-weeks b, .tr-more { transition: none; }
+  .tr-year-month { animation: tr-swap 150ms linear both; }
 }

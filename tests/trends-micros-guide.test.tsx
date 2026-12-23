@@ -133,8 +133,8 @@ describe("Trends · Vitamin guide and 7-day vitamin check", () => {
     // The unified Charts page has no tabs; the guide and the check moved into
     // the Micros detail page.
     expect(host.querySelector('[data-testid="stats-mode-tabs"]')).toBeNull();
-    act(() => host.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros-toggle"]')!.click());
-    act(() => host.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros-details"]')!.click());
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros"]')!.click());
+    act(() => document.body.querySelector<HTMLButtonElement>('[data-testid="charts-card-micros-details"]')!.click());
     await flush();
     const page = document.body.querySelector<HTMLElement>('[data-testid="micros-detail-page"]')!;
     expect(page).not.toBeNull();

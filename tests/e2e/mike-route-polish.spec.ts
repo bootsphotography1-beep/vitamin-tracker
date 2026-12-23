@@ -55,7 +55,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await navigate("Trends");
     await confirmScreen(page, "Charts");
     await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
-    await page.getByTestId("charts-card-micros-toggle").click();
+    await page.getByTestId("charts-card-micros").click();
     await page.getByTestId("charts-card-micros-details").click();
     await page.locator('[data-nutrient="fiber"]').click();
     await page.locator('[data-detail="fiber"]').getByRole("button", { name: "See foods and history" }).click();
@@ -65,8 +65,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.locator('[data-testid="micros-detail-page"] .chart-detail-back').click();
     await confirmScreen(page, "Charts");
 
-    // The vitamin guide opens from the Micros page.
-    await page.getByTestId("charts-card-micros-toggle").click();
+    // The vitamin guide opens from the Micros page; the Micros card is still open behind it.
     await page.getByTestId("charts-card-micros-details").click();
     await page.getByRole("button", { name: "Vitamin guide" }).click();
     await confirmScreen(page, "Vitamin guide");
@@ -119,7 +118,7 @@ test("a slow secondary route keeps the previous page visible until the new scree
   await confirmScreen(page, "Charts");
   await expect(page.getByTestId("nutrients-tutorial")).toHaveCount(0);
   // The vitamin guide lives in the Micros detail page now.
-  await page.getByTestId("charts-card-micros-toggle").click();
+  await page.getByTestId("charts-card-micros").click();
   await page.getByTestId("charts-card-micros-details").click();
   await confirmScreen(page, "Micros");
 
@@ -283,7 +282,7 @@ test("R47: Trends unlocks the 7-day vitamin check once 4 of the last 7 days are 
   await page.goto("/");
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Trends" }).click();
   // The 7-day vitamin check lives in the Micros detail page now.
-  await page.getByTestId("charts-card-micros-toggle").click();
+  await page.getByTestId("charts-card-micros").click();
   await page.getByTestId("charts-card-micros-details").click();
   const section = page.getByTestId("weekly-supplement-suggestions");
   await expect(section).toBeVisible();

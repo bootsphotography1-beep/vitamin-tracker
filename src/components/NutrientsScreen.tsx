@@ -31,6 +31,7 @@ import { haptic } from "../lib/haptics";
 import { WeightLogScreen } from "./WeightLogScreen";
 import { PushedPage } from "./ui/PushedPage";
 import { ConsistencyCard, LiftsCard, TrainingOverlayCard } from "./train/TrendsTraining";
+import { TrendGrid } from "./trends/TrendTile";
 import { MuscleFocusCard } from "./train/MuscleFocus";
 import { useTrainingOptional } from "./train/TrainingContext";
 import { SleepAnalysisPage } from "./SleepAnalysisScreen";
@@ -41,17 +42,16 @@ import { GlucoseCard, GlucoseDetailPage, useGlucoseOverview, useGlucoseUnit } fr
 import { isModuleVisible, useTodayWidgetLayout } from "../lib/todayWidgets";
 import { useT } from "../i18n";
 
-/** The detail page a Charts card opens. */
+/** The detail page a Trends square's card links to. */
 type ChartsPageId = "macros" | "micros" | "weight" | "sleep" | "glucose";
 
-/** Charts: one page, no tabs (owner request 2026-12-07 — "get rid of the overview
- *  and make it all into one page that is just labeled Charts").
+/** Trends: one page, no tabs (owner request 2026-12-07 — "get rid of the overview
+ *  and make it all into one page"), a grid of squares since Build 180.
  *
- *  The page opens with two ring cards for today — Macros and Micros — then the
- *  over-time charts: Calories, Weight, Sleep and Glucose (Apple Health,
- *  read only, kept on the device). Every card pushes its detail
- *  page over the screen (PushedPage), and the vitamin list keeps its nutrient
- *  drill-down. */
+ *  Macros and Micros, then Weight, Sleep and Glucose (Apple Health, read only,
+ *  kept on the device), then training. A square grows into its own card
+ *  (TrendTile); the card pushes the full page over the screen (PushedPage), and
+ *  the vitamin list keeps its nutrient drill-down. */
 export function NutrientsScreen() {
   const t = useT();
   const preview = useContext(RoutePreviewContext);
@@ -132,7 +132,8 @@ export function NutrientsScreen() {
     };
   }, []);
 
-  const connectHealth = async () => {
+  /** false when the request was refused and a message says why. */
+  const connectHealth = async (): Promise<boolean | void> => {
     if (healthRequestPending.current) return;
     healthRequestPending.current = true;
     setConnectingHealth(true);
@@ -141,6 +142,7 @@ export function NutrientsScreen() {
       const message = appleHealthConnectErrorMessage(await connectAppleHealth());
       // "info", not "error": an error toast offers Try again, which retries the diary save.
       if (message) dispatch({ type: "toast", toast: { kind: "info", message } });
+      return !message;
     } finally {
       healthRequestPending.current = false;
       setConnectingHealth(false);
@@ -167,11 +169,17 @@ export function NutrientsScreen() {
     if (state.trendsPage) dispatch({ type: "closeTrendsPage" });
   };
 
-  const openDetail = (page: ChartsPageId, card: HTMLButtonElement) => {
-    trackEvent("chart_detail_opened", { chart: page });
-    lastChartsCard.current = card;
+  /** `from` is the button that asked; it gets focus back when the page closes. */
+  const openDetail = (page: ChartsPageId, from: HTMLButtonElement) => {
+    lastChartsCard.current = from;
     if (page === "sleep") setSleepDate(date);
     setOpenPage(page);
+  };
+  /** Analytics counts a square once, as it opens; the page behind it is the same chart. */
+  const expanded = (chart: ChartsPageId) => () => trackEvent("chart_detail_opened", { chart });
+  const openWeightLog = (from: HTMLButtonElement) => {
+    lastChartsCard.current = from;
+    setWeightLogOpen(true);
   };
 
   /* ---- the nutrient drill-down (the list stays mounted underneath) ---- */
@@ -226,6 +234,36 @@ export function NutrientsScreen() {
     return buildNutrientDetail(nutrientDetail);
   }
 
+  /* ---- the squares ---- */
+
+  // Macros and Micros share the first row. One of them alone joins Weight and Sleep instead of standing by itself.
+  const ringCount = Number(showMacros) + Number(showMicros);
+  const bodyCount = showGlucose ? 3 : 2;
+  const paired = ringCount === 2;
+  const rowSize = paired ? bodyCount : ringCount + bodyCount;
+  const columns = (rowSize === 4 ? 2 : rowSize) as 2 | 3;
+  const ringCompact = !paired && columns === 3;
+  const rings = [
+    showMacros ? (
+      <MacrosMeter key="macros" split={split} hasEntries={hasEntries} compact={ringCompact}
+        onExpand={expanded("macros")} onOpen={(from) => openDetail("macros", from)} />
+    ) : null,
+    showMicros ? (
+      <MicrosMeter key="micros" score={microScore} hasEntries={hasEntries} compact={ringCompact}
+        onExpand={expanded("micros")} onOpen={(from) => openDetail("micros", from)} />
+    ) : null,
+  ];
+  const body = [
+    <WeightCard key="weight" series={weightSeries} onExpand={expanded("weight")}
+      onOpen={(from) => openDetail("weight", from)} onLogWeight={openWeightLog} />,
+    <SleepCard key="sleep" connected={healthOn} onConnect={connectHealth} connecting={connectingHealth}
+      onExpand={expanded("sleep")} onOpen={(from) => openDetail("sleep", from)} />,
+    showGlucose ? (
+      <GlucoseCard key="glucose" overview={glucose} unit={glucoseUnit} onConnect={connectHealth} connecting={connectingHealth}
+        onExpand={expanded("glucose")} onOpen={(from) => openDetail("glucose", from)} />
+    ) : null,
+  ];
+
   return (
     <div className="mike-stats-stack charts-unified-page mike-trends-v91">
       <h1 className="mike-page-title mike-nutrients-title mike-charts-title" data-testid="charts-title" tabIndex={-1}>
@@ -233,42 +271,30 @@ export function NutrientsScreen() {
       </h1>
       <DateNav />
 
+      <div className="chart-bento" data-testid="chart-bento">
+        <div className="chart-bento-glow" aria-hidden="true" />
+        {paired ? <TrendGrid columns={2} testId="trends-row-rings">{rings}</TrendGrid> : null}
+        <TrendGrid columns={columns} testId="trends-row-body">{paired ? null : rings}{body}</TrendGrid>
+      </div>
+      {training ? (
+        <div className="tr trends-focus">
+          <TrainingOverlayCard weight={weightSeries} history={history} healthOn={healthOn && !preview} end={date}
+            targets={{ protein: targets?.protein, energy: diaryTargets.energy }} imperial={units === "imperial"} />
+          <TrendGrid columns={3}>
+            <LiftsCard weight={weightSeries} />
+            <ConsistencyCard />
+            <MuscleFocusCard sessions={training.data.sessions} today={training.today} />
+          </TrendGrid>
+        </div>
+      ) : null}
+      {healthOn ? null : <ConnectHealthCard onConnect={connectHealth} connecting={connectingHealth} />}
       <DashboardInsights
         model={insights}
-        history={history}
         targetKcal={diaryTargets.energy}
-        macroTargets={targets}
         weightText={weightText}
-        topCards={(
-          <>
-            {showMacros ? <MacrosMeter split={split} hasEntries={hasEntries} onOpen={(card) => openDetail("macros", card)} /> : null}
-            {showMicros ? <MicrosMeter score={microScore} hasEntries={hasEntries} onOpen={(card) => openDetail("micros", card)} /> : null}
-          </>
-        )}
-        bottomCards={(
-          <>
-            <WeightCard
-              series={weightSeries}
-              onOpen={(card) => openDetail("weight", card)}
-              onLogWeight={() => setWeightLogOpen(true)}
-            />
-            <SleepCard connected={healthOn} onOpen={(card) => openDetail("sleep", card)} />
-            {showGlucose ? <GlucoseCard overview={glucose} unit={glucoseUnit} onOpen={(card) => openDetail("glucose", card)} /> : null}
-            {healthOn ? null : <ConnectHealthCard onConnect={connectHealth} connecting={connectingHealth} />}
-          </>
-        )}
         onNavigateNutrients={() => setOpenPage("micros")}
         onNavigatePreferences={() => dispatch({ type: "navigate", view: "preferences" })}
       />
-      {training ? (
-        <div className="tr trends-focus">
-          <LiftsCard weight={weightSeries} />
-          <TrainingOverlayCard weight={weightSeries} history={history} healthOn={healthOn && !preview} end={date}
-            targets={{ protein: targets?.protein, energy: diaryTargets.energy }} imperial={units === "imperial"} />
-          <ConsistencyCard />
-          <MuscleFocusCard sessions={training.data.sessions} today={training.today} />
-        </div>
-      ) : null}
 
       <PushedPage open={openPage === "macros"} onClose={() => setOpenPage(null)} onExited={focusBackCard}>
         {openPage === "macros" ? (
@@ -303,7 +329,7 @@ export function NutrientsScreen() {
         ) : null}
       </PushedPage>
 
-      <PushedPage open={weightLogOpen} onClose={() => setWeightLogOpen(false)}>
+      <PushedPage open={weightLogOpen} onClose={() => setWeightLogOpen(false)} onExited={focusBackCard}>
         {weightLogOpen ? (
           <WeightLogScreen
             series={weightSeries}

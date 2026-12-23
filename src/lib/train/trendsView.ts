@@ -44,6 +44,34 @@ export function rankedLifts(sessions: readonly WorkoutSession[], today: string):
   return [];
 }
 
+/** `date` is the Monday of the week, `value` the strength against each lift's first number (100 = start). */
+export interface GrowthPoint { date: string; value: number }
+/**
+ * One line for "are the main lifts going up": the last three months, week by week. Each of the most
+ * trained lifts (up to `max`) is measured against its own first value in the window, so a squat and a curl
+ * count the same, and the weekly point is their average. A week without a lift carries its last number
+ * forward, and a lift that has not started yet sits at 100. One session is no trend, so it is left out.
+ */
+export function liftGrowth(sessions: readonly WorkoutSession[], today: string, unit: WeightUnit, metric: LiftMetric,
+  weight: readonly TrendWeightPoint[], max = 5): GrowthPoint[] {
+  const series = rankedLifts(sessions, today).map(id => liftTrend(sessions, id, "3M", today, unit, metric, weight))
+    .filter(points => points.length > 1 && points[0].value > 0).slice(0, max);
+  if (!series.length) return [];
+  const first = series.map(points => points[0].date).sort()[0];
+  const out: GrowthPoint[] = [];
+  const held = series.map(() => 100);
+  for (let week = weekStart(first); week <= weekStart(today); week = addDays(week, 7)) {
+    const end = addDays(week, 6);
+    series.forEach((points, i) => {
+      const inWeek = points.filter(p => p.date >= week && p.date <= end);
+      if (inWeek.length) held[i] = Math.max(...inWeek.map(p => p.value)) / points[0].value * 100;
+    });
+    out.push({ date: week, value: average(held)! });
+  }
+  // All of it inside one week still has a start and an end.
+  return out.length > 1 ? out : [{ date: first, value: 100 }, ...out];
+}
+
 export type DayMark = "lift" | "other";
 export interface TrainedDay { mark: DayMark; sessionId: string }
 /** Each trained day's biggest workout. Lifts win over workouts that came in without sets. */
@@ -67,6 +95,19 @@ export function twelveMonths(today: string, sessions: readonly WorkoutSession[] 
       date: addDays(key + "-01", i), count: 0, intensity: 0, workoutIds: [], volume: 0,
     });
     return { key, first, blanks: (first.getDay() + 6) % 7, days: cells };
+  });
+}
+
+export interface RecentDay { date: string; mark?: DayMark; intensity: number; later: boolean }
+/** The last `weeks` Monday weeks as one list, week after week, Monday first: the Consistency square's dots.
+ *  Days after today are kept so the current week has its shape. */
+export function recentWeeks(today: string, sessions: readonly WorkoutSession[], unit: WeightUnit, weeks = 13): RecentDay[] {
+  const start = addDays(weekStart(today), -7 * (weeks - 1));
+  const trained = trainedDays(sessions);
+  const strength = new Map(twelveMonths(today, sessions, unit).flatMap(m => m.days.map(d => [d.date, d.intensity] as const)));
+  return Array.from({ length: weeks * 7 }, (_, i) => {
+    const date = addDays(start, i), later = date > today;
+    return { date, mark: later ? undefined : trained.get(date)?.mark, intensity: strength.get(date) ?? 0, later };
   });
 }
 

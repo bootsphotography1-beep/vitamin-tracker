@@ -1,14 +1,9 @@
-/* Phone-only chart presentation; desktop keeps its existing dashboard layout.
+/* Phone-only Trends presentation; desktop keeps its existing dashboard layout.
  *
- * Also home of the unified Charts page (owner request 2026-12-07: one page, no
- * tabs): the visible Charts heading, the Macros and Micros ring cards (their
- * own bento grid above the range row), and the Calories/Weight/Sleep trend
- * grid. The glass recipe is the Today bento's: 24px radius, a 1px edge, 14px
- * blur at 120% saturation, a top-edge highlight and a teal/green glow behind
- * each grid. The colour tokens (--cb-*) live in chart-detail.css so the bento
- * and the detail page, which is portalled to <body>, share one set.
- * Desktop never sees any of this: .phone-trend-charts is display:none there,
- * and every rule below is scoped to .phone-shell. */
+ * The squares themselves are trendTile.css and ring-meter.css. Here: the page around them (heading, grid
+ * spacing and glow, the Connect Apple Health row), what the open Weight, Sleep and Glucose cards add, and the
+ * Trends colour tokens. .phone-trend-charts is the nutrient page's history chart (NutrientDetail). Desktop
+ * never sees any of this: rules for the page are scoped to .phone-shell. */
 .phone-trend-charts { display: none; }
 
 .phone-shell .phone-trend-charts {
@@ -69,73 +64,17 @@
   font: inherit;
 }
 
-/* ---- Charts bento: shared range row ---- */
+/* ---- The grid of squares ---- */
 
 .phone-shell .chart-bento {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-
-.phone-shell .chart-bento-range {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.phone-shell .chart-bento-range-btn {
-  min-height: 36px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: var(--mike-sunken);
-  color: var(--mike-ink-2);
-  font: inherit;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-  text-align: center;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: background var(--mike-duration-micro, 120ms) var(--mike-ease-standard, ease),
-    color var(--mike-duration-micro, 120ms) var(--mike-ease-standard, ease);
-}
-
-.phone-shell .chart-bento-range-btn[aria-pressed="true"] {
-  background: var(--mike-cta);
-  color: var(--mike-on-cta);
-}
-
-.phone-shell .chart-bento-range-btn[aria-disabled="true"] {
-  color: var(--mike-ink-3);
-  cursor: not-allowed;
-}
-
-.phone-shell .chart-bento-range-btn:focus-visible {
-  outline: 2px solid var(--mike-focus, var(--mike-accent));
-  outline-offset: 2px;
-}
-
-.phone-shell .chart-bento-notice {
-  margin: -6px 0 0;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
-  color: var(--mike-ink-2);
-}
-
-/* ---- Charts bento: the grid and its glow ---- */
-
-.phone-shell .chart-bento-grid {
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   min-width: 0;
 }
 
-/* Ambient glow the glass blurs over. It stays inside the grid's width (the
+/* Ambient light at the top of the page. It stays inside the grid's width (the
  * page clips anything wider) and an elliptical mask fades it to nothing well
  * before its own edges, so it never shows as a tinted box on a dark page. */
 .phone-shell .chart-bento-glow {
@@ -150,324 +89,101 @@
   mask-image: radial-gradient(closest-side, #000 40%, transparent 100%);
 }
 
-/* ---- Charts bento: a card ---- */
-
-.phone-shell .chart-bento-card {
-  position: relative;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 148px;
-  padding: 14px;
-  border: 1px solid var(--cb-edge);
-  border-radius: 24px;
-  background-color: var(--cb-glass);
-  background-image: var(--cb-sheen);
-  box-shadow: var(--cb-shadow);
-  -webkit-backdrop-filter: blur(14px) saturate(120%);
-  backdrop-filter: blur(14px) saturate(120%);
-  color: var(--mike-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform var(--mike-duration-micro, 120ms) var(--mike-ease-standard, ease);
-}
-
-.phone-shell .chart-bento-card--wide {
-  grid-column: span 2;
-  min-height: 168px;
-}
-
-.phone-shell .chart-bento-card:active { transform: scale(0.985); }
-
-.phone-shell .chart-bento-card:focus-visible {
-  outline: 2px solid var(--mike-focus, var(--mike-accent));
-  outline-offset: 2px;
-}
-
-/* Top-edge highlight. */
-.phone-shell .chart-bento-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 14px;
-  right: 14px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--cb-highlight), transparent);
-  pointer-events: none;
-}
-
-/* Reduce Transparency, and engines that cannot paint a backdrop filter. */
 @media (prefers-reduced-transparency: reduce) {
   .phone-shell .chart-bento-glow { display: none; }
-  .phone-shell .chart-bento-card {
-    background-color: var(--mike-surface);
-    background-image: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  .phone-shell .chart-bento-card::before { display: none; }
 }
 
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .phone-shell .chart-bento-card {
-    background-color: var(--mike-surface);
-    background-image: none;
-  }
-}
+/* The training block and the Connect row keep the grid's own 12px rhythm (the page stack's gap is 18px). */
+.phone-shell .charts-unified-page > :is(.tr.trends-focus, .trends-connect) { margin-top: -6px; }
+/* The hidden seven-day cards must not leave a gap of their own. */
+.phone-shell .charts-unified-page > .mike-insights { display: none; }
 
-.phone-shell .chart-bento-kick {
+.phone-shell .trends-connect {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
-  color: var(--mike-ink-2);
-}
-
-.phone-shell .chart-bento-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.phone-shell .chart-bento-chevron {
-  display: inline-flex;
-  margin-left: auto;
-  color: var(--mike-ink-3);
-}
-
-.phone-shell .chart-bento-val {
-  display: flex;
-  align-items: baseline;
-  margin-top: 4px;
-  font-size: 24px;
-  line-height: 1.1;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  color: var(--mike-ink);
-}
-
-.phone-shell .chart-bento-card--balance .chart-bento-val { font-size: 20px; }
-
-.phone-shell .chart-bento-val small {
-  margin-left: 3px;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--mike-ink-2);
-}
-
-/* The sparkline fills the room left above the footer. */
-.phone-shell .chart-bento-spark-slot {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 44px;
-  margin-top: auto;
-}
-
-.phone-shell .chart-bento-spark-slot--wide { height: 64px; }
-
-.phone-shell .chart-bento-spark {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.phone-shell .chart-bento-spark-line {
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-
-/* Best-fit curve over the sparkline: the same soft solid ink as TrendChart's. */
-.chart-bento-spark-fit {
-  fill: none;
-  stroke: var(--mike-ink-2);
-  stroke-opacity: 0.6;
-  stroke-width: 2;
-  stroke-dasharray: 6 4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-
-.phone-shell .chart-bento-spark-dot {
-  fill: none;
-  stroke-width: 6;
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
-}
-
-/* The dashed goal line, drawn as a 1px border so its dash never stretches. */
-.phone-shell .chart-bento-goal {
-  position: absolute;
-  left: 0;
-  right: 0;
-  border-top: 1px dashed var(--mike-ink-3);
-  pointer-events: none;
-}
-
-/* Macro balance: one stacked bar per complete day, fat over carbs over protein. */
-.phone-shell .chart-bento-bars {
-  display: flex;
-  align-items: stretch;
-  gap: 3px;
-  height: 40px;
-  margin-top: 4px;
-}
-
-.phone-shell .chart-bento-bar {
-  display: flex;
-  flex: 0 0 7px;
-  flex-direction: column;
-  justify-content: flex-end;
-  min-width: 0;
-}
-
-.phone-shell .chart-bento-bar i {
-  display: block;
-  width: 100%;
-}
-
-.phone-shell .chart-bento-bar-fat { background: var(--mike-fat); border-radius: 2px 2px 0 0; }
-.phone-shell .chart-bento-bar-carbs { background: var(--mike-carbs); }
-.phone-shell .chart-bento-bar-protein { background: var(--mike-protein); border-radius: 0 0 2px 2px; }
-
-.phone-shell .chart-bento-foot {
-  display: flex;
   justify-content: space-between;
-  gap: 8px;
-  margin-top: 6px;
-  font-size: 11px;
-  line-height: 15px;
-  font-variant-numeric: tabular-nums;
-  color: var(--mike-ink-2);
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  margin-bottom: 0;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--tt-radius, 24px);
+  background: var(--tt-fill, var(--mike-surface));
+  box-shadow: inset 0 0 0 1px var(--tt-edge), var(--hd-drop, 0 6px 18px rgba(17, 20, 23, 0.05));
+  color: var(--mike-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: scale 200ms var(--tt-ease, cubic-bezier(0.65, 0, 0.35, 1));
+}
+.phone-shell .trends-connect:active { scale: 0.98; }
+.phone-shell .trends-connect:focus-visible { outline: 2px solid var(--mike-focus, var(--mike-accent)); outline-offset: 2px; }
+.phone-shell .trends-connect svg { flex: none; color: var(--mike-ink-3); }
+
+/* ---- Inside the squares ---- */
+
+/* An empty state: a few words at the foot of the square, on two lines if it needs them. */
+.tt-face .trends-empty.trends-empty { margin-top: auto; white-space: normal; overflow: hidden; text-wrap: balance; }
+.tt-face .tt-value + .trends-empty { padding-top: 4px; }
+.tt-face .tt-value[data-empty] { color: var(--mike-ink-3); }
+
+/* ---- Inside the open cards (on <body>, so not scoped to .phone-shell) ---- */
+
+.tt-scroll .trends-line { margin: 0; color: var(--mike-ink-2); font-size: 15px; line-height: 21px; font-weight: 500; }
+/* The inset keeps the dot and its halo inside the card at both ends. */
+.trends-plot { height: 200px; padding: 0 6px; }
+.trends-plot--week { padding: 0 8px; }
+.trends-week > span { width: 16px; text-align: center; }
+
+/* `.tr` rules that would reach in: the range tabs' own wrapper takes no room of its own. */
+.tt-overlay .trends-range.trends-range { display: block; margin: 0; min-width: 0; }
+.tt-overlay .trends-range .tr-pilltabs { margin: 0; background: var(--hd-well, var(--mike-sunken)); }
+.tt-overlay .trends-range .tr-pilltabs > button { flex: 1 1 0; min-width: 0; }
+.tt-overlay .trends-range .tr-pilltabs :is(.tr-pilltabs-thumb, .tr-pilltabs-ink, button) {
+  transition-duration: 320ms;
+  transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
-.phone-shell .chart-bento-change {
-  flex: none;
-  white-space: nowrap;
-  text-align: right;
+.tt-overlay .trends-action {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 50px;
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--mike-cta);
+  color: var(--mike-on-cta);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: scale 200ms cubic-bezier(0.65, 0, 0.35, 1), opacity 200ms cubic-bezier(0.65, 0, 0.35, 1);
 }
-
-.phone-shell .chart-bento-change.is-up { color: var(--cb-up); }
-.phone-shell .chart-bento-change.is-down { color: var(--cb-down); }
-.phone-shell .chart-bento-change.is-steady { color: var(--mike-ink-2); }
+.tt-overlay .trends-action:active { scale: 0.98; }
+.tt-overlay .trends-action:disabled { opacity: 0.5; }
+.tt-overlay .trends-action:focus-visible { outline: 2px solid var(--mike-focus, var(--mike-accent)); outline-offset: 2px; }
 
 @media (max-width: 360px) {
   .phone-shell .phone-trend-charts > .mike-trend { padding: 12px; }
-  .phone-shell .chart-bento-card { padding: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .phone-shell .chart-bento-card { transition: none; }
-  .phone-shell .chart-bento-card:active { transform: none; }
-  .phone-shell .chart-bento-range-btn { transition: none; }
-}
-
-/* ---- The unified Charts page: the Macros and Micros ring cards ---- */
-
-/* A ring card is a touch taller than a trend card: the ring sits between the
- * kicker and the one-line caption. */
-.phone-shell .charts-ring-card {
-  min-height: 196px;
-}
-
-.phone-shell .charts-ring-art {
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-width: 0;
-  margin: auto 0;
-  padding: 10px 0;
-  overflow: visible;
-}
-
-/* The macro ring: the Macro split card's own geometry (macroRingLayout),
- * drawn at the card's size. */
-.phone-shell .charts-ring {
-  display: block;
-  width: 128px;
-  height: 128px;
-}
-
-.phone-shell .charts-ring-track {
-  fill: none;
-  stroke: var(--mike-unavailable);
-}
-
-.phone-shell .charts-ring-arc {
-  fill: none;
-  stroke-linecap: butt;
-}
-
-.phone-shell .charts-ring-arc.is-protein { stroke: var(--mike-protein); }
-.phone-shell .charts-ring-arc.is-carbohydrates { stroke: var(--mike-carbs); }
-.phone-shell .charts-ring-arc.is-total-fat { stroke: var(--mike-fat); }
-
-/* ---- Trends: the quiet "Log weight +" line under "No weigh-ins yet" ---- */
-
-.phone-shell .chart-bento-weight-wrap {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.phone-shell .chart-bento-weight-wrap > .chart-bento-card {
-  flex: 1;
-  padding-bottom: 44px;
-}
-
-.phone-shell .chart-bento-quiet-link {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 0;
-  background: none;
-  color: var(--mike-ink);
-  font: inherit;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.phone-shell .chart-bento-quiet-link:focus-visible {
-  outline: 2px solid var(--mike-focus, var(--mike-accent));
-  outline-offset: -2px;
-  border-radius: 12px;
-}
-
-/* ---- Trends: the Connect Apple Health card at the end of the page ---- */
-
-.phone-shell .chart-bento-card.chart-bento-connect {
-  flex-direction: row;
-  align-items: center;
-  min-height: 56px;
-  padding: 14px 16px;
-}
-
-.phone-shell .chart-bento-connect-text {
-  font-size: 15px;
-  line-height: 20px;
-  font-weight: 500;
-  color: var(--mike-ink);
+  .phone-shell .trends-connect, .tt-overlay .trends-action { transition: none; }
+  .tt-overlay .trends-range .tr-pilltabs :is(.tr-pilltabs-thumb, .tr-pilltabs-ink, button) { transition-duration: 0ms; }
 }
 
 /* ---- Trends: v9.1 green (light) and lime (dark) instead of teal ----
@@ -508,12 +224,6 @@
   --cb-glow-green: rgba(175, 243, 106, 0.04);
 }
 
-/* The range row is plain text with an underline on the chosen range, no pill. */
-.phone-shell .mike-trends-v91 .chart-bento-range-btn {
-  background: none;
-  border-radius: 0;
-}
-
 /* Keep Trends content cleanly below the status bar / safe area and never bleeding under the header. */
 :root .phone-shell[data-route="nutrients"] .ms-header.app-header {
   background: var(--mike-canvas);
@@ -521,10 +231,4 @@
 
 .phone-shell .mike-trends-v91 {
   padding-top: 4px;
-}
-
-.phone-shell .mike-trends-v91 .chart-bento-range-btn[aria-pressed="true"] {
-  background: none;
-  color: var(--mike-ink);
-  box-shadow: inset 0 -2px 0 var(--mike-accent);
 }

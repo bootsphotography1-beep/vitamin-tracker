@@ -1,28 +1,39 @@
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/state/AuthContext";
-import { AppStateProvider } from "../src/state/AppStateContext";
+import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { ReminderProvider } from "../src/state/ReminderContext";
 import { NutrientsScreen } from "../src/components/NutrientsScreen";
+import { RoutePreviewContext } from "../src/components/motion/RouteBlend";
+import { trackEvent } from "../src/lib/analytics";
 import { STORAGE_KEY } from "../src/lib/storage";
-import { todayKey } from "../src/lib/dates";
+import { addDays, formatShort, todayKey } from "../src/lib/dates";
+import { addWidget, DEFAULT_WIDGET_LAYOUT, removeWidget, resetWidgetLayout, saveWidgetLayout, type WidgetId } from "../src/lib/todayWidgets";
+import { saveUnitSystem } from "../src/components/nutrition-setup/units";
 
-/* The unified Charts page (owner request 2026-12-07: "get rid of the overview
- *  and make it all into one page that is just labeled Charts").
+vi.mock("../src/lib/analytics", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/analytics")>();
+  return { ...actual, trackEvent: vi.fn() };
+});
+
+/* The unified Trends page (owner request 2026-12-07: one page, no tabs; Build 180
+ *  round 2: a grid of squares).
  *
  *  Pinned here:
  *   - no tab bar anywhere, and a visible "Trends" heading above the DateNav;
- *   - the Macros and Micros ring cards (with honest empty captions);
- *   - the Calories, Weight and Sleep trend cards;
- *   - every card pushes its detail page over the screen (PushedPage), and Back
- *     returns to Charts with focus back on the card that opened it;
+ *   - Macros | Micros, then Weight | Sleep (| Glucose) as squares, with honest
+ *     empty states; no Calories card and no range row;
+ *   - a square grows into its card and closes by its X, the glass or Escape;
+ *   - every card links to its detail page (PushedPage), and Back returns to the
+ *     card with focus on the link that opened it;
  *   - the Micros page opens on the nutrients table, with its drill-down and the
  *     7-day vitamin check, and no targets card above it. */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let mounted: { root: Root; host: HTMLElement } | undefined;
+let view: { trendsPage?: string | null } = {};
 
 function mount(node: ReactNode) {
   const host = document.createElement("div");
@@ -34,22 +45,35 @@ function mount(node: ReactNode) {
   return host;
 }
 
+let openTrendsMicros: () => void = () => undefined;
+function StateProbe() {
+  const { state, dispatch } = useAppState();
+  view = state;
+  openTrendsMicros = () => dispatch({ type: "openTrendsMicros" });
+  return null;
+}
+
 function withProviders(node: ReactNode) {
   return createElement(
     AuthProvider,
     null,
-    createElement(AppStateProvider, null, createElement(ReminderProvider, null, node)),
+    createElement(AppStateProvider, null, createElement(ReminderProvider, null, node, createElement(StateProbe))),
   );
 }
 
 beforeEach(() => {
   window.localStorage.clear();
+  resetWidgetLayout();
+  saveUnitSystem("metric");
+  vi.mocked(trackEvent).mockClear();
 });
 
 afterEach(() => {
   if (mounted) act(() => mounted!.root.unmount());
   mounted = undefined;
   document.body.innerHTML = "";
+  document.body.className = "";
+  vi.useRealTimers();
 });
 
 /** A day with one logged custom food, so totals, rings and captions have data. */
@@ -66,10 +90,18 @@ function seedLoggedDay() {
   }));
 }
 
+/** Weigh-ins `ago` days back, one per entry. */
+function seedWeights(entries: readonly (readonly [ago: number, kg: number])[]) {
+  window.localStorage.setItem("bloom:weight-log:v1", JSON.stringify(entries.map(([ago, kg], i) => {
+    const date = addDays(todayKey(), -ago);
+    return { id: `w${i}`, date, kg, recordedAt: `${date}T08:00:00.000Z` };
+  })));
+}
+
 const mountCharts = () => mount(withProviders(createElement(NutrientsScreen)));
 
 const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
-const byTestId = <T extends Element = Element>(id: string, scope: ParentNode = document.body) =>
+const byTestId = <T extends Element = HTMLElement>(id: string, scope: ParentNode = document.body) =>
   scope.querySelector<T>(`[data-testid="${id}"]`);
 
 function click(el: Element | null | undefined) {
@@ -77,18 +109,22 @@ function click(el: Element | null | undefined) {
   act(() => (el as HTMLElement).click());
 }
 
-/** Let PushedPage's two-frame push start painting. */
-/** Pass 1: a ring meter opens in place; its last row pushes the detail page. */
-function openMeter(id: "macros" | "micros", host: ParentNode = document.body): HTMLButtonElement {
-  click(host.querySelector<HTMLButtonElement>(`[data-testid="charts-card-${id}-toggle"]`));
-  return host.querySelector<HTMLButtonElement>(`[data-testid="charts-card-${id}-details"]`)!;
-}
+type SquareId = "macros" | "micros" | "weight" | "sleep" | "glucose";
+const square = (id: SquareId) => byTestId<HTMLButtonElement>(`charts-card-${id}`)!;
+const card = (id: SquareId) => byTestId(`charts-card-${id}-expanded`);
+const open = (id: SquareId) => { click(square(id)); return card(id)!; };
+/** Open a square and return the row in its card that leads to the full page. */
+const detailsLink = (id: SquareId) => { open(id); return byTestId<HTMLButtonElement>(`charts-card-${id}-details`)!; };
 
-async function settle() {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 80));
-  });
-}
+const wait = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+/** Let PushedPage's two-frame push start painting. */
+const settle = () => wait(80);
+/** A card's closing motion (TrendTile: 380 ms and its slack). */
+const settleClose = () => wait(500);
+
+const pressEscape = () => act(() => {
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+});
 
 /** End the pop now: PushedPage listens for the screen's transitionend. */
 function endPop() {
@@ -102,7 +138,14 @@ function endPop() {
   });
 }
 
-describe("the unified Charts page", () => {
+const rows = (host: ParentNode) => Array.from(host.querySelectorAll<HTMLElement>(".chart-bento .tt-grid")).map((grid) => ({
+  columns: grid.getAttribute("data-columns"),
+  squares: Array.from(grid.children).filter((el) => el.classList.contains("tt-tile")).map((tile) => tile.getAttribute("data-testid")!.replace("charts-card-", "")),
+}));
+
+const chartOpens = () => vi.mocked(trackEvent).mock.calls.filter(([name]) => name === "chart_detail_opened").map(([, props]) => props);
+
+describe("the unified Trends page", () => {
   it("has no tab bar and one visible Trends heading over the DateNav", () => {
     const host = mountCharts();
     expect(byTestId("stats-mode-tabs", host)).toBeNull();
@@ -122,74 +165,211 @@ describe("the unified Charts page", () => {
     expect(heading.compareDocumentPosition(host.querySelector(".date-row")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("shows the Macros and Micros ring meters with honest empty captions", () => {
+  it("is a grid of squares: Macros and Micros, then Weight and Sleep, and no Calories card or range row", () => {
     const host = mountCharts();
-    const macros = host.querySelector<HTMLElement>('[data-testid="charts-card-macros"]')!;
-    const micros = host.querySelector<HTMLElement>('[data-testid="charts-card-micros"]')!;
-    expect(macros).not.toBeNull();
-    expect(micros).not.toBeNull();
-    for (const meter of [macros, micros]) {
-      expect(meter.classList.contains("ring-meter")).toBe(true);
-      expect(meter.getAttribute("data-open")).toBe("false");
-      const toggle = meter.querySelector<HTMLButtonElement>(".ring-meter-head")!;
-      expect(toggle.getAttribute("aria-expanded")).toBe("false");
-      expect(meter.querySelectorAll(".ring-meter-tick")).toHaveLength(48);
+    expect(rows(host)).toEqual([
+      { columns: "2", squares: ["macros", "micros"] },
+      { columns: "2", squares: ["weight", "sleep"] },
+    ]);
+    expect(host.querySelector('[aria-label="Charts range"]')).toBeNull();
+    expect(host.querySelector(".chart-bento-card")).toBeNull();
+    expect(host.querySelector('[data-metric="calories"]')).toBeNull();
+    for (const id of ["macros", "micros", "weight", "sleep"] as const) {
+      expect(square(id).tagName).toBe("BUTTON");
+      expect(square(id).getAttribute("aria-haspopup")).toBe("dialog");
+      expect(square(id).getAttribute("aria-expanded")).toBe("false");
     }
-    // Nothing logged: both meters say so, never invent a number.
-    expect(text(macros.querySelector(".ring-meter-closed .ring-meter-sub"))).toBe("Log food to see macros");
-    expect(text(micros.querySelector(".ring-meter-closed .ring-meter-sub"))).toBe("Log food to see vitamins");
-    // Every tick is empty track.
-    expect(macros.querySelectorAll('.ring-meter-tick[data-owner="part"]')).toHaveLength(0);
-    expect(micros.querySelectorAll('.ring-meter-tick[data-owner="part"]')).toHaveLength(0);
   });
 
-  it("opens a meter in place: ring, centre and breakdown, and closes again", () => {
+  it("shows the Macros and Micros rings with honest empty words", () => {
+    mountCharts();
+    for (const id of ["macros", "micros"] as const) {
+      expect(square(id).querySelectorAll(".ring-meter-tick")).toHaveLength(48);
+      // Nothing logged: every tick is empty track, and no number is invented.
+      expect(square(id).querySelectorAll('.ring-meter-tick[data-owner="part"]')).toHaveLength(0);
+      expect(text(square(id).querySelector(".ring-meter-pct"))).toBe("—");
+      expect(text(square(id).querySelector(".tt-note"))).toBe("Nothing logged yet");
+    }
+    expect(square("macros").getAttribute("aria-label")).toBe("Macros. Log food to see macros");
+    expect(square("micros").getAttribute("aria-label")).toBe("Micros. Log food to see vitamins");
+  });
+
+  it("says in a few words that Weight and Sleep have nothing yet", () => {
+    mountCharts();
+    expect(text(square("weight").querySelector(".tt-value"))).toBe("—");
+    expect(text(square("weight").querySelector(".tt-note"))).toBe("No weigh-ins yet");
+    expect(square("weight").getAttribute("aria-label")).toBe("Weight. No weigh-ins yet");
+    expect(square("weight").querySelector(".sl")).toBeNull();
+    // Apple Health is not connected in the test environment: the square says so.
+    expect(text(square("sleep").querySelector(".tt-value"))).toBe("—");
+    expect(text(square("sleep").querySelector(".tt-note"))).toBe("Connect Apple Health");
+    expect(square("sleep").getAttribute("aria-label")).toBe("Sleep. Connect Apple Health to see sleep");
+  });
+
+  it("fills the rings and captions from a logged day", () => {
     seedLoggedDay();
-    const host = mountCharts();
-    const macros = host.querySelector<HTMLElement>('[data-testid="charts-card-macros"]')!;
-    const toggle = macros.querySelector<HTMLButtonElement>(".ring-meter-head")!;
-    click(toggle);
-    expect(macros.getAttribute("data-open")).toBe("true");
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(macros.querySelectorAll(".ring-meter-row")).toHaveLength(3);
-    // Picking a row highlights its ticks and dims the rest.
-    click(macros.querySelector<HTMLButtonElement>('[data-testid="charts-card-macros-row-protein"]'));
-    expect(macros.getAttribute("data-picked")).toBe("true");
-    click(toggle);
-    expect(macros.getAttribute("data-open")).toBe("false");
-    expect(macros.getAttribute("data-picked")).toBeNull();
-  });
-
-  it("shows the Calories, Weight and Sleep trend cards below the rings", () => {
-    const host = mountCharts();
-    const rings = host.querySelector(".chart-bento-grid--today")!;
-    const trends = host.querySelectorAll(".phone-trend-charts .chart-bento-grid")[1];
-    expect(rings).not.toBeNull();
-    // The rings sit above the range row, the trend cards under it.
-    expect(rings.compareDocumentPosition(host.querySelector('[aria-label="Charts range"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    const calories = trends.querySelector<HTMLButtonElement>('.chart-bento-card[data-metric="calories"]')!;
-    expect(calories).not.toBeNull();
-    expect(calories.classList.contains("chart-bento-card--wide")).toBe(true);
-
-    const weight = byTestId<HTMLButtonElement>("charts-card-weight", host)!;
-    expect(text(weight.querySelector(".chart-bento-foot-target"))).toBe("No weigh-ins yet");
-    expect(text(weight.querySelector(".chart-bento-val"))).toBe("—");
-
-    const sleep = byTestId<HTMLButtonElement>("charts-card-sleep", host)!;
-    // Apple Health is not connected in the test environment: the card says so.
-    expect(text(sleep.querySelector(".chart-bento-foot-target"))).toBe("Connect Apple Health to see sleep");
-    expect(text(sleep.querySelector(".chart-bento-val"))).toBe("—");
+    mountCharts();
+    // No calorie target in this profile: the ring holds the kcal itself, not a made-up percentage.
+    expect(text(square("macros").querySelector(".ring-meter-pct"))).toBe("500");
+    expect(text(square("macros").querySelector(".tt-note"))).toBe("kcal logged");
+    expect(square("macros").getAttribute("aria-label")).toContain("Today: 500 kcal, Protein 29%, Carbs 39%, Fat 32%");
+    expect(square("macros").querySelectorAll('.ring-meter-tick[data-owner="part"]').length).toBeGreaterThan(0);
+    expect(text(square("micros").querySelector(".tt-note"))).toBe("1 of 28 covered");
+    expect(square("micros").getAttribute("aria-label")).toMatch(/1 of 28 nutrients covered$/);
+    expect(square("micros").querySelectorAll('.ring-meter-tick[data-owner="part"]').length).toBeGreaterThan(0);
   });
 });
 
-describe("the Charts cards' detail pages", () => {
-  it("the Macros card pushes the old Summary tab, and Back returns focus to the card", async () => {
-    seedLoggedDay();
+describe("hidden modules", () => {
+  const save = (remove: readonly WidgetId[], add: readonly WidgetId[] = []) => {
+    let layout = remove.reduce((l, id) => removeWidget(l, id), DEFAULT_WIDGET_LAYOUT);
+    layout = add.reduce((l, id) => addWidget(l, id), layout);
+    saveWidgetLayout(layout);
+  };
+  it.each([
+    ["only Macros", ["summary"], ["calories"], [{ columns: "3", squares: ["macros", "weight", "sleep"] }]],
+    ["only Micros", ["summary"], ["micros"], [{ columns: "3", squares: ["micros", "weight", "sleep"] }]],
+    ["neither", ["summary"], [], [{ columns: "2", squares: ["weight", "sleep"] }]],
+    ["both, with Glucose", [], ["glucose"], [{ columns: "2", squares: ["macros", "micros"] }, { columns: "3", squares: ["weight", "sleep", "glucose"] }]],
+    ["only Micros, with Glucose", ["summary"], ["micros", "glucose"], [{ columns: "2", squares: ["micros", "weight", "sleep", "glucose"] }]],
+  ] as const)("lays out with %s, without an empty row", (_name, remove, add, expected) => {
+    save(remove, add);
     const host = mountCharts();
-    const macrosCard = openMeter("macros", host);
+    expect(rows(host)).toEqual(expected);
+  });
+});
 
-    click(macrosCard);
+describe("opening and closing a square", () => {
+  it.each(["macros", "micros", "weight", "sleep"] as const)("%s grows into a card that the X, the glass and Escape all close", async (id) => {
+    mountCharts();
+    const closers: (() => void)[] = [
+      () => click(card(id)!.querySelector('button[aria-label="Close"]')),
+      () => click(byTestId(`charts-card-${id}-glass`)),
+      pressEscape,
+    ];
+    for (const close of closers) {
+      const expanded = open(id);
+      expect(expanded.getAttribute("role")).toBe("dialog");
+      expect(square(id).getAttribute("aria-expanded")).toBe("true");
+      close();
+      await settleClose();
+      expect(card(id)).toBeNull();
+      expect(square(id).getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(square(id));
+    }
+  });
+
+  it("counts a chart once, when its square opens, not again for its full page", async () => {
+    mountCharts();
+    click(detailsLink("weight"));
+    await settle();
+    expect(byTestId("weight-detail-page")).not.toBeNull();
+    expect(chartOpens()).toEqual([{ chart: "weight" }]);
+  });
+
+  it("lights a part of the ring from its row, and lets go on the second tap", () => {
+    seedLoggedDay();
+    mountCharts();
+    const expanded = open("macros");
+    expect(expanded.querySelectorAll(".ring-meter-row")).toHaveLength(3);
+    // The square's copy travels with the card while it grows, so read the card's own content.
+    const body = expanded.querySelector(".tt-scroll")!;
+    expect(body.querySelectorAll(".ring-meter-tick")).toHaveLength(48);
+    const centre = () => text(body.querySelector(".ring-meter-pct"));
+    const whole = centre();
+    const protein = byTestId("charts-card-macros-row-protein")!;
+    click(protein);
+    expect(protein.getAttribute("aria-pressed")).toBe("true");
+    expect(body.querySelectorAll(".ring-meter-tick[data-lit]").length).toBeGreaterThan(0);
+    expect(centre()).not.toBe(whole);
+    expect(text(expanded.querySelector(".rm-words"))).toContain("Protein");
+    click(protein);
+    expect(protein.getAttribute("aria-pressed")).toBe("false");
+    expect(body.querySelectorAll(".ring-meter-tick[data-lit]")).toHaveLength(0);
+    expect(centre()).toBe(whole);
+  });
+});
+
+describe("the Weight card", () => {
+  const headline = () => text(byTestId("charts-weight-headline"));
+  const sub = () => text(byTestId("charts-weight-sub"));
+  const rangeButtons = () => Array.from(byTestId("charts-weight-range")?.querySelectorAll("button") ?? []);
+  const range = (label: string) => rangeButtons().find((button) => text(button) === label)!;
+  /** Put a finger at the far left of the line: the first weigh-in shown. */
+  function pickFirst() {
+    const line = card("weight")!.querySelector<HTMLElement>(".tt-scroll .sl")!;
+    vi.spyOn(line, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 300, height: 200, right: 300, bottom: 200, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+    act(() => { line.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 0, buttons: 1 })); });
+  }
+
+  it("reads the latest weigh-in, changes with the range, and follows a picked point", () => {
+    seedWeights([[200, 80], [60, 78], [20, 76], [5, 75], [0, 74.5]]);
+    mountCharts();
+    expect(text(square("weight").querySelector(".tt-value"))).toBe("74.5kg");
+    expect(square("weight").querySelector(".sl-line")).not.toBeNull();
+
+    open("weight");
+    expect(rangeButtons().map(text)).toEqual(["1M", "3M", "1Y", "All"]);
+    expect(headline()).toBe("74.5kg");
+    // 3M by default: the change since its first weigh-in, 60 days ago.
+    expect(sub()).toBe(`${formatShort(todayKey())} · −3.5 kg since ${formatShort(addDays(todayKey(), -60))}`);
+
+    click(range("1M"));
+    expect(sub()).toBe(`${formatShort(todayKey())} · −1.5 kg since ${formatShort(addDays(todayKey(), -20))}`);
+
+    pickFirst();
+    expect(headline()).toBe("76kg");
+    expect(sub()).toBe(formatShort(addDays(todayKey(), -20)));
+
+    // A picked point belongs to its range.
+    click(range("All"));
+    expect(headline()).toBe("74.5kg");
+    expect(sub()).toBe(`${formatShort(todayKey())} · −5.5 kg since ${formatShort(addDays(todayKey(), -200))}`);
+  });
+
+  it("offers only the ranges that hold a line", () => {
+    seedWeights([[200, 80], [0, 74.5]]);
+    mountCharts();
+    open("weight");
+    expect(rangeButtons().map(text)).toEqual(["1Y", "All"]);
+  });
+
+  it("with one weigh-in shows the number and draws no line or ranges", () => {
+    seedWeights([[0, 74.5]]);
+    mountCharts();
+    expect(text(square("weight").querySelector(".tt-note"))).toBe(formatShort(todayKey()));
+    open("weight");
+    expect(headline()).toBe("74.5kg");
+    expect(byTestId("charts-weight-range")).toBeNull();
+    expect(card("weight")!.querySelector(".tt-scroll .sl")).toBeNull();
+  });
+
+  it("opens the Weight log from the card, and comes back to the card", async () => {
+    mountCharts();
+    open("weight");
+    expect(headline()).toBe("—");
+    expect(sub()).toBe("No weigh-ins yet");
+    const log = byTestId<HTMLButtonElement>("charts-weight-log")!;
+    expect(text(log)).toBe("Log weight");
+    click(log);
+    await settle();
+    expect(byTestId("weight-log-screen")).not.toBeNull();
+    click(byTestId("weight-log-back", byTestId("weight-log-screen")!));
+    endPop();
+    expect(byTestId("weight-log-screen")).toBeNull();
+    expect(card("weight")).not.toBeNull();
+    expect(document.activeElement).toBe(log);
+  });
+});
+
+describe("the cards' detail pages", () => {
+  it("Macros pushes the old Summary tab, and Back returns to the card", async () => {
+    seedLoggedDay();
+    mountCharts();
+    const link = detailsLink("macros");
+    expect(text(link)).toBe("See macros over time");
+
+    click(link);
     await settle();
     const page = byTestId("macros-detail-page")!;
     expect(page).not.toBeNull();
@@ -197,8 +377,8 @@ describe("the Charts cards' detail pages", () => {
     expect(page.getAttribute("aria-modal")).toBe("true");
     expect(text(page.querySelector(".chart-detail-title"))).toBe("Macros");
     // What the old Summary tab showed, unchanged.
-    expect(byTestId("macro-totals", page!)).not.toBeNull();
-    expect(byTestId("macro-chart", page!)).not.toBeNull();
+    expect(byTestId("macro-totals", page)).not.toBeNull();
+    expect(byTestId("macro-chart", page)).not.toBeNull();
     expect(text(page.querySelector('[data-testid="macro-energy"]'))).toBe("500");
 
     click(page.querySelector(".chart-detail-back"));
@@ -206,13 +386,13 @@ describe("the Charts cards' detail pages", () => {
     expect(byTestId("macros-detail-page")).not.toBeNull();
     endPop();
     expect(byTestId("macros-detail-page")).toBeNull();
-    // Focus (and with it the place to resume) returns to the card that opened it.
-    expect(document.activeElement).toBe(macrosCard);
+    expect(card("macros")).not.toBeNull();
+    expect(document.activeElement).toBe(link);
   });
 
-  it("the Micros card pushes the old Vitamins tab: reference bar, table, drill-down and 7-day check", async () => {
-    const host = mountCharts();
-    click(openMeter("micros", host));
+  it("Micros pushes the old Vitamins tab: reference bar, table, drill-down and 7-day check", async () => {
+    mountCharts();
+    click(detailsLink("micros"));
     await settle();
     const page = byTestId("micros-detail-page")!;
     expect(page).not.toBeNull();
@@ -224,8 +404,8 @@ describe("the Charts cards' detail pages", () => {
 
     // Nothing logged: the honest empty notice, the table, and the 7-day check.
     expect(text(page)).toContain("Add food to see your vitamins and minerals.");
-    expect(byTestId("nutrient-table", page!)).not.toBeNull();
-    expect(byTestId("weekly-supplement-progress", page!)).not.toBeNull();
+    expect(byTestId("nutrient-table", page)).not.toBeNull();
+    expect(byTestId("weekly-supplement-progress", page)).not.toBeNull();
 
     // A nutrient's ring unfolds its amounts; the link there pushes the full page over Micros, and it closes cleanly.
     click(byTestId("nutrient-table", byTestId("micros-detail-page")!)!.querySelector('button[data-nutrient="fiber"]'));
@@ -243,25 +423,10 @@ describe("the Charts cards' detail pages", () => {
     expect(byTestId("micros-detail-page")).not.toBeNull();
   });
 
-  it("the Calories card pushes its chart detail page", async () => {
-    const host = mountCharts();
-    click(host.querySelector<HTMLButtonElement>('.chart-bento-card[data-metric="calories"]'));
-    await settle();
-    const page = byTestId("chart-detail-page")!;
-    expect(page).not.toBeNull();
-    expect(page.getAttribute("data-metric")).toBe("calories");
-    expect(text(page.querySelector(".chart-detail-title"))).toBe("Calories");
-  });
-
-  it("the Weight card pushes the weight trend with a Log weight action", async () => {
-    window.localStorage.setItem("bloom:weight-log:v1", JSON.stringify([
-      { id: "w1", date: todayKey(), kg: 74.5, recordedAt: `${todayKey()}T08:00:00.000Z` },
-    ]));
-    const host = mountCharts();
-    const weightCard = byTestId<HTMLButtonElement>("charts-card-weight", host)!;
-    expect(text(weightCard.querySelector(".chart-bento-val"))).toMatch(/74\.5|164/);
-
-    click(weightCard);
+  it("Weight pushes the weight trend with a Log weight action", async () => {
+    seedWeights([[0, 74.5]]);
+    mountCharts();
+    click(detailsLink("weight"));
     await settle();
     const page = byTestId("weight-detail-page")!;
     expect(page).not.toBeNull();
@@ -271,73 +436,69 @@ describe("the Charts cards' detail pages", () => {
     expect(trend.querySelector(".mike-trend__plot")).not.toBeNull();
 
     // The Log weight action opens the full log page over it.
-    const logButton = Array.from(page.querySelectorAll<HTMLButtonElement>("button"))
-      .find((b) => text(b) === "Log weight")!;
-    click(logButton);
+    click(Array.from(page.querySelectorAll<HTMLButtonElement>("button")).find((b) => text(b) === "Log weight")!);
     await settle();
     const log = byTestId("weight-log-screen")!;
     expect(log).not.toBeNull();
-    click(byTestId("weight-log-back", log!));
+    click(byTestId("weight-log-back", log));
     endPop();
     expect(byTestId("weight-log-screen")).toBeNull();
     expect(byTestId("weight-detail-page")).not.toBeNull();
   });
 
-  it("shows a quiet Log weight + line under No weigh-ins yet that opens the Weight log", async () => {
-    const host = mountCharts();
-    const line = byTestId<HTMLButtonElement>("charts-weight-log-line", host)!;
-    expect(line).not.toBeNull();
-    expect(text(line)).toBe("Log weight +");
-    // A sibling of the card button, never nested in it, and not a pill/capsule.
-    expect(byTestId("charts-card-weight", host)!.contains(line)).toBe(false);
-    expect(line.className).toBe("chart-bento-quiet-link");
-
-    click(line);
-    await settle();
-    expect(byTestId("weight-log-screen")).not.toBeNull();
-    // The card itself still opens the Weight page.
-    click(byTestId("weight-log-back", byTestId("weight-log-screen")!));
-    endPop();
-    click(byTestId("charts-card-weight", host));
-    await settle();
-    expect(byTestId("weight-detail-page")).not.toBeNull();
+  it("Sleep says to connect, and offers Apple Health instead of a page", () => {
+    mountCharts();
+    const expanded = open("sleep");
+    expect(text(expanded)).toContain("Connect Apple Health to see sleep");
+    expect(text(byTestId("charts-card-connect"))).toBe("Connect Apple Health");
+    expect(byTestId("charts-card-sleep-details")).toBeNull();
   });
 
-  it("hides the Log weight + line once there is a weigh-in", () => {
-    window.localStorage.setItem("bloom:weight-log:v1", JSON.stringify([
-      { id: "w1", date: todayKey(), kg: 74.5, recordedAt: `${todayKey()}T08:00:00.000Z` },
-    ]));
-    const host = mountCharts();
-    expect(byTestId("charts-weight-log-line", host)).toBeNull();
-  });
-
-  it("the Sleep card pushes the Sleep page", async () => {
-    const host = mountCharts();
-    click(byTestId<HTMLButtonElement>("charts-card-sleep", host));
+  it("Sleep pushes the Sleep page once Apple Health is on", async () => {
+    window.localStorage.setItem("bloom:apple-health-enabled:v1", "true");
+    mountCharts();
     await settle();
-    const page = byTestId("sleep-analysis-page")!;
-    expect(page).not.toBeNull();
-    // Not connected in the test environment: the honest connect state.
-    expect(byTestId("sa-not-connected", page!)).not.toBeNull();
+    click(detailsLink("sleep"));
+    await settle();
+    expect(byTestId("sleep-analysis-page")).not.toBeNull();
   });
 
-  it("Escape closes the open detail page and returns focus to its card", async () => {
-    const host = mountCharts();
-    const microsCard = openMeter("micros", host);
-    click(microsCard);
+  it("Escape closes the detail page first, then the card, returning focus each time", async () => {
+    mountCharts();
+    const link = detailsLink("micros");
+    click(link);
     await settle();
     expect(byTestId("micros-detail-page")).not.toBeNull();
-    act(() => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-    });
+    pressEscape();
     expect(byTestId("micros-detail-page")).not.toBeNull();
     endPop();
     expect(byTestId("micros-detail-page")).toBeNull();
-    expect(document.activeElement).toBe(microsCard);
+    expect(card("micros")).not.toBeNull();
+    expect(document.activeElement).toBe(link);
+
+    pressEscape();
+    await settleClose();
+    expect(card("micros")).toBeNull();
+    expect(document.activeElement).toBe(square("micros"));
+  });
+
+  it("arriving for Micros opens its page straight away; a route preview never does", async () => {
+    mountCharts();
+    act(() => openTrendsMicros());
+    await settle();
+    if (view.trendsPage !== "micros") throw new Error("the arrival action did not set trendsPage");
+    expect(byTestId("micros-detail-page")).not.toBeNull();
+
+    act(() => mounted!.root.unmount());
+    document.body.innerHTML = "";
+    mount(withProviders(createElement(RoutePreviewContext.Provider, { value: true }, createElement(NutrientsScreen))));
+    act(() => openTrendsMicros());
+    await settle();
+    expect(byTestId("micros-detail-page")).toBeNull();
   });
 
   it("Micros -> a nutrient -> Back -> Back keeps the underlying .scroll-viewport scroll position", async () => {
-    // The Charts page sits inside the shell's .scroll-viewport (as AppShell
+    // The Trends page sits inside the shell's .scroll-viewport (as AppShell
     // renders it); the Micros detail page is portalled above it. Opening a
     // nutrient's page over it must not zero the page living underneath.
     const host = mount(withProviders(createElement(
@@ -349,8 +510,8 @@ describe("the Charts cards' detail pages", () => {
     viewport.scrollTop = 180;
     expect(viewport.scrollTop).toBe(180);
 
-    // Open the Micros detail page over the Charts page.
-    click(openMeter("micros", host));
+    // Open the Micros detail page over the Trends page.
+    click(detailsLink("micros"));
     await settle();
     const page = byTestId("micros-detail-page")!;
     expect(page).not.toBeNull();
@@ -368,16 +529,5 @@ describe("the Charts cards' detail pages", () => {
     endPop();
     expect(byTestId("micros-detail-page")).toBeNull();
     expect(viewport.scrollTop).toBe(180);
-  });
-
-  it("fills the rings and captions from a logged day", async () => {
-    seedLoggedDay();
-    const host = mountCharts();
-    const macros = host.querySelector<HTMLElement>('[data-testid="charts-card-macros"]')!;
-    const micros = host.querySelector<HTMLElement>('[data-testid="charts-card-micros"]')!;
-    expect(text(macros.querySelector(".ring-meter-closed .ring-meter-sub"))).toMatch(/^500/);
-    expect(macros.querySelectorAll('.ring-meter-tick[data-owner="part"]').length).toBeGreaterThan(0);
-    expect(text(micros.querySelector(".ring-meter-closed .ring-meter-sub"))).toMatch(/^1 of 28 covered$/);
-    expect(micros.querySelectorAll('.ring-meter-tick[data-owner="part"]').length).toBeGreaterThan(0);
   });
 });

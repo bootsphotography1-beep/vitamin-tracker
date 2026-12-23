@@ -106,8 +106,10 @@ describe("Trends: Connect Apple Health card", () => {
     expect((card.textContent ?? "").trim()).toBe("Connect Apple Health");
     const glucose = glucoseCard(host);
     expect(glucose.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(card.nextElementSibling).toBeNull();
-    expect(sleepCard(host).textContent).toContain("Connect Apple Health to see sleep");
+    // The last thing on the page: only the hidden desktop cards follow it in the DOM.
+    expect(card.nextElementSibling?.classList.contains("mike-insights")).toBe(true);
+    expect(card.nextElementSibling?.nextElementSibling ?? null).toBeNull();
+    expect(sleepCard(host).getAttribute("aria-label")).toContain("Connect Apple Health to see sleep");
   });
 
   it("is hidden when Apple Health is connected", async () => {
@@ -146,12 +148,35 @@ describe("Trends: Connect Apple Health card", () => {
     expect(lastToast).toBeNull();
     // Sleep: read for the last seven nights, shown on the card.
     expect(plugin.sleepDuration).toHaveBeenCalled();
-    expect(sleepCard(host).querySelector("strong")?.textContent).toBe("7h 30m");
-    expect(sleepCard(host).textContent).toContain("Last 7 nights");
+    expect(sleepCard(host).querySelector(".tt-value")?.textContent).toBe("7h 30m");
+    expect(sleepCard(host).getAttribute("aria-label")).toBe("Sleep. Last night: 7h 30m");
     // Weight: read on connection, not only when Trends first opened.
     expect(plugin.bodyWeightHistory).toHaveBeenCalledTimes(1);
-    expect(weightCard(host).querySelector("strong")?.textContent).toBe("81.4");
-    expect(glucoseCard(host).querySelector("strong")?.textContent).toBe("103");
+    expect(weightCard(host).querySelector(".tt-value")?.textContent).toBe("81.4kg");
+    expect(glucoseCard(host).querySelector(".tt-value")?.textContent).toBe("103mg/dL");
+
+    // The open sleep card says what the line is.
+    act(() => (sleepCard(host) as HTMLButtonElement).click());
+    expect(document.body.querySelector('[data-testid="charts-sleep-headline"]')?.textContent).toBe("7h 30m");
+    expect(document.body.querySelector('[data-testid="charts-sleep-sub"]')?.textContent).toBe("Average of the last 7 nights");
+  });
+
+  it("connects from inside a card, and a refusal closes the card so the message is not left behind it", async () => {
+    plugin = makePlugin(async () => {
+      throw new Error("Missing com.apple.developer.healthkit entitlement.");
+    });
+    vi.stubGlobal("Capacitor", { getPlatform: () => "ios", Plugins: { MikeHealth: plugin } });
+    const host = mountTrends();
+    act(() => (sleepCard(host) as HTMLButtonElement).click());
+    const expanded = () => document.body.querySelector('[data-testid="charts-card-sleep-expanded"]');
+    expect(expanded()).not.toBeNull();
+
+    await act(async () => { document.body.querySelector<HTMLButtonElement>('[data-testid="charts-card-connect"]')!.click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 500)); });
+
+    expect(plugin.requestAccess).toHaveBeenCalledTimes(1);
+    expect(lastToast?.message).toMatch(/couldn’t request access/);
+    expect(expanded()).toBeNull();
   });
 
   it("a rejected request (no HealthKit entitlement) stays disconnected and says so", async () => {

@@ -1,0 +1,18 @@
+/* StockLine.tsx: one clean line, a soft fill, a dot. Nothing dashed, no grid. */
+.sl { position: relative; display: block; width: 100%; height: 100%; }
+.sl[data-live] { touch-action: pan-y; cursor: pointer; -webkit-user-select: none; user-select: none; }
+.sl svg { display: block; width: 100%; height: 100%; overflow: visible; animation: sl-in 620ms cubic-bezier(0.65, 0, 0.35, 1) both; }
+/* The line is uncovered left to right, so its rounded ends and even weight survive the stretch to any size. */
+@keyframes sl-in { from { clip-path: inset(-10% 100% -10% -4%); } to { clip-path: inset(-10% -4% -10% -4%); } }
+.sl-line { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.sl-fill { stroke: none; }
+/* Full-size layers moved by percentages of the plot, so a pick glides with transform alone. */
+.sl-at, .sl-rule { position: absolute; inset: 0; pointer-events: none; transition: transform 160ms cubic-bezier(0.65, 0, 0.35, 1), opacity 200ms cubic-bezier(0.65, 0, 0.35, 1); }
+.sl-at b { position: absolute; top: -4.5px; left: -4.5px; width: 9px; height: 9px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 22%, transparent); animation: sl-dot 260ms cubic-bezier(0.65, 0, 0.35, 1) 440ms both; }
+@keyframes sl-dot { from { opacity: 0; transform: scale(0.2); } to { opacity: 1; transform: none; } }
+.sl-rule { opacity: 0; }
+.sl-rule[data-on] { opacity: 1; }
+.sl-rule::before { content: ""; position: absolute; top: 0; bottom: 0; left: -0.5px; width: 1px; background: currentColor; opacity: 0.35; }
+/* A card in motion carries a finished drawing. */
+.tt-ghost .sl svg, .tt-ghost .sl b { animation: none; }
+@media (prefers-reduced-motion: reduce) { .sl svg, .sl-at b { animation: none; } .sl-at, .sl-rule { transition: none; } }

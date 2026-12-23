@@ -1,0 +1,143 @@
+/* Trends squares and the cards they grow into (TrendTile.tsx). Build 180 round 2.
+ *
+ * One curve for everything: --tt-ease. OPEN_MS / CLOSE_MS in TrendTile.tsx match --tt-open / --tt-close. */
+
+:root {
+  --tt-ease: cubic-bezier(0.65, 0, 0.35, 1);
+  --tt-open: 460ms;
+  --tt-close: 380ms;
+  --tt-radius: 24px;
+  --tt-card-radius: 30px;
+  /* The square and the card it becomes share one solid fill, so the swap between them cannot be seen. */
+  --tt-fill: var(--hd-card, var(--mike-surface));
+  --tt-edge: var(--hd-edge, rgba(17, 20, 23, 0.07));
+}
+
+/* ---- The grid ---- */
+.tt-grid { display: grid; grid-template-columns: repeat(var(--tt-columns, 2), minmax(0, 1fr)); gap: 12px; min-width: 0; }
+
+/* ---- A square ---- */
+.tt-tile {
+  position: relative; display: block; box-sizing: border-box; width: 100%; min-width: 0; margin: 0; padding: 0;
+  aspect-ratio: 1; overflow: hidden; border: 0; border-radius: var(--tt-radius); background: var(--tt-fill);
+  box-shadow: inset 0 0 0 1px var(--tt-edge), var(--hd-drop, 0 6px 18px rgba(17, 20, 23, 0.05));
+  color: var(--mike-ink); font: inherit; text-align: left; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: scale 200ms var(--tt-ease);
+}
+.tt-tile:active { scale: 0.965; }
+.tt-tile:focus-visible { outline: 2px solid var(--mike-focus, var(--mike-accent)); outline-offset: 2px; }
+/* The card is out: it carries the square's face, so the square itself stays blank until it lands. */
+.tt-tile[data-away] { visibility: hidden; }
+
+.tt-face { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; height: 100%; padding: 14px; }
+.tt-title { flex: none; font-size: 15px; line-height: 20px; font-weight: 650; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tt-body { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.tt-value { display: block; font-size: 24px; line-height: 1.15; font-weight: 700; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tt-value.tt-value small { display: inline; margin-left: 3px; font-size: 13px; font-weight: 600; letter-spacing: -0.01em; color: var(--mike-ink-2); }
+.tt-note.tt-note { display: block; font-size: 12px; line-height: 16px; letter-spacing: -0.005em; color: var(--mike-ink-2); font-variant-numeric: tabular-nums; }
+.tt-plot { display: block; flex: 1; min-height: 0; margin-top: 8px; }
+
+/* Three across: tighter, and one line of small print at most. */
+.tt-grid[data-columns="3"] { gap: 10px; }
+.tt-grid[data-columns="3"] .tt-face { padding: 11px; }
+.tt-grid[data-columns="3"] .tt-title { font-size: 13px; line-height: 17px; }
+.tt-grid[data-columns="3"] .tt-value { font-size: 18px; }
+.tt-grid[data-columns="3"] .tt-value.tt-value small { display: inline; font-size: 11px; }
+.tt-grid[data-columns="3"] .tt-note.tt-note { font-size: 11px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- The frosted glass ---- */
+.tt-overlay.tt-overlay { position: fixed; inset: 0; z-index: 74; display: block; margin: 0; padding: 0; color: var(--mike-ink); }
+.tt-overlay[data-phase="closing"] { pointer-events: none; }
+.tt-glass {
+  position: absolute; inset: 0; touch-action: none;
+  /* Foggy, not covered: the page's shapes and colours stay readable as soft light behind the card. */
+  background: rgba(214, 218, 222, 0.38);
+  -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%);
+  opacity: 0; transition: opacity var(--tt-close) var(--tt-ease);
+}
+.tt-overlay[data-pose="open"] .tt-glass { opacity: 1; transition-duration: var(--tt-open); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tt-glass { background: rgba(58, 55, 50, 0.16); -webkit-backdrop-filter: blur(16px) saturate(180%) brightness(1.35); backdrop-filter: blur(16px) saturate(180%) brightness(1.35); } }
+:root[data-theme="dark"] .tt-glass { background: rgba(58, 55, 50, 0.16); -webkit-backdrop-filter: blur(16px) saturate(180%) brightness(1.35); backdrop-filter: blur(16px) saturate(180%) brightness(1.35); }
+
+/* ---- The card ---- */
+.tt-area { position: absolute; inset: calc(var(--safe-top, 0px) + 12px) 14px calc(var(--safe-bottom, 0px) + 14px); pointer-events: none; }
+.tt-card {
+  position: absolute; top: 0; left: 0; right: 0; box-sizing: border-box; display: flex; flex-direction: column;
+  max-width: 460px; max-height: 100%; margin-inline: auto; overflow: hidden; pointer-events: auto;
+  border-radius: var(--tt-card-radius); background: var(--tt-fill); outline: none;
+  transform: translate3d(var(--tt-from-x, 0), var(--tt-from-y, 0), 0);
+  clip-path: inset(0 var(--tt-from-right, 0px) var(--tt-from-bottom, 0px) 0 round var(--tt-radius));
+  transition: transform var(--tt-close) var(--tt-ease), clip-path var(--tt-close) var(--tt-ease);
+  will-change: transform, clip-path;
+}
+.tt-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--tt-edge); pointer-events: none; }
+.tt-overlay[data-pose="open"] .tt-card {
+  transform: translate3d(0, var(--tt-y, 0), 0);
+  clip-path: inset(0 0 0 0 round var(--tt-card-radius));
+  transition-duration: var(--tt-open);
+}
+.tt-overlay[data-phase="start"] :is(.tt-card, .tt-glass, .tt-head.tt-head h2, .tt-close, .tt-scroll, .tt-ghost) { transition: none; }
+
+/* The title rides from the square's size and corner to the card's. */
+.tt-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 12px 6px 20px; }
+.tt-head.tt-head h2 {
+  padding: 0; color: var(--mike-ink);
+  min-width: 0; margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.03em;
+  transform-origin: 0 0; transform: translate(-6px, -4px) scale(0.68); transition: transform var(--tt-close) var(--tt-ease);
+}
+.tt-overlay[data-pose="open"] .tt-head.tt-head h2 { transform: none; transition-duration: var(--tt-open); }
+.tt-close {
+  position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%;
+  background: var(--hd-raised, var(--mike-sunken)); color: var(--mike-ink-2); cursor: pointer; -webkit-tap-highlight-color: transparent;
+  opacity: 0; scale: 0.7; transition: opacity 160ms var(--tt-ease), scale 200ms var(--tt-ease);
+}
+.tt-close::before { content: ""; position: absolute; inset: -6px; }
+.tt-overlay[data-pose="open"] .tt-close { opacity: 1; scale: 1; transition: opacity 240ms var(--tt-ease) 180ms, scale 280ms var(--tt-ease) 160ms; }
+.tt-overlay[data-pose="open"] .tt-close:active { scale: 0.9; transition: scale 120ms var(--tt-ease); }
+.tt-close:focus-visible, .tt-link:focus-visible { outline: 2px solid var(--mike-focus, var(--mike-accent)); outline-offset: 2px; }
+
+.tt-scroll {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  padding: 2px 20px 20px; opacity: 0; transition: opacity 180ms var(--tt-ease);
+}
+.tt-scroll::-webkit-scrollbar { display: none; }
+.tt-overlay[data-pose="open"] .tt-scroll { opacity: 1; transition: opacity 300ms var(--tt-ease) 130ms; }
+
+/* The square's face, riding on the card's corner until the full content has taken over. */
+.tt-ghost { position: absolute; top: 0; left: 0; width: var(--tt-face-w); height: var(--tt-face-h); pointer-events: none; opacity: 1; transition: opacity 240ms var(--tt-ease) 110ms; }
+.tt-overlay[data-pose="open"] .tt-ghost { opacity: 0; transition: opacity 200ms var(--tt-ease); }
+.tt-ghost .tt-title { visibility: hidden; }
+
+/* ---- Inside a card ---- */
+.tt-stack { display: grid; gap: 16px; min-width: 0; }
+.tt-stack > * { min-width: 0; }
+/* Doubled classes: training cards sit in `.tr`, whose element rules (p, small, h2) would win otherwise. */
+.tt-headline.tt-headline { margin: 0; padding: 0; color: var(--mike-ink); font-size: 34px; line-height: 1.08; font-weight: 750; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
+.tt-headline.tt-headline small { display: inline; margin-left: 4px; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; color: var(--mike-ink-2); }
+.tt-sub.tt-sub { margin: 3px 0 0; padding: 0; font-size: 14px; line-height: 19px; color: var(--mike-ink-2); font-variant-numeric: tabular-nums; }
+.tt-axis { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--mike-ink-2); font-variant-numeric: tabular-nums; }
+.tt-link {
+  box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px; margin: 0; padding: 0 14px 0 16px;
+  border: 0; border-radius: 16px; background: var(--hd-well, var(--mike-sunken)); color: var(--mike-ink); font: inherit; font-size: 15px; font-weight: 600; letter-spacing: -0.015em; text-align: left;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: scale 200ms var(--tt-ease);
+}
+.tt-link:active { scale: 0.98; }
+.tt-link svg { flex: none; color: var(--mike-ink-3); }
+
+@media (prefers-reduced-transparency: reduce) {
+  .tt-glass.tt-glass { background: var(--mike-canvas); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* Reduce Motion: no travel, the card fades in at rest. */
+@media (prefers-reduced-motion: reduce) {
+  .tt-overlay .tt-card, .tt-overlay[data-pose="open"] .tt-card { transform: translate3d(0, var(--tt-y, 0), 0); clip-path: none; opacity: 0; transition: opacity 120ms linear; }
+  .tt-overlay[data-pose="open"] .tt-card { opacity: 1; }
+  .tt-overlay .tt-head.tt-head h2 { transform: none; transition: none; }
+  .tt-overlay .tt-close, .tt-overlay[data-pose="open"] .tt-close { scale: 1; opacity: 1; transition: none; }
+  .tt-overlay .tt-scroll, .tt-overlay[data-pose="open"] .tt-scroll { opacity: 1; transition: none; }
+  .tt-overlay .tt-ghost { display: none; }
+  .tt-overlay .tt-glass, .tt-overlay[data-pose="open"] .tt-glass { transition: opacity 120ms linear; }
+  .tt-tile[data-away] { visibility: visible; }
+  .tt-tile, .tt-link { transition: none; }
+}

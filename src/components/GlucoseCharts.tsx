@@ -36,12 +36,14 @@ import type { Food } from "../data/foodTypes";
 import { fitCurves, fitPathData } from "./charts/fitCurve";
 import { niceScale } from "./charts/trendChartModel";
 import { TrendChart } from "./charts/TrendChart";
-import { Sparkline } from "./DashboardInsights";
+import { ConnectHealthAction } from "./ChartsBodyCards";
+import { StockLine, evenPoints } from "./trends/StockLine";
+import { TrendTile, TrendTileLink } from "./trends/TrendTile";
 import { ChartsDetailShell } from "./ChartsDetailPages";
 import { Icon } from "./ui/Icon";
 import "../styles/glucose.css";
 
-/** Glucose from Apple Health: the Charts card, its pushed page, the day chart
+/** Glucose from Apple Health: the Trends square, its pushed page, the day chart
  *  and the optional Today card.
  *
  *  Rules (research + owner decisions, 2026-12-08; vault
@@ -376,62 +378,97 @@ export function GlucoseDayChart({ samples, dateKey, unit, markers = [], compact 
   );
 }
 
-// ---------- the Charts card ----------
+// ---------- the Trends square ----------
 
-export function GlucoseCard({ overview, unit, onOpen }: {
+/** One average per day for the last 14, oldest first; null is a day without readings. */
+function dailyAverages(overview: GlucoseOverview): readonly { date: string; mgDl: number | null }[] {
+  const byDate = new Map(overview.daily.map((day) => [day.date, day.avgMgDl]));
+  const today = todayKey();
+  return Array.from({ length: OVERVIEW_DAYS }, (_, i) => {
+    const date = addDays(today, i - (OVERVIEW_DAYS - 1));
+    return { date, mgDl: byDate.get(date) ?? null };
+  });
+}
+
+function averageLine(days: readonly { mgDl: number | null }[], unit: GlucoseUnit) {
+  return evenPoints(days.map((day) => day.mgDl == null ? null : toUnit(day.mgDl, unit)));
+}
+
+interface GlucoseCardProps {
   readonly overview: GlucoseOverview;
   readonly unit: GlucoseUnit;
-  readonly onOpen: (card: HTMLButtonElement) => void;
-}) {
+  readonly onConnect: () => unknown;
+  readonly connecting: boolean;
+  /** Opens the full page; the button that asked gets focus back when it closes. */
+  readonly onOpen: (from: HTMLButtonElement) => void;
+  /** The square was tapped open. */
+  readonly onExpand?: () => void;
+}
+
+function GlucoseSummary({ overview, unit, onConnect, connecting, onOpen }: Omit<GlucoseCardProps, "onExpand">) {
   const t = useT();
+  const [picked, setPicked] = useState<number | null>(null);
   const summary = useMemo(() => summarizeGlucose(overview.readings), [overview.readings]);
-  const spark = useMemo(() => {
-    const byDate = new Map(overview.daily.map((d) => [d.date, d.avgMgDl]));
-    const today = todayKey();
-    return Array.from({ length: OVERVIEW_DAYS }, (_, i) => {
-      const v = byDate.get(addDays(today, i - (OVERVIEW_DAYS - 1)));
-      return v === undefined ? null : toUnit(v, unit);
-    });
-  }, [overview.daily, unit]);
-  const ok = overview.status === "ok" && summary.averageMgDl !== null;
-  const fresh = ok ? freshnessText(overview.readings) : null;
+  const days = useMemo(() => dailyAverages(overview), [overview]);
+  const line = useMemo(() => averageLine(days, unit), [days, unit]);
+  const average = overview.status === "ok" ? summary.averageMgDl : null;
+  const day = picked == null ? undefined : days.filter((d) => d.mgDl != null)[picked];
 
   return (
-    <button
-      type="button"
-      className="chart-bento-card chart-bento-card--wide glu-card"
-      data-testid="charts-card-glucose"
-      aria-haspopup="dialog"
-      onClick={(event) => onOpen(event.currentTarget)}
+    <div className="tt-stack">
+      {average != null ? (
+        <div>
+          <p className="tt-headline trends-headline" data-testid="charts-glucose-headline">{formatGlucose(day?.mgDl ?? average, unit)}<small>{unit}</small></p>
+          <p className="tt-sub trends-sub">
+            {day ? formatShort(day.date) : `${t("14-day average")} · ${t("{percent}% in range", { percent: Math.round(summary.inRange * 100) })}`}
+          </p>
+        </div>
+      ) : <p className="trends-line">{statusLine(overview.status)}</p>}
+      {average != null && line.length > 1 ? (
+        <div>
+          <div className="trends-plot">
+            <StockLine points={line} picked={picked} onPick={setPicked} label={t("14-day average")} />
+          </div>
+          <div className="tt-axis"><span>{formatShort(days[0].date)}</span><span>{formatShort(days[days.length - 1].date)}</span></div>
+        </div>
+      ) : null}
+      {average != null ? <p className="tt-sub trends-sub">{freshnessText(overview.readings)}</p> : null}
+      {overview.status === "disconnected" ? <ConnectHealthAction onConnect={onConnect} connecting={connecting} /> : null}
+      <TrendTileLink testId="charts-card-glucose-details" onClick={onOpen}>{t("See glucose details")}</TrendTileLink>
+    </div>
+  );
+}
+
+export function GlucoseCard({ overview, unit, onConnect, connecting, onOpen, onExpand }: GlucoseCardProps) {
+  const t = useT();
+  const summary = useMemo(() => summarizeGlucose(overview.readings), [overview.readings]);
+  const line = useMemo(() => averageLine(dailyAverages(overview), unit), [overview, unit]);
+  const ok = overview.status === "ok" && summary.averageMgDl !== null;
+  const value = ok ? formatGlucose(summary.averageMgDl as number, unit) : "—";
+  // A square has room for a few words; the card it opens says the whole sentence.
+  const short = ok ? null : overview.status === "disconnected" ? t("Connect Apple Health")
+    : overview.status === "loading" ? null
+      : overview.status === "unavailable" ? t("In the iPhone app")
+        : overview.status === "denied" ? t("No access")
+          : t("No readings yet");
+
+  return (
+    <TrendTile
+      id="glucose"
+      testId="charts-card-glucose"
+      title={t("Glucose")}
+      label={ok
+        ? `${t("Glucose")}. ${t("14-day average")}: ${value} ${unit}. ${freshnessText(overview.readings) ?? ""}`
+        : `${t("Glucose")}. ${statusLine(overview.status)}`}
+      onOpen={onExpand}
+      expanded={() => <GlucoseSummary overview={overview} unit={unit} onConnect={onConnect} connecting={connecting} onOpen={onOpen} />}
     >
-      <span className="chart-bento-kick">
-        <i className="chart-bento-dot" style={{ background: "var(--mike-accent)" }} aria-hidden="true" />
-        <span className="chart-bento-title">{t("Glucose")}</span>
-        <span className="chart-bento-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
-      </span>
-      <span className="chart-bento-val">
-        <strong>{ok ? formatGlucose(summary.averageMgDl as number, unit) : "—"}</strong>
-        {ok ? <small>{t("{unit} avg · 14 days", { unit })}</small> : null}
-      </span>
-      <span className="chart-bento-spark-slot chart-bento-spark-slot--wide">
-        <Sparkline values={ok ? spark : []} height={64} color="var(--mike-accent)" target={null} gradientId="charts-glucose-spark" maxGap={3} />
-      </span>
-      <span className="chart-bento-foot">
-        <span className="chart-bento-foot-target">{fresh ?? statusLine(overview.status)}</span>
-        {ok ? <span className="chart-bento-change glu-card__tir">{t("{percent}% in range", { percent: Math.round(summary.inRange * 100) })}</span> : null}
-      </span>
-      <span className="sr-only">
-        {ok
-          ? t("Glucose, last 14 days: average {average} {unit}, {percent} percent of readings in the {range} reference range. {fresh}. Opens glucose details.", {
-              average: formatGlucose(summary.averageMgDl as number, unit),
-              unit,
-              percent: Math.round(summary.inRange * 100),
-              range: formatRange(unit),
-              fresh: fresh ?? "",
-            })
-          : t("{status}. Opens glucose details.", { status: statusLine(overview.status) })}
-      </span>
-    </button>
+      <span className="tt-value" data-empty={ok ? undefined : "true"}>{value}{ok ? <small>{unit}</small> : null}</span>
+      {/* An average, never a "current" number: readings arrive late. The open card says when the newest was taken. */}
+      {ok ? <span className="tt-note">{t("14-day average")}</span> : null}
+      {short ? <span className="tt-note trends-empty">{short}</span>
+        : <span className="tt-plot">{ok && line.length > 1 ? <StockLine points={line} /> : null}</span>}
+    </TrendTile>
   );
 }
 

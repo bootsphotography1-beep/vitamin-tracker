@@ -3,9 +3,10 @@
    muted axis labels. Only transform and opacity animate. */
 
 .tr .tr-focus { display: flex; flex-direction: column; gap: 12px; }
-.tr .tr-focus-head b { font-size: 17px; font-weight: 650; }
-.tr .tr-focus-head small { display: inline; font-size: 14px; }
-.tr .tr-focus .tr-pilltabs { align-self: flex-start; }
+/* In the card: the period tabs, and the dates they cover beside them. */
+.tr-focus-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.tr .tr-focus-bar .tr-pilltabs { margin: 0; background: var(--hd-well, var(--tr-field)); }
+.tr .tr-focus-bar .tt-sub { margin: 0; }
 
 .tr-focus-chart { position: relative; width: 100%; max-width: 320px; margin: 0 auto; aspect-ratio: 1; }
 .tr-focus-chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -49,6 +50,13 @@
 }
 
 .tr .tr-focus-foot p { font-size: 14px; min-height: 2.9em; }
+
+/* The square: the wheel without labels, and the top muscle under it. */
+.tr-focus-mini { display: flex; justify-content: center; margin: 6px 0 4px; }
+.tr-focus-mini svg { display: block; width: 100%; height: 100%; }
+.tr-focus-mini-wedge { fill: var(--tr-active); stroke: var(--tt-fill); stroke-width: 3; stroke-linejoin: round; }
+.tr-focus-mini-wedge[data-top="true"] { fill: var(--tr-green); }
+.tr .tr-tile-muscle { text-align: center; }
 .tr .tr-focus-foot b { color: var(--tr-ink); font-weight: 650; }
 
 /* Reduced motion: no travel, the wedges simply fade to their size. */
@@ -59,8 +67,8 @@
 
 /* On Trends: the chart wears the Trends card glass and Mike's ink, keeping
  * Train's green for the wedges so the two tabs read as one training story. */
+.tr.trends-focus:where(:not(.tt-overlay)) { margin-top: 12px; }
 .tr.trends-focus {
-  margin-top: 12px;
   --tr-ink: var(--mike-ink);
   --tr-muted: var(--mike-ink-2, var(--mike-ink));
   --tr-faint: var(--mike-ink-3, var(--mike-ink));

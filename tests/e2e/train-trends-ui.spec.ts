@@ -142,23 +142,43 @@ for (const [theme, dark] of THEMES) test.describe(theme, () => {
   test("6 trends", async ({ page }) => {
     await openMike(page, { dark });
     await openTab(page, "Trends");
-    await toTop(page, "[data-testid=trends-lifts]");
-    await shot(page, `d6-lifts-${theme}`);
-    await page.getByTestId("trends-lift-metric").getByRole("button", { name: "Est. 1RM" }).click();
-    await page.getByTestId("trends-lifts").getByRole("button", { name: /Barbell bent-over row/ }).click();
+    /** Opens a square and waits for its card. */
+    const open = async (id: string) => {
+      await page.getByTestId(id).click();
+      const card = page.getByTestId(`${id}-expanded`);
+      await expect(card).toBeVisible();
+      return card;
+    };
+    const close = async (id: string) => {
+      await page.getByTestId(`${id}-expanded`).getByRole("button", { name: "Close" }).click();
+      await expect(page.getByTestId(`${id}-overlay`)).toHaveCount(0);
+    };
+    await toTop(page, "[data-testid=trends-lifts]", 300);
+    await shot(page, `d6-squares-${theme}`, 1100);
+    const lifts = await open("trends-lifts");
+    const metric = page.getByTestId("trends-lift-metric");
+    await expect(metric.getByRole("button", { name: "Top set" })).toHaveAttribute("aria-pressed", "true");
+    await shot(page, `d6-lifts-${theme}`, 1100);
+    await metric.getByRole("button", { name: "Est. 1RM" }).click();
+    await lifts.getByRole("button", { name: /Barbell bent-over row/ }).click();
     await expect(page.getByTestId("lift-trend-page")).toBeVisible();
     await page.getByTestId("lift-trend-range").getByRole("button", { name: "1Y" }).click();
     await shot(page, `d6-lift-page-${theme}`, 1400);
     await page.getByTestId("lift-trend-page").getByRole("button", { name: "Back" }).click();
     await expect(page.getByTestId("lift-trend-page")).toHaveCount(0);
+    await close("trends-lifts");
     await toTop(page, "[data-testid=trends-training-overlay]");
     for (const [name, id] of [["Weight", "weight"], ["Sleep", "sleep"], ["Protein", "protein"], ["Calories", "calories"]]) {
       await page.getByTestId("trends-overlay-metric").getByRole("button", { name }).click();
       await shot(page, `d6-overlay-${id}-${theme}`, 1100);
     }
-    await toTop(page, "[data-testid=trends-consistency]");
+    await open("trends-muscle-focus");
+    await expect(page.getByTestId("trends-muscle-focus-period")).toBeVisible();
+    await shot(page, `d6-muscle-focus-${theme}`, 1100);
+    await close("trends-muscle-focus");
+    const year = await open("trends-consistency");
     await shot(page, `d6-consistency-${theme}`, 1100);
-    await page.locator("[data-testid=trends-consistency] button[data-mark=lift]").nth(20).click();
+    await year.locator("button[data-mark=lift]").nth(20).click();
     await expect(page.locator(".tr-pushed-workout h1")).toBeVisible();
     await shot(page, `d6-consistency-opened-${theme}`, 900);
   });

@@ -5,7 +5,7 @@ import { isStepUp, nextHint } from "../src/lib/train/nextHint";
 import type { CustomPlan } from "../src/lib/train/plans";
 import { quickSwapIdeas, quickSwapSlotFor, quickSwapTarget, swapLift, unswapLift } from "../src/lib/train/quickSwap";
 import { routineChanges } from "../src/lib/train/routineChanges";
-import { fillDays, rankedLifts, trainedDays, twelveMonths, weeklyVolumes } from "../src/lib/train/trendsView";
+import { fillDays, liftGrowth, rankedLifts, recentWeeks, trainedDays, twelveMonths, weeklyVolumes } from "../src/lib/train/trendsView";
 import type { LoggedSet, NextTarget, WorkoutSession } from "../src/lib/train/types";
 import { byId, initialTraining, logDetectedSet, mergeDetectedSets, newLift, plans, rowHint, startHintedDraft, type Draft, type Lift } from "../src/lib/train/workout";
 
@@ -212,5 +212,58 @@ describe("trends shapes", () => {
   it("joins gaps between readings and never guesses past the ends", () => {
     expect(fillDays(["a", "b", "c", "d"], new Map([["b", 10], ["d", 20]]))).toEqual([null, 10, 15, 20]);
     expect(fillDays(["a", "b"], new Map([["a", 1]]))).toEqual([1, null]);
+  });
+});
+
+describe("lift growth line", () => {
+  const lift = (exerciseId: string, amount: number) => ({ exerciseId, sets: [set(amount, 5)] });
+  const bench = "barbell-bench-press", squat = "barbell-back-squat", curl = "dumbbell-bicep-curl";
+
+  it("averages each lift against its own first number, week by week, carrying a missed week forward", () => {
+    const sessions = [
+      session("a", "2026-11-02", [lift(bench, 100), lift(squat, 50)]),
+      session("b", "2026-11-09", [lift(bench, 110)]),
+      session("c", "2026-11-23", [lift(squat, 60)]),
+    ];
+    expect(liftGrowth(sessions, "2026-11-25", "kg", "top", []).map(p => [p.date, Math.round(p.value)])).toEqual([
+      ["2026-11-02", 100], ["2026-11-09", 105], ["2026-11-16", 105], ["2026-11-23", 115],
+    ]);
+  });
+  it("holds a lift that starts later at 100 and leaves out one trained once", () => {
+    const sessions = [
+      session("a", "2026-11-02", [lift(bench, 100)]),
+      session("b", "2026-11-09", [lift(bench, 120), lift(squat, 80), lift(curl, 40)]),
+      session("c", "2026-11-16", [lift(squat, 100)]),
+    ];
+    expect(liftGrowth(sessions, "2026-11-16", "kg", "top", []).map(p => Math.round(p.value))).toEqual([100, 110, 123]);
+  });
+  it("counts only the last three months, at most five lifts, and takes a week's best", () => {
+    const old = session("old", "2026-06-01", [lift(bench, 10)]);
+    const sessions = [old, session("a", "2026-11-02", [lift(bench, 100)]), session("b", "2026-11-09", [lift(bench, 130)]), session("c", "2026-11-11", [lift(bench, 90)])];
+    expect(liftGrowth(sessions, "2026-11-11", "kg", "top", []).map(p => p.value)).toEqual([100, 130]);
+    const many = ["barbell-bench-press", "barbell-back-squat", "leg-press", "lat-pulldown", "t-bar-row", "dumbbell-bicep-curl"];
+    const six = [session("x", "2026-11-02", many.map(id => lift(id, 100))), session("y", "2026-11-09", many.map((id, i) => lift(id, i === 5 ? 700 : 100))),
+      ...[1, 2].map(n => session("z" + n, `2026-11-1${n}`, many.slice(0, 5).map(id => lift(id, 100))))];
+    expect(liftGrowth(six, "2026-11-12", "kg", "top", []).map(p => p.value)).toEqual([100, 100]);
+  });
+  it("has a start and an end inside one week, and nothing without two sessions", () => {
+    const week = [session("a", "2026-11-02", [lift(bench, 100)]), session("b", "2026-11-05", [lift(bench, 105)])];
+    expect(liftGrowth(week, "2026-11-05", "kg", "top", [])).toEqual([{ date: "2026-11-02", value: 100 }, { date: "2026-11-02", value: 105 }]);
+    expect(liftGrowth([week[0]], "2026-11-05", "kg", "top", [])).toEqual([]);
+    expect(liftGrowth(week, "2026-11-05", "kg", "bw", [])).toEqual([]);
+  });
+});
+
+describe("the last three months of dots", () => {
+  it("runs thirteen Monday weeks up to today, later days left empty", () => {
+    const sessions = [session("a", "2026-12-08", [{ exerciseId: "barbell-bench-press", sets: [set(60, 5)] }]), session("run", "2026-12-09", []),
+      session("old", "2026-09-01", [])];
+    const days = recentWeeks("2026-12-09", sessions, "kg");
+    expect(days).toHaveLength(91);
+    expect([days[0].date, days.at(-1)!.date]).toEqual(["2026-09-14", "2026-12-13"]);
+    expect(new Date(days[0].date + "T12:00").getDay()).toBe(1);
+    expect(days.filter(d => d.mark).map(d => [d.date, d.mark])).toEqual([["2026-12-08", "lift"], ["2026-12-09", "other"]]);
+    expect(days.find(d => d.date === "2026-12-08")!.intensity).toBe(1);
+    expect(days.filter(d => d.later).map(d => d.date)).toEqual(["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]);
   });
 });

@@ -55,8 +55,8 @@ for (const colorScheme of ["dark", "light"] as const) {
       const charts = page.getByTestId("chart-bento");
       await expect(charts).toBeVisible();
       await expect(charts.locator(".chart-bento-glow")).toHaveCount(1);
-      const card = charts.locator(".chart-bento-card").first();
-      await expect(card).toHaveCSS("border-radius", "20px");
+      const card = charts.locator(".tt-tile").first();
+      await expect(card).toHaveCSS("border-radius", "24px");
       await expect(card).toHaveCSS("background-image", "none");
       await expect(card).toHaveCSS("backdrop-filter", "none");
       await page.screenshot({ path: resolve(output, `trends-${colorScheme}.png`) });

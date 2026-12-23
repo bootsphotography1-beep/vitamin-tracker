@@ -253,7 +253,7 @@ test("active calories follow the selected day and disappear when import is disab
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Trends", exact: true }).click();
-  await page.getByTestId("charts-card-macros").getByRole("button").first().click();
+  await page.getByTestId("charts-card-macros").click();
   await page.getByRole("button", { name: "See macros over time" }).click();
   await expect(page.getByTestId("apple-health-energy")).toContainText("386 kcal");
   await page.evaluate(() => {
