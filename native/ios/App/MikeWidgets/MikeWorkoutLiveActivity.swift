@@ -45,7 +45,7 @@ struct MikeWorkoutLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     if context.workoutPhase == .resting {
-                        MikeWorkoutRestProgress(context: context, theme: theme, circular: false)
+                        MikeWorkoutRestProgress(context: context, theme: theme)
                     }
                 }
             } compactLeading: {
@@ -101,7 +101,7 @@ private struct MikeWorkoutLockScreenView: View {
             }
             // A thin progress bar only while a rest actually runs.
             if context.workoutPhase == .resting {
-                MikeWorkoutRestProgress(context: context, theme: theme, circular: false)
+                MikeWorkoutRestProgress(context: context, theme: theme)
             }
         }
         .padding(16)
@@ -173,37 +173,25 @@ private struct MikeWorkoutReadout: View {
 
 // MARK: - Rest progress
 
-/// The system-driven rest progress. Linear on the Lock Screen and in the
-/// island's expanded bottom, circular in the minimal presentation.
+/// The system-driven rest progress on the Lock Screen and in the island's
+/// expanded bottom.
 @available(iOS 17.0, *)
 private struct MikeWorkoutRestProgress: View {
     let context: ActivityViewContext<MikeWorkoutAttributes>
     let theme: WidgetTheme
-    let circular: Bool
 
     @ViewBuilder
     var body: some View {
         if let rest = context.state.rest {
-            if circular {
-                ProgressView(timerInterval: rest, countsDown: true) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
-                }
-                .progressViewStyle(.circular)
-                .tint(theme.clay)
-                .accessibilityLabel(context.state.restLabel)
-            } else {
-                ProgressView(timerInterval: rest, countsDown: true) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
-                }
-                .progressViewStyle(.linear)
-                .tint(theme.clay)
-                .frame(height: 4)
-                .accessibilityHidden(true)
+            ProgressView(timerInterval: rest, countsDown: true) {
+                EmptyView()
+            } currentValueLabel: {
+                EmptyView()
             }
+            .progressViewStyle(.linear)
+            .tint(theme.clay)
+            .frame(height: 4)
+            .accessibilityHidden(true)
         }
     }
 }
@@ -305,7 +293,18 @@ private struct MikeWorkoutMinimal: View {
     var body: some View {
         switch context.workoutPhase {
         case .resting:
-            MikeWorkoutRestProgress(context: context, theme: theme, circular: true)
+            // The island is this small whenever another app shares it, music most
+            // often. The time left is the point, so it stays in digits.
+            if let rest = context.state.rest {
+                Text(timerInterval: rest, countsDown: true)
+                    .monospacedDigit()
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(theme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .multilineTextAlignment(.center)
+                    .frame(width: 36)
+            }
         case .restUp:
             Image(systemName: "checkmark")
                 .foregroundStyle(theme.clay)

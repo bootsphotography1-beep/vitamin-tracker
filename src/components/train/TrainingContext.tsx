@@ -4,9 +4,9 @@ import { usePremium } from "../../state/PremiumContext";
 import { COACH_STORAGE_KEY } from "../../lib/coach/types";
 import { todayKey } from "../../lib/dates";
 import { readTraining, type Training } from "../../lib/train/workout";
-import { askForRestAlerts, setRestEnd } from "../../lib/nativeNotifications";
+import { askForRestAlerts, setRestEnd, type RestAlert } from "../../lib/nativeNotifications";
 import { syncWorkoutActivity } from "../../lib/nativeWorkout";
-import { workoutActivity } from "../../lib/train/workoutActivity";
+import { restAlert, workoutActivity } from "../../lib/train/workoutActivity";
 import { coachEnabled } from "../../lib/mikeFeatures";
 import { TrainOverlays } from "./TrainOverlays";
 import { useWorkoutHeartRate } from "./useHeartRate";
@@ -87,15 +87,16 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     suspendedDraft: suspended && !!data.draft,
     restSound: data.settings.restTimerSound,
   });
-  const endAt = data.draft?.timer?.endAt;
   const restSound = data.settings.restTimerSound;
+  const alert = JSON.stringify(restAlert(data.draft?.timer, restSound));
   useEffect(() => {
-    void setRestEnd(endAt ?? 0, restSound);
-    if (!endAt) return;
+    const next: RestAlert = JSON.parse(alert);
+    void setRestEnd(next);
+    if (!next.endAt) return;
     let current = true;
-    void askForRestAlerts().then(allowed => { if (allowed && current) void setRestEnd(endAt, restSound); });
+    void askForRestAlerts().then(allowed => { if (allowed && current) void setRestEnd(next); });
     return () => { current = false; };
-  }, [endAt, restSound]);
+  }, [alert]);
   useRestCues(draft?.timer, restSound);
   // The Live Activity hears about a change only when something it shows changed.
   const activity = useMemo(() => data.draft ? JSON.stringify(workoutActivity(data.draft)) : "", [data.draft, t]);

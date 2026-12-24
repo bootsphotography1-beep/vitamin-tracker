@@ -1,5 +1,7 @@
 import { t } from "../../i18n";
-import { byId, type Draft } from "./workout";
+import type { RestAlert } from "../nativeNotifications";
+import type { RestTimer } from "./rest";
+import { byId, clock, type Draft } from "./workout";
 
 /** What the Lock Screen and Dynamic Island show. Times are epoch milliseconds; the
  *  system counts from them on its own, so nothing is sent while a rest runs. */
@@ -39,4 +41,10 @@ export function workoutActivity(d: Draft): WorkoutActivity {
     restStart: d.timer ? d.timer.endAt - d.timer.seconds * 1000 : 0,
     restEnd: d.timer?.endAt ?? 0,
   };
+}
+
+/** The notification for the end of this rest. It names the length and never the lift: it can show on a locked phone. */
+export function restAlert(timer: RestTimer | undefined, sound: boolean): RestAlert {
+  const body = (time: string) => t("{time} of rest done. Time for your next set.", { time });
+  return { endAt: timer?.endAt ?? 0, sound, title: t("Rest is up"), body: timer ? body(clock(timer.seconds)) : "", template: body("{time}") };
 }

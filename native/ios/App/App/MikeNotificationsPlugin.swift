@@ -29,7 +29,10 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func setRestEnd(_ call: CAPPluginCall) {
         let endAt = call.getDouble("endAt") ?? 0
         let sound = call.getBool("sound") ?? true
-        MikeRestAlert.set(endAt: endAt, sound: sound) {
+        if let title = call.getString("title"), let template = call.getString("template") {
+            MikeRestAlert.saveCopy(title: title, template: template)
+        }
+        MikeRestAlert.set(endAt: endAt, sound: sound, body: call.getString("body")) {
             call.resolve()
         }
     }
@@ -604,13 +607,30 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
 enum MikeRestAlert {
     private static let queue = DispatchQueue(label: "com.bootsphotography.Mike.rest-alert")
     private static var lastTask: Task<Void, Never>?
+    private static let titleKey = "mike.restAlert.title"
+    private static let templateKey = "mike.restAlert.template"
+
+    /// The app's own translated copy, kept for a rest the Bluetooth engine starts
+    /// while the web view sleeps. `template` has "{time}" where the length goes.
+    static func saveCopy(title: String, template: String) {
+        UserDefaults.standard.set(title, forKey: titleKey)
+        UserDefaults.standard.set(template, forKey: templateKey)
+    }
+
+    /// "1:30 of rest done. Time for your next set."
+    private static func body(seconds: Int) -> String {
+        let template = UserDefaults.standard.string(forKey: templateKey) ?? "{time} of rest done. Time for your next set."
+        let time = String(format: "%d:%02d", seconds / 60, seconds % 60)
+        return template.replacingOccurrences(of: "{time}", with: time)
+    }
 
     /// Replaces the pending rest alert. `endAt` is epoch milliseconds, matching
-    /// the JS bridge; 0 clears the alert. Wrapped in a background task so a
+    /// the JS bridge; 0 clears the alert. Without a `body` the rest starts now, so
+    /// its length is the time left. Wrapped in a background task so a
     /// Bluetooth wake finishes within the ~10 s iOS allows.
-    static func set(endAt: Double, sound: Bool, completion: (() -> Void)? = nil) {
+    static func set(endAt: Double, sound: Bool, body: String? = nil, completion: (() -> Void)? = nil) {
         guard Thread.isMainThread else {
-            DispatchQueue.main.async { set(endAt: endAt, sound: sound, completion: completion) }
+            DispatchQueue.main.async { set(endAt: endAt, sound: sound, body: body, completion: completion) }
             return
         }
         let taskID = MainActor.assumeIsolated { UIApplication.shared.beginBackgroundTask(expirationHandler: nil) }
@@ -618,7 +638,7 @@ enum MikeRestAlert {
             let previous = lastTask
             lastTask = Task {
                 await previous?.value
-                await apply(endAt: endAt, sound: sound)
+                await apply(endAt: endAt, sound: sound, body: body)
                 if taskID != .invalid {
                     await MainActor.run { UIApplication.shared.endBackgroundTask(taskID) }
                 }
@@ -627,7 +647,7 @@ enum MikeRestAlert {
         }
     }
 
-    private static func apply(endAt: Double, sound: Bool) async {
+    private static func apply(endAt: Double, sound: Bool, body: String?) async {
         let center = UNUserNotificationCenter.current()
         let id = "mike-rest"
         center.removePendingNotificationRequests(withIdentifiers: [id])
@@ -635,8 +655,8 @@ enum MikeRestAlert {
         let interval = endAt / 1000 - Date().timeIntervalSince1970
         if interval >= 1 && interval <= 3600 && (access == .authorized || access == .provisional) {
             let content = UNMutableNotificationContent()
-            content.title = "Mike"
-            content.body = "Rest complete"
+            content.title = UserDefaults.standard.string(forKey: titleKey) ?? "Rest is up"
+            content.body = body ?? Self.body(seconds: Int(interval.rounded(.up)))
             if sound { content.sound = UNNotificationSound(named: UNNotificationSoundName(MikeRestChime.fileName)) }
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))

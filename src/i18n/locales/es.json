@@ -4199,6 +4199,7 @@
   "{summary} · {minutes} min": "{summary} · {minutes} min",
   "{timeRange} · {footer}": "{timeRange} · {footer}",
   "{time} min": "{time} min",
+  "{time} of rest done. Time for your next set.": "{time} de descanso completados. Hora de tu próxima serie.",
   "{time} · entered": "{time} · ingresado",
   "{title} ({bits})": "{title} ({bits})",
   "{title} ({details})": "{title} ({details})",

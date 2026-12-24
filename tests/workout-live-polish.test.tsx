@@ -367,6 +367,10 @@ describe("native live activity sync", () => {
       expect(cap.setRestEnd).toHaveBeenCalled();
       const restCall = cap.setRestEnd.mock.calls.at(-1)![0];
       expect(restCall.endAt).toBe(newEndAt);
+      // The alert says how long the rest was, the 15 added seconds included.
+      expect(restCall.title).toBe("Rest is up");
+      expect(restCall.body).toBe("1:45 of rest done. Time for your next set.");
+      expect(restCall.template).toBe("{time} of rest done. Time for your next set.");
     } finally { view.unmount(); }
   });
 

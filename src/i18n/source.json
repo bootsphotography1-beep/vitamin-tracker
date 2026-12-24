@@ -1354,7 +1354,7 @@
     "All sets done": {
       "part": "core",
       "refs": [
-        "lib/train/workoutActivity.ts:35"
+        "lib/train/workoutActivity.ts:37"
       ]
     },
     "All time": {
@@ -6600,7 +6600,7 @@
     "Device storage is full. Your latest changes haven’t been saved.": {
       "part": "core",
       "refs": [
-        "components/train/TrainingContext.tsx:106"
+        "components/train/TrainingContext.tsx:107"
       ]
     },
     "Diary entries, custom foods, and recipes not in this backup will be removed from your account and from every device you’re signed in on.": {
@@ -7573,7 +7573,7 @@
     "Elapsed": {
       "part": "core",
       "refs": [
-        "lib/train/workoutActivity.ts:38"
+        "lib/train/workoutActivity.ts:40"
       ]
     },
     "Electrolytes": {
@@ -19333,7 +19333,7 @@
         "components/train/Workout.tsx:649",
         "components/train/Workout.tsx:75"
       ],
-      "more": 1
+      "more": 2
     },
     "Rest length": {
       "part": "core",
@@ -21021,7 +21021,7 @@
     "Set {index} of {total}": {
       "part": "core",
       "refs": [
-        "lib/train/workoutActivity.ts:34"
+        "lib/train/workoutActivity.ts:36"
       ]
     },
     "Set {number} auto-logged": {
@@ -29674,7 +29674,7 @@
       "refs": [
         "components/train/Workout.tsx:146",
         "components/train/Workout.tsx:724",
-        "lib/train/workoutActivity.ts:36"
+        "lib/train/workoutActivity.ts:38"
       ],
       "context": "workout"
     },
@@ -32261,6 +32261,12 @@
       "refs": [
         "components/MikeChatPage.tsx:318",
         "lib/mikeChat.ts:748"
+      ]
+    },
+    "{time} of rest done. Time for your next set.": {
+      "part": "core",
+      "refs": [
+        "lib/train/workoutActivity.ts:48"
       ]
     },
     "{time} · entered": {

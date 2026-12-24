@@ -70,8 +70,20 @@ export interface SyncWaterRemindersResult {
   skipped: boolean;
 }
 
-export async function setRestEnd(endAt: number, sound: boolean) {
-  try { await nativePlugin()?.setRestEnd?.({ endAt, sound }); }
+/** The alert at the end of a rest. iOS keeps `title` and `template` for a rest a heart strap starts while the web view sleeps. */
+export interface RestAlert {
+  /** Epoch milliseconds; 0 clears the alert. */
+  endAt: number;
+  sound: boolean;
+  title: string;
+  /** What the alert says, with the length of the rest in it. */
+  body: string;
+  /** The same sentence with "{time}" where the length goes. */
+  template: string;
+}
+
+export async function setRestEnd(alert: RestAlert) {
+  try { await nativePlugin()?.setRestEnd?.(alert); }
   catch { /* The foreground clock still runs without notifications. */ }
 }
 
@@ -85,7 +97,7 @@ export async function askForRestAlerts(): Promise<boolean> {
 }
 
 interface MikeNotificationsPlugin {
-  setRestEnd?(options: { endAt: number; sound: boolean }): Promise<void>;
+  setRestEnd?(options: RestAlert): Promise<void>;
   getNotificationAccessStatus(): Promise<MikeNotificationAccessResult>;
   requestNotificationAccess(): Promise<MikeNotificationAccessResult>;
   syncMealCheckInReminders(

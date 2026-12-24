@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { restAlert } from "../src/lib/train/workoutActivity";
 
 /**
  * Static contracts for the workout Live Activity and rest chime native wiring.
@@ -247,5 +248,31 @@ describe("Live Activity view", () => {
 
   it("defines the attributes struct as ActivityAttributes", () => {
     expect(lf(attributes)).toMatch(/struct MikeWorkoutAttributes: ActivityAttributes/);
+  });
+
+  it("counts the rest down in digits in every place it can show, the shared Dynamic Island included", () => {
+    const view = lf(liveActivity);
+    const struct = (name: string) => view.match(new RegExp(`struct ${name}: View \\{[\\s\\S]*?\\n\\}`))![0];
+    for (const name of ["MikeWorkoutReadout", "MikeWorkoutCompactTrailing", "MikeWorkoutMinimal"]) {
+      expect(struct(name), name).toMatch(/case \.resting:[\s\S]*?if let rest = [\w.]*state\.rest \{\s*Text\(timerInterval: rest, countsDown: true\)/);
+    }
+  });
+});
+
+describe("the alert at the end of a rest", () => {
+  const notifications = lf(readApp("MikeNotificationsPlugin.swift"));
+  const alert = notifications.slice(notifications.indexOf("enum MikeRestAlert"));
+
+  it("reads every field the bridge sends", () => {
+    const bridge = notifications.slice(notifications.indexOf("@objc func setRestEnd"), notifications.indexOf("static let categoryIdentifier"));
+    const fields = Object.keys(restAlert(undefined, true));
+    expect(fields.sort()).toEqual(["body", "endAt", "sound", "template", "title"]);
+    for (const field of fields) expect(bridge, field).toMatch(new RegExp(`call\\.get\\w+\\("${field}"\\)`));
+  });
+
+  it("shows the length of the rest, also for a rest the strap started on its own", () => {
+    expect(alert).toContain("content.body = body ?? Self.body(seconds: Int(interval.rounded(.up)))");
+    expect(alert).toContain('replacingOccurrences(of: "{time}", with: time)');
+    expect(alert).not.toContain("Rest complete");
   });
 });
