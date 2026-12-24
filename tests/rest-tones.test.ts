@@ -73,8 +73,8 @@ describe("the iOS side", () => {
 
   it("asks for sound and gives the notification the chosen file", () => {
     expect(notifications).toMatch(/requestAuthorization\(options: \[[^\]]*\.sound/);
-    expect(notifications).toContain('MikeRestAlert.saveTone(call.getString("tone"))');
-    expect(notifications).toMatch(/if sound \{\s*let file = MikeRestChime\.fileName\(for: UserDefaults\.standard\.string\(forKey: toneKey\)\)\s*content\.sound = UNNotificationSound\(named: UNNotificationSoundName\(file\)\)/);
+    expect(notifications).toContain('MikeRestAlert.saveSound(tone: call.getString("tone"), volume: call.getDouble("volume") ?? 1)');
+    expect(notifications).toMatch(/if sound \{\s*let file = MikeRestChime\.fileName\(for: tone\)\s*content\.sound = UNNotificationSound\(named: UNNotificationSoundName\(file\)\)/);
   });
 
   it("plays the chosen file in the app, cutting off a preview still ringing", () => {

@@ -9,7 +9,7 @@ const NOW = 1_766_500_000_000;
 describe("the rest notification", () => {
   it.each([[90, "1:30"], [45, "0:45"], [600, "10:00"], [3599, "59:59"]])("a %d second rest says %s", (seconds, time) => {
     expect(restAlert(startRest("row", seconds, NOW), true)).toEqual({
-      endAt: NOW + seconds * 1000, sound: true, tone: "classic-bell", title: "Rest is up",
+      endAt: NOW + seconds * 1000, sound: true, tone: "classic-bell", volume: 1, title: "Rest is up",
       body: `${time} of rest done. Time for your next set.`,
       template: "{time} of rest done. Time for your next set.",
     });
@@ -19,6 +19,12 @@ describe("the rest notification", () => {
     const timer = startRest("row", 90, NOW);
     expect(restAlert(timer, true, "warm-gong").tone).toBe("warm-gong");
     expect(restAlert(timer, true, "retired" as never).tone).toBe("classic-bell");
+  });
+
+  it("carries the volume, and makes no sound at zero", () => {
+    const timer = startRest("row", 90, NOW);
+    expect(restAlert(timer, true, undefined, 50)).toMatchObject({ sound: true, volume: 0.25 });
+    expect(restAlert(timer, true, undefined, 0)).toMatchObject({ sound: false, volume: 0 });
   });
 
   it("clears with endAt 0 and still hands over the copy for a rest the strap starts", () => {

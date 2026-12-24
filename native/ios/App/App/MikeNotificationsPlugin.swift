@@ -29,7 +29,7 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func setRestEnd(_ call: CAPPluginCall) {
         let endAt = call.getDouble("endAt") ?? 0
         let sound = call.getBool("sound") ?? true
-        MikeRestAlert.saveTone(call.getString("tone"))
+        MikeRestAlert.saveSound(tone: call.getString("tone"), volume: call.getDouble("volume") ?? 1)
         if let title = call.getString("title"), let template = call.getString("template") {
             MikeRestAlert.saveCopy(title: title, template: template)
         }
@@ -608,13 +608,24 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
 enum MikeRestAlert {
     private static let queue = DispatchQueue(label: "com.bootsphotography.Mike.rest-alert")
     private static var lastTask: Task<Void, Never>?
+    private static let identifier = "mike-rest"
     private static let titleKey = "mike.restAlert.title"
     private static let templateKey = "mike.restAlert.template"
     private static let toneKey = "mike.restAlert.tone"
 
-    /// The sound chosen in Train settings, kept like the copy below.
-    static func saveTone(_ tone: String?) {
+    private static let volumeKey = "mike.restAlert.volume"
+    /// The end of the pending alert, epoch milliseconds. Read and written by the
+    /// serialised work only.
+    private static var pendingEnd: Double = 0
+
+    static var tone: String? { UserDefaults.standard.string(forKey: toneKey) }
+    /// A gain, 0 to 1.
+    static var volume: Double { UserDefaults.standard.object(forKey: volumeKey) as? Double ?? 1 }
+
+    /// The sound and volume chosen in Train settings, kept like the copy below.
+    static func saveSound(tone: String?, volume: Double) {
         UserDefaults.standard.set(tone, forKey: toneKey)
+        UserDefaults.standard.set(volume, forKey: volumeKey)
     }
 
     /// The app's own translated copy, kept for a rest the Bluetooth engine starts
@@ -640,12 +651,34 @@ enum MikeRestAlert {
             DispatchQueue.main.async { set(endAt: endAt, sound: sound, body: body, completion: completion) }
             return
         }
+        MikeRestRinger.setRest(endAt: sound ? endAt : 0)
+        enqueue(completion) { await apply(endAt: endAt, sound: sound, body: body) }
+    }
+
+    /// Takes the sound off the pending alert: the chime itself is about to play.
+    static func mute(endAt: Double) {
+        enqueue(nil) {
+            let center = UNUserNotificationCenter.current()
+            let left = endAt / 1000 - Date().timeIntervalSince1970
+            guard pendingEnd == endAt, left > 0.1,
+                  let request = await center.pendingNotificationRequests().first(where: { $0.identifier == identifier }),
+                  let content = request.content.mutableCopy() as? UNMutableNotificationContent
+            else { return }
+            content.sound = nil
+            // The same identifier replaces the pending request.
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: left, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+        }
+    }
+
+    /// Main thread only.
+    private static func enqueue(_ completion: (() -> Void)?, _ work: @escaping () async -> Void) {
         let taskID = MainActor.assumeIsolated { UIApplication.shared.beginBackgroundTask(expirationHandler: nil) }
         queue.async {
             let previous = lastTask
             lastTask = Task {
                 await previous?.value
-                await apply(endAt: endAt, sound: sound, body: body)
+                await work()
                 if taskID != .invalid {
                     await MainActor.run { UIApplication.shared.endBackgroundTask(taskID) }
                 }
@@ -656,20 +689,29 @@ enum MikeRestAlert {
 
     private static func apply(endAt: Double, sound: Bool, body: String?) async {
         let center = UNUserNotificationCenter.current()
-        let id = "mike-rest"
-        center.removePendingNotificationRequests(withIdentifiers: [id])
+        let now = Date().timeIntervalSince1970
+        // The web view clears a rest the moment its own clock reads zero, which can be
+        // just before iOS delivers the alert. That one is due: removing it would silence it.
+        if endAt == 0 && pendingEnd > 0 && pendingEnd <= now * 1000 { return }
+        pendingEnd = 0
+        center.removePendingNotificationRequests(withIdentifiers: [identifier])
         let access = await center.notificationSettings().authorizationStatus
-        let interval = endAt / 1000 - Date().timeIntervalSince1970
+        let interval = endAt / 1000 - now
         if interval >= 1 && interval <= 3600 && (access == .authorized || access == .provisional) {
             let content = UNMutableNotificationContent()
             content.title = UserDefaults.standard.string(forKey: titleKey) ?? "Rest is up"
             content.body = body ?? Self.body(seconds: Int(interval.rounded(.up)))
             if sound {
-                let file = MikeRestChime.fileName(for: UserDefaults.standard.string(forKey: toneKey))
+                let file = MikeRestChime.fileName(for: tone)
                 content.sound = UNNotificationSound(named: UNNotificationSoundName(file))
             }
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
-            try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+            do {
+                try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+                pendingEnd = endAt
+            } catch {
+                // The chime still rings in the app and, with the audio session held, outside it.
+            }
         }
     }
 }

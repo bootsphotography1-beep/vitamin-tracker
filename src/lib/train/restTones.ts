@@ -22,6 +22,14 @@ export const REST_TONES = [
 export type RestTone = (typeof REST_TONES)[number];
 export type RestToneId = RestTone["id"];
 
+/** The volume slider's 0 to 100, with full volume for a value that is missing or broken. */
+export function restVolume(percent: number | undefined): number {
+  return typeof percent === "number" && Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : 100;
+}
+
+/** Hearing is not linear: squared, the middle of the slider sounds about half as loud. */
+export const restGain = (percent: number | undefined) => (restVolume(percent) / 100) ** 2;
+
 /** The chosen sound, or the bell when nothing (or something this version doesn't know) was chosen. */
 export function restTone(id: string | undefined): RestTone {
   return REST_TONES.find(tone => tone.id === id) ?? REST_TONES[0];
