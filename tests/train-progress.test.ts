@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   LB_TO_KG,
   epleyE1rm,
+  liveSetRecords,
   newRecords,
   nextTarget,
   toKg,
@@ -105,6 +106,35 @@ function workingSets(
     }),
   );
 }
+
+describe("live set records", () => {
+  const exerciseId = "barbell-bench-press";
+  const past = makeSession({ id: "past", date: "2026-01-01", sets: workingSets(50, [10, 10, 10]) });
+  const logged = (id: string, amount: number, reps: number) =>
+    makeSet({ id, amount, reps, completedAt: `2026-01-02T10:0${id}:00Z` });
+
+  it("keeps each crossing in log order across reordered, repeated exercises", () => {
+    const a = { exerciseId, sets: [logged("2", 55, 8), logged("4", 55, 10), logged("6", 55, 10)] };
+    const b = { exerciseId, sets: [logged("1", 52, 5), logged("3", 55, 8), logged("5", 52, 5)] };
+    const expected = [["1", "load"], ["2", "load"], ["4", "set"]];
+    expect([...liveSetRecords("draft", [past], [a, b])]).toEqual(expected);
+    expect([...liveSetRecords("draft", [past], [b, a])]).toEqual(expected);
+  });
+
+  it("recognizes a session volume crossing only once and ignores tied single sets", () => {
+    const sets = ["1", "2", "3", "4", "5"].map(id => logged(id, 50, 10));
+    expect([...liveSetRecords("draft", [past], [{ exerciseId, sets }])]).toEqual([["4", "session"]]);
+  });
+
+  it("requires a prior live baseline, a positive load and completed work, and compares mixed units", () => {
+    const sets = [makeSet({ kind: "warmup", amount: 120 }), makeSet({ amount: null }),
+      makeSet({ amount: 90, completedAt: "" }), makeSet({ reps: 0, amount: 100 }),
+      makeSet({ id: "lb", unit: "lb", amount: 110 }), makeSet({ id: "kg", amount: 51 })];
+    const invalid = [{ ...past, deletedAt: past.endedAt }, { ...past, endedAt: null }, { ...past, id: "draft" }];
+    expect(liveSetRecords("draft", invalid, [{ exerciseId, sets }]).size).toBe(0);
+    expect([...liveSetRecords("draft", [past], [{ exerciseId, sets }])]).toEqual([["kg", "load"]]);
+  });
+});
 
 describe("helpers: toKg and epleyE1rm", () => {
   it("normalizes kg and lb to kg", () => {

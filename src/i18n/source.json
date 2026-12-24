@@ -4,13 +4,13 @@
     "  ·  rest is up": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:296"
+        "components/train/Workout.tsx:299"
       ]
     },
     "  ·  rest {time}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:296"
+        "components/train/Workout.tsx:299"
       ]
     },
     " (partial)": {
@@ -157,7 +157,7 @@
     "+{seconds}s": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:57"
+        "components/train/Workout.tsx:59"
       ]
     },
     "1 AM": {
@@ -644,8 +644,8 @@
     "Account": {
       "part": "core",
       "refs": [
-        "App.tsx:1193",
-        "App.tsx:1217",
+        "App.tsx:1195",
+        "App.tsx:1219",
         "components/AccountScreen.tsx:109"
       ],
       "more": 1
@@ -896,7 +896,7 @@
     "Add food": {
       "part": "core",
       "refs": [
-        "App.tsx:1176",
+        "App.tsx:1178",
         "components/AddFoodSheet.tsx:779",
         "components/PackageScan.tsx:180"
       ],
@@ -955,7 +955,7 @@
       "refs": [
         "components/train/EditSession.tsx:370",
         "components/train/Plans.tsx:623",
-        "components/train/Workout.tsx:768"
+        "components/train/Workout.tsx:775"
       ]
     },
     "Add sets & reps": {
@@ -1117,7 +1117,7 @@
     "Add {seconds} seconds": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:56"
+        "components/train/Workout.tsx:58"
       ]
     },
     "Add “{name}”": {
@@ -2155,7 +2155,7 @@
     "Auto-log sets for {exercise}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:713"
+        "components/train/Workout.tsx:719"
       ]
     },
     "Automatic": {
@@ -2783,12 +2783,14 @@
     "Best session volume": {
       "part": "core",
       "refs": [
+        "components/train/WorkoutRecords.tsx:62",
         "lib/train/stats.ts:104"
       ]
     },
     "Best set volume": {
       "part": "core",
       "refs": [
+        "components/train/WorkoutRecords.tsx:62",
         "lib/train/stats.ts:104"
       ]
     },
@@ -4091,7 +4093,7 @@
     "Choose a quick swap for {exercise}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:835"
+        "components/train/Workout.tsx:842"
       ]
     },
     "Choose a time.": {
@@ -4443,7 +4445,7 @@
     "Close rest countdown": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:147"
+        "components/train/Workout.tsx:149"
       ]
     },
     "Close wearable setup": {
@@ -4753,7 +4755,7 @@
     "Complete set {index}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:753"
+        "components/train/Workout.tsx:759"
       ]
     },
     "Complete the working leg, then switch sides and repeat.": {
@@ -5979,7 +5981,7 @@
     "Custom food": {
       "part": "core",
       "refs": [
-        "App.tsx:1178",
+        "App.tsx:1180",
         "components/AppShell.tsx:644",
         "components/CustomFoodScreen.tsx:278"
       ],
@@ -6517,7 +6519,7 @@
     "Delete set {index}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:735"
+        "components/train/Workout.tsx:741"
       ]
     },
     "Delete set {index} for {exercise}": {
@@ -6772,7 +6774,7 @@
       "part": "core",
       "refs": [
         "components/train/HubDock.tsx:113",
-        "components/train/Workout.tsx:650"
+        "components/train/Workout.tsx:655"
       ]
     },
     "Disconnect": {
@@ -8110,7 +8112,7 @@
       "part": "core",
       "refs": [
         "components/train/Plans.tsx:352",
-        "components/train/Workout.tsx:489"
+        "components/train/Workout.tsx:494"
       ]
     },
     "Exercise sets": {
@@ -8521,7 +8523,7 @@
     "Finish": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:658"
+        "components/train/Workout.tsx:663"
       ]
     },
     "Finish a workout and each muscle group grows out from the center by how much you trained it.": {
@@ -9073,7 +9075,7 @@
       "refs": [
         "components/train/Completion.tsx:88",
         "components/train/HubDock.tsx:107",
-        "components/train/Workout.tsx:295"
+        "components/train/Workout.tsx:298"
       ]
     },
     "Free Founding Member Premium": {
@@ -9896,8 +9898,9 @@
       "refs": [
         "components/train/Completion.tsx:109",
         "components/train/Completion.tsx:130",
-        "lib/train/stats.ts:104"
-      ]
+        "components/train/WorkoutRecords.tsx:61"
+      ],
+      "more": 1
     },
     "Heaviest weight PR": {
       "part": "core",
@@ -9954,8 +9957,8 @@
     "Help": {
       "part": "core",
       "refs": [
-        "App.tsx:1199",
-        "App.tsx:1223",
+        "App.tsx:1201",
+        "App.tsx:1225",
         "components/PreferencesScreen.tsx:562"
       ],
       "more": 1
@@ -10523,7 +10526,7 @@
     "How to and history": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:790"
+        "components/train/Workout.tsx:797"
       ]
     },
     "How to connect": {
@@ -11965,7 +11968,7 @@
     "Lift within your limits. Stop if a movement hurts.": {
       "part": "core",
       "refs": [
-        "components/train/TrainScreen.tsx:125"
+        "components/train/TrainScreen.tsx:133"
       ]
     },
     "Lift your body off the floor so you balance on your forearms and toes in a straight line from head to heels.": {
@@ -13690,8 +13693,8 @@
     "Meal idea": {
       "part": "core",
       "refs": [
-        "App.tsx:1197",
-        "App.tsx:1221"
+        "App.tsx:1199",
+        "App.tsx:1223"
       ]
     },
     "Meal ideas are paused. You can still tell me what you ate to add it to your diary.": {
@@ -13870,7 +13873,7 @@
     "Meet Coach": {
       "part": "core",
       "refs": [
-        "components/train/TrainScreen.tsx:122"
+        "components/train/TrainScreen.tsx:130"
       ]
     },
     "Member": {
@@ -14489,13 +14492,13 @@
     "Minimize": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:656"
+        "components/train/Workout.tsx:661"
       ]
     },
     "Minimize workout": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:655"
+        "components/train/Workout.tsx:660"
       ]
     },
     "Minute": {
@@ -14589,7 +14592,7 @@
     "More": {
       "part": "core",
       "refs": [
-        "App.tsx:1213",
+        "App.tsx:1215",
         "components/PortionScreen.tsx:1057",
         "components/train/MealReviewScreen.tsx:87"
       ]
@@ -14896,6 +14899,13 @@
         "components/MealsScreen.tsx:230"
       ]
     },
+    "New personal record!": {
+      "part": "core",
+      "refs": [
+        "components/train/Workout.tsx:760",
+        "components/train/WorkoutRecords.tsx:65"
+      ]
+    },
     "New plan": {
       "part": "core",
       "refs": [
@@ -14953,13 +14963,13 @@
     "Next {amount} {unit} × {reps}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:708"
+        "components/train/Workout.tsx:714"
       ]
     },
     "Next {reps} reps": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:709"
+        "components/train/Workout.tsx:715"
       ]
     },
     "Niacin": {
@@ -15874,7 +15884,7 @@
       "refs": [
         "components/train/Plans.tsx:548",
         "components/train/Plans.tsx:627",
-        "components/train/Workout.tsx:769"
+        "components/train/Workout.tsx:776"
       ],
       "more": 1
     },
@@ -16683,7 +16693,7 @@
     "Options for {exercise}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:717"
+        "components/train/Workout.tsx:723"
       ]
     },
     "Other": {
@@ -17315,7 +17325,7 @@
     "Plan your next lift with Mike Pro": {
       "part": "core",
       "refs": [
-        "components/train/TrainScreen.tsx:122"
+        "components/train/TrainScreen.tsx:130"
       ]
     },
     "Plan your next workout around your last one.": {
@@ -17453,7 +17463,7 @@
     "Portion": {
       "part": "core",
       "refs": [
-        "App.tsx:1177"
+        "App.tsx:1179"
       ]
     },
     "Portion for {name}": {
@@ -17559,7 +17569,7 @@
       "refs": [
         "components/train/Completion.tsx:88",
         "components/train/HubDock.tsx:107",
-        "components/train/Workout.tsx:295"
+        "components/train/Workout.tsx:298"
       ]
     },
     "Premium becomes <em>{monthly} or {yearly}</em> for new people. You keep it free, for life.": {
@@ -18594,7 +18604,7 @@
     "Quick swap saved": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:566"
+        "components/train/Workout.tsx:571"
       ]
     },
     "Quick-log in a chat": {
@@ -19074,7 +19084,7 @@
       "part": "core",
       "refs": [
         "components/train/Plans.tsx:550",
-        "components/train/Workout.tsx:796"
+        "components/train/Workout.tsx:803"
       ]
     },
     "Remove first logged meal": {
@@ -19185,14 +19195,14 @@
     "Reorder": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:668"
+        "components/train/Workout.tsx:673"
       ]
     },
     "Reorder exercises": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:663",
-        "components/train/Workout.tsx:798",
+        "components/train/Workout.tsx:668",
+        "components/train/Workout.tsx:805",
         "components/train/WorkoutOrder.tsx:155"
       ]
     },
@@ -19346,7 +19356,7 @@
     "Rest after set {index}, {time}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:749"
+        "components/train/Workout.tsx:755"
       ]
     },
     "Rest alerts are on.": {
@@ -19364,8 +19374,8 @@
     "Rest countdown": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:647",
-        "components/train/Workout.tsx:74"
+        "components/train/Workout.tsx:652",
+        "components/train/Workout.tsx:76"
       ]
     },
     "Rest days": {
@@ -19383,22 +19393,22 @@
     "Rest is up": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:146",
-        "components/train/Workout.tsx:649",
-        "components/train/Workout.tsx:75"
+        "components/train/Workout.tsx:148",
+        "components/train/Workout.tsx:654",
+        "components/train/Workout.tsx:77"
       ],
       "more": 2
     },
     "Rest length": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:166"
+        "components/train/Workout.tsx:168"
       ]
     },
     "Rest length, minutes and seconds": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:167"
+        "components/train/Workout.tsx:169"
       ]
     },
     "Rest the bar on your front deltoids with fingertips under the bar and elbows driven high.": {
@@ -19975,7 +19985,7 @@
     "Same rest for every set of {exercise}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:173"
+        "components/train/Workout.tsx:175"
       ]
     },
     "Same weight next time on {exercise}. Aim for one more rep on set {set}.": {
@@ -20802,13 +20812,13 @@
     "Set logged · Check reps before finishing": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:758"
+        "components/train/Workout.tsx:765"
       ]
     },
     "Set logged · Check weight and reps before finishing": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:758"
+        "components/train/Workout.tsx:765"
       ]
     },
     "Set my targets": {
@@ -20820,7 +20830,7 @@
     "Set removed": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:489"
+        "components/train/Workout.tsx:494"
       ]
     },
     "Set the bar across your upper back, take an even grip and stand with feet shoulder-width apart slightly ahead of the rails.": {
@@ -20972,7 +20982,7 @@
       "refs": [
         "components/train/SetType.tsx:52",
         "components/train/SetType.tsx:74",
-        "components/train/Workout.tsx:798"
+        "components/train/Workout.tsx:805"
       ]
     },
     "Set up": {
@@ -21354,8 +21364,8 @@
     "Sign in": {
       "part": "core",
       "refs": [
-        "App.tsx:1191",
-        "App.tsx:1219",
+        "App.tsx:1193",
+        "App.tsx:1221",
         "components/SigninScreen.tsx:378"
       ],
       "more": 4
@@ -21854,7 +21864,7 @@
     "Skip rest": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:160"
+        "components/train/Workout.tsx:162"
       ]
     },
     "Skip this meal reminder": {
@@ -22899,7 +22909,7 @@
     "Start rest": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:162"
+        "components/train/Workout.tsx:164"
       ]
     },
     "Start this program": {
@@ -22985,9 +22995,9 @@
     "Stats": {
       "part": "core",
       "refs": [
-        "App.tsx:1181",
-        "App.tsx:1185",
-        "App.tsx:1209"
+        "App.tsx:1183",
+        "App.tsx:1187",
+        "App.tsx:1211"
       ]
     },
     "Steady": {
@@ -23563,7 +23573,7 @@
       "refs": [
         "components/train/Exercises.tsx:411",
         "components/train/Exercises.tsx:68",
-        "components/train/Workout.tsx:791"
+        "components/train/Workout.tsx:798"
       ],
       "more": 1
     },
@@ -23576,7 +23586,7 @@
     "Swapped to {exercise}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:556"
+        "components/train/Workout.tsx:561"
       ]
     },
     "Sweep both arms out wide until they reach shoulder height with soft elbows.": {
@@ -23856,7 +23866,7 @@
     "Take off {seconds} seconds": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:56"
+        "components/train/Workout.tsx:58"
       ]
     },
     "Take photo": {
@@ -24737,7 +24747,7 @@
     "This hurt": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:792"
+        "components/train/Workout.tsx:799"
       ]
     },
     "This idea has no time to snooze.": {
@@ -25064,8 +25074,8 @@
     "Today": {
       "part": "core",
       "refs": [
-        "App.tsx:1201",
-        "App.tsx:1225",
+        "App.tsx:1203",
+        "App.tsx:1227",
         "components/DiaryScreen.tsx:543"
       ],
       "more": 7
@@ -25321,8 +25331,8 @@
     "Train": {
       "part": "core",
       "refs": [
-        "App.tsx:1187",
-        "App.tsx:1211",
+        "App.tsx:1189",
+        "App.tsx:1213",
         "components/navItems.ts:19"
       ],
       "more": 8
@@ -25330,7 +25340,7 @@
     "Train settings": {
       "part": "core",
       "refs": [
-        "components/train/TrainScreen.tsx:127",
+        "components/train/TrainScreen.tsx:135",
         "components/train/TrainSettings.tsx:202"
       ]
     },
@@ -26029,7 +26039,7 @@
     "Use minutes and seconds, like 2:30.": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:174"
+        "components/train/Workout.tsx:176"
       ]
     },
     "Use my manual activity": {
@@ -26473,8 +26483,8 @@
     "Vitamin guide": {
       "part": "core",
       "refs": [
-        "App.tsx:1195",
-        "App.tsx:1215",
+        "App.tsx:1197",
+        "App.tsx:1217",
         "components/EducationScreen.tsx:21"
       ],
       "more": 1
@@ -27391,7 +27401,7 @@
       "part": "core",
       "refs": [
         "components/train/HubDock.tsx:107",
-        "components/train/Workout.tsx:644"
+        "components/train/Workout.tsx:649"
       ]
     },
     "Workout name": {
@@ -29764,8 +29774,8 @@
     "workout\u0004Rest": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:146",
-        "components/train/Workout.tsx:724",
+        "components/train/Workout.tsx:148",
+        "components/train/Workout.tsx:730",
         "lib/train/workoutActivity.ts:39"
       ],
       "context": "workout"
@@ -29774,7 +29784,7 @@
       "part": "core",
       "refs": [
         "components/train/EditSession.tsx:326",
-        "components/train/Workout.tsx:724"
+        "components/train/Workout.tsx:730"
       ],
       "context": "workout"
     },
@@ -30790,7 +30800,7 @@
     "{elapsed}  ·  {done} of {total} sets": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:294"
+        "components/train/Workout.tsx:297"
       ]
     },
     "{energy} kcal": {
@@ -30845,19 +30855,19 @@
     "{exercise} reps {index}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:746"
+        "components/train/Workout.tsx:752"
       ]
     },
     "{exercise} weight {index}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:742"
+        "components/train/Workout.tsx:748"
       ]
     },
     "{exercise} · after set {index}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:149"
+        "components/train/Workout.tsx:151"
       ]
     },
     "{exercise}, {metric}": {
@@ -32573,7 +32583,7 @@
     "−{seconds}s": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:57"
+        "components/train/Workout.tsx:59"
       ]
     },
     "≈ {amount}": {

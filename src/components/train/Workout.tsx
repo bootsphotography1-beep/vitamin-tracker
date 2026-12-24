@@ -12,6 +12,8 @@ import { byId, canComplete, clock, completeSet, finishDraft, heartRateTarget, ne
 import { nextTarget } from "../../lib/train/progress";
 import { reorderWorkout, workoutGroups } from "../../lib/train/workoutOrder";
 import { useOrderMotion, WorkoutOrder } from "./WorkoutOrder";
+import { useLiftDrag } from "./useLiftDrag";
+import { useWorkoutRecords, WorkoutRecords } from "./WorkoutRecords";
 import type { Exercise, ExerciseSlot, WorkoutSession } from "../../lib/train/types";
 import { acceptHint, countedSets, hintForNewRow, withHints } from "../../lib/train/suggestions";
 import { isStepUp } from "../../lib/train/nextHint";
@@ -280,6 +282,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const open = page === "logger";
   const reduce = useReducedMotion();
   const captureOrder = useOrderMotion(reduce);
+  const workoutRecords = useWorkoutRecords(d, data.sessions);
   // Today edit mode hides the floating bar so it never collides with the edit
   // bar or hint; it slides out and comes back when editing ends.
   const editingToday = useTodayEditing();
@@ -322,6 +325,8 @@ export function Workout({ draft: d }: { draft: Draft }) {
   // The exercise menu hangs from the "..." it was opened with; the anchor outlives the close, so it can fold back.
   const [menu, setMenu] = useState<{ liftId: string; anchor: HTMLElement }>();
   const [menuOpen, setMenuOpen] = useState(false);
+  const moveLift = (id: string, target: string) => save(draft => reorderWorkout(draft, id, target));
+  const dragging = useLiftDrag(scroll, groups, open && !leaving && !panel && !menuOpen, captureOrder, moveLift);
   const openPanel = (p: Panel) => { haptic("medium"); present(p); };
   useEffect(() => {
     const refresh = () => tick(Date.now());
@@ -668,8 +673,9 @@ export function Workout({ draft: d }: { draft: Draft }) {
             {t("Reorder")}
           </button>}
         </InlineReveal>
+        <div className="tr-pr-slot"><WorkoutRecords key={d.id} result={workoutRecords} open={open}/></div>
       </div>
-      <div className="tr-scroll" ref={scroll}>
+      <div className="tr-scroll" ref={scroll} data-dragging={dragging || undefined}>
         {displayLifts.map(l => {
           // Every handler, label and hint reads the latest real lift; the
           // display snapshot exists only for the exit visual and renders
@@ -697,7 +703,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
           const leavingRow = leaving?.row;
           const ghostRow = real && leaving && leavingRow && leaving.lift.id === l.id && !real.rows.some(x => x.id === leavingRow.id)
             ? leavingRow : undefined;
-          return <div key={l.id} className="tr-collapse" data-open={!liftLeaving}
+          return <div key={l.id} className="tr-collapse" data-lift-id={l.id} data-open={!liftLeaving}
             data-leaving={liftLeaving || undefined} {...(liftLeaving ? { inert: "", "aria-hidden": true } : {})}><div>
           <section className="tr-card tr-lift">
             <div className="tr-lift-head">
@@ -735,7 +741,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
               <SwipeRow open={swiped === r.id} label={t("Delete set {index}", { index: liveIndex + 1 })}
                 onOpenChange={next => setSwiped(next ? r.id : cur => (cur === r.id ? "" : cur))}
                 onDelete={() => { setSwiped(""); remove(live, r); }}>
-              <div className="tr-set" id={r.id} data-done={!!r.done} data-invalid={invalid === r.id}
+              <div className="tr-set" id={r.id} data-done={!!r.done} data-pr={workoutRecords.records.get(r.id)} data-invalid={invalid === r.id}
                 data-just-accepted={accepted === r.id} data-auto-logged={r.autoLogged}>
                 <SetNumber index={liveIndex + 1} kind={r.kind} onClick={() => openPanel({ type: "set", lift: live, row: r })}/>
                 {body ? <span>–</span> : <label><input inputMode="none" data-set-keypad="decimal" autoComplete="off"
@@ -751,7 +757,8 @@ export function Workout({ draft: d }: { draft: Draft }) {
                   {running && timer && <i style={{ transform: "scaleX(" + restProgress(timer.endAt, timer.seconds, now) + ")" }}/>}
                 </button>
                 <button type="button" className="tr-check-btn" data-swipe-protect aria-label={t("Complete set {index}", { index: liveIndex + 1 })} aria-pressed={!!r.done}
-                  onClick={() => check(live, r, exercise)}><Icon name="check" size={20}/></button>
+                  aria-description={workoutRecords.records.has(r.id) ? t("New personal record!") : undefined}
+                  onClick={() => check(live, r, exercise)}><Icon name="check" size={20}/><Icon name="trophy" size={20}/></button>
               </div>
               </SwipeRow>
               <InlineReveal>{r.autoLogged && needsSetDetails(d, live, r) &&
@@ -798,7 +805,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
     <Sheet open={!!panel} close={close} label={panel?.type === "set" ? t("Set type") : panel?.type === "order" ? t("Reorder exercises") : t("Workout options")}>
       {panel?.type === "order" && <WorkoutOrder groups={groups} close={close} onMove={(id, target) => {
         if (scroll.current) captureOrder(scroll.current.querySelectorAll<HTMLElement>(":scope > .tr-collapse"));
-        save(draft => reorderWorkout(draft, id, target));
+        moveLift(id, target);
       }}/>}
       {panel?.type === "rest" && selected && (() => {
         const row = selected.rows.find(r => r.id === panel.row.id) ?? panel.row;

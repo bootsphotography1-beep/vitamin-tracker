@@ -95,7 +95,7 @@ function isCompletedLoadedWorkingSet(set: LoggedSet): boolean {
   );
 }
 
-function getExerciseSets(session: WorkoutSession, exerciseId: string): LoggedSet[] {
+function getExerciseSets(session: Pick<WorkoutSession, "exercises">, exerciseId: string): LoggedSet[] {
   const sets: LoggedSet[] = [];
   for (const ex of session.exercises) {
     if (ex.exerciseId === exerciseId) {
@@ -126,6 +126,59 @@ function daysBetween(dateA: string, dateB: string): number {
     return Number.isNaN(parsed) ? 0 : parsed / 86_400_000;
   };
   return Math.round(toUtcDays(dateB) - toUtcDays(dateA));
+}
+
+function exerciseBests(exerciseId: string, validHistory: readonly WorkoutSession[]) {
+  let prevBestLoadKg = 0;
+  let prevBestSetVolKg = 0;
+  let prevBestSessionVolKg = 0;
+
+  for (const past of validHistory) {
+    const pastSets = getExerciseSets(past, exerciseId).filter(isCompletedLoadedWorkingSet);
+    if (pastSets.length === 0) continue;
+
+    let pastSessionVol = 0;
+    for (const s of pastSets) {
+      const kg = toKg(s.load!);
+      const vol = kg * s.reps;
+      pastSessionVol += vol;
+      if (kg > prevBestLoadKg) prevBestLoadKg = kg;
+      if (vol > prevBestSetVolKg) prevBestSetVolKg = vol;
+    }
+    if (pastSessionVol > prevBestSessionVolKg) {
+      prevBestSessionVolKg = pastSessionVol;
+    }
+  }
+
+  return { load: prevBestLoadKg, set: prevBestSetVolKg, session: prevBestSessionVolKg };
+}
+
+/** Replay completed rows in logging order, irrespective of card order. Load
+ * and set volume can be beaten repeatedly. Total volume crosses its previous
+ * best once. As in sessionPRs, a first workout establishes the baseline. */
+export function liveSetRecords(draftId: string, history: readonly WorkoutSession[], exercises: WorkoutSession["exercises"]) {
+  const validHistory = history.filter(h => isValidSession(h) && h.id !== draftId);
+  const records = new Map<string, LiftRecord["basis"]>();
+  const current = { exercises };
+  for (const id of new Set(exercises.map(e => e.exerciseId))) {
+    const sets = getExerciseSets(current, id).filter(isCompletedLoadedWorkingSet);
+    if (!sets.length) continue;
+    const best = exerciseBests(id, validHistory);
+    if (!best.load) continue;
+    let volume = 0;
+    sets.sort((a, b) => a.completedAt.localeCompare(b.completedAt) || a.id.localeCompare(b.id));
+    for (const set of sets) {
+      const kg = toKg(set.load!);
+      const work = kg * set.reps;
+      if (kg > best.load + EPS) records.set(set.id, "load");
+      else if (work > best.set + EPS) records.set(set.id, "set");
+      else if (volume <= best.session + EPS && volume + work > best.session + EPS) records.set(set.id, "session");
+      best.load = Math.max(best.load, kg);
+      best.set = Math.max(best.set, work);
+      volume += work;
+    }
+  }
+  return records;
 }
 
 function exerciseRecordsAgainstHistory(
@@ -166,26 +219,8 @@ function exerciseRecordsAgainstHistory(
 
   const sessionVolSet = currSets[currSets.length - 1]!;
 
-  let prevBestLoadKg = 0;
-  let prevBestSetVolKg = 0;
-  let prevBestSessionVolKg = 0;
-
-  for (const past of validHistory) {
-    const pastSets = getExerciseSets(past, exerciseId).filter(isCompletedLoadedWorkingSet);
-    if (pastSets.length === 0) continue;
-
-    let pastSessionVol = 0;
-    for (const s of pastSets) {
-      const kg = toKg(s.load!);
-      const vol = kg * s.reps;
-      pastSessionVol += vol;
-      if (kg > prevBestLoadKg) prevBestLoadKg = kg;
-      if (vol > prevBestSetVolKg) prevBestSetVolKg = vol;
-    }
-    if (pastSessionVol > prevBestSessionVolKg) {
-      prevBestSessionVolKg = pastSessionVol;
-    }
-  }
+  const { load: prevBestLoadKg, set: prevBestSetVolKg, session: prevBestSessionVolKg } =
+    exerciseBests(exerciseId, validHistory);
 
   const records: LiftRecord[] = [];
 
