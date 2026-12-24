@@ -17,7 +17,7 @@ for (const colorScheme of ["dark", "light"] as const) {
     await page.goto("/");
     await page.getByTestId("nav-tab-nutrients").click();
     const pager = page.locator(".scroll-viewport[data-page-swipe]");
-    const fire = (type: string, x: number) => pager.evaluate((el, { type, x }) => {
+    const fire = (type: string, x: number, target = pager) => target.evaluate((el, { type, x }) => {
       const touch = { identifier: 1, clientX: x, clientY: 300 };
       el.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), {
         touches: type === "touchend" ? [] : [touch], changedTouches: [touch],
@@ -50,6 +50,38 @@ for (const colorScheme of ["dark", "light"] as const) {
     await expect(page.locator(".phone-shell")).toHaveAttribute("data-route", "recommendations");
     await expect(neighbor).toHaveCount(0);
     await expect(page.locator(".mike-blend-outgoing")).toHaveCount(0);
+    const plus = page.getByTestId("ms-add-button");
+    await page.locator(".mike-dock-spring-wrap").evaluate(el =>
+      Promise.all(el.getAnimations().map(animation => animation.finished.catch(() => {}))));
+    const position = await plus.boundingBox();
+    const hub = pager.locator(".tr-hub");
+    await fire("touchstart", 12, hub);
+    await fire("touchmove", 200, hub);
+    await expect(page.locator(".tr-hub")).toHaveCount(1);
+    await expect(neighbor).toHaveCount(0);
+    await expect(pager.locator(".mike-pager-current")).toHaveCSS("transform", "none");
+    await expect(plus).toBeVisible();
+    expect(await plus.boundingBox()).toEqual(position);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/train-edge-${colorScheme}.png` });
+    await fire("touchend", 200, hub);
+    await expect(page.locator(".phone-shell")).toHaveAttribute("data-route", "recommendations");
+    await expect(plus).toBeVisible();
+    expect(await plus.boundingBox()).toEqual(position);
+    // Nested back still owns its edge, even if the History trigger fires twice.
+    await hub.getByRole("button", { name: "Workout history" }).evaluate(button => {
+      button.click();
+      button.click();
+    });
+    const history = pager.locator(".tr-history");
+    await expect(history).toBeVisible();
+    await expect(page.locator(".mike-blend-outgoing")).toHaveCount(0);
+    await fire("touchstart", 12, history);
+    await fire("touchmove", 200, history);
+    await expect(neighbor).toHaveCount(0);
+    await fire("touchend", 200, history);
+    await expect(hub).toBeVisible();
+    await expect(page.locator(".mike-blend-outgoing")).toHaveCount(0);
+    expect(await plus.boundingBox()).toEqual(position);
     await fire("touchstart", 100);
     await fire("touchmove", 295);
     await fire("touchend", 295);

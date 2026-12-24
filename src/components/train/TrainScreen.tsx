@@ -20,9 +20,9 @@ import "./polish.css";
 /** Train tab: the hub plus its pushed pages (plans, stats, past lifts, exercise, settings). */
 export function TrainScreen() {
   const [stack, setStack] = useState<TrainRoute[]>([{ name: "home" }]);
-  const push = useCallback((route: TrainRoute) => setStack(s => [...s, route]), []);
+  const push = useCallback((route: TrainRoute) => setStack(s => appendRoute(s, route)), []);
   const back = useCallback(() => setStack(s => (s.length > 1 ? s.slice(0, -1) : s)), []);
-  const replace = useCallback((route: TrainRoute) => setStack(s => [...s.slice(0, -1), route]), []);
+  const replace = useCallback((route: TrainRoute) => setStack(s => appendRoute(s.slice(0, -1), route)), []);
   const home = useCallback(() => setStack([{ name: "home" }]), []);
   const route = stack[stack.length - 1];
   const nav = useMemo<TrainNav>(() => ({ route, push, back, replace, home }), [route, push, back, replace, home]);
@@ -91,6 +91,14 @@ export function TrainScreen() {
       </SlideStackView>
     </div>
   </TrainNavContext.Provider>;
+}
+
+// A double tap, or "See history" from an import opened in History, must
+// never leave two copies of the same page on either side of a back swipe.
+function appendRoute(stack: TrainRoute[], route: TrainRoute): TrainRoute[] {
+  if (route.name === "home") return [route];
+  const top = stack.at(-1);
+  return top && routeKey(top) === routeKey(route) ? [...stack.slice(0, -1), route] : [...stack, route];
 }
 
 /** The nearest scrolling ancestor (the app's main scroller), or the document. */

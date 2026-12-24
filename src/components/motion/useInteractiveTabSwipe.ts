@@ -20,6 +20,7 @@ const dockRebounds = new WeakMap<HTMLElement, Animation>();
 
 export interface InteractiveTabSwipeOptions {
   enabled: boolean;
+  reserveLeftEdge?: boolean;
   edgeBackEnabled: boolean;
   canGoPrevious: boolean;
   canGoNext: boolean;
@@ -85,7 +86,7 @@ function paintFrame(node: HTMLElement | null, frame?: Keyframe) {
 
 /** Once the gesture locks, only DOM styles change as the finger moves. */
 export function useInteractiveTabSwipe({
-  enabled, edgeBackEnabled, canGoPrevious, canGoNext, reduced,
+  enabled, reserveLeftEdge, edgeBackEnabled, canGoPrevious, canGoNext, reduced,
   stageRef, currentRef, neighborRef, dockWrapRef, onDragProgress,
   onDragStart, onNeighborPeek, onCommitSwipe, onCommitEdgeBack,
 }: InteractiveTabSwipeOptions) {
@@ -174,6 +175,8 @@ export function useInteractiveTabSwipe({
     if ((event.target as Element).closest(NON_SWIPEABLE)) return;
 
     const touch = event.touches[0];
+    // Decline before any frame is staged, including a release with no move event.
+    if (reserveLeftEdge && touch.clientX <= 32) return;
     if (touch.clientY > window.innerHeight - 88) return;
     const edge = edgeBackEnabled && touch.clientX < 32;
     if (!edge && (!enabled || touch.clientX < 6 || touch.clientX > window.innerWidth - 6)) return;

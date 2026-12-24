@@ -595,6 +595,8 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   }, [scroller, tabIndex]);
   const swipe = useInteractiveTabSwipe({
     enabled: swipeEnabled,
+    // Train owns this strip for nested back. At the hub there is nothing to pop.
+    reserveLeftEdge: state.view === "recommendations",
     edgeBackEnabled: !suspended && isPushedSubpage,
     canGoPrevious: tabIndex > 0,
     canGoNext: tabIndex >= 0 && tabIndex < ALL_PRIMARY_TABS.length - 1,
