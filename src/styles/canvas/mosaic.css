@@ -1,0 +1,120 @@
+/* E, "Mosaic" (Mosaic.tsx). Flush square tiles with a 2px joint, edge to edge. Archivo (Open Foundry, OFL), set wide. 4px grid. */
+@font-face { font-family: "Archivo"; src: url("./fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: block; }
+.cv.mz { --mz-protein: #5DBB3F; --mz-carbs: #6A93F5; --mz-fat: #F0604D; --mz-on: #0B0A09; --mz-tile: color-mix(in srgb, var(--mike-ink) 8%, var(--mike-canvas)); --mz-bleed: calc(50% - 50vw); font-family: "Archivo", Inter, sans-serif; letter-spacing: -0.01em; }
+.mz :where(b, strong) { font-weight: 600; font-stretch: 118%; letter-spacing: -0.045em; }
+.mz :is(.cv-flat, .cv-lead, .cv-meals, .cv-squares) { font-family: Inter, sans-serif; letter-spacing: -0.012em; }
+.mz :is(.cv-flat, .cv-lead, .cv-meals, .cv-squares) :is(b, strong) { font-stretch: 100%; letter-spacing: -0.02em; }
+.mz :where(button:not(:is(.cv-flat, .cv-lead, .cv-meals, .cv-squares) *)) { appearance: none; margin: 0; padding: 0; border: 0; border-radius: 0; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.mz :is(.mz-week button, .mz-key, .mz-save, .mz-left, .mz-again, .mz-options button, .mz-pair button, .mz-tiles > *, .mz-wall button, .mz-weeks button) { transition: opacity 180ms var(--cv-ease), background-color 240ms var(--cv-ease), color 240ms var(--cv-ease), flex-grow 420ms var(--cv-ease); }
+.mz button:active { opacity: 0.6; }
+.mz button:disabled { cursor: default; }
+.mz button:focus-visible { outline-offset: -3px; border-radius: 0; }
+
+.mz-row { display: flex; gap: 2px; margin: 2px var(--mz-bleed) 0; }
+.mz-tank { position: relative; display: block; flex: 1; min-width: 0; background: color-mix(in srgb, var(--tone, var(--mike-ink)) 16%, var(--mike-canvas)); overflow: hidden; }
+.mz-in { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 12px 16px; }
+.mz-full { background: var(--tone, var(--mike-ink)); color: var(--mike-canvas); transition: clip-path 480ms var(--cv-ease); }
+.mz-tank[style*="--mz"] .mz-full { color: var(--mz-on); }
+.cv .mz-tank small, .cv .mz-tank i { color: inherit; font-style: normal; }
+
+.mz-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 8px var(--mz-bleed) 0; }
+.cv .mz-week button { display: block; background: none; }
+.mz-week .mz-tank { height: 64px; }
+.mz-week .mz-in { align-items: center; justify-content: flex-end; padding: 0 0 8px; }
+.mz-week small { font-size: 12px; line-height: 16px; }
+.mz-week b { font-size: 17px; line-height: 20px; }
+.mz-week .mz-full { background: color-mix(in srgb, var(--mike-ink) 34%, var(--mike-canvas)); color: var(--mike-ink); }
+.mz-week [aria-pressed="true"] .mz-full, .mz-week--lift .mz-full { background: var(--mike-ink); color: var(--mike-canvas); }
+.mz-week button:disabled { opacity: 0.45; }
+.mz-week--lift { margin-top: 2px; }
+.mz-week--lift button:disabled { opacity: 1; }
+
+/* The day. Every height is calories; opening a food makes room without leaving the wall. */
+.mz-day { display: flex; flex-direction: column; gap: 2px; height: 404px; margin: 2px var(--mz-bleed) 0; transition: height 420ms var(--cv-ease); }
+.mz-day[data-picked] { height: 520px; }
+.cv .mz-left { display: flex; flex: 0 1 0; align-items: flex-start; justify-content: space-between; min-height: 72px; padding: 12px 16px; background: var(--mz-tile); overflow: hidden; }
+.mz-left > span { display: flex; align-items: baseline; gap: 8px; font-size: 16px; color: var(--cv-dim); }
+.mz-left b { font-size: 60px; line-height: 60px; color: var(--cv-ink); }
+.mz-left > svg { margin-top: 12px; }
+.mz-meal { display: flex; flex: 0 1 0; gap: 2px; min-height: 60px; overflow: hidden; transition: flex-grow 420ms var(--cv-ease), min-height 420ms var(--cv-ease); }
+.mz-meal[data-on] { min-height: 184px; }
+.mz-food { position: relative; flex: 0 1 0; min-width: 84px; background: var(--tone); color: var(--mz-on); overflow: hidden; transition: flex-grow 420ms var(--cv-ease), min-width 420ms var(--cv-ease); }
+.mz-food[data-on] { min-width: 300px; }
+.mz-food[data-off] { min-width: 56px; }
+.cv .mz-name { display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; width: 100%; height: 100%; padding: 8px 16px 8px; background: none; }
+.mz-food[data-on] .mz-name { height: 64px; flex-direction: row; align-items: center; }
+.mz-name span { max-width: 100%; overflow: hidden; font-size: 15px; line-height: 20px; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.mz-name b { font-size: var(--size); line-height: 1; }
+.mz-food[data-off] .mz-name { padding-inline: 8px; }
+.mz-food[data-off] .mz-name b { font-size: 15px; }
+.mz-open { padding: 0 16px 12px; animation: cv-swap 420ms var(--cv-ease) both; }
+.mz-open p { display: flex; gap: 16px; min-height: 28px; font-size: 14px; }
+.mz-open p b { letter-spacing: -0.02em; }
+.mz-open > div { display: flex; align-items: center; gap: 2px; margin-top: 16px; }
+.mz-open strong { flex: 1; font-size: 20px; text-align: center; }
+.cv .mz-open .mz-key, .cv .mz-open .mz-save { width: 48px; height: 48px; background: rgb(11 10 9 / 0.16); }
+.cv .mz-open .mz-save { width: 76px; background: var(--mz-on); color: #fff; font-weight: 600; text-align: center; }
+
+.mz-macros .mz-tank { height: 80px; }
+.mz-macros .mz-in { justify-content: flex-end; padding: 0 4px 8px 16px; }
+.mz-macros small { font-size: 14px; line-height: 16px; }
+.mz-macros b { font-size: 26px; line-height: 28px; }
+.mz b i { margin-left: 2px; font-size: 13px; font-weight: 500; font-stretch: 100%; letter-spacing: -0.01em; }
+.mz-tool .mz-tank { height: 64px; }
+.mz-tool .mz-in { flex-direction: row; align-items: center; }
+.mz-tool small { font-size: 16px; }
+.mz-tool b { font-size: 24px; white-space: nowrap; }
+.mz-tool:not(.mz-link) .mz-full { background: color-mix(in srgb, var(--mike-ink) 34%, var(--mike-canvas)); color: var(--mike-ink); }
+.mz-link .mz-full { background: color-mix(in srgb, var(--mike-ink) 34%, var(--mike-canvas)); color: var(--mike-ink); }
+.cv .mz-key { display: grid; flex: none; place-items: center; width: 64px; height: 64px; background: var(--mz-tile); }
+.mz-key:disabled { opacity: 0.4; }
+.cv .mz-link { width: 100vw; background: none; }
+.cv .mz-pair button { flex: 1; height: 52px; background: var(--mz-tile); font-weight: 600; text-align: center; }
+.cv .mz-pair [data-go] { flex: 2; background: var(--mike-cta); color: var(--mike-on-cta); }
+.cv .mz-again { align-items: center; gap: 16px; box-sizing: border-box; width: 100vw; min-height: 64px; padding: 8px 20px 8px 16px; background: var(--mz-tile); }
+.mz-again span { flex: 1; min-width: 0; font-weight: 500; }
+.cv .mz-again small { display: block; overflow: hidden; font-size: 14px; font-weight: 400; white-space: nowrap; text-overflow: ellipsis; }
+
+.cv .mz-options button { flex: 1; height: 48px; background: var(--mz-tile); color: var(--cv-dim); font-size: 15px; font-weight: 500; text-align: center; }
+.cv .mz-options [aria-checked="true"] { background: var(--mike-ink); color: var(--mike-canvas); }
+.mz-say { padding: 20px 0 16px; }
+.mz-say > p:first-child { display: flex; align-items: center; justify-content: space-between; height: 24px; font-size: 16px; color: var(--cv-dim); }
+.cv .mz-big { font-size: 56px; line-height: 60px; font-weight: 600; font-stretch: 118%; letter-spacing: -0.055em; }
+.mz-big small { margin-left: 4px; font-size: 20px; font-stretch: 100%; letter-spacing: -0.02em; }
+.cv .mz-key-line { display: flex; gap: 16px; margin-top: 4px; font-size: 15px; color: var(--cv-dim); }
+.mz-key-line i { display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; }
+.mz-key-line b { color: var(--cv-ink); letter-spacing: -0.02em; font-stretch: 100%; }
+.mz-columns { position: relative; display: flex; gap: 2px; height: 248px; margin: 0 var(--mz-bleed); cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.mz-columns > span { display: flex; flex: 1 1 0; flex-direction: column-reverse; gap: 2px; min-width: 0; transition: flex-grow 320ms var(--cv-ease), opacity 240ms var(--cv-ease); }
+.mz-columns[data-picked] > span { opacity: 0.42; }
+.mz-columns[data-picked] > [data-on] { flex-grow: 2.4; opacity: 1; }
+.mz-columns span > i { flex: none; transition: height 480ms var(--cv-ease); }
+.mz-columns em { position: absolute; left: 0; right: 0; height: 2px; margin-bottom: -1px; background: var(--mike-ink); font-style: normal; pointer-events: none; }
+.cv .mz-columns em small { position: absolute; right: 0; bottom: 2px; padding: 0 16px 0 8px; font-size: 13px; line-height: 20px; color: var(--cv-ink); background: var(--mike-canvas); }
+.mz-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 2px var(--mz-bleed) 0; }
+.cv .mz-tiles > * { position: relative; display: flex; flex-direction: column; height: 128px; box-sizing: border-box; padding: 12px 16px; background: var(--mz-tile); overflow: hidden; }
+.mz-tiles i { position: absolute; inset: 52% 0 0; background: color-mix(in srgb, var(--mike-ink) 16%, var(--mike-canvas)); transition: clip-path 480ms var(--cv-ease); }
+.cv .mz-tiles small { position: relative; font-size: 14px; line-height: 20px; }
+.mz-tiles b { position: relative; font-size: 28px; line-height: 36px; }
+.cv .mz-tiles b small { margin-left: 4px; font-size: 15px; letter-spacing: -0.01em; font-stretch: 100%; }
+.mz-tiles > * > small:last-child { margin-top: auto; }
+
+/* The wall gets lighter row by row and ends in the one solid block. */
+.mz-wall { display: flex; flex-direction: column; gap: 2px; margin: 2px var(--mz-bleed) 0; }
+.mz-wall section { background: color-mix(in srgb, var(--mike-ink) calc(var(--shade) * 0.5), var(--mike-canvas)); transition: opacity 260ms var(--cv-ease); }
+.mz-wall section[data-off] { opacity: 0.55; }
+.cv .mz-wall p { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 36px; padding: 0 16px; font-size: 16px; }
+.mz-wall p b { overflow: hidden; font-stretch: 100%; letter-spacing: -0.02em; white-space: nowrap; text-overflow: ellipsis; }
+.cv .mz-wall p small { flex: none; font-size: 13px; }
+.mz-wall section > div { display: flex; gap: 2px; }
+.cv .mz-wall section button { flex: 1 1 0; height: 44px; background: color-mix(in srgb, var(--mike-ink) var(--shade), var(--mike-canvas)); font-size: 16px; font-weight: 600; text-align: center; animation: mz-brick 320ms var(--cv-ease) both; }
+@keyframes mz-brick { from { flex-grow: 0.01; opacity: 0; } }
+.cv .mz-wall section [data-done] { background: var(--mike-ink); color: var(--mike-canvas); }
+.cv .mz-wall section .mz-more { display: grid; flex: 0 0 56px; place-items: center; background: none; animation: none; }
+.cv .mz-start { display: flex; align-items: center; justify-content: space-between; height: 88px; padding: 0 16px; background: var(--mike-cta); color: var(--mike-on-cta); }
+.mz-start b { font-size: 44px; }
+.mz-start span { font-size: 15px; line-height: 20px; text-align: right; }
+.mz-weeks { display: flex; gap: 2px; height: 144px; margin: 0 var(--mz-bleed); }
+.cv .mz-weeks button { display: flex; flex: 1; height: 144px; flex-direction: column-reverse; align-items: stretch; justify-content: flex-start; gap: 2px; background: none; opacity: 0.38; }
+.cv .mz-weeks [aria-checked="true"] { opacity: 1; }
+.mz-weeks i { flex: none; background: var(--mike-ink); }

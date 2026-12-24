@@ -2,27 +2,36 @@ import { showCanvasScreens, type CanvasScreens } from "../components/canvas/slot
 import { LedgerToday, LedgerTrain, LedgerTrends } from "../components/canvas/Ledger";
 import { DialToday, DialTrain, DialTrends } from "../components/canvas/Dial";
 import { TimelineToday, TimelineTrain, TimelineTrends } from "../components/canvas/Timeline";
+import { HeadlineToday, HeadlineTrain, HeadlineTrends } from "../components/canvas/Headline";
+import { MosaicToday, MosaicTrain, MosaicTrends } from "../components/canvas/Mosaic";
+import { BoardToday, BoardTrain, BoardTrends } from "../components/canvas/Board";
 import "../styles/canvas/base.css";
 import "../styles/canvas/ledger.css";
 import "../styles/canvas/dial.css";
 import "../styles/canvas/timeline.css";
+import "../styles/canvas/headline.css";
+import "../styles/canvas/mosaic.css";
+import "../styles/canvas/board.css";
 import "../styles/canvas/switcher.css";
 
-/** Preview only: three "less cards, more features" directions for Today, Trends and Train, running on the real data, for
+/** Preview only: six "less cards, more features" directions (round 1: A, B, C; round 2: D, E, F) for Today, Trends and Train, running on the real data, for
  *  Fin to pick from. main.tsx loads this in development and in `vite build --mode canvas-preview`, never in a normal build.
  *
- *  `?canvas=a`, `b`, `c` or `off` picks one; the small switch at the top left changes it live. In development nothing shows
+ *  `?canvas=a` to `f`, or `off`, picks one; the small switch at the top left changes it live. In development nothing shows
  *  until the address has `?canvas`. Phones only: a wide window keeps the normal screens.
  *  Once one is picked: keep base.css, that direction's css and component file, put its screens straight into the three
- *  slots, and delete this file with the other two. */
+ *  slots, and delete this file with the others. */
 const KEY = "mike:canvas-preview";
-const CHOICES = [["off", "Now"], ["a", "A"], ["b", "B"], ["c", "C"]] as const;
+const CHOICES = [["off", "Now"], ["a", "A"], ["b", "B"], ["c", "C"], ["d", "D"], ["e", "E"], ["f", "F"]] as const;
 type Canvas = (typeof CHOICES)[number][0];
 const SCREENS: Record<Canvas, Partial<CanvasScreens>> = {
   off: {},
   a: { today: LedgerToday, trends: LedgerTrends, train: LedgerTrain },
   b: { today: DialToday, trends: DialTrends, train: DialTrain },
   c: { today: TimelineToday, trends: TimelineTrends, train: TimelineTrain },
+  d: { today: HeadlineToday, trends: HeadlineTrends, train: HeadlineTrain },
+  e: { today: MosaicToday, trends: MosaicTrends, train: MosaicTrain },
+  f: { today: BoardToday, trends: BoardTrends, train: BoardTrain },
 };
 const isCanvas = (value: string | null): value is Canvas => CHOICES.some(([id]) => id === value);
 

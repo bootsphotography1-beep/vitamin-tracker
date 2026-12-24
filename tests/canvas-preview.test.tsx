@@ -9,7 +9,7 @@ import { CanvasSlot, showCanvasScreens } from "../src/components/canvas/slot";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const read = (path: string) => readFileSync(path, "utf8");
-const list = (dir: string) => readdirSync(dir).map(name => `${dir}/${name}`);
+const list = (dir: string) => readdirSync(dir).filter(name => /\.(css|tsx?)$/.test(name)).map(name => `${dir}/${name}`);
 const styles = list("src/styles/canvas");
 const parts = [...list("src/components/canvas"), "src/lib/canvasPreview.ts"];
 
@@ -64,7 +64,7 @@ describe("canvas styles keep Mike's rules", () => {
     expect(css).toContain("prefers-reduced-motion: reduce");
   });
   it("applies nothing until a direction is on", () => {
-    const loose = css.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter(line => /^[^@\s}][^{]*\{/.test(line) && !/\.(cv|lg|dl|tl|canvas-switch)|data-canvas/.test(line));
+    const loose = css.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter(line => /^[^@\s}][^{]*\{/.test(line) && !/\.(cv|lg|dl|tl|hl|mz|bd|canvas-switch)|data-canvas/.test(line));
     expect(loose).toEqual([]);
   });
   it("uses no violet", () => {

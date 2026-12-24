@@ -43,6 +43,15 @@ const USE: Record<string, (page: Page) => Promise<void>> = {
   "b-train": page => drag(page, ".dl-dial", .75, .25),
   "c-today": page => drag(page, ".tl-wave", .66, .42),
   "c-trends": page => drag(page, ".tl-plot", .95, .6),
+  "d-today": async page => { await page.locator('[aria-controls="hl-protein"]').click(); },
+  "d-trends": async page => { await page.locator(".hl-story-head").nth(2).click(); await page.waitForTimeout(600); await drag(page, ".hl-story[data-open] .hl-number", .9, .4); },
+  "d-train": async page => { await page.locator(".hl-bill .cv-round").nth(1).click(); await page.locator(".hl-bill .cv-round").nth(4).click(); },
+  "e-today": async page => { await page.locator(".mz-name").nth(2).click(); await page.waitForTimeout(500); await page.locator('[aria-label="Bigger portion"]').click(); },
+  "e-trends": page => drag(page, ".mz-columns", .9, .5),
+  "e-train": async page => { await page.locator(".mz-more").nth(0).click(); await page.locator(".mz-wall section").nth(2).locator("button").nth(2).click(); },
+  "f-today": async page => { await page.locator(".bd-hero").click(); },
+  "f-trends": async page => { await page.locator(".bd-picks button").nth(2).click(); await drag(page, ".bd-grid", .9, .55); },
+  "f-train": async page => { await page.locator(".bd-lifts section").nth(0).locator("button").nth(4).click(); await page.locator(".bd-lifts section").nth(2).locator("button").nth(1).click(); },
   "c-train": async page => { await page.locator(".tl-rail--steps .tl-lift").nth(1).click(); },
 };
 
@@ -60,14 +69,16 @@ async function run({ variant, theme, screen }: (typeof jobs)[number]) {
       sessionStorage.setItem("mike:canvas-preview:bare", "1");
     }, variant === "now" ? "off" : variant);
     await openMike(page, { dark: theme === "dark" });
-    await page.evaluate(() => {
+    await page.evaluate(goals => {
       const saved = JSON.parse(localStorage.getItem("bloom:v1")!), hours: Record<string, number> = { breakfast: 7.75, lunch: 12.4, snacks: 15.6, dinner: 18.75 };
       saved.diary = saved.diary.filter((e: { date: string; meal: string }) => !(e.date === "2026-12-22" && e.meal === "dinner"))
         .map((e: { date: string; meal: string }, i: number) => { const h = hours[e.meal]; return { ...e, addedAt: new Date(`${e.date}T00:00`).getTime() + h * 3_600_000 + i % 8 * 60_000 }; });
       localStorage.setItem("bloom:v1", JSON.stringify(saved));
+      // Their own macro split, so protein, carbs and fat have goals to measure against.
+      if (goals) localStorage.setItem("bloom:nutrition-profile:v1", JSON.stringify({ version: 1, macroSplit: { protein: .32, carbohydrates: .43, totalFat: .25 } }));
       const key = Object.keys(localStorage).find(k => k.startsWith("mike:hydration:v1")) ?? "mike:hydration:v1:local";
       localStorage.setItem(key, JSON.stringify({ unit: "oz", goalMl: 1893, entries: [8.2, 11, 14.3].map((h, i) => ({ id: "h" + i, date: "2026-12-22", ml: 354.9, at: new Date("2026-12-22T00:00").getTime() + h * 3_600_000 })) }));
-    });
+    }, !process.env.CANVAS_NO_GOALS);
     await page.reload();
     await page.locator(".cold-start-splash").waitFor({ state: "detached", timeout: 20_000 });
     await page.locator(variant === "now" ? ".mike-bento-score" : "[data-testid=canvas-today]").waitFor();

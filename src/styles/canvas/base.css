@@ -9,6 +9,10 @@
 }
 /* The Trends panel clips at its text edge; the page around it still clips at the screen. */
 .tab-panel:has(> .mike-stats-stack .cv), .mike-stats-stack:has(> .cv) { overflow: visible; }
+/* These three run edge to edge, so the page slides under a straight header instead of the shape cut for cards. */
+.mike-refresh-surface > .scroll-viewport:has(.hl, .mz, .bd) { --page-edge: var(--page-edge-rest); }
+/* Trends keeps the bright chart green even on white, where it is too faint for a number. A little ink gives it Today's depth. */
+.cv:is(.hl, .bd)[data-testid="canvas-trends"] { --mike-protein: color-mix(in srgb, #5DBB3F 72%, var(--mike-ink)); }
 /* One class of weight, so every rule below wins, and never the app's own parts inside. */
 .cv :where(:is(p, h2, h3, ol):not(:is(.cv-lead, .cv-meals, .cv-flat) *)) { margin: 0; padding: 0; font: inherit; letter-spacing: inherit; color: inherit; }
 .cv :where(ol) { list-style: none; }
@@ -79,6 +83,11 @@
 .cv-meals .mike-meal { padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 .cv-meals .diary-meals > * + * .mike-meal, .cv-meals .diary-meals .mike-meal + .mike-meal { border-top: 1px solid var(--cv-line) !important; }
 .cv-meals .mike-meal-rows { border-top: 0 !important; }
+/* Lifts, consistency and muscle focus without their squares. */
+.cv-squares { margin-top: 28px; }
+.cv-squares .tt-grid .tt-tile { border-radius: 0; background: none; box-shadow: none; }
+.cv-squares .tt-grid[data-columns="3"] .tt-face { padding: 0; }
+.cv-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin-top: 12px; }
 .cv-flat { margin-top: 28px; }
 .cv-flat .tr-hub-stats, .cv-flat .tr-week-muscles { padding-inline: 0 !important; }
 .cv-flat .tr-card { padding-inline: 0 !important; border: 0 !important; border-top: 1px solid var(--cv-line) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }

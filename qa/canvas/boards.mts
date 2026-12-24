@@ -1,14 +1,14 @@
 /** Puts the captures (capture.mts) side by side: Now, A, B and C, one labeled board per screen and theme.
- *  node qa/canvas/boards.mts <dir> [outDir=dir] [variants=now,a,b,c] [screens=...] [themes=dark,light] */
+ *  node qa/canvas/boards.mts <dir> [outDir=dir] [variants=now,a,b,c] [screens=...] [themes=dark,light] [prefix=board_] */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
 
-const [dir = "test-results/canvas", outArg, variantArg = "now,a,b,c", screenArg = "today,today-more,trends,trends-more,train,train-more,today-used,trends-used,train-used", themeArg = "dark,light"] = process.argv.slice(2);
+const [dir = "test-results/canvas", outArg, variantArg = "now,a,b,c", screenArg = "today,today-more,trends,trends-more,train,train-more,today-used,trends-used,train-used", themeArg = "dark,light", prefix = "board_"] = process.argv.slice(2);
 const out = resolve(outArg ?? dir);
 mkdirSync(out, { recursive: true });
-const NAMES: Record<string, [string, string]> = { now: ["Now", "What ships today"], a: ["A", "Ledger"], b: ["B", "Instrument"], c: ["C", "Timeline"] };
+const NAMES: Record<string, [string, string]> = { now: ["Now", "What ships today"], a: ["A", "Ledger"], b: ["B", "Instrument"], c: ["C", "Timeline"], d: ["D", "Headline"], e: ["E", "Mosaic"], f: ["F", "Dot Board"] };
 const SCREENS: Record<string, string> = { today: "Today", "today-more": "Today, scrolled", trends: "Trends", "trends-more": "Trends, scrolled", train: "Train", "train-more": "Train, scrolled",
   "today-used": "Today, in use", "trends-used": "Trends, in use", "train-used": "Train, in use" };
 
@@ -25,7 +25,7 @@ await Promise.all(screenArg.split(",").flatMap(screen => themeArg.split(",").map
   </style><h1>${SCREENS[screen] ?? screen} <span>${dark ? "Dark" : "Light"}</span></h1><main>${shots.map(s => `<section><h2>${NAMES[s.v][0]} <span>${NAMES[s.v][1]}</span></h2><img src="${pathToFileURL(s.file)}"></section>`).join("")}</main>`);
   const page = await browser.newPage({ deviceScaleFactor: 2 });
   await page.goto(pathToFileURL(file).href);
-  await page.locator("body").screenshot({ path: join(out, `board_${screen}_${theme}.png`) });
+  await page.locator("body").screenshot({ path: join(out, `${prefix}${screen}_${theme}.png`) });
   await page.close();
   rmSync(file);
 })));
