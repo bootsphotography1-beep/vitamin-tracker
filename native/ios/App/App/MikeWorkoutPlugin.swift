@@ -33,6 +33,11 @@ public final class MikeWorkoutPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func playRestChime(_ call: CAPPluginCall) {
+        // Back in Mike a moment after the end: the same rest has already rung.
+        guard !MikeRestRinger.justRang else {
+            call.resolve()
+            return
+        }
         MikeRestChime.play(tone: call.getString("tone"), volume: call.getDouble("volume") ?? 1) { played in
             if played {
                 call.resolve()
@@ -188,7 +193,7 @@ enum MikeWorkoutActivity {
 /// The sound at the end of a rest while Mike is open. It mixes with music and
 /// podcasts, lowers them for the length of the ding and never pauses them. The person turned
 /// it on (Train settings, Rest timer sound), so it is heard with the silent
-/// switch on. Behind the lock screen the notification plays the same file.
+/// switch on. MikeRestRinger plays it when Mike is in the background.
 enum MikeRestChime {
     /// The ids in src/lib/train/restTones.ts besides the classic bell. Each is
     /// Sounds/rest-<id>.wav, in this target's Copy Bundle Resources.
@@ -244,8 +249,135 @@ enum MikeRestChime {
                 player = nil
                 // Also covers dictation that ended while the chime was playing.
                 guard !MikeSpeechPlugin.isListening else { return }
-                releaseSession()
+                // A preview can end after the person left Mike with a rest running.
+                if MikeRestRinger.isHolding {
+                    MikeRestRinger.mixOnly()
+                } else {
+                    releaseSession()
+                }
             }
         }
     }
+}
+
+// MARK: - Rest end in the background
+
+/// Rings the end of a rest while the person is in another app.
+///
+/// The notification alone is not enough: iOS mutes its sound with the silent
+/// switch, in a Focus and when notification sounds are off, and it knows nothing
+/// of the volume slider. So from the moment Mike leaves the screen until the rest
+/// ends, a silent loop keeps the app awake (the `audio` background mode), mixed
+/// under other audio without lowering it. Then the chime plays exactly as it does
+/// in the app. A second earlier the pending notification loses its own sound, so
+/// nothing rings twice; if iOS stopped the loop meanwhile (a phone call), it
+/// keeps its sound and rings instead.
+///
+/// Everything here runs on the main thread.
+enum MikeRestRinger {
+    /// Epoch milliseconds, 0 without a rest that should ring.
+    private static var endAt: Double = 0
+    private static var silence: AVAudioPlayer?
+    private static var steps: [DispatchWorkItem] = []
+    private static var rangAt = Date.distantPast
+
+    static var isHolding: Bool { silence != nil }
+    static var justRang: Bool { abs(rangAt.timeIntervalSinceNow) < 2 }
+
+    static func start() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in hold() }
+        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in letGo() }
+    }
+
+    /// The rest that is running now, or 0.
+    static func setRest(endAt next: Double) {
+        let now = Date().timeIntervalSince1970 * 1000
+        // The web view clears a finished rest on its own clock: its ring stands.
+        if next == 0 && endAt > 0 && endAt <= now { return }
+        guard next != endAt else { return }
+        endAt = next
+        guard next > now else {
+            letGo()
+            return
+        }
+        // Started by the heart strap, with Mike already in the background.
+        let active = MainActor.assumeIsolated { UIApplication.shared.applicationState == .active }
+        if !active { hold() }
+    }
+
+    static func mixOnly() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+    }
+
+    private static func hold() {
+        let left = endAt / 1000 - Date().timeIntervalSince1970
+        // Dictation owns the session while it listens.
+        guard left > 0, left <= 3600, MikeRestAlert.volume > 0, !MikeSpeechPlugin.isListening else { return }
+        if silence == nil {
+            guard let loop = try? AVAudioPlayer(data: silentSecond) else { return }
+            if !MikeRestChime.isPlaying { mixOnly() }
+            do {
+                try AVAudioSession.sharedInstance().setActive(true)
+            } catch {
+                MikeRestChime.releaseSession()
+                return
+            }
+            loop.numberOfLoops = -1
+            guard loop.play() else {
+                MikeRestChime.releaseSession()
+                return
+            }
+            silence = loop
+        }
+        steps.forEach { $0.cancel() }
+        let end = endAt
+        let quiet = DispatchWorkItem {
+            guard silence?.isPlaying == true, inBackground else { return }
+            MikeRestAlert.mute(endAt: end)
+        }
+        let ring = DispatchWorkItem { ringNow() }
+        steps = [quiet, ring]
+        DispatchQueue.main.asyncAfter(wallDeadline: .now() + max(0, left - 1), execute: quiet)
+        DispatchQueue.main.asyncAfter(wallDeadline: .now() + left, execute: ring)
+    }
+
+    private static var inBackground: Bool {
+        MainActor.assumeIsolated { UIApplication.shared.applicationState == .background }
+    }
+
+    private static func ringNow() {
+        // Still on screen (Control Center, the app switcher): the web view rings.
+        guard silence?.isPlaying == true, inBackground else {
+            letGo()
+            return
+        }
+        rangAt = Date()
+        MikeRestChime.play(tone: MikeRestAlert.tone, volume: MikeRestAlert.volume) { _ in letGo() }
+    }
+
+    /// The chime hands the session back itself when it is the one playing.
+    private static func letGo() {
+        steps.forEach { $0.cancel() }
+        steps = []
+        guard let loop = silence else { return }
+        silence = nil
+        loop.stop()
+        guard !MikeRestChime.isPlaying, !MikeSpeechPlugin.isListening else { return }
+        MikeRestChime.releaseSession()
+    }
+
+    /// One second of silence as a WAV file: 8 kHz, 16-bit, mono.
+    private static let silentSecond: Data = {
+        let bytes: UInt32 = 16_000
+        var wav = Data()
+        func text(_ value: String) { wav.append(contentsOf: Array(value.utf8)) }
+        func long(_ value: UInt32) { withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) } }
+        func short(_ value: UInt16) { withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) } }
+        text("RIFF"); long(36 + bytes); text("WAVEfmt "); long(16)
+        short(1); short(1); long(8_000); long(16_000); short(2); short(16)
+        text("data"); long(bytes)
+        wav.append(Data(count: Int(bytes)))
+        return wav
+    }()
 }

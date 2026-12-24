@@ -148,6 +148,8 @@
 .tr .tr-rest-step:active { scale: .94; background: var(--tr-tint); }
 .tr .tr-rest-step:focus-visible { outline-offset: -2px; }
 .tr-glassbar { --tr-step: 58px; }
+/* It floats where a thumb starts to scroll, so a drag on it moves the list (useListDrag). */
+.tr .tr-glassbar, .tr .tr-glassbar button { touch-action: none; }
 .tr-rest-actions { --tr-step: 76px; display: flex; align-items: center; transition: opacity 200ms cubic-bezier(.65,0,.35,1); }
 .tr-rest-count[data-ended=true] .tr-rest-actions { opacity: 0; }
 .tr.tr-sheet .tr-rest-actions > button { flex: 1; width: auto; min-width: 0; }

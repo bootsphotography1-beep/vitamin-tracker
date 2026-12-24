@@ -55,7 +55,7 @@ export interface CoachSettings {
   restTimerSound: boolean;
   /** Which sound ends a rest. Absent is the classic bell. */
   restTimerTone?: RestToneId;
-  /** How loud it rings while Mike is open, 0 to 100. Absent is 100. */
+  /** How loud it rings, 0 to 100. Absent is 100. */
   restTimerVolume?: number;
   /** Absent until enabled. Train remembers the source, never the readings. */
   heartRate?: { source: "health" | "watch" | "strap"; strapId?: string };

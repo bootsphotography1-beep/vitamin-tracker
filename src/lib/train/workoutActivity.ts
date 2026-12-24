@@ -1,7 +1,7 @@
 import { t } from "../../i18n";
 import type { RestAlert } from "../nativeNotifications";
 import type { RestTimer } from "./rest";
-import { restTone, type RestToneId } from "./restTones";
+import { restGain, restTone, type RestToneId } from "./restTones";
 import { byId, clock, type Draft } from "./workout";
 
 /** What the Lock Screen and Dynamic Island show. Times are epoch milliseconds; the
@@ -45,7 +45,8 @@ export function workoutActivity(d: Draft): WorkoutActivity {
 }
 
 /** The notification for the end of this rest. It names the length and never the lift: it can show on a locked phone. */
-export function restAlert(timer: RestTimer | undefined, sound: boolean, tone?: RestToneId): RestAlert {
+export function restAlert(timer: RestTimer | undefined, sound: boolean, tone?: RestToneId, volume?: number): RestAlert {
+  const gain = restGain(volume);
   const body = (time: string) => t("{time} of rest done. Time for your next set.", { time });
-  return { endAt: timer?.endAt ?? 0, sound, tone: restTone(tone).id, title: t("Rest is up"), body: timer ? body(clock(timer.seconds)) : "", template: body("{time}") };
+  return { endAt: timer?.endAt ?? 0, sound: sound && gain > 0, tone: restTone(tone).id, volume: gain, title: t("Rest is up"), body: timer ? body(clock(timer.seconds)) : "", template: body("{time}") };
 }

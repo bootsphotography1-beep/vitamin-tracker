@@ -365,6 +365,68 @@ describe("workout logger", () => {
     } finally { view.unmount(); }
   });
 
+  const stored = () => JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft;
+  const done = () => document.querySelector<HTMLButtonElement>('[data-testid="keypad-done"]')!;
+
+  it("Done logs a typed set with its rest, and leaves an untouched or incomplete one alone", () => {
+    const draft = seed();
+    for (const row of draft.lifts[0].rows) row.hint = undefined;
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      const weight = byLabel<HTMLInputElement>("Barbell bench press weight 1")!, reps = byLabel<HTMLInputElement>("Barbell bench press reps 1")!;
+      act(() => weight.focus());
+      act(() => done().click());
+      expect(stored().lifts[0].rows[0].done).toBeUndefined();
+      act(() => weight.focus());
+      typeInto(weight, "62.5");
+      act(() => done().click());
+      expect(stored().lifts[0].rows[0].done).toBeUndefined();
+      expect(stored().timer).toBeUndefined();
+      act(() => reps.focus());
+      typeInto(reps, "8");
+      act(() => done().click());
+      const row = stored().lifts[0].rows[0];
+      expect(row).toMatchObject({ weight: "62.5", reps: "8", done: expect.any(String) });
+      expect(stored().timer.id).toBe(row.id);
+    } finally { view.unmount(); }
+  });
+
+  it("edits a logged set in place, and never leaves it without its numbers", () => {
+    const draft = seed(90);
+    const row = draft.lifts[0].rows[0];
+    Object.assign(row, { weight: "50", reps: "8", done: new Date().toISOString() });
+    draft.timer = { id: row.id, seconds: 90, endAt: Date.now() + 60_000 };
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      const weight = byLabel<HTMLInputElement>("Barbell bench press weight 1")!, reps = byLabel<HTMLInputElement>("Barbell bench press reps 1")!;
+      act(() => weight.focus());
+      typeInto(weight, "52.5");
+      act(() => reps.focus());
+      typeInto(reps, "");
+      act(() => done().click());
+      expect(stored().lifts[0].rows[0]).toMatchObject({ weight: "52.5", reps: "8", done: row.done });
+      expect(stored().timer).toEqual(draft.timer);
+    } finally { view.unmount(); }
+  });
+
+  it("starting a rest without numbers logs nothing and starts nothing", () => {
+    const draft = seed();
+    for (const row of draft.lifts[0].rows) row.hint = undefined;
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      act(() => document.querySelector<HTMLButtonElement>(".tr-rest-chip")!.click());
+      act(() => [...document.querySelectorAll("button")].find(b => b.textContent === "Start rest")!.click());
+      expect(stored().timer).toBeUndefined();
+      expect(stored().lifts[0].rows[0].done).toBeUndefined();
+    } finally { view.unmount(); }
+  });
+
   it("raises its own number pad for a set field, with Next and Done", () => {
     seed();
     const view = renderLogger();
@@ -383,7 +445,7 @@ describe("workout logger", () => {
       act(() => next.click());
       expect(document.activeElement).toBe(byLabel("Barbell bench press reps 1"));
       act(() => byLabel<HTMLInputElement>("Barbell bench press reps 2")!.focus());
-      expect(next.disabled).toBe(true);
+      expect(next.getAttribute("aria-disabled")).toBe("true");
       act(() => done.click());
       expect(document.activeElement).toBe(document.body);
       expect(pad.dataset.open).toBe("false");

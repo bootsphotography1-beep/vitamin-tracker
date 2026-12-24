@@ -31,6 +31,7 @@ import { SetNumber, SetTypeMenu } from "./SetType";
 import { SwipeRow } from "./SwipeRow";
 import { liftInUnit } from "./unitSwitchModel";
 import { SetKeypad } from "./SetKeypad";
+import { useListDrag } from "./useListDrag";
 import { ExerciseMenu } from "./ExerciseMenu";
 import { quickSwapAction } from "./QuickSwap";
 import { LoadHelper } from "./LoadHelper";
@@ -58,18 +59,21 @@ function RestStep({ delta, onAdjust }: { delta: number; onAdjust: (delta: number
   </button>;
 }
 
+const setList = (bar: HTMLElement) => bar.parentElement?.querySelector<HTMLElement>(":scope > .tr-scroll");
+
 /** The floating rest timer in the logger. It keeps its last reading while it leaves. */
 function RestBar({ open, ended, left, onOpen, onAdjust }:
   { open: boolean; ended: boolean; left: number; onOpen: () => void; onAdjust: (delta: number) => void }) {
   const t = useT();
   const { mounted, phase, panelRef } = usePresence(open);
   const shown = useRef({ ended, left });
+  const listDrag = useListDrag(setList);
   if (open) shown.current = { ended, left };
   if (!mounted) return null;
   const live = open && !ended;
   const step = (delta: number) => <span className="tr-rest-fold" {...(!live ? { inert: "" } : {})}><RestStep delta={delta} onAdjust={onAdjust}/></span>;
   return <div ref={panelRef} className="tr-glassbar" data-testid="workout-rest-bar" data-state={phase}
-    data-live={!shown.current.ended} {...(!open ? { inert: "" } : {})}>
+    data-live={!shown.current.ended} {...listDrag} {...(!open ? { inert: "" } : {})}>
     {step(-REST_STEP)}
     <button type="button" className="tr-glassbar-rest" aria-label={t("Rest countdown")} onClick={onOpen}>
       <Icon name="timer" size={16}/>{shown.current.ended ? t("Rest is up") : <Odometer value={clock(shown.current.left)}/>}</button>
@@ -307,16 +311,23 @@ export function Workout({ draft: d }: { draft: Draft }) {
     save(draft => draft.lifts.some(l => l.id === lift.id)
       ? { ...draft, lifts: draft.lifts.map(l => l.id === lift.id ? { ...l, ...update(l) } : l) }
       : draft);
+  /** New numbers for a set. A logged set stays logged, with the time and the rest it already has. */
   const edit = (l: Lift, row: Row, update: Partial<Row>) => {
     if (invalid === row.id) mark("");
     save(draft => {
       const lift = draft.lifts.find(a => a.id === l.id);
-      const target = lift?.rows.find(r => r.id === row.id);
-      if (!lift || !target) return draft;
+      if (!lift?.rows.some(r => r.id === row.id)) return draft;
       return { ...draft, activeLiftId: l.id, lifts: draft.lifts.map(a => a.id === l.id ? { ...a,
-        rows: a.rows.map(r => r.id === row.id ? { ...r, ...update, done: r.autoLogged ? r.done : undefined } : r) } : a),
-        timer: !target.autoLogged && draft.timer?.id === row.id ? undefined : draft.timer };
+        rows: a.rows.map(r => r.id === row.id ? { ...r, ...update } : r) } : a) };
     });
+  };
+  /** What a set held when its field was tapped. */
+  const tapped = useRef<Row>();
+  /** A logged set needs its numbers: one left empty or at zero goes back to what it was. */
+  const leave = (l: Lift, r: Row, exercise: Exercise, key: "weight" | "reps") => {
+    const before = tapped.current;
+    if (!r.done || before?.id !== r.id || !before[key] || canComplete(r, exercise, r.unit ?? d.unit)) return;
+    edit(l, r, key === "weight" ? { weight: before.weight, unit: before.unit } : { reps: before.reps });
   };
 
   // The exercise menu hangs from the "..." it was opened with; the anchor outlives the close, so it can fold back.
@@ -351,7 +362,11 @@ export function Workout({ draft: d }: { draft: Draft }) {
     const start = scroller.scrollTop;
     const diff = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientHeight * .45;
     const time = performance.now();
+    // A finger on the list takes over.
+    let held = false;
+    scroller.addEventListener("touchstart", () => { held = true; }, { once: true, passive: true });
     const frame = (t: number) => {
+      if (held) { mark(r.id); return; }
       const p = reduce ? 1 : Math.min(1, (t - time) / 300);
       scroller.scrollTop = start + diff * (p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
       if (p < 1) requestAnimationFrame(frame);
@@ -547,6 +562,18 @@ export function Workout({ draft: d }: { draft: Draft }) {
     // One haptic per tap: the set's success buzz also marks the rest start.
     haptic("success");
   }
+  /** The pad's Done logs the set it was typed in, as its check would. Nothing to log yet: it only closes the pad. */
+  const logFromPad = (input: HTMLInputElement) => {
+    const id = input.closest(".tr-set")?.id;
+    const lift = d.lifts.find(l => l.rows.some(r => r.id === id));
+    const row = lift?.rows.find(r => r.id === id);
+    if (!lift || !row || row.done || !(row.weight || row.reps)) return false;
+    const exercise = byId.get(lift.slot.exerciseId)!;
+    const entered = acceptHint(withRowHint(data, d, lift, row));
+    if (!canComplete(entered, exercise, entered.unit ?? d.unit)) return false;
+    check(lift, row, exercise);
+    return true;
+  };
   const close = () => present(undefined);
   /** Put another exercise on the card, straight away, with a way back. */
   const quickSwap = (l: Lift, id: string) => {
@@ -594,14 +621,25 @@ export function Workout({ draft: d }: { draft: Draft }) {
     const at = Date.now();
     if (start) {
       const t = startRest(row.id, seconds, at);
+      const exercise = byId.get(lift.slot.exerciseId)!;
+      // Rest follows a set, so starting it logs the set. Without numbers there is none: show which are missing.
+      const enter = (from: Pick<typeof data, "sessions" | "settings" | "resets">, draft: Draft, l: Lift, r: Row) => {
+        const entered = acceptHint(withRowHint(from, draft, l, r));
+        return canComplete(entered, exercise, entered.unit ?? draft.unit) ? entered : undefined;
+      };
+      if (!row.done && !enter(data, d, lift, row)) { close(); highlight(row); return; }
       save(draft => {
         const target = draft.lifts.find(l => l.id === lift.id);
         if (!target || !target.rows.some(r => r.id === row.id)) return draft;
         const rows = target.rows.map(r => all || r.id === row.id ? { ...r, rest: seconds } : r);
-        return { ...draft, lifts: draft.lifts.map(l => l.id === lift.id ? { ...l, rows } : l), timer: t };
+        const next = { ...draft, lifts: draft.lifts.map(l => l.id === lift.id ? { ...l, rows } : l), timer: t };
+        const current = rows.find(r => r.id === row.id)!;
+        const entered = current.done ? undefined : enter(data, draft, target, current);
+        return entered ? completeSet(next, target, entered, at) : next;
       });
       setRestEndedFor("");
-      if (t) restStarted();
+      if (!row.done) haptic("success");
+      else if (t) restStarted();
       tick(at);
       return;
     }
@@ -740,10 +778,11 @@ export function Workout({ draft: d }: { draft: Draft }) {
                 <SetNumber index={liveIndex + 1} kind={r.kind} onClick={() => openPanel({ type: "set", lift: live, row: r })}/>
                 {body ? <span>–</span> : <label><input inputMode="none" data-set-keypad="decimal" autoComplete="off"
                   style={{ "--chars": cellChars(r.weight || hint?.weight) } as CSSProperties} aria-label={t("{exercise} weight {index}", { exercise: exerciseName, index: liveIndex + 1 })}
-                  placeholder={hint?.weight ?? ""} value={r.weight}
+                  placeholder={hint?.weight ?? ""} value={r.weight} onFocus={() => { tapped.current = r; }} onBlur={() => leave(live, r, exercise, "weight")}
                   onChange={e => { const weight = e.target.value.replace(",", "."); if (/^\d{0,4}(\.\d{0,3})?$/.test(weight)) edit(live, r, { weight, unit: undefined }); }}/>
                   {(!r.weight || r.weight.length <= 5) && <span>{unitLabel(r.weight ? r.unit ?? d.unit : hint?.weight ? hint.unit : d.unit)}</span>}</label>}
                 <input inputMode="none" data-set-keypad="integer" autoComplete="off" aria-label={t("{exercise} reps {index}", { exercise: exerciseName, index: liveIndex + 1 })} placeholder={hint?.reps || "–"} value={r.reps}
+                  onFocus={() => { tapped.current = r; }} onBlur={() => leave(live, r, exercise, "reps")}
                   onChange={e => edit(live, r, { reps: e.target.value.replace(/\D/g, "").slice(0, 3) })}/>
                 <button type="button" className="tr-rest-chip" onClick={() => openPanel({ type: "rest", lift: live, row: r })}
                   aria-label={t("Rest after set {index}, {time}", { index: liveIndex + 1, time: clock(running ? left : r.rest) })}>
@@ -777,7 +816,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
           onClick={() => openPanel({ type: "add" })}>
           <Icon name="plus"/>{t("Add exercise")}</button>
       </div>
-      <SetKeypad/>
+      <SetKeypad onDone={logFromPad}/>
       <RestBar open={!!restRowId} ended={!!restEndedFor} left={left} onAdjust={adjust}
         onOpen={() => { haptic("light"); openRestFor(restRowId); }}/>
     </div>

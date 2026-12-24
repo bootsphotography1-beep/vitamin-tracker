@@ -266,7 +266,7 @@ describe("the alert at the end of a rest", () => {
   it("reads every field the bridge sends", () => {
     const bridge = notifications.slice(notifications.indexOf("@objc func setRestEnd"), notifications.indexOf("static let categoryIdentifier"));
     const fields = Object.keys(restAlert(undefined, true));
-    expect(fields.sort()).toEqual(["body", "endAt", "sound", "template", "title", "tone"]);
+    expect(fields.sort()).toEqual(["body", "endAt", "sound", "template", "title", "tone", "volume"]);
     for (const field of fields) expect(bridge, field).toMatch(new RegExp(`call\\.get\\w+\\("${field}"\\)`));
   });
 
@@ -274,5 +274,33 @@ describe("the alert at the end of a rest", () => {
     expect(alert).toContain("content.body = body ?? Self.body(seconds: Int(interval.rounded(.up)))");
     expect(alert).toContain('replacingOccurrences(of: "{time}", with: time)');
     expect(alert).not.toContain("Rest complete");
+  });
+});
+
+describe("a rest that ends while the person is in another app", () => {
+  const notifications = lf(readApp("MikeNotificationsPlugin.swift"));
+  const alert = notifications.slice(notifications.indexOf("enum MikeRestAlert"));
+  const ringer = lf(plugin).slice(lf(plugin).indexOf("enum MikeRestRinger"));
+
+  it("may play audio in the background, and watches from launch", () => {
+    expect(lf(readApp("Info.plist"))).toMatch(/<key>UIBackgroundModes<\/key>\s*<array>\s*<string>audio<\/string>\s*<string>bluetooth-central<\/string>/);
+    expect(lf(readApp("AppDelegate.swift"))).toContain("MikeRestRinger.start()");
+  });
+
+  it("holds the session without lowering or stopping other audio, then rings the chosen sound at the chosen volume", () => {
+    expect(ringer).toMatch(/func mixOnly\(\) \{\s*try\? AVAudioSession\.sharedInstance\(\)\.setCategory\(\.playback, mode: \.default, options: \[\.mixWithOthers\]\)/);
+    expect(ringer).toContain("MikeRestChime.play(tone: MikeRestAlert.tone, volume: MikeRestAlert.volume)");
+    expect(alert).toContain("MikeRestRinger.setRest(endAt: sound ? endAt : 0)");
+  });
+
+  it("never rings twice: the alert is muted only while the loop still plays, and the app stays quiet just after", () => {
+    expect(ringer).toMatch(/guard silence\?\.isPlaying == true, inBackground else \{ return \}\s*MikeRestAlert\.mute\(endAt: end\)/);
+    expect(lf(plugin)).toMatch(/func playRestChime\([\s\S]{0,160}guard !MikeRestRinger\.justRang else/);
+  });
+
+  it("never removes an alert that is already due", () => {
+    const due = alert.indexOf("if endAt == 0 && pendingEnd > 0 && pendingEnd <= now * 1000 { return }");
+    expect(due).toBeGreaterThan(-1);
+    expect(due).toBeLessThan(alert.indexOf("center.removePendingNotificationRequests"));
   });
 });

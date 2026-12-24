@@ -37,10 +37,13 @@ const field = (target: EventTarget | null) =>
  * native iOS number pad. It lies over the foot of the full-height logger page,
  * moves by transform only, and serves every `input[data-set-keypad]` in that
  * page; the page's `.tr-scroll` gets the covered height as room to scroll. Keys act on
- * pointerdown and never take focus from the field; typing writes through the
+ * pointerdown, Done when the finger lifts, and none take focus from the field; typing writes through the
  * native value setter, so the field's own onChange stays the only gate.
  */
-export function SetKeypad() {
+export function SetKeypad({ onDone }: {
+  /** Done was pressed in this field. True when that logged its set, which has its own haptic. */
+  onDone?: (input: HTMLInputElement) => boolean;
+}) {
   const t = useT();
   const pad = useRef<HTMLDivElement>(null);
   const [active, setActiveState] = useState<HTMLInputElement | null>(null);
@@ -52,6 +55,10 @@ export function SetKeypad() {
   const pointerHandled = useRef(false);
   const holdTimer = useRef<number | null>(null);
   const repeatTimer = useRef<number | null>(null);
+  /** The field a key was last pressed for. Until something outside the pad is touched, only Done may take its focus. */
+  const held = useRef<HTMLInputElement | null>(null);
+  /** Just after Done, taps where the pad was belong to it, not to what it uncovers. */
+  const guard = useRef({ until: 0, top: 0 });
   /** The pad was put away by a finger scrolling the list. */
   const swiped = useRef(false);
 
@@ -60,6 +67,8 @@ export function SetKeypad() {
       .filter(el => !el.closest("[inert]"));
   const list = active ? fields() : [];
   const following = active && list.includes(active) ? list[list.indexOf(active) + 1] : undefined;
+  // Shown as disabled, never `disabled`: the press that adds the point would disable its own button before
+  // the finger lifts, and iOS then treats the tap as one on the page, which drops the field's focus.
   const dotDisabled = !active || active.dataset.setKeypad !== "decimal" || active.value.includes(".");
   const open = !!active;
 
@@ -70,6 +79,7 @@ export function SetKeypad() {
     const onFocusIn = (e: FocusEvent) => {
       const f = field(e.target);
       setActive(f);
+      if (f && f === held.current) return;
       // Fast replace: a field focused with a value has its first digit replace it.
       if (f) {
         if (f.value) f.dataset.keypadFresh = "true";
@@ -78,11 +88,16 @@ export function SetKeypad() {
     };
     const onFocusOut = (e: FocusEvent) => {
       const f = field(e.target);
+      if (f && f === held.current && !e.relatedTarget) {
+        window.setTimeout(() => { if (f === held.current && f.isConnected) f.focus({ preventScroll: true }); }, 0);
+        return;
+      }
       if (f) delete f.dataset.keypadFresh;
       if (!field(e.relatedTarget)) setActive(null);
     };
     const onDown = (e: PointerEvent) => {
       start = { x: e.clientX, y: e.clientY };
+      held.current = null;
       // Tapping the already-focused field again appends instead of replacing.
       const el = e.target instanceof Element ? e.target : null;
       const f = el instanceof HTMLInputElement
@@ -99,11 +114,20 @@ export function SetKeypad() {
     };
     // A button does its own job on the same tap: the keypad leaves with its click.
     const onClick = (e: MouseEvent) => {
+      if (e.detail > 0 && performance.now() < guard.current.until && e.clientY >= guard.current.top) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (e.target instanceof Element && e.target.closest(PRESSABLE) && !e.target.closest(KEEPS)) dismiss();
     };
     // Finger moves only: the page also scrolls by itself to reveal the focused field.
     let touch: { x: number; y: number } | null = null;
-    const onTouchStart = (e: TouchEvent) => { touch = { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY }; };
+    const onTouchStart = (e: TouchEvent) => {
+      // The list follows the finger alone: a glide still running would hold it where it was going.
+      if (e.target instanceof Element && e.target.closest(".tr-scroll")) yieldToFinger.current();
+      touch = { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY };
+    };
     const onTouchMove = (e: TouchEvent) => {
       if (!touch) return;
       const dx = Math.abs(e.touches[0]!.clientX - touch.x), dy = Math.abs(e.touches[0]!.clientY - touch.y);
@@ -130,6 +154,7 @@ export function SetKeypad() {
   const reduced = useReducedMotion();
   const frame = useRef(0);
   const cancelRelease = useRef(() => {});
+  const yieldToFinger = useRef(() => {});
 
   const glide = (list: HTMLElement, top: number, ms: number) => {
     cancelAnimationFrame(frame.current);
@@ -158,14 +183,20 @@ export function SetKeypad() {
       list.removeEventListener("scroll", clear);
       list.style.paddingBottom = "";
       delete list.dataset.keypadRest;
+      yieldToFinger.current = () => {};
     };
     // A finger owns the list: keep the room until scrolling back makes it unused.
     if (list.scrollTop > rest + 1) {
       if (swiped.current) list.addEventListener("scroll", clear, { passive: true });
       else glide(list, rest, EXIT_MS);
     }
+    yieldToFinger.current = () => {
+      cancelAnimationFrame(frame.current);
+      swiped.current = true;
+      list.addEventListener("scroll", clear, { passive: true });
+    };
     timer = window.setTimeout(clear, reduced ? 100 : EXIT_MS + 30);
-    return () => { window.clearTimeout(timer); list.removeEventListener("scroll", clear); };
+    return () => { yieldToFinger.current = () => {}; window.clearTimeout(timer); list.removeEventListener("scroll", clear); };
   };
 
   useLayoutEffect(() => {
@@ -264,15 +295,22 @@ export function SetKeypad() {
 
   const press = (key: string) => {
     const input = activeRef.current;
-    if (key === "done") { haptic("light"); input?.blur(); return; }
+    if (key === "done") {
+      guard.current = { until: performance.now() + EXIT_MS + 60, top: pad.current!.getBoundingClientRect().top };
+      held.current = null;
+      input?.blur();
+      if (!input || !onDone?.(input)) haptic("light");
+      return;
+    }
     if (key === "next") {
+      if (!following) return;
       haptic("selection");
       const all = fields();
       const i = input ? all.indexOf(input) : -1;
       if (i >= 0) all[i + 1]?.focus();
       return;
     }
-    if (!input) return;
+    if (!input || (key === "." && dotDisabled)) return;
     haptic("light");
     applyKey(input, key);
     setTick(x => x + 1);
@@ -296,6 +334,7 @@ export function SetKeypad() {
     onPointerDown: () => {
       pointerHandled.current = true;
       press(key);
+      held.current = activeRef.current;
       if (key === "backspace") startHold();
     },
     onClick: () => {
@@ -312,7 +351,7 @@ export function SetKeypad() {
       {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(d =>
         <button key={d} type="button" tabIndex={-1} data-testid={`keypad-key-${d}`} {...keyHandlers(d)}>{d}</button>)}
       <button type="button" tabIndex={-1} data-testid="keypad-key-dot" className="tr-keypad-ghost"
-        aria-label={t("Decimal point")} disabled={dotDisabled} {...keyHandlers(".")}>.</button>
+        aria-label={t("Decimal point")} aria-disabled={dotDisabled} {...keyHandlers(".")}>.</button>
       <button type="button" tabIndex={-1} data-testid="keypad-key-0" {...keyHandlers("0")}>0</button>
       <button type="button" tabIndex={-1} data-testid="keypad-key-backspace" className="tr-keypad-ghost"
         aria-label={t("Delete digit")} {...keyHandlers("backspace")}
@@ -323,9 +362,10 @@ export function SetKeypad() {
         </svg>
       </button>
       <button type="button" tabIndex={-1} data-testid="keypad-next" className="tr-keypad-next"
-        disabled={!following} {...keyHandlers("next")}>{t("Next")}</button>
+        aria-disabled={!following} {...keyHandlers("next")}>{t("Next")}</button>
+      {/* On the click, not the press: the pad has to stay under the finger until it lifts. */}
       <button type="button" tabIndex={-1} data-testid="keypad-done" className="tr-keypad-done"
-        {...keyHandlers("done")}>{t("Done")}</button>
+        onClick={() => press("done")}>{t("Done")}</button>
     </div>
   </div>;
 }

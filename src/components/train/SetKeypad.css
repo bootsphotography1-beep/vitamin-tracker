@@ -33,12 +33,13 @@
   min-width: 0; border-radius: 12px;
   background: var(--tr-key-base); color: var(--tr-ink);
   font-size: 23px; font-weight: 550; font-variant-numeric: tabular-nums;
-  transition: background-color 160ms var(--tr-keypad-ease), scale 160ms var(--tr-keypad-ease);
+  transition: background-color 160ms var(--tr-keypad-ease), opacity 160ms var(--tr-keypad-ease), scale 160ms var(--tr-keypad-ease);
 }
 /* "." and backspace sit on a transparent background so the ten digits read as the grid. */
 .tr .tr-keypad .tr-keypad-ghost { --tr-key-base: transparent; }
 /* Press mixes toward ink instantly, then eases back over 160ms. */
-.tr .tr-keypad button:active:not(:disabled) {
+.tr .tr-keypad button[aria-disabled=true] { opacity: .48; }
+.tr .tr-keypad button:active:not([aria-disabled=true]) {
   background: color-mix(in srgb, var(--tr-ink) 16%, var(--tr-key-base));
   scale: .96;
   transition: none;

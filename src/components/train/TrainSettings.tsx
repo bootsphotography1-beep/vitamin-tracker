@@ -9,8 +9,8 @@ import { exportTextFile } from "../../lib/nativeShare";
 import type { Equipment, WeightUnit } from "../../lib/train/types";
 import { deviceDefaultUnit, unitLabel } from "../../lib/train/units";
 import { trainingInUnit } from "./unitSwitchModel";
-import { previewRestTone, restVolume } from "../../lib/train/restSound";
-import { REST_TONES, restTone, type RestToneId } from "../../lib/train/restTones";
+import { previewRestTone } from "../../lib/train/restSound";
+import { REST_TONES, restTone, restVolume, type RestToneId } from "../../lib/train/restTones";
 import { equipment as equipmentOptions } from "../../lib/train/workout";
 import { InlineReveal } from "../motion/InlineReveal";
 import { Icon } from "../ui/Icon";
@@ -55,7 +55,7 @@ function SwitchRow({ label, checked, onToggle, disabled }: { label: string; chec
 /** A press on the track glides the thumb there; keep in step with .tr-volume in detail.css. */
 const VOLUME_GLIDE_MS = 260;
 
-/** How loud the rest timer is while Mike is open. The native range under the drawn track keeps the
+/** How loud the rest timer is. The native range under the drawn track keeps the
  *  finger, keyboard and VoiceOver behaviour; letting go saves the volume and plays the sound at it. */
 function RestVolume({ value, onSet }: { value: number; onSet: (volume: number) => void }) {
   const t = useT();
@@ -102,7 +102,6 @@ function RestVolume({ value, onSet }: { value: number; onSet: (volume: number) =
         onChange={e => move(Number(e.target.value))} />
       <span className="tr-volume-carrier" aria-hidden="true"><span className="tr-volume-thumb" /></span>
     </div>
-    <p className="tr-tset-copy-muted">{t("In the background, alerts follow your iPhone’s ringer volume.")}</p>
   </div>;
 }
 

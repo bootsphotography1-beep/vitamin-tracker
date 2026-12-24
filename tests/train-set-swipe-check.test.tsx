@@ -63,6 +63,9 @@ describe("set swipe never takes over the check", () => {
     // Elsewhere on the row the swipe still locks at the normal slop.
     expect(swipeLock(-12, 0, false)).toBe(true);
     expect(swipeLock(-3, 20, false)).toBe(false);
+    // A slanted thumb drag is a scroll.
+    expect(swipeLock(-12, 10, false)).toBe(false);
+    expect(swipeLock(-14, 10, false)).toBe(true);
     expect(swipeLock(-4, 0, false)).toBeNull();
   });
 

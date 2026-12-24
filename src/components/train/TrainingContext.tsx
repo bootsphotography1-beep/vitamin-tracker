@@ -88,7 +88,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     restSound: data.settings.restTimerSound,
   });
   const { restTimerSound: restSound, restTimerTone: restTone, restTimerVolume: restVolume } = data.settings;
-  const alert = JSON.stringify(restAlert(data.draft?.timer, restSound, restTone));
+  const alert = JSON.stringify(restAlert(data.draft?.timer, restSound, restTone, restVolume));
   useEffect(() => {
     const next: RestAlert = JSON.parse(alert);
     void setRestEnd(next);

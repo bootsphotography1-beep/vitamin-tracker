@@ -12,6 +12,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         MikeCrashMarker.install()
         // The default category stops other apps' audio; ambient mixes with it.
         try? AVAudioSession.sharedInstance().setCategory(.ambient)
+        // A rest that ends while the person is in another app still rings.
+        MikeRestRinger.start()
         // RevenueCat starts as early as possible so StoreKit transactions are observed from launch.
         // The public SDK key comes from Info.plist (CI-injected, never committed); without one the app
         // keeps working and Premium comes from Supabase only (see MikeRevenueCatPlugin.swift).

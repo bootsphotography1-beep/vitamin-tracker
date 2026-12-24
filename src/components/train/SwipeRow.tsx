@@ -10,6 +10,8 @@ export const SET_REVEAL_PX = 84;
 /** Past this share of the row's width, letting go deletes without a tap. */
 export const SET_FULL_SWIPE = 0.55;
 const LOCK_SLOP = 8;
+/** A swipe is clearly sideways: a slanted thumb drag scrolls the list. */
+const SWIPE_SLANT = 1.3;
 /** A drag that starts on a protected control (the set's check) must travel
  *  this far sideways before it counts as a swipe, so a tap that rolls a
  *  little still completes the set instead of being swallowed. */
@@ -30,7 +32,7 @@ export const SWIPE_PROTECTED = "[data-swipe-protect]";
 export function swipeLock(dx: number, dy: number, fromProtected: boolean): boolean | null {
   const dist = Math.hypot(dx, dy);
   if (dist < LOCK_SLOP) return null;
-  if (Math.abs(dx) <= Math.abs(dy)) return false;
+  if (Math.abs(dx) <= Math.abs(dy) * SWIPE_SLANT) return false;
   if (fromProtected && Math.abs(dx) < PROTECTED_SLOP) return null;
   return true;
 }

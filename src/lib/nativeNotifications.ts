@@ -71,13 +71,15 @@ export interface SyncWaterRemindersResult {
   skipped: boolean;
 }
 
-/** The alert at the end of a rest. iOS keeps `tone`, `title` and `template` for a rest a heart strap starts while the web view sleeps. */
+/** The alert at the end of a rest. iOS keeps `tone`, `volume`, `title` and `template` for a rest a heart strap starts while the web view sleeps. */
 export interface RestAlert {
   /** Epoch milliseconds; 0 clears the alert. */
   endAt: number;
   sound: boolean;
   /** Which bundled sound rings, when `sound` is on. */
   tone: RestToneId;
+  /** The chime's gain, 0 to 1, for a rest that ends while Mike is in the background. */
+  volume: number;
   title: string;
   /** What the alert says, with the length of the rest in it. */
   body: string;

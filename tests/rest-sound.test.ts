@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as sfx from "../src/lib/sfx";
-import { playRestCue, previewRestTone, restVolume } from "../src/lib/train/restSound";
-import { REST_TONES } from "../src/lib/train/restTones";
+import { playRestCue, previewRestTone } from "../src/lib/train/restSound";
+import { REST_TONES, restVolume } from "../src/lib/train/restTones";
 
 function installNative() {
   const playRestChime = vi.fn(() => Promise.resolve());
