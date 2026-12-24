@@ -4,6 +4,14 @@ import { playNativeRestChime } from "../nativeWorkout";
 import type { RestCue } from "./rest";
 import { restTone, type RestToneId } from "./restTones";
 
+/** The slider's 0 to 100, with full volume for a value that is missing or broken. */
+export function restVolume(percent: number | undefined): number {
+  return typeof percent === "number" && Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : 100;
+}
+
+/** Hearing is not linear: squared, the middle of the slider sounds about half as loud. */
+const gainOf = (percent: number | undefined) => (restVolume(percent) / 100) ** 2;
+
 const mp3 = (tone?: RestToneId) => `${restTone(tone).file}.mp3`;
 
 /**
@@ -11,7 +19,8 @@ const mp3 = (tone?: RestToneId) => `${restTone(tone).file}.mp3`;
  * sound (on its own switch, so it plays even with app sound effects off). The
  * ticks use the ambient audio session: they mix with music and the silent
  * switch mutes them. In the iOS app the chime plays natively, lowers music for
- * a moment and is heard with the silent switch on. Haptics always play (Reduce
+ * a moment and is heard with the silent switch on. The volume slider sets both, but not the
+ * notification: iOS plays that at the ringer volume. Haptics always play (Reduce
  * Motion aside): a tick per count, and a success buzz when rest is up.
  */
 export function preloadRestSounds(sound: boolean, tone?: RestToneId): void {
@@ -20,15 +29,18 @@ export function preloadRestSounds(sound: boolean, tone?: RestToneId): void {
   preloadSfxFile(mp3(tone));
 }
 
-export function playRestCue(kind: RestCue, sound: boolean, tone?: RestToneId): void {
-  if (kind === "tick") return cue("restTick", { force: true, sound });
-  const native = sound && playNativeRestChime(restTone(tone).id);
-  cue("restBell", { force: true, sound: sound && !native, file: mp3(tone) });
+export function playRestCue(kind: RestCue, sound: boolean, tone?: RestToneId, volume?: number): void {
+  const gain = gainOf(volume);
+  const audible = sound && gain > 0;
+  if (kind === "tick") return cue("restTick", { force: true, sound: audible, gain });
+  const native = audible && playNativeRestChime(restTone(tone).id, gain);
+  cue("restBell", { force: true, sound: audible && !native, gain, file: mp3(tone) });
 }
 
 /** Play a sound the person is choosing, the way it will ring when a rest ends. A quick second tap replaces the first. */
-export function previewRestTone(tone: RestToneId): void {
-  if (!playNativeRestChime(tone)) previewSfx(mp3(tone));
+export function previewRestTone(tone: RestToneId, volume?: number): void {
+  const gain = gainOf(volume);
+  if (gain > 0 && !playNativeRestChime(tone, gain)) previewSfx(mp3(tone), gain);
 }
 
 /** Rest started (set ticked, or Start in the countdown). */

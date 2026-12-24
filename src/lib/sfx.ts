@@ -187,9 +187,9 @@ function playSound(name: SfxCue, options: CueOptions): void {
   }
 }
 
-/** Play a file at full level as soon as it is ready, for a sound the person is choosing.
+/** Play a file as soon as it is ready, for a sound the person is choosing.
  *  A newer preview stops this one, or keeps it from starting if it was still loading. */
-export function previewSfx(file: string): void {
+export function previewSfx(file: string, level = 1): void {
   const mine: NonNullable<typeof preview> = {};
   const before = preview;
   preview = mine;
@@ -202,7 +202,10 @@ export function previewSfx(file: string): void {
     try {
       mine.source = ctx.createBufferSource();
       mine.source.buffer = buffer;
-      mine.source.connect(master);
+      const gain = ctx.createGain();
+      gain.gain.value = level;
+      mine.source.connect(gain);
+      gain.connect(master);
       mine.source.start();
     } catch {
       // The choice is still saved; a failed play is silence.

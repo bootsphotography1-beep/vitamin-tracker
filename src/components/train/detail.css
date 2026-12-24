@@ -100,6 +100,24 @@ button.tr-ex-footer:active { scale: .975; }
 .tr-tset-switchrow[aria-checked="true"] .tr-tset-switch { background: var(--tr-green); }
 .tr-tset-thumb { display: block; width: 27px; height: 27px; border-radius: 50%; background: #ffffff; box-shadow: 0 1px 4px rgba(0,0,0,.22); transition: transform 220ms cubic-bezier(.23,1,.32,1); will-change: transform; }
 .tr-tset-switchrow[aria-checked="true"] .tr-tset-thumb { transform: translateX(20px); }
+/* Rest timer volume: a drawn track and thumb over a native range, whose own 28px thumb is invisible.
+   The thumb glides on the S-curve after a press on the track or a key, and stays under a dragging finger. */
+.tr-volume { margin-top: 4px; padding: 14px 0 10px; border-top: 1px solid var(--tr-line); }
+.tr-volume-head { display: flex; justify-content: space-between; gap: 12px; font-size: 16px; font-weight: 600; color: var(--tr-ink); }
+.tr-volume-head output { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--tr-muted); }
+.tr-volume-slider { position: relative; height: 44px; margin-top: 2px; }
+.tr-volume-track { position: absolute; inset: 19px 0; overflow: hidden; border-radius: 3px; background: light-dark(#dcdce0, #48484a); pointer-events: none; }
+.tr-volume-track > span { display: block; height: 100%; background: var(--tr-green); transform: scaleX(var(--volume)); transform-origin: left; }
+.tr-volume-carrier { position: absolute; inset: 8px 28px 8px 0; pointer-events: none; transform: translateX(calc(var(--volume) * 100%)); }
+.tr-volume-thumb { display: block; width: 28px; height: 28px; border-radius: 50%; background: #ffffff; box-shadow: 0 0 0 .5px rgba(0,0,0,.08), 0 1px 5px rgba(0,0,0,.24); transition: transform 220ms cubic-bezier(0.65, 0, 0.35, 1), box-shadow 220ms cubic-bezier(0.65, 0, 0.35, 1); }
+.tr-volume-track > span, .tr-volume-carrier { transition: transform 260ms cubic-bezier(0.65, 0, 0.35, 1); }
+.tr-volume[data-tracking="true"] :is(.tr-volume-track > span, .tr-volume-carrier) { transition: none; }
+.tr .tr-volume-slider > input[type="range"] { position: absolute; inset: 0; width: 100%; height: 44px; margin: 0; padding: 0; border-radius: 0; background: transparent; opacity: 0; cursor: pointer; touch-action: pan-y; }
+.tr-volume-slider > input::-webkit-slider-runnable-track { height: 44px; }
+.tr-volume-slider > input::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 28px; height: 44px; }
+.tr-volume-slider > input::-moz-range-thumb { width: 28px; height: 44px; border: 0; }
+.tr-volume-slider > input:active ~ .tr-volume-carrier .tr-volume-thumb { transform: scale(1.12); }
+.tr-volume-slider > input:focus-visible ~ .tr-volume-carrier .tr-volume-thumb { box-shadow: 0 0 0 2.5px var(--tr-ink), 0 1px 5px rgba(0,0,0,.24); }
 /* Rest timer sound: the row and its list open and close on the S-curve, and the tick moves to the new choice. */
 .tr-tones .mike-inline-reveal { transition: grid-template-rows 320ms cubic-bezier(0.65, 0, 0.35, 1), opacity 320ms cubic-bezier(0.65, 0, 0.35, 1), transform 320ms cubic-bezier(0.65, 0, 0.35, 1); }
 .tr-tones .tr-tone-value { flex: none; color: var(--tr-muted); font-weight: 500; animation: tr-tone-in 280ms cubic-bezier(0.65, 0, 0.35, 1); }
@@ -112,6 +130,7 @@ button.tr-ex-footer:active { scale: .975; }
 @keyframes tr-tone-in { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) {
   .tr-tones .mike-inline-reveal, .tr-tone, .tr-tone > svg, .tr-tone-toggle > svg { transition: opacity 100ms linear; }
+  .tr-volume-track > span, .tr-volume-carrier, .tr-volume-thumb { transition: none; }
   .tr-tones .tr-tone-value { animation: none; }
 }
 .tr-tset-rule { height: 1px; background: var(--tr-line); margin: 10px 0; }

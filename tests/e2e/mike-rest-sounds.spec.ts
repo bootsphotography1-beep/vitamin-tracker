@@ -12,8 +12,13 @@ async function open(page: Page, extra: object = {}, dark = false) {
     // Every sound the page starts, by length: the ten files differ.
     const played: number[] = [];
     (window as unknown as { played: number[] }).played = played;
+    const levels: number[] = [];
+    (window as unknown as { levels: number[] }).levels = levels;
+    const into = new WeakMap<AudioNode, GainNode>();
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (this: AudioNode, to: never) { if ((to as unknown) instanceof GainNode) into.set(this, to); return connect.call(this, to); } as never;
     const start = AudioBufferSourceNode.prototype.start;
-    AudioBufferSourceNode.prototype.start = function (...args: []) { played.push(this.buffer!.duration); return start.apply(this, args); };
+    AudioBufferSourceNode.prototype.start = function (...args: []) { played.push(this.buffer!.duration); levels.push(into.get(this)!.gain.value); return start.apply(this, args); };
     if (localStorage.getItem("seeded")) return;
     localStorage.setItem("seeded", "1");
     localStorage.setItem("bloom:v1", JSON.stringify({ version: 1, diary: [], firstMeal: {
@@ -31,6 +36,7 @@ async function open(page: Page, extra: object = {}, dark = false) {
 }
 
 const played = (page: Page) => page.evaluate(() => (window as unknown as { played: number[] }).played);
+const levels = (page: Page) => page.evaluate(() => (window as unknown as { levels: number[] }).levels);
 const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("mike:coach:v1")!).settings.restTimerTone);
 
 async function settings(page: Page) {
@@ -89,11 +95,87 @@ for (const dark of [false, true]) test(`every sound can be heard and picked (${d
   await expect(page.locator(".tr-tone-toggle")).toHaveCount(0);
 });
 
+for (const dark of [false, true]) test(`the volume slider sets how loud the sounds are (${dark ? "dark" : "light"})`, async ({ page }) => {
+  await open(page, {}, dark);
+  await settings(page);
+  const slider = page.getByRole("slider", { name: "Rest timer volume" });
+  const thumb = page.locator(".tr-volume-thumb");
+  const volume = () => page.evaluate(() => JSON.parse(localStorage.getItem("mike:coach:v1")!).settings.restTimerVolume);
+  await slider.scrollIntoViewIfNeeded();
+  await expect(slider).toHaveValue("100");
+  const box = (await slider.boundingBox())!;
+  const y = box.y + box.height / 2;
+  const center = async () => { const b = (await thumb.boundingBox())!; return b.x + b.width / 2; };
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(Math.abs(await center() - (box.x + box.width - 14))).toBeLessThan(1);
+
+  // Dragging: the drawn thumb stays under the finger, and one preview plays on release.
+  await page.mouse.move(box.x + box.width - 14, y);
+  await page.mouse.down();
+  for (const part of [0.9, 0.8, 0.7, 0.6, 0.5]) {
+    await page.mouse.move(box.x + box.width * part, y);
+    await expect.poll(async () => Math.abs(await center() - (box.x + box.width * part)), { intervals: [16], timeout: 200 }).toBeLessThan(5);
+  }
+  await expect(page.locator(".tr-volume")).toHaveAttribute("data-tracking", "true");
+  expect(await played(page)).toHaveLength(0);
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/volume-${dark ? "dark" : "light"}.png` });
+  await page.mouse.up();
+  await expect(slider).toHaveValue("50");
+  await expect(page.locator(".tr-volume output")).toHaveText("50%");
+  await expect.poll(volume).toBe(50);
+  await expect.poll(() => levels(page)).toEqual([0.25]);
+
+  // A press on the track glides there on the S-curve instead of jumping.
+  // Held halfway through its time, so a slow machine can't miss it.
+  const from = await center();
+  const halfway = page.locator(".tr-volume-carrier").evaluate(el => new Promise<number>(resolve => {
+    el.addEventListener("transitionrun", event => {
+      if (event.target !== el) return;
+      const [glide] = el.getAnimations();
+      glide.pause();
+      glide.currentTime = 130;
+      const box = el.firstElementChild!.getBoundingClientRect();
+      glide.play();
+      resolve(box.x + box.width / 2);
+    });
+  }));
+  await page.waitForTimeout(100);
+  await page.mouse.click(box.x + box.width * 0.1, y);
+  const middle = await halfway;
+  await page.waitForTimeout(400);
+  const to = await center();
+  expect(from - to).toBeGreaterThan(80);
+  expect(Math.abs(middle - (from + to) / 2)).toBeLessThan(6);
+  expect(await page.locator(".tr-volume-carrier").evaluate(el => getComputedStyle(el).transitionTimingFunction)).toBe("cubic-bezier(0.65, 0, 0.35, 1)");
+
+  // The keyboard moves it too, a sound picked from the list rings at the volume, and it is kept.
+  await slider.focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(volume).toBe(99);
+  await page.keyboard.press("Home");
+  await expect.poll(volume).toBe(0);
+  const before = (await played(page)).length;
+  await page.locator(".tr-tone-toggle").tap();
+  await page.getByRole("radio", { name: "Warm gong" }).tap();
+  await page.waitForTimeout(400);
+  expect(await played(page)).toHaveLength(before);
+  await slider.focus();
+  await page.keyboard.press("End");
+  await page.getByRole("radio", { name: "Glass tone" }).tap();
+  await expect.poll(async () => (await levels(page)).at(-1)).toBe(1);
+
+  await page.reload();
+  await expect(page.locator(".cold-start-splash")).toHaveCount(0, { timeout: 15_000 });
+  await settings(page);
+  await expect(slider).toHaveValue("100");
+});
+
 test("a rest ends with the sound that was picked", async ({ page }) => {
   const now = Date.now();
   await open(page, {
     settings: { enabled: true, unit: "kg", increments: { barbellUpper: 2.5, barbellLower: 5, dumbbell: 2, machine: 5 },
-      equipment: ["barbell"], excludedExercises: [], restTimerSound: true, restTimerTone: "warm-gong" },
+      equipment: ["barbell"], excludedExercises: [], restTimerSound: true, restTimerTone: "warm-gong", restTimerVolume: 50 },
     draft: { id: "draft-1", name: "Push day", unit: "kg", start: now - 754_000, lifts: [{ id: "a",
       rows: [1, 2].map(n => ({ id: `a-${n}`, weight: "60", reps: "8", kind: "working", rest: 90 })),
       slot: { id: "slot-a", exerciseId: "barbell-bench-press", role: "main", sets: 2, reps: { min: 6, max: 10 }, restSeconds: 90, targetRir: 2, progression: "double" } }] },
@@ -106,4 +188,6 @@ test("a rest ends with the sound that was picked", async ({ page }) => {
   for (let i = 0; i < 6; i++) await take.tap();
   // The gong is the only one of the ten longer than two seconds.
   await expect.poll(async () => (await played(page)).filter(length => length > 2).length).toBe(1);
+  const gong = (await played(page)).findIndex(length => length > 2);
+  expect((await levels(page))[gong]).toBe(0.25);
 });

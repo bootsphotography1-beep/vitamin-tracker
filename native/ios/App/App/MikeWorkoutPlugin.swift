@@ -33,7 +33,7 @@ public final class MikeWorkoutPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func playRestChime(_ call: CAPPluginCall) {
-        MikeRestChime.play(tone: call.getString("tone")) { played in
+        MikeRestChime.play(tone: call.getString("tone"), volume: call.getDouble("volume") ?? 1) { played in
             if played {
                 call.resolve()
             } else {
@@ -218,7 +218,7 @@ enum MikeRestChime {
         try? session.setCategory(.ambient)
     }
 
-    static func play(tone: String?, completion: @escaping (Bool) -> Void) {
+    static func play(tone: String?, volume: Double, completion: @escaping (Bool) -> Void) {
         queue.async {
             guard let url = Bundle.main.url(forResource: fileName(for: tone), withExtension: nil),
                   let next = try? AVAudioPlayer(contentsOf: url)
@@ -235,6 +235,7 @@ enum MikeRestChime {
             }
             // Choosing between sounds: the new one replaces the one still ringing.
             player?.stop()
+            next.volume = Float(min(max(volume, 0), 1))
             player = next
             completion(next.play())
             queue.asyncAfter(deadline: .now() + next.duration + 0.1) {

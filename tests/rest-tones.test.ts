@@ -78,7 +78,8 @@ describe("the iOS side", () => {
   });
 
   it("plays the chosen file in the app, cutting off a preview still ringing", () => {
-    expect(workout).toContain('MikeRestChime.play(tone: call.getString("tone"))');
-    expect(workout).toMatch(/player\?\.stop\(\)\s*player = next/);
+    expect(workout).toContain('MikeRestChime.play(tone: call.getString("tone"), volume: call.getDouble("volume") ?? 1)');
+    expect(workout).toContain("next.volume = Float(min(max(volume, 0), 1))");
+    expect(workout).toMatch(/player\?\.stop\(\)[\s\S]{0,80}player = next/);
   });
 });
