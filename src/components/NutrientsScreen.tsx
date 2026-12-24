@@ -8,6 +8,7 @@ import { buildDiaryHistory, computeTotals } from "../lib/nutrition";
 import { macroEnergyShares } from "../lib/nutritionTargets";
 import type { NutrientId } from "../data/nutrients";
 import { DateNav } from "./DateNav";
+import { CanvasSlot } from "./canvas/slot";
 import { NutrientDetail } from "./NutrientDetail";
 import { DashboardInsights } from "./DashboardInsights";
 import { buildDashboardInsights } from "../lib/dashboardInsights";
@@ -260,6 +261,13 @@ export function NutrientsScreen() {
       <h1 className="mike-page-title mike-nutrients-title mike-charts-title" data-testid="charts-title" tabIndex={-1}>
         {t("Trends")}
       </h1>
+      <CanvasSlot
+        screen="trends"
+        data={{
+          date, history, targetKcal: diaryTargets.energy, targetProtein: targets?.protein ?? null, weight: weightSeries, imperial: units === "imperial",
+          score: microScore, healthOn: healthOn && !preview, connectHealth, open: openDetail, logWeight: openWeightLog,
+        }}
+      >
       <DateNav />
 
       <div className="chart-bento" data-testid="chart-bento">
@@ -286,6 +294,7 @@ export function NutrientsScreen() {
         onNavigateNutrients={() => setOpenPage("micros")}
         onNavigatePreferences={() => dispatch({ type: "navigate", view: "preferences" })}
       />
+      </CanvasSlot>
 
       <PushedPage open={openPage === "macros"} onClose={() => setOpenPage(null)} onExited={focusBackCard}>
         {openPage === "macros" ? (

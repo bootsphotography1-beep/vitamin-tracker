@@ -1,0 +1,88 @@
+/* What the three canvas directions share (canvasPreview.ts). The page is the surface: no fills, no borders around groups,
+ * no shadows. Three inks do the work (bright value, quiet label, hairline), all from Mike's own tokens, so light and dark
+ * follow the app. Every movement is on the S-curve. */
+.cv {
+  --cv-ease: cubic-bezier(0.65, 0, 0.35, 1);
+  --cv-ink: var(--mike-ink); --cv-dim: var(--mike-ink-2); --cv-line: var(--mike-rule); --cv-tick: color-mix(in srgb, var(--mike-ink) 24%, transparent);
+  display: flex; flex-direction: column; min-width: 0; color: var(--cv-ink); font-family: Inter, -apple-system, sans-serif; font-size: 16px; line-height: 1.35;
+  letter-spacing: -0.012em; font-variant-numeric: tabular-nums;
+}
+/* The Trends panel clips at its text edge; the page around it still clips at the screen. */
+.tab-panel:has(> .mike-stats-stack .cv), .mike-stats-stack:has(> .cv) { overflow: visible; }
+/* One class of weight, so every rule below wins, and never the app's own parts inside. */
+.cv :where(:is(p, h2, h3, ol):not(:is(.cv-lead, .cv-meals, .cv-flat) *)) { margin: 0; padding: 0; font: inherit; letter-spacing: inherit; color: inherit; }
+.cv :where(ol) { list-style: none; }
+.cv :where(small:not(:is(.cv-lead, .cv-meals, .cv-flat) *)) { display: inline; font: inherit; color: var(--cv-dim); letter-spacing: inherit; }
+.cv > * { min-width: 0; }
+/* Only the parts drawn here; the real meals and Train sections keep their own buttons. */
+.cv :where(.cv-row, .cv-chips button, .cv-round, .cv-action, .cv-pill, .cv-cta, .cv-text, .lg-week button, .lg-hero, .lg-range, .lg-sources button, .dl-pill, .dl-readout > button, .tl-food, .tl-time, .tl-lift, .tl-strip header button, .tl-week button) {
+  appearance: none; box-sizing: border-box; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: opacity 180ms var(--cv-ease), scale 180ms var(--cv-ease), color 220ms var(--cv-ease), background-color 220ms var(--cv-ease);
+}
+.cv :where(button:not(:disabled)) { cursor: pointer; }
+.cv :is(button, [role="slider"]):focus-visible { outline: 2px solid var(--cv-ink); outline-offset: 3px; border-radius: 10px; }
+.cv :is(.cv-row, .lg-hero, .lg-range, .lg-sources button, .dl-readout > button, .tl-food, .tl-time, .tl-lift, .tl-strip header button):is(button):active { opacity: 0.55; }
+.cv :is(.cv-round, .cv-action, .cv-pill, .cv-cta, .cv-text, .cv-chips button, .lg-week button, .dl-pill, .tl-week button):not(:disabled):active { scale: 0.95; }
+
+.cv-val { white-space: nowrap; }
+.cv-val small { font-weight: 500; }
+.cv-dot { display: inline-block; flex: none; width: 7px; height: 7px; margin-right: 9px; border-radius: 50%; vertical-align: 0.1em; }
+.cv-swap { display: inline-block; animation: cv-swap 320ms var(--cv-ease) both; }
+@keyframes cv-swap { from { opacity: 0; transform: translateY(6px); } }
+
+/* A row: quiet label, bright value, then its control or a chevron. Hairlines only between rows. */
+.cv-rows { display: flex; flex-direction: column; }
+.cv-rows > * + * { border-top: 1px solid var(--cv-line); }
+.cv .cv-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 58px; padding: 8px 0; }
+.cv .cv-rows > .cv-row + .cv-row { border-top: 1px solid var(--cv-line); }
+.cv-row > span:first-child { flex: 1; min-width: 0; color: var(--cv-dim); }
+.cv-row > span:first-child > small { display: block; font-size: 13px; line-height: 17px; }
+.cv-row > b { font-weight: 600; font-size: 18px; letter-spacing: -0.02em; }
+.cv-row > b small { font-size: 15px; }
+.cv-row > svg { flex: none; color: var(--cv-dim); transition: rotate 360ms var(--cv-ease); }
+.cv-row[aria-expanded="true"] > svg { rotate: 180deg; }
+
+.cv-reveal { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 380ms var(--cv-ease), opacity 380ms var(--cv-ease); }
+.cv-reveal[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.cv-reveal > div { min-height: 0; overflow: hidden; }
+
+/* 44pt to touch, 32pt to look at. */
+.cv-stepper { display: inline-flex; align-items: center; margin-right: -6px; }
+.cv .cv-round { position: relative; display: grid; place-items: center; width: 44px; height: 44px; color: var(--cv-ink); }
+.cv-round::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; border: 1px solid var(--cv-tick); }
+.cv-round:disabled { opacity: 0.35; }
+
+.cv-chips { position: relative; display: flex; gap: 0; margin-inline: calc(50% - 50vw); padding-inline: calc(50vw - 50% - 14px); overflow-x: auto; scrollbar-width: none; }
+.cv-chips::-webkit-scrollbar { display: none; }
+.cv-chips::before { content: ""; position: absolute; left: 0; top: 4px; width: var(--w, 0); height: 36px; box-sizing: border-box; border: 1px solid var(--cv-ink); border-radius: 999px; translate: var(--x, 0) 0; pointer-events: none;
+  transition: translate 340ms var(--cv-ease), width 340ms var(--cv-ease); }
+.cv .cv-chips button { flex: none; height: 44px; padding: 0 14px; font-size: 15px; font-weight: 500; color: var(--cv-dim); white-space: nowrap; }
+.cv .cv-chips button[aria-checked="true"] { color: var(--cv-ink); font-weight: 600; }
+
+.cv .cv-action { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; font-size: 15px; font-weight: 500; }
+.cv-action svg { flex: none; color: var(--cv-dim); }
+.cv .cv-text { min-height: 44px; font-size: 15px; font-weight: 500; color: var(--cv-dim); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: var(--cv-tick); }
+.cv .cv-pill { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; font-size: 15px; font-weight: 600; z-index: 0; }
+.cv-pill::before { content: ""; position: absolute; z-index: -1; inset: 3px 0; border-radius: 999px; border: 1px solid var(--cv-tick); }
+.cv .cv-pill--go { padding-inline: 22px; color: var(--mike-on-cta); }
+.cv-pill--go::before { border: 0; background: var(--mike-cta); }
+.cv .cv-cta { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-height: 60px; border-radius: 999px; background: var(--mike-cta); color: var(--mike-on-cta); font-size: 17px; font-weight: 650; text-align: center; }
+.cv-cta small { color: inherit; opacity: 0.72; font-size: 13px; font-weight: 500; line-height: 16px; }
+.cv :is(.cv-cta, .cv-pill--go):disabled { opacity: 0.35; }
+
+/* ---- the app's own parts, with their cards taken off ---- */
+.cv-lead > * { margin-top: 28px; }
+.cv-lead .mike-get-started { padding: 18px 0 !important; border: 0 !important; border-block: 1px solid var(--cv-line) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.cv-meals { margin-top: 30px; }
+.cv-meals .mike-today-section { margin: 0; padding: 0; }
+.cv-meals .diary-meals { gap: 0 !important; }
+.cv-meals .mike-meal { padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.cv-meals .diary-meals > * + * .mike-meal, .cv-meals .diary-meals .mike-meal + .mike-meal { border-top: 1px solid var(--cv-line) !important; }
+.cv-meals .mike-meal-rows { border-top: 0 !important; }
+.cv-flat { margin-top: 28px; }
+.cv-flat .tr-hub-stats, .cv-flat .tr-week-muscles { padding-inline: 0 !important; }
+.cv-flat .tr-card { padding-inline: 0 !important; border: 0 !important; border-top: 1px solid var(--cv-line) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cv, .cv *, .cv *::before { animation: none !important; transition: none !important; }
+}

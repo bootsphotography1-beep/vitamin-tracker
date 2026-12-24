@@ -12,6 +12,7 @@ import { TrainNavContext, routeKey, useTrainNav, type TrainNav, type TrainRoute 
 import { PAGES } from "./pages";
 import { HubDock } from "./HubDock";
 import { WearableConnect } from "./WearableConnect";
+import { CanvasSlot } from "../canvas/slot";
 import { HistoryCard, StartCard, WeekCard } from "./TrainHome";
 import { ImportPrompt } from "./WorkoutImport";
 import "./hub.css";
@@ -114,9 +115,11 @@ function Hub() {
       <div><small>{formatDate(new Date(today + "T12:00"), { weekday: "long", month: "short", day: "numeric" })}</small><h1 className="mike-page-title" tabIndex={-1}>{t("Train")}</h1></div>
       <button className="tr-avatar" aria-label={t("Coach")} onClick={() => show("chat", "recommendations")}><Coach size={46}/></button>
     </header>
-    <StartCard/>
-    <HistoryCard/>
-    <WeekCard/>
+    <CanvasSlot screen="train" data={{}}>
+      <StartCard/>
+      <HistoryCard/>
+      <WeekCard/>
+    </CanvasSlot>
     {coachEnabled() && !premium && sell && <button className="tr-line tr-card" onClick={() => show("chat", "recommendations")}>
       <Coach size={40}/>
       <span>{t("Meet Coach")}<small>{t("Plan your next lift with Mike Pro")}</small></span><Icon name="chevronRight"/>

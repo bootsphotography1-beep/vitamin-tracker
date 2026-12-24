@@ -1,0 +1,73 @@
+import { useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import type { Food } from "../../data/foodTypes";
+import type { NutrientId } from "../../data/nutrients";
+import type { MergedWeightPoint } from "../../lib/bodyMetrics";
+import type { computeTotals } from "../../lib/nutrition";
+import type { DiaryEntry } from "../../lib/storage";
+import type { CaloriesLeftModel, MacroColumnModel, MicronutrientScore } from "../diaryNutrientPreviewModel";
+
+/** Where the canvas preview (lib/canvasPreview.ts) draws its Today, Trends and Train. Each real screen hands over what it
+ *  already worked out and passes its normal layout as children. Nothing registers a screen in a normal build, where
+ *  CanvasSlot is only a pass-through, so the app renders exactly what it did before. */
+
+type Totals = ReturnType<typeof computeTotals>["totals"];
+
+export interface TodayCanvas {
+  date: string;
+  /** The day's food, supplements left out. */
+  entries: readonly DiaryEntry[];
+  getFood: (id: string) => Food | undefined;
+  totals: Totals;
+  targetKcal: number;
+  calories: CaloriesLeftModel;
+  macros: readonly MacroColumnModel[];
+  score: MicronutrientScore;
+  hasEntries: boolean;
+  /** Resume, get started and the premium banner. */
+  lead: ReactNode;
+  /** The real meals, then supplements: edit a portion, swipe to delete, drag between meals. */
+  meals: ReactNode;
+  /** Supplements alone, for a layout that draws the meals itself. */
+  supplements: ReactNode;
+  openTrends: () => void;
+  openMicros: () => void;
+}
+
+export interface TrendsCanvas {
+  /** The last day shown. */
+  date: string;
+  history: ReadonlyMap<string, Record<NutrientId, { sum: number | null }>>;
+  targetKcal: number;
+  targetProtein: number | null;
+  weight: readonly MergedWeightPoint[];
+  imperial: boolean;
+  score: MicronutrientScore;
+  healthOn: boolean;
+  connectHealth: () => void;
+  open: (page: "macros" | "micros" | "weight" | "sleep", from: HTMLButtonElement) => void;
+  logWeight: (from: HTMLButtonElement) => void;
+}
+
+export interface CanvasScreens {
+  today: ComponentType<TodayCanvas>;
+  trends: ComponentType<TrendsCanvas>;
+  train: ComponentType<object>;
+}
+
+let screens: Partial<CanvasScreens> = {};
+const listeners = new Set<() => void>();
+export function showCanvasScreens(next: Partial<CanvasScreens>) {
+  screens = next;
+  listeners.forEach(listener => listener());
+}
+const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+
+interface SlotProps<K extends keyof CanvasScreens> { screen: K; data: React.ComponentProps<CanvasScreens[K]>; children: ReactNode }
+
+function LiveSlot<K extends keyof CanvasScreens>({ screen, data, children }: SlotProps<K>) {
+  const Screen = useSyncExternalStore(subscribe, () => screens[screen]) as ComponentType<object> | undefined;
+  return Screen ? <Screen {...data}/> : <>{children}</>;
+}
+function PassThrough<K extends keyof CanvasScreens>({ children }: SlotProps<K>) { return <>{children}</>; }
+
+export const CanvasSlot = import.meta.env.DEV || import.meta.env.MODE === "canvas-preview" ? LiveSlot : PassThrough;

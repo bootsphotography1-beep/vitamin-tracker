@@ -1,0 +1,14 @@
+/* The preview's own switch (canvasPreview.ts). Never part of a normal build. */
+.canvas-switch {
+  position: fixed; z-index: 2000; top: calc(env(safe-area-inset-top, 0px) + 7px); left: 12px; display: flex; padding: 3px; border-radius: 999px;
+  background: rgba(20, 22, 24, 0.82); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 16px rgba(0, 0, 0, 0.24);
+}
+.canvas-switch button {
+  min-width: 40px; height: 38px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: #fff;
+  font: 600 13px Inter, sans-serif; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: background-color 220ms cubic-bezier(0.65, 0, 0.35, 1), color 220ms cubic-bezier(0.65, 0, 0.35, 1), transform 120ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+.canvas-switch button[aria-checked="true"] { background: #fff; color: #111; }
+.canvas-switch button:active { transform: scale(0.94); }
+.canvas-switch button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .canvas-switch button { transition: none; } }

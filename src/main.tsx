@@ -60,6 +60,8 @@ initAnalytics();
 // Uncaught errors, unhandled rejections and last run's native crash, scrubbed (crashReporting.ts).
 installGlobalCrashHandlers();
 startScreenTracking();
+// Three "less cards" directions to pick from (lib/canvasPreview.ts). A normal build drops this line and everything behind it.
+if (import.meta.env.DEV || import.meta.env.MODE === "canvas-preview") (await import("./lib/canvasPreview")).startCanvasPreview();
 installGlobalTapHaptics();
 
 type WelcomeAction = "get-started" | "sign-in";
