@@ -686,7 +686,7 @@
       "part": "core",
       "refs": [
         "components/train/Acknowledgements.tsx:17",
-        "components/train/TrainSettings.tsx:189"
+        "components/train/TrainSettings.tsx:218"
       ]
     },
     "Active calories are shown separately from suggested intake.": {
@@ -1274,6 +1274,12 @@
         "components/reference/referenceState.ts:69"
       ]
     },
+    "Airy ding": {
+      "part": "core",
+      "refs": [
+        "lib/train/restTones.ts:16"
+      ]
+    },
     "Alerts work while Mike is open in your browser. Change them in Profile › Notifications.": {
       "part": "core",
       "refs": [
@@ -1354,7 +1360,7 @@
     "All sets done": {
       "part": "core",
       "refs": [
-        "lib/train/workoutActivity.ts:37"
+        "lib/train/workoutActivity.ts:38"
       ]
     },
     "All time": {
@@ -1416,13 +1422,13 @@
     "Allow notifications in Settings for rest alerts.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:113"
+        "components/train/TrainSettings.tsx:140"
       ]
     },
     "Allow rest alerts": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:143"
+        "components/train/TrainSettings.tsx:172"
       ]
     },
     "Allow the handles to rise slowly back to the starting position without letting your shoulders shrug upward.": {
@@ -2892,7 +2898,7 @@
     "Bluetooth wearable": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:164",
+        "components/train/TrainSettings.tsx:193",
         "components/train/WearableConnect.tsx:63"
       ]
     },
@@ -3155,6 +3161,12 @@
       "part": "content",
       "refs": [
         "lib/train/additionalExercises.ts:39"
+      ]
+    },
+    "Bright marimba": {
+      "part": "core",
+      "refs": [
+        "lib/train/restTones.ts:15"
       ]
     },
     "Bring back a backup file.": {
@@ -4308,6 +4320,12 @@
         "lib/mikeCustomization.ts:33"
       ]
     },
+    "Classic bell": {
+      "part": "core",
+      "refs": [
+        "lib/train/restTones.ts:10"
+      ]
+    },
     "Clean two kettlebells into the front rack position with your wrists straight, elbows tucked tight in front of your ribs, and feet shoulder-width apart.": {
       "part": "content",
       "refs": [
@@ -4651,7 +4669,7 @@
     "Coach targets and suggestions": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:198"
+        "components/train/TrainSettings.tsx:227"
       ]
     },
     "Coach tracks plateaus for you": {
@@ -5393,7 +5411,7 @@
     "Couldn’t delete the copy in your account. Check your connection and try again.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:59"
+        "components/train/TrainSettings.tsx:86"
       ]
     },
     "Couldn’t delete your account": {
@@ -5576,7 +5594,7 @@
     "Couldn’t save just now. Mike will try again.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:62"
+        "components/train/TrainSettings.tsx:89"
       ]
     },
     "Couldn’t save sign-in state in this browser. Check your storage settings and try again.": {
@@ -5655,7 +5673,7 @@
     "Couldn’t turn this on. Check your connection and try again.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:58"
+        "components/train/TrainSettings.tsx:85"
       ]
     },
     "Couldn’t update that suggestion. Try again.": {
@@ -5756,6 +5774,12 @@
       "part": "core",
       "refs": [
         "data/mealRecipes.ts:337"
+      ]
+    },
+    "Crisp ping": {
+      "part": "core",
+      "refs": [
+        "lib/train/restTones.ts:13"
       ]
     },
     "Crispy Lemon-Garlic Tofu & Broccoli Rice Bowl": {
@@ -6380,6 +6404,12 @@
         "lib/sleepAnalysis.ts:66"
       ]
     },
+    "Deep pulse": {
+      "part": "core",
+      "refs": [
+        "lib/train/restTones.ts:19"
+      ]
+    },
     "Default": {
       "part": "core",
       "refs": [
@@ -6390,7 +6420,7 @@
     "Defaults to lbs in the US, Liberia and Myanmar, and kg everywhere else, from your iPhone region with no location permission.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:135"
+        "components/train/TrainSettings.tsx:162"
       ]
     },
     "Deficiency can cause a sore throat, cracks at the corners of the mouth, and an inflamed tongue. It often occurs alongside other nutrient deficiencies.": {
@@ -6588,7 +6618,7 @@
     "Detect sets from heart rate": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:149"
+        "components/train/TrainSettings.tsx:178"
       ]
     },
     "Device language": {
@@ -6702,6 +6732,12 @@
       "part": "content",
       "refs": [
         "lib/train/additionalExercises.ts:147"
+      ]
+    },
+    "Digital beep": {
+      "part": "core",
+      "refs": [
+        "lib/train/restTones.ts:17"
       ]
     },
     "Dinner": {
@@ -6839,6 +6875,12 @@
       "part": "core",
       "refs": [
         "lib/train/catalog.ts:110"
+      ]
+    },
+    "Double tap": {
+      "part": "core",
+      "refs": [
+        "lib/train/restTones.ts:12"
       ]
     },
     "Down": {
@@ -7364,7 +7406,7 @@
     "During a Mike workout, tap the heart to choose an exercise. With live readings, Mike can mark a set when your heart rate rises and recovers. Check your reps and weight. Workouts synced later can’t trigger sets.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:151"
+        "components/train/TrainSettings.tsx:180"
       ]
     },
     "EZ bar": {
@@ -7573,7 +7615,7 @@
     "Elapsed": {
       "part": "core",
       "refs": [
-        "lib/train/workoutActivity.ts:40"
+        "lib/train/workoutActivity.ts:41"
       ]
     },
     "Electrolytes": {
@@ -7906,14 +7948,14 @@
     "Equipment and increments": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:195",
-        "components/train/TrainSettings.tsx:196"
+        "components/train/TrainSettings.tsx:224",
+        "components/train/TrainSettings.tsx:225"
       ]
     },
     "Equipment for swaps": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:202"
+        "components/train/TrainSettings.tsx:231"
       ]
     },
     "Error": {
@@ -8117,7 +8159,7 @@
     "Export and acknowledgements": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:179"
+        "components/train/TrainSettings.tsx:208"
       ]
     },
     "Export and backup": {
@@ -8130,7 +8172,7 @@
     "Export canceled. You can try again.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:107"
+        "components/train/TrainSettings.tsx:134"
       ]
     },
     "Export from {app}": {
@@ -8142,9 +8184,9 @@
     "Export your workouts": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:181",
-        "components/train/TrainSettings.tsx:221",
-        "components/train/TrainSettings.tsx:222"
+        "components/train/TrainSettings.tsx:210",
+        "components/train/TrainSettings.tsx:250",
+        "components/train/TrainSettings.tsx:251"
       ]
     },
     "Export your workouts as a CSV file.": {
@@ -8230,7 +8272,7 @@
       "refs": [
         "components/train/ExerciseDetail.tsx:26",
         "components/train/Exercises.tsx:261",
-        "components/train/TrainSettings.tsx:37"
+        "components/train/TrainSettings.tsx:39"
       ]
     },
     "FDA Daily Value": {
@@ -9117,7 +9159,7 @@
     "From Strong, Hevy or FitNotes": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:185",
+        "components/train/TrainSettings.tsx:214",
         "components/train/WorkoutImport.tsx:43"
       ]
     },
@@ -9433,6 +9475,12 @@
       "refs": [
         "lib/diaryMeals.ts:59",
         "lib/reminderSchedule.ts:152"
+      ]
+    },
+    "Glass tone": {
+      "part": "core",
+      "refs": [
+        "lib/train/restTones.ts:18"
       ]
     },
     "Glucose": {
@@ -9791,7 +9839,7 @@
       "part": "core",
       "refs": [
         "components/sleep/SleepHero.tsx:181",
-        "components/train/TrainSettings.tsx:148",
+        "components/train/TrainSettings.tsx:177",
         "components/train/WearableConnect.tsx:222"
       ]
     },
@@ -9828,7 +9876,7 @@
     "Heart rate source": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:154"
+        "components/train/TrainSettings.tsx:183"
       ]
     },
     "Heart rate through stages": {
@@ -10729,7 +10777,7 @@
       "part": "core",
       "refs": [
         "components/train/PastLifts.tsx:407",
-        "components/train/TrainSettings.tsx:185",
+        "components/train/TrainSettings.tsx:214",
         "components/train/WorkoutImport.tsx:145"
       ],
       "more": 1
@@ -10878,7 +10926,7 @@
     "Increments": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:206"
+        "components/train/TrainSettings.tsx:235"
       ]
     },
     "Ingredients": {
@@ -11016,20 +11064,20 @@
     "JSON file": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:226"
+        "components/train/TrainSettings.tsx:255"
       ]
     },
     "JSON file ready.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:105"
+        "components/train/TrainSettings.tsx:132"
       ]
     },
     "JSON or spreadsheet": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:181",
-        "components/train/TrainSettings.tsx:223"
+        "components/train/TrainSettings.tsx:210",
+        "components/train/TrainSettings.tsx:252"
       ]
     },
     "Just enter protein, carbs & fat": {
@@ -12657,7 +12705,7 @@
     "Lower body barbell": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:25"
+        "components/train/TrainSettings.tsx:27"
       ]
     },
     "Lower both dumbbells slowly under control back to shoulder level.": {
@@ -16813,7 +16861,7 @@
     "Past sets stay in the unit you logged them in and convert for display.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:136"
+        "components/train/TrainSettings.tsx:163"
       ]
     },
     "Pat cooked chickpeas dry, toss with olive oil, turmeric, garlic powder, and salt, and crisp in a hot oven or air fryer for 12–15 minutes.": {
@@ -18146,7 +18194,7 @@
       "refs": [
         "components/train/ExerciseDetail.tsx:29",
         "components/train/Exercises.tsx:262",
-        "components/train/TrainSettings.tsx:40"
+        "components/train/TrainSettings.tsx:42"
       ]
     },
     "Pull your chest slightly up, engage your lats to take slack out of the bar, and brace your core tightly.": {
@@ -18957,7 +19005,7 @@
     "Region default: {unit}": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:128"
+        "components/train/TrainSettings.tsx:155"
       ]
     },
     "Release the hooks, brace your trunk and bend your hips and knees together.": {
@@ -19298,7 +19346,7 @@
     "Rest alerts are on.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:113"
+        "components/train/TrainSettings.tsx:140"
       ]
     },
     "Rest bent forearms on the pads or grasp the handles with elbows slightly bent, depending on the machine.": {
@@ -19368,13 +19416,14 @@
     "Rest timer": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:139"
+        "components/train/TrainSettings.tsx:166"
       ]
     },
     "Rest timer sound": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:140"
+        "components/train/TrainSettings.tsx:167",
+        "components/train/TrainSettings.tsx:69"
       ]
     },
     "Rest two dumbbells on your shoulders with elbows pointed forward and wrists straight.": {
@@ -20070,7 +20119,7 @@
     "Save workouts to your account": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:65"
+        "components/train/TrainSettings.tsx:92"
       ]
     },
     "Save {meal}": {
@@ -20181,7 +20230,7 @@
     "Saves your sets, notes, plans and custom exercises to your Mike account for your other devices. An AI agent you connect can read them if you allow it to read workouts. Apple Health workouts aren’t included.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:67"
+        "components/train/TrainSettings.tsx:94"
       ]
     },
     "Saving logged meals to Apple Health is available in the Mike iPhone app when Apple Health is supported.": {
@@ -20199,7 +20248,7 @@
     "Saving your workouts…": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:63"
+        "components/train/TrainSettings.tsx:90"
       ]
     },
     "Saving…": {
@@ -21021,7 +21070,7 @@
     "Set {index} of {total}": {
       "part": "core",
       "refs": [
-        "lib/train/workoutActivity.ts:36"
+        "lib/train/workoutActivity.ts:37"
       ]
     },
     "Set {number} auto-logged": {
@@ -21357,7 +21406,7 @@
     "Sign in to your Mike account to use this.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:68"
+        "components/train/TrainSettings.tsx:95"
       ]
     },
     "Sign in with Apple can’t be confirmed here.": {
@@ -21944,7 +21993,7 @@
     "Smallest jumps at your gym, in {unit}.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:207"
+        "components/train/TrainSettings.tsx:236"
       ]
     },
     "Smith machine": {
@@ -22078,6 +22127,12 @@
         "data/nutrients.ts:181"
       ]
     },
+    "Soft chime": {
+      "part": "core",
+      "refs": [
+        "lib/train/restTones.ts:11"
+      ]
+    },
     "Some % Daily Value rows were converted to amounts — check before saving.": {
       "part": "core",
       "refs": [
@@ -22169,6 +22224,12 @@
       "refs": [
         "lib/llmGateway.ts:143",
         "lib/llmGateway.ts:315"
+      ]
+    },
+    "Sound": {
+      "part": "core",
+      "refs": [
+        "components/train/TrainSettings.tsx:63"
       ]
     },
     "Sound effects": {
@@ -22295,7 +22356,7 @@
     "Spreadsheet": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:225"
+        "components/train/TrainSettings.tsx:254"
       ]
     },
     "Spreadsheet (.csv)": {
@@ -22314,7 +22375,7 @@
       "part": "core",
       "refs": [
         "components/DataExportPanel.tsx:98",
-        "components/train/TrainSettings.tsx:105"
+        "components/train/TrainSettings.tsx:132"
       ]
     },
     "Squat and bench": {
@@ -23874,6 +23935,12 @@
         "components/train/MuscleInspector.tsx:46"
       ]
     },
+    "Tap a sound to hear it.": {
+      "part": "core",
+      "refs": [
+        "components/train/TrainSettings.tsx:68"
+      ]
+    },
     "Tap any food row on Today to adjust its portion or meal, or swipe left to Delete with an instant Undo bar.": {
       "part": "core",
       "refs": [
@@ -24700,7 +24767,7 @@
     "This isn’t available yet. Nothing was sent to your account.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:57"
+        "components/train/TrainSettings.tsx:84"
       ]
     },
     "This meal already has the same food and portion.": {
@@ -25252,7 +25319,7 @@
       "part": "core",
       "refs": [
         "components/train/TrainScreen.tsx:127",
-        "components/train/TrainSettings.tsx:121"
+        "components/train/TrainSettings.tsx:148"
       ]
     },
     "Trained today": {
@@ -25510,7 +25577,7 @@
     "Turning this off deletes the copy in your account. Your workouts stay in Mike.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:68"
+        "components/train/TrainSettings.tsx:95"
       ]
     },
     "Two 40-minute beginner sessions built on machines and dumbbells with straightforward double progression.": {
@@ -25725,7 +25792,7 @@
     "Units, timers and workout data.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:122"
+        "components/train/TrainSettings.tsx:149"
       ]
     },
     "Unknown exercise \"{name}\" — check the spelling": {
@@ -25866,7 +25933,7 @@
     "Upper body barbell": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:24"
+        "components/train/TrainSettings.tsx:26"
       ]
     },
     "Use 500 characters or fewer.": {
@@ -26607,6 +26674,12 @@
         "data/mealRecipes.ts:307"
       ]
     },
+    "Warm gong": {
+      "part": "core",
+      "refs": [
+        "lib/train/restTones.ts:14"
+      ]
+    },
     "Warm olive oil in a skillet with garlic, cumin, and smoked paprika for 30 seconds until fragrant.": {
       "part": "core",
       "refs": [
@@ -26887,7 +26960,7 @@
       "refs": [
         "components/nutrition-setup/NutritionSetup.tsx:1192",
         "components/nutrition-setup/NutritionSetup.tsx:1538",
-        "components/train/TrainSettings.tsx:125"
+        "components/train/TrainSettings.tsx:152"
       ],
       "more": 3
     },
@@ -27367,7 +27440,7 @@
     "Workouts in your account": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:64"
+        "components/train/TrainSettings.tsx:91"
       ]
     },
     "Would you like to add food?": {
@@ -28233,7 +28306,7 @@
     "Your workouts are saved to your account.": {
       "part": "core",
       "refs": [
-        "components/train/TrainSettings.tsx:61"
+        "components/train/TrainSettings.tsx:88"
       ]
     },
     "Your {meal}": {
@@ -29674,7 +29747,7 @@
       "refs": [
         "components/train/Workout.tsx:146",
         "components/train/Workout.tsx:724",
-        "lib/train/workoutActivity.ts:38"
+        "lib/train/workoutActivity.ts:39"
       ],
       "context": "workout"
     },
@@ -32266,7 +32339,7 @@
     "{time} of rest done. Time for your next set.": {
       "part": "core",
       "refs": [
-        "lib/train/workoutActivity.ts:48"
+        "lib/train/workoutActivity.ts:49"
       ]
     },
     "{time} · entered": {

@@ -33,7 +33,7 @@ public final class MikeWorkoutPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func playRestChime(_ call: CAPPluginCall) {
-        MikeRestChime.play { played in
+        MikeRestChime.play(tone: call.getString("tone")) { played in
             if played {
                 call.resolve()
             } else {
@@ -190,7 +190,19 @@ enum MikeWorkoutActivity {
 /// it on (Train settings, Rest timer sound), so it is heard with the silent
 /// switch on. Behind the lock screen the notification plays the same file.
 enum MikeRestChime {
-    static let fileName = "rest-chime.wav"
+    /// The ids in src/lib/train/restTones.ts besides the classic bell. Each is
+    /// Sounds/rest-<id>.wav, in this target's Copy Bundle Resources.
+    private static let tones: Set<String> = [
+        "soft-chime", "double-tap", "crisp-ping", "warm-gong", "bright-marimba",
+        "airy-ding", "digital-beep", "glass-tone", "deep-pulse",
+    ]
+
+    /// The bundled file for a sound, or the classic bell when none was chosen.
+    static func fileName(for tone: String?) -> String {
+        guard let tone, tones.contains(tone) else { return "rest-chime.wav" }
+        return "rest-\(tone).wav"
+    }
+
     // Speech configures the same session on main. Serialize the ownership
     // checks and category changes with dictation start and teardown.
     private static let queue = DispatchQueue.main
@@ -206,9 +218,9 @@ enum MikeRestChime {
         try? session.setCategory(.ambient)
     }
 
-    static func play(completion: @escaping (Bool) -> Void) {
+    static func play(tone: String?, completion: @escaping (Bool) -> Void) {
         queue.async {
-            guard let url = Bundle.main.url(forResource: fileName, withExtension: nil),
+            guard let url = Bundle.main.url(forResource: fileName(for: tone), withExtension: nil),
                   let next = try? AVAudioPlayer(contentsOf: url)
             else {
                 completion(false)
@@ -221,6 +233,8 @@ enum MikeRestChime {
                 try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers, .duckOthers])
                 try? session.setActive(true)
             }
+            // Choosing between sounds: the new one replaces the one still ringing.
+            player?.stop()
             player = next
             completion(next.play())
             queue.asyncAfter(deadline: .now() + next.duration + 0.1) {

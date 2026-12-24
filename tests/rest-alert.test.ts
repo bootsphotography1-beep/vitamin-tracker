@@ -9,10 +9,16 @@ const NOW = 1_766_500_000_000;
 describe("the rest notification", () => {
   it.each([[90, "1:30"], [45, "0:45"], [600, "10:00"], [3599, "59:59"]])("a %d second rest says %s", (seconds, time) => {
     expect(restAlert(startRest("row", seconds, NOW), true)).toEqual({
-      endAt: NOW + seconds * 1000, sound: true, title: "Rest is up",
+      endAt: NOW + seconds * 1000, sound: true, tone: "classic-bell", title: "Rest is up",
       body: `${time} of rest done. Time for your next set.`,
       template: "{time} of rest done. Time for your next set.",
     });
+  });
+
+  it("rings with the sound the person picked, and with the bell for one this version doesn't know", () => {
+    const timer = startRest("row", 90, NOW);
+    expect(restAlert(timer, true, "warm-gong").tone).toBe("warm-gong");
+    expect(restAlert(timer, true, "retired" as never).tone).toBe("classic-bell");
   });
 
   it("clears with endAt 0 and still hands over the copy for a rest the strap starts", () => {

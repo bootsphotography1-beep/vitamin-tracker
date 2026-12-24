@@ -13,6 +13,7 @@ import type {
   NotificationPrivacyMode,
 } from "./mealCheckInNotifications";
 import type { TodayWidgetSnapshot } from "./todayWidgetSnapshot";
+import type { RestToneId } from "./train/restTones";
 
 export type NotificationAccessStatus =
   | "not_determined"
@@ -70,11 +71,13 @@ export interface SyncWaterRemindersResult {
   skipped: boolean;
 }
 
-/** The alert at the end of a rest. iOS keeps `title` and `template` for a rest a heart strap starts while the web view sleeps. */
+/** The alert at the end of a rest. iOS keeps `tone`, `title` and `template` for a rest a heart strap starts while the web view sleeps. */
 export interface RestAlert {
   /** Epoch milliseconds; 0 clears the alert. */
   endAt: number;
   sound: boolean;
+  /** Which bundled sound rings, when `sound` is on. */
+  tone: RestToneId;
   title: string;
   /** What the alert says, with the length of the rest in it. */
   body: string;

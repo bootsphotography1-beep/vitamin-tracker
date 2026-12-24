@@ -9,6 +9,8 @@ import { exportTextFile } from "../../lib/nativeShare";
 import type { Equipment, WeightUnit } from "../../lib/train/types";
 import { deviceDefaultUnit, unitLabel } from "../../lib/train/units";
 import { trainingInUnit } from "./unitSwitchModel";
+import { previewRestTone } from "../../lib/train/restSound";
+import { REST_TONES, restTone, type RestToneId } from "../../lib/train/restTones";
 import { equipment as equipmentOptions } from "../../lib/train/workout";
 import { InlineReveal } from "../motion/InlineReveal";
 import { Icon } from "../ui/Icon";
@@ -48,6 +50,31 @@ function SwitchRow({ label, checked, onToggle, disabled }: { label: string; chec
     <span>{label}</span>
     <span className="tr-tset-switch" aria-hidden="true"><span className="tr-tset-thumb" /></span>
   </button>;
+}
+
+/** The sound a rest ends with: tap one to hear it and keep it. */
+function RestTonePicker({ value, onPick }: { value: RestToneId | undefined; onPick: (tone: RestToneId) => void }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const chosen = restTone(value);
+  return <>
+    <button type="button" className="tr-tset-row tr-tset-row-divided tr-tone-toggle" aria-expanded={open}
+      onClick={() => { haptic("selection"); setOpen(!open); }}>
+      <span>{t("Sound")}</span>
+      <span className="tr-tone-value" key={chosen.id}>{t(chosen.label)}</span>
+      <Icon name="chevronDown" size={20} />
+    </button>
+    <InlineReveal>{open && <div>
+      <p className="tr-tset-copy-muted">{t("Tap a sound to hear it.")}</p>
+      <div role="radiogroup" aria-label={t("Rest timer sound")}>
+        {REST_TONES.map(tone => <button key={tone.id} type="button" role="radio" aria-checked={tone.id === chosen.id} className="tr-tset-row tr-tone"
+          onClick={() => { haptic("selection"); previewRestTone(tone.id); if (tone.id !== chosen.id) onPick(tone.id); }}>
+          <span>{t(tone.label)}</span>
+          <Icon name="check" size={20} />
+        </button>)}
+      </div>
+    </div>}</InlineReveal>
+  </>;
 }
 
 /** Opt-in: a copy of the workouts in the person's account (lib/train/workoutSync.ts). For every signed-in account, not only Premium. */
@@ -139,6 +166,8 @@ export function TrainSettingsPage() {
       <section className="tr-card tr-tset-card" aria-label={t("Rest timer")}>
         <SwitchRow label={t("Rest timer sound")} checked={s.restTimerSound}
           onToggle={() => patch({ restTimerSound: !s.restTimerSound })} />
+        <div className="tr-tones"><InlineReveal>{s.restTimerSound &&
+          <RestTonePicker value={s.restTimerTone} onPick={restTimerTone => patch({ restTimerTone })} />}</InlineReveal></div>
         <button type="button" className="tr-tset-row tr-tset-row-divided" onClick={allowAlerts}>
           <span>{t("Allow rest alerts")}</span>
           <Icon name="chevronRight" size={20} />

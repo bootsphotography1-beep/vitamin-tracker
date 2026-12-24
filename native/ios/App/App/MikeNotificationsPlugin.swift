@@ -29,6 +29,7 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func setRestEnd(_ call: CAPPluginCall) {
         let endAt = call.getDouble("endAt") ?? 0
         let sound = call.getBool("sound") ?? true
+        MikeRestAlert.saveTone(call.getString("tone"))
         if let title = call.getString("title"), let template = call.getString("template") {
             MikeRestAlert.saveCopy(title: title, template: template)
         }
@@ -609,6 +610,12 @@ enum MikeRestAlert {
     private static var lastTask: Task<Void, Never>?
     private static let titleKey = "mike.restAlert.title"
     private static let templateKey = "mike.restAlert.template"
+    private static let toneKey = "mike.restAlert.tone"
+
+    /// The sound chosen in Train settings, kept like the copy below.
+    static func saveTone(_ tone: String?) {
+        UserDefaults.standard.set(tone, forKey: toneKey)
+    }
 
     /// The app's own translated copy, kept for a rest the Bluetooth engine starts
     /// while the web view sleeps. `template` has "{time}" where the length goes.
@@ -657,7 +664,10 @@ enum MikeRestAlert {
             let content = UNMutableNotificationContent()
             content.title = UserDefaults.standard.string(forKey: titleKey) ?? "Rest is up"
             content.body = body ?? Self.body(seconds: Int(interval.rounded(.up)))
-            if sound { content.sound = UNNotificationSound(named: UNNotificationSoundName(MikeRestChime.fileName)) }
+            if sound {
+                let file = MikeRestChime.fileName(for: UserDefaults.standard.string(forKey: toneKey))
+                content.sound = UNNotificationSound(named: UNNotificationSoundName(file))
+            }
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
         }

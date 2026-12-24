@@ -29,6 +29,7 @@ const buffers = new Map<string, Loaded>();
 const loading = new Map<string, Promise<Loaded>>();
 const lastPlayed = new Map<SfxCue, number>();
 let unlockInstalled = false;
+let preview: { source?: AudioBufferSourceNode } | null = null;
 
 /** Whether sound effects are on. On unless the person turned them off. */
 export function isSfxEnabled(): boolean {
@@ -121,6 +122,11 @@ export function preloadSfx(cues: readonly SfxCue[], force = false): void {
   for (const name of cues) void load(SFX_KIT[name].file);
 }
 
+/** Start loading one file the person chose, for a cue played with `file`. */
+export function preloadSfxFile(file: string): void {
+  void load(file);
+}
+
 /** Resume the audio engine on the first touch or key, as browsers require. */
 export function installSfxUnlock(): void {
   if (unlockInstalled || typeof window === "undefined") return;
@@ -148,6 +154,8 @@ export interface CueOptions {
   force?: boolean;
   /** False plays the haptics alone, with no sound. */
   sound?: boolean;
+  /** Play this file from `public/sfx/` in place of the kit's own. */
+  file?: string;
 }
 
 function playSound(name: SfxCue, options: CueOptions): void {
@@ -157,10 +165,11 @@ function playSound(name: SfxCue, options: CueOptions): void {
   const entry = SFX_KIT[name];
   const ctx = audioContext();
   if (!ctx || !master) return;
-  const buffer = buffers.get(entry.file);
+  const file = options.file ?? entry.file;
+  const buffer = buffers.get(file);
   if (!buffer) {
     // Not loaded yet: load it for next time; this play stays silent.
-    void load(entry.file);
+    void load(file);
     return;
   }
   if (ctx.state !== "running") void ctx.resume().catch(() => undefined);
@@ -176,6 +185,29 @@ function playSound(name: SfxCue, options: CueOptions): void {
   } catch {
     // Decorative: a failed play is silence.
   }
+}
+
+/** Play a file at full level as soon as it is ready, for a sound the person is choosing.
+ *  A newer preview stops this one, or keeps it from starting if it was still loading. */
+export function previewSfx(file: string): void {
+  const mine: NonNullable<typeof preview> = {};
+  const before = preview;
+  preview = mine;
+  try { before?.source?.stop(); } catch { /* It had already ended. */ }
+  const ctx = audioContext();
+  // Inside the tap, while the browser still allows it.
+  if (ctx && ctx.state !== "running") void ctx.resume().catch(() => undefined);
+  void load(file).then(buffer => {
+    if (!buffer || !ctx || !master || preview !== mine || document.hidden) return;
+    try {
+      mine.source = ctx.createBufferSource();
+      mine.source.buffer = buffer;
+      mine.source.connect(master);
+      mine.source.start();
+    } catch {
+      // The choice is still saved; a failed play is silence.
+    }
+  });
 }
 
 /** Play a cue: its sound (when sound is on) and its haptics, in sync. */
@@ -209,6 +241,7 @@ export function resetSfxForTests(): void {
   buffers.clear();
   loading.clear();
   lastPlayed.clear();
+  preview = null;
   context = null;
   master = null;
 }

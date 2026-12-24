@@ -1,4 +1,5 @@
 import type { Equipment, WeightUnit, Enrollment, WorkoutSession, PersonalRecord } from "../train/types";
+import type { RestToneId } from "../train/restTones";
 export type * from "../train/types";
 
 export type FeedbackKind =
@@ -52,6 +53,8 @@ export interface CoachSettings {
   /** Exercises the person never wants suggested. */
   excludedExercises: string[];
   restTimerSound: boolean;
+  /** Which sound ends a rest. Absent is the classic bell. */
+  restTimerTone?: RestToneId;
   /** Absent until enabled. Train remembers the source, never the readings. */
   heartRate?: { source: "health" | "watch" | "strap"; strapId?: string };
   /** The person has seen the Bluetooth introduction. Never store scan results or names. */

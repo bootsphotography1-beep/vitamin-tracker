@@ -266,7 +266,7 @@ describe("the alert at the end of a rest", () => {
   it("reads every field the bridge sends", () => {
     const bridge = notifications.slice(notifications.indexOf("@objc func setRestEnd"), notifications.indexOf("static let categoryIdentifier"));
     const fields = Object.keys(restAlert(undefined, true));
-    expect(fields.sort()).toEqual(["body", "endAt", "sound", "template", "title"]);
+    expect(fields.sort()).toEqual(["body", "endAt", "sound", "template", "title", "tone"]);
     for (const field of fields) expect(bridge, field).toMatch(new RegExp(`call\\.get\\w+\\("${field}"\\)`));
   });
 

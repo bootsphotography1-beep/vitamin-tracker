@@ -45,6 +45,15 @@
 		AC0000040000000000000004 /* MikeWorkoutAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000050000000000000005 /* MikeWorkoutAttributes.swift */; };
 		AC0000060000000000000006 /* MikeWorkoutLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000070000000000000007 /* MikeWorkoutLiveActivity.swift */; };
 		AC0000080000000000000008 /* rest-chime.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC0000090000000000000009 /* rest-chime.wav */; };
+		AC0010000000000000000010 /* rest-soft-chime.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC0011000000000000000011 /* rest-soft-chime.wav */; };
+		AC0012000000000000000012 /* rest-double-tap.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC0013000000000000000013 /* rest-double-tap.wav */; };
+		AC0014000000000000000014 /* rest-crisp-ping.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC0015000000000000000015 /* rest-crisp-ping.wav */; };
+		AC0016000000000000000016 /* rest-warm-gong.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC0017000000000000000017 /* rest-warm-gong.wav */; };
+		AC0018000000000000000018 /* rest-bright-marimba.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC0019000000000000000019 /* rest-bright-marimba.wav */; };
+		AC001A00000000000000001A /* rest-airy-ding.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC001B00000000000000001B /* rest-airy-ding.wav */; };
+		AC001C00000000000000001C /* rest-digital-beep.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC001D00000000000000001D /* rest-digital-beep.wav */; };
+		AC001E00000000000000001E /* rest-glass-tone.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC001F00000000000000001F /* rest-glass-tone.wav */; };
+		AC0020000000000000000020 /* rest-deep-pulse.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC0021000000000000000021 /* rest-deep-pulse.wav */; };
 		AA0000200000000000000020 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA0000210000000000000021 /* Assets.xcassets */; };
 		B1A2C3D4E5F6071829304A5C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F6071829304A5B /* PrivacyInfo.xcprivacy */; };
 		B1A2C3D4E5F6071829304A5E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1A2C3D4E5F6071829304A5D /* PrivacyInfo.xcprivacy */; };
@@ -141,6 +150,15 @@
 		AC0000050000000000000005 /* MikeWorkoutAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWorkoutAttributes.swift; sourceTree = "<group>"; };
 		AC0000070000000000000007 /* MikeWorkoutLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWorkoutLiveActivity.swift; sourceTree = "<group>"; };
 		AC0000090000000000000009 /* rest-chime.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = "rest-chime.wav"; path = "Sounds/rest-chime.wav"; sourceTree = "<group>"; };
+		AC0011000000000000000011 /* rest-soft-chime.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = "rest-soft-chime.wav"; path = "Sounds/rest-soft-chime.wav"; sourceTree = "<group>"; };
+		AC0013000000000000000013 /* rest-double-tap.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = "rest-double-tap.wav"; path = "Sounds/rest-double-tap.wav"; sourceTree = "<group>"; };
+		AC0015000000000000000015 /* rest-crisp-ping.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = "rest-crisp-ping.wav"; path = "Sounds/rest-crisp-ping.wav"; sourceTree = "<group>"; };
+		AC0017000000000000000017 /* rest-warm-gong.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = "rest-warm-gong.wav"; path = "Sounds/rest-warm-gong.wav"; sourceTree = "<group>"; };
+		AC0019000000000000000019 /* rest-bright-marimba.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = "rest-bright-marimba.wav"; path = "Sounds/rest-bright-marimba.wav"; sourceTree = "<group>"; };
+		AC001B00000000000000001B /* rest-airy-ding.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = "rest-airy-ding.wav"; path = "Sounds/rest-airy-ding.wav"; sourceTree = "<group>"; };
+		AC001D00000000000000001D /* rest-digital-beep.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = "rest-digital-beep.wav"; path = "Sounds/rest-digital-beep.wav"; sourceTree = "<group>"; };
+		AC001F00000000000000001F /* rest-glass-tone.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = "rest-glass-tone.wav"; path = "Sounds/rest-glass-tone.wav"; sourceTree = "<group>"; };
+		AC0021000000000000000021 /* rest-deep-pulse.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = "rest-deep-pulse.wav"; path = "Sounds/rest-deep-pulse.wav"; sourceTree = "<group>"; };
 		AA0000210000000000000021 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B1A2C3D4E5F6071829304A5B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		B1A2C3D4E5F6071829304A5D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -215,6 +233,15 @@
 				9B6D4E2F5A7C8D9E3F4A5B6D /* MikeNotificationsPlugin.swift */,
 				AC0000020000000000000002 /* MikeWorkoutPlugin.swift */,
 				AC0000090000000000000009 /* rest-chime.wav */,
+				AC0011000000000000000011 /* rest-soft-chime.wav */,
+				AC0013000000000000000013 /* rest-double-tap.wav */,
+				AC0015000000000000000015 /* rest-crisp-ping.wav */,
+				AC0017000000000000000017 /* rest-warm-gong.wav */,
+				AC0019000000000000000019 /* rest-bright-marimba.wav */,
+				AC001B00000000000000001B /* rest-airy-ding.wav */,
+				AC001D00000000000000001D /* rest-digital-beep.wav */,
+				AC001F00000000000000001F /* rest-glass-tone.wav */,
+				AC0021000000000000000021 /* rest-deep-pulse.wav */,
 				9A5C3E1D4F6B7C8D2E3F4A5C /* MikeFoundationModelsPlugin.swift */,
 				7E1A0B2C3D4E5F60718293A5 /* MikeTier0Plugin.swift */,
 				C4D8E2F1A3B507192837465B /* MikeAuthPlugin.swift */,
@@ -412,6 +439,15 @@
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
 				B1A2C3D4E5F6071829304A5C /* PrivacyInfo.xcprivacy in Resources */,
 				AC0000080000000000000008 /* rest-chime.wav in Resources */,
+				AC0010000000000000000010 /* rest-soft-chime.wav in Resources */,
+				AC0012000000000000000012 /* rest-double-tap.wav in Resources */,
+				AC0014000000000000000014 /* rest-crisp-ping.wav in Resources */,
+				AC0016000000000000000016 /* rest-warm-gong.wav in Resources */,
+				AC0018000000000000000018 /* rest-bright-marimba.wav in Resources */,
+				AC001A00000000000000001A /* rest-airy-ding.wav in Resources */,
+				AC001C00000000000000001C /* rest-digital-beep.wav in Resources */,
+				AC001E00000000000000001E /* rest-glass-tone.wav in Resources */,
+				AC0020000000000000000020 /* rest-deep-pulse.wav in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

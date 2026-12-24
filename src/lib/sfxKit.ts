@@ -110,7 +110,8 @@ export const SFX_KIT: Record<SfxCue, SfxKitEntry> = {
   },
   // Rest timer (Train): soft ticks at 3-2-1, then the ding. rest-chime.mp3 is an
   // original single bell ding synthesized for Mike (see public/sfx/CREDITS.md). The
-  // iOS app plays the same recording natively (App/Sounds/rest-chime.wav).
+  // iOS app plays the same recording natively (App/Sounds/rest-chime.wav). The person can
+  // pick another file for it: src/lib/train/restTones.ts.
   restTick: { file: "tick.mp3", gain: 0.45, rate: 1.12, haptics: [{ at: 10, kind: "selection" }], minGapMs: 600 },
   restBell: { file: "rest-chime.mp3", gain: 1, haptics: [{ at: 5, kind: "success" }], minGapMs: 1500 },
 };

@@ -87,8 +87,8 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     suspendedDraft: suspended && !!data.draft,
     restSound: data.settings.restTimerSound,
   });
-  const restSound = data.settings.restTimerSound;
-  const alert = JSON.stringify(restAlert(data.draft?.timer, restSound));
+  const { restTimerSound: restSound, restTimerTone: restTone } = data.settings;
+  const alert = JSON.stringify(restAlert(data.draft?.timer, restSound, restTone));
   useEffect(() => {
     const next: RestAlert = JSON.parse(alert);
     void setRestEnd(next);
@@ -97,7 +97,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     void askForRestAlerts().then(allowed => { if (allowed && current) void setRestEnd(next); });
     return () => { current = false; };
   }, [alert]);
-  useRestCues(draft?.timer, restSound);
+  useRestCues(draft?.timer, restSound, restTone);
   // The Live Activity hears about a change only when something it shows changed.
   const activity = useMemo(() => data.draft ? JSON.stringify(workoutActivity(data.draft)) : "", [data.draft, t]);
   useEffect(() => { void syncWorkoutActivity(activity ? JSON.parse(activity) : null); }, [activity]);

@@ -100,6 +100,20 @@ button.tr-ex-footer:active { scale: .975; }
 .tr-tset-switchrow[aria-checked="true"] .tr-tset-switch { background: var(--tr-green); }
 .tr-tset-thumb { display: block; width: 27px; height: 27px; border-radius: 50%; background: #ffffff; box-shadow: 0 1px 4px rgba(0,0,0,.22); transition: transform 220ms cubic-bezier(.23,1,.32,1); will-change: transform; }
 .tr-tset-switchrow[aria-checked="true"] .tr-tset-thumb { transform: translateX(20px); }
+/* Rest timer sound: the row and its list open and close on the S-curve, and the tick moves to the new choice. */
+.tr-tones .mike-inline-reveal { transition: grid-template-rows 320ms cubic-bezier(0.65, 0, 0.35, 1), opacity 320ms cubic-bezier(0.65, 0, 0.35, 1), transform 320ms cubic-bezier(0.65, 0, 0.35, 1); }
+.tr-tones .tr-tone-value { flex: none; color: var(--tr-muted); font-weight: 500; animation: tr-tone-in 280ms cubic-bezier(0.65, 0, 0.35, 1); }
+.tr-tone-toggle > svg { transition: transform 320ms cubic-bezier(0.65, 0, 0.35, 1); }
+.tr-tone-toggle[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.tr-tone { min-height: 48px; transition: scale 280ms cubic-bezier(0.65, 0, 0.35, 1); }
+.tr-tone:active { scale: .98; }
+.tr-tone > svg { color: var(--tr-green); opacity: 0; transform: scale(.6); transition: opacity 280ms cubic-bezier(0.65, 0, 0.35, 1), transform 280ms cubic-bezier(0.65, 0, 0.35, 1); }
+.tr-tone[aria-checked="true"] > svg { opacity: 1; transform: none; }
+@keyframes tr-tone-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .tr-tones .mike-inline-reveal, .tr-tone, .tr-tone > svg, .tr-tone-toggle > svg { transition: opacity 100ms linear; }
+  .tr-tones .tr-tone-value { animation: none; }
+}
 .tr-tset-rule { height: 1px; background: var(--tr-line); margin: 10px 0; }
 .tr-tset-msg { margin-top: 8px; font-size: 13px; }
 .tr-tset-inc { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; font-size: 15px; font-weight: 550; }

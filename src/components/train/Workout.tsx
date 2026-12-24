@@ -327,10 +327,10 @@ export function Workout({ draft: d }: { draft: Draft }) {
     const refresh = () => tick(Date.now());
     return setVisibleInterval(refresh, timer ? 200 : 500, { hiddenMs: 1000 });
   }, [timer]);
-  const restSound = data.settings.restTimerSound;
+  const { restTimerSound: restSound, restTimerTone: restTone } = data.settings;
   useEffect(() => {
-    if (open) preloadRestSounds(restSound);
-  }, [open, restSound]);
+    if (open) preloadRestSounds(restSound, restTone);
+  }, [open, restSound, restTone]);
   useEffect(() => {
     if (timer && !left) {
       if (Math.abs(Date.now() - timer.endAt) < 1500) setRestEndedFor(timer.id);
@@ -585,7 +585,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
       setRestEndedFor(timer.id);
       // Shortening to zero removes the timer before the cue hook can see
       // zero. A naturally expired rest is already handled by that hook.
-      if (timer.endAt > at) playRestCue("bell", restSound);
+      if (timer.endAt > at) playRestCue("bell", restSound, restTone);
     } else haptic("light");
     save(draft => draft.timer?.id === timer.id ? { ...draft, timer: adjustRest(draft.timer, delta, at) } : draft);
     tick(at);
