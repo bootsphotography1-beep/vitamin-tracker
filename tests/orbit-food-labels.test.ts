@@ -7,7 +7,7 @@
  *     unchanged.
  */
 import { describe, expect, it } from "vitest";
-import { shortSource, unitName } from "../src/components/orbit/foodLabels";
+import { servingText, shortSource, unitName } from "../src/components/orbit/foodLabels";
 import { GRAMS_UNIT_VALUE } from "../src/lib/portionUnits";
 import type { Food } from "../src/data/foodTypes";
 
@@ -30,6 +30,26 @@ describe("shortSource (rule H)", () => {
     expect(shortSource(food({ id: "branded-1", name: "Granola bars", dataset: "branded", brand: "Acme Farms" }))).toBe("Acme Farms");
     expect(shortSource(food({ id: "usda-1", name: "Rolled oats, dry" }))).toBe("Generic");
     expect(shortSource(food({ id: "usda-2", name: "Kale, raw", dataset: "foundation" }))).toBe("Generic");
+  });
+});
+
+describe("servingText", () => {
+  it.each([
+    ["2 tortillas (40 g)", 40, "2 tortillas", "40 g"],
+    ["3 TORTILLAS (57 g)", 57, "3 tortillas", "57 g"],
+    ["1 Tortilla(31g)", 31, "1 Tortilla", "31 g"],
+    ["1 ONZ (28 g)", 28, "1 oz", "28 g"],
+    ["1/2 cup (40g) (40 g)", 40, "1/2 cup", "40 g"],
+    ["40 g", 40, "1 serving", "40 g"],
+    ["Serving (40 g)", 40, "1 serving", "40 g"],
+    ["1 serving (240 ml)", 240, "1 serving", "240 mL"],
+    ["330 ml", 330, "1 serving", "330 mL"],
+    ["1 medium", 118, "1 medium", "118 g"],
+    ["container (5.3 oz)", 150, "container (5.3 oz)", "150 g"],
+    ["1 tsp (2.5 g)", 2.5, "1 tsp", "2.5 g"],
+    ["30 g (2 tbsp)", 30, "30 g (2 tbsp)", ""],
+  ])("%s (%d g) reads %s, %s", (label, grams, name, weight) => {
+    expect(servingText({ label, grams })).toEqual({ name, weight });
   });
 });
 

@@ -5,6 +5,7 @@ import { isLabelRegion } from "./labelRegion";
 import type { ExclusionTag, Food, FoodDataset, NutrientRecord, Serving } from "../data/foodTypes";
 import { MAX_KCAL_PER_100G_ONLINE, energyProblem } from "./nutritionPlausibility";
 import { parseMeasureFromText, resolveOnlineServing } from "./servingParsing";
+import { isPackageServing } from "./startingAmount";
 import { NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import { inferFoodExclusionTags } from "./allergens";
 import { loadedCatalogFoods } from "../data/catalogAccess";
@@ -1133,7 +1134,7 @@ export function mapMobileProduct(item: OffItem, scan: ProductBarcode): Food | nu
     ...(isLabelRegion(item.labelRegion) ? { labelRegion: item.labelRegion } : {}),
     ...(item.supplement ? { supplement: true } : {}), ...(item.dose ? { dose: item.dose } : {}),
     ingredients: item.ingredients, tags: inferTags(name, item.ingredients), per100g,
-    servings: item.dose ? [] : [...(serving && serving.grams !== 100 ? [serving] : []), { label: "100 g", grams: 100 }],
+    servings: item.dose ? [] : [...(serving && isPackageServing(serving) ? [serving] : []), { label: "100 g", grams: 100 }],
   };
 }
 

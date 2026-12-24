@@ -178,6 +178,12 @@
         "components/charts/trendChartModel.ts:37"
       ]
     },
+    "1 serving": {
+      "part": "core",
+      "refs": [
+        "components/orbit/foodLabels.ts:35"
+      ]
+    },
     "1 week": {
       "part": "core",
       "refs": [
@@ -992,7 +998,7 @@
       "part": "core",
       "refs": [
         "components/SearchScreen.tsx:918",
-        "components/orbit/OrbitDetail.tsx:305"
+        "components/orbit/OrbitDetail.tsx:311"
       ]
     },
     "Add to {meal} · {kcal} kcal": {
@@ -1527,7 +1533,7 @@
       "refs": [
         "components/CustomFoodScreen.tsx:418",
         "components/GramsAmountInput.tsx:38",
-        "components/orbit/OrbitDetail.tsx:328"
+        "components/orbit/OrbitDetail.tsx:334"
       ],
       "more": 1
     },
@@ -2291,7 +2297,7 @@
       "part": "core",
       "refs": [
         "components/PortionScreen.tsx:724",
-        "components/orbit/OrbitDetail.tsx:314",
+        "components/orbit/OrbitDetail.tsx:320",
         "components/supplements/LogSupplementSheet.tsx:522"
       ]
     },
@@ -3394,7 +3400,7 @@
       "refs": [
         "components/PortionScreen.tsx:823",
         "components/firstmeal/BuildingYourDay.tsx:89",
-        "components/orbit/OrbitDetail.tsx:388"
+        "components/orbit/OrbitDetail.tsx:394"
       ]
     },
     "Calories are shown per serving.": {
@@ -4944,7 +4950,7 @@
       "part": "core",
       "refs": [
         "components/PortionScreen.tsx:795",
-        "components/orbit/OrbitDetail.tsx:324"
+        "components/orbit/OrbitDetail.tsx:330"
       ]
     },
     "Contains {list}": {
@@ -5253,7 +5259,7 @@
       "part": "core",
       "refs": [
         "components/PortionScreen.tsx:786",
-        "components/orbit/OrbitDetail.tsx:457"
+        "components/orbit/OrbitDetail.tsx:463"
       ]
     },
     "Cossack squat": {
@@ -5797,7 +5803,7 @@
     "Cups": {
       "part": "core",
       "refs": [
-        "components/orbit/foodLabels.ts:24"
+        "components/orbit/foodLabels.ts:25"
       ]
     },
     "Cups & spoons": {
@@ -6186,7 +6192,7 @@
     "Daily targets with this food": {
       "part": "core",
       "refs": [
-        "components/orbit/OrbitDetail.tsx:424"
+        "components/orbit/OrbitDetail.tsx:430"
       ]
     },
     "Daily targets: protein {protein} g, carbs {carbs} g, fat {fat} g": {
@@ -6257,7 +6263,7 @@
       "part": "core",
       "refs": [
         "components/WeightLogPicker.tsx:213",
-        "components/orbit/OrbitDetail.tsx:373",
+        "components/orbit/OrbitDetail.tsx:379",
         "components/v7/WhenControl.tsx:236"
       ],
       "more": 1
@@ -6463,7 +6469,7 @@
       "refs": [
         "components/PortionScreen.tsx:809",
         "components/PortionScreen.tsx:973",
-        "components/orbit/OrbitDetail.tsx:462"
+        "components/orbit/OrbitDetail.tsx:468"
       ]
     },
     "Delete plan": {
@@ -6521,7 +6527,7 @@
       "refs": [
         "components/PortionScreen.tsx:811",
         "components/PortionScreen.tsx:975",
-        "components/orbit/OrbitDetail.tsx:463"
+        "components/orbit/OrbitDetail.tsx:469"
       ]
     },
     "Deleting your account": {
@@ -7461,7 +7467,7 @@
       "refs": [
         "components/AddFoodSheet.tsx:779",
         "components/PortionScreen.tsx:729",
-        "components/orbit/OrbitDetail.tsx:312"
+        "components/orbit/OrbitDetail.tsx:318"
       ]
     },
     "Edit ingredients and portions": {
@@ -8643,7 +8649,7 @@
     "Fluid ounces": {
       "part": "core",
       "refs": [
-        "components/orbit/foodLabels.ts:21"
+        "components/orbit/foodLabels.ts:22"
       ]
     },
     "Fluoridated drinking water, tea, and foods prepared with fluoridated water.": {
@@ -8744,7 +8750,7 @@
       "refs": [
         "components/PackageScan.tsx:701",
         "components/PortionScreen.tsx:729",
-        "components/orbit/OrbitDetail.tsx:312"
+        "components/orbit/OrbitDetail.tsx:318"
       ]
     },
     "Food diary": {
@@ -8960,7 +8966,7 @@
       "refs": [
         "components/PortionScreen.tsx:708",
         "components/PortionScreen.tsx:738",
-        "components/orbit/OrbitDetail.tsx:389"
+        "components/orbit/OrbitDetail.tsx:395"
       ]
     },
     "Forearms": {
@@ -9256,7 +9262,7 @@
       "refs": [
         "components/PortionScreen.tsx:952",
         "components/PortionScreen.tsx:954",
-        "components/orbit/OrbitDetail.tsx:446"
+        "components/orbit/OrbitDetail.tsx:452"
       ]
     },
     "Functional strength": {
@@ -9357,7 +9363,7 @@
     "Generic": {
       "part": "core",
       "refs": [
-        "components/orbit/foodLabels.ts:13"
+        "components/orbit/foodLabels.ts:14"
       ]
     },
     "Gentle pace": {
@@ -9606,7 +9612,7 @@
     "Grams": {
       "part": "core",
       "refs": [
-        "components/orbit/foodLabels.ts:17"
+        "components/orbit/foodLabels.ts:18"
       ]
     },
     "Grams come from your calorie goal: 4 kcal per gram of protein and carbs, 9 per gram of fat.": {
@@ -14408,7 +14414,7 @@
     "Milliliters": {
       "part": "core",
       "refs": [
-        "components/orbit/foodLabels.ts:20"
+        "components/orbit/foodLabels.ts:21"
       ]
     },
     "Mineral": {
@@ -14861,7 +14867,7 @@
       "refs": [
         "components/DateNav.tsx:106",
         "components/GlucoseCharts.tsx:559",
-        "components/orbit/OrbitDetail.tsx:377"
+        "components/orbit/OrbitDetail.tsx:383"
       ],
       "more": 1
     },
@@ -15921,7 +15927,7 @@
     "Now, {time}": {
       "part": "core",
       "refs": [
-        "components/orbit/OrbitDetail.tsx:362"
+        "components/orbit/OrbitDetail.tsx:368"
       ]
     },
     "Nudge settings": {
@@ -16668,7 +16674,7 @@
     "Ounces": {
       "part": "core",
       "refs": [
-        "components/orbit/foodLabels.ts:18"
+        "components/orbit/foodLabels.ts:19"
       ]
     },
     "Over the last 7 days, none of your tracked vitamins and minerals ran low.": {
@@ -17466,7 +17472,7 @@
     "Pounds": {
       "part": "core",
       "refs": [
-        "components/orbit/foodLabels.ts:19",
+        "components/orbit/foodLabels.ts:20",
         "components/train/UnitSwitch.tsx:32"
       ]
     },
@@ -17880,7 +17886,7 @@
       "refs": [
         "components/DateNav.tsx:95",
         "components/GlucoseCharts.tsx:552",
-        "components/orbit/OrbitDetail.tsx:375"
+        "components/orbit/OrbitDetail.tsx:381"
       ],
       "more": 1
     },
@@ -19989,7 +19995,7 @@
       "refs": [
         "components/CustomMealSheet.tsx:877",
         "components/PortionScreen.tsx:590",
-        "components/orbit/OrbitDetail.tsx:305"
+        "components/orbit/OrbitDetail.tsx:311"
       ],
       "more": 2
     },
@@ -20619,7 +20625,7 @@
       "part": "core",
       "refs": [
         "components/CustomFoodScreen.tsx:418",
-        "components/orbit/OrbitDetail.tsx:355"
+        "components/orbit/OrbitDetail.tsx:361"
       ]
     },
     "Serving unit": {
@@ -23729,7 +23735,7 @@
     "Tablespoons": {
       "part": "core",
       "refs": [
-        "components/orbit/foodLabels.ts:23"
+        "components/orbit/foodLabels.ts:24"
       ]
     },
     "Take a deep breath into your belly, brace your core tightly, and keep your chest tall.": {
@@ -23952,7 +23958,7 @@
     "Teaspoons": {
       "part": "core",
       "refs": [
-        "components/orbit/foodLabels.ts:22"
+        "components/orbit/foodLabels.ts:23"
       ]
     },
     "Technically it is a cold soup if you squint: a milk broth with crunchy croutons. For your log it just matters that the bowl and the milk both count. Tell me how big the bowl was and I will log it.": {
@@ -24885,7 +24891,7 @@
       "part": "core",
       "refs": [
         "components/WeightLogScreen.tsx:253",
-        "components/orbit/OrbitDetail.tsx:365",
+        "components/orbit/OrbitDetail.tsx:371",
         "components/sleep/SleepHero.tsx:171"
       ],
       "more": 1
@@ -24931,7 +24937,7 @@
     "Timestamp": {
       "part": "core",
       "refs": [
-        "components/orbit/OrbitDetail.tsx:359"
+        "components/orbit/OrbitDetail.tsx:365"
       ]
     },
     "To change access later, open the Health app, then Profile, Apps, Mike.": {
@@ -25049,7 +25055,7 @@
     "Today’s targets with this food": {
       "part": "core",
       "refs": [
-        "components/orbit/OrbitDetail.tsx:424"
+        "components/orbit/OrbitDetail.tsx:430"
       ]
     },
     "Too long to share.": {
@@ -26477,7 +26483,7 @@
       "part": "core",
       "refs": [
         "components/PortionScreen.tsx:881",
-        "components/orbit/OrbitDetail.tsx:358"
+        "components/orbit/OrbitDetail.tsx:364"
       ]
     },
     "Volume is weight × reps for one set or the total across your working sets for that exercise.": {
@@ -30662,13 +30668,13 @@
     "{eaten} kcal on {day}": {
       "part": "core",
       "refs": [
-        "components/orbit/OrbitDetail.tsx:276"
+        "components/orbit/OrbitDetail.tsx:280"
       ]
     },
     "{eaten} kcal today": {
       "part": "core",
       "refs": [
-        "components/orbit/OrbitDetail.tsx:276"
+        "components/orbit/OrbitDetail.tsx:280"
       ]
     },
     "{eaten} of {target} kcal eaten": {
@@ -30680,13 +30686,13 @@
     "{eaten} of {target} kcal on {day}": {
       "part": "core",
       "refs": [
-        "components/orbit/OrbitDetail.tsx:275"
+        "components/orbit/OrbitDetail.tsx:279"
       ]
     },
     "{eaten} of {target} kcal today": {
       "part": "core",
       "refs": [
-        "components/orbit/OrbitDetail.tsx:275"
+        "components/orbit/OrbitDetail.tsx:279"
       ]
     },
     "{elapsed}  ·  {done} of {total} sets": {
@@ -31875,7 +31881,7 @@
     "{nutrient}, {percent}% of the daily target": {
       "part": "core",
       "refs": [
-        "components/orbit/OrbitDetail.tsx:436"
+        "components/orbit/OrbitDetail.tsx:442"
       ]
     },
     "{n} reps": {

@@ -11,7 +11,7 @@ import { FAVOURITES_KEY } from "../src/lib/foodFavourites";
 
 /* The phone Add food sheet after the Orbit redesign: the filter dropdown is gone, replaced by the
  * All / Favorites / Custom segmented control (search-tabs). Rows sit in headed group cards and carry a
- * macro ring whose kcal is for the row's starting amount (last logged, custom serving, else 100 g / 100 mL).
+ * macro ring whose kcal is for the row's starting amount (last logged, else one package serving, else 100 g).
  * Replaces tests/search-filter-dropdown.test.tsx, which was entirely about the deleted dropdown. */
 
 let mounted: { root: Root; host: HTMLElement } | undefined;
@@ -218,19 +218,20 @@ describe("Orbit row kcal is for the row's starting amount", () => {
     expect(kcal(host, "cached")).toMatch(/^86\b/);
   });
 
-  it("never logged solid: 100 g, so kcal is the per-100 g energy", () => {
+  it("never logged solid: one package serving, 1 medium banana (118 g)", () => {
     seed();
     const host = render();
-    expect(kcal(host, BANANA)).toMatch(/^89\b/);
-    expect(sub(host, BANANA)).toMatch(/^100\s*g\b/);
+    // 89 kcal per 100 g x 118 g
+    expect(kcal(host, BANANA)).toMatch(/^105\b/);
+    expect(sub(host, BANANA)).toMatch(/^1 medium \(118 g\)/);
   });
 
-  it("never logged liquid: 100 mL weighed by the food's own cup (245 g per cup), so 42 x 103.56 / 100", () => {
+  it("never logged liquid: one cup (245 g)", () => {
     seed();
     const host = render();
-    expect(sub(host, MILK)).toMatch(/^100\s*mL\b/);
-    // The editor and diary round 43.4952 to 43.50 before formatting whole kcal.
-    expect(kcal(host, MILK)).toMatch(/^44\b/);
+    expect(sub(host, MILK)).toMatch(/Cup \(245 g\)/);
+    // 42 kcal per 100 g x 245 g = 102.9
+    expect(kcal(host, MILK)).toMatch(/^103\b/);
   });
 
   it("last logged as 5.5 oz: the ring is for 5.5 oz, not 100 g", () => {

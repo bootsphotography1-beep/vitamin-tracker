@@ -2,26 +2,24 @@
  * calories are the calories the detail opens with. Expectations below are written from the product rules,
  * not from what the code happens to return:
  *
- *  A. First time a food is logged: a solid opens at 100 g, a liquid at 100 mL (stored unit "ml", shown
- *     as "mL" by formatLoggedAmount).
- *  B. 100 mL weighs what the food's own cup/fl oz/tbsp serving says; with no volume serving it is
- *     exactly 1 g/mL (100 g).
+ *  A. First time a food is logged: one package serving (the label's, USDA's, or the one typed for a custom
+ *     food), kept under its stored label (Fin, 2026-12-23).
+ *  B. No package serving in the record: 100 g, solid or liquid. The "100 g" every record carries is not a
+ *     package serving; a real serving that happens to weigh 100 g is.
  *  C. A food logged before opens at the last logged amount AND unit: 5.5 oz stays 5.5 oz, 2 cups stays
  *     2 cups, a unit the food no longer lists stays with the grams that row had. The latest row by
  *     addedAt wins whatever the array order. A row with no amount/unit (old data) opens in grams. Rows
- *     of other foods and rows with 0 grams are ignored.
- *  D. The person's own custom food, never logged, opens at the serving they typed (customServingAmount +
- *     customServingUnitId, or 1 x its first serving); once logged, rule C wins.
+ *     of other foods and rows with 0 grams are ignored. Plain grams that weigh exactly one package serving
+ *     open as that serving: same nutrition, "1 serving" instead of "40 g".
+ *  D. The person's own custom food, never logged, opens at 1 x the serving they typed; once logged, rule C wins.
  *  E. isLiquidFood true/false lists.
  */
 import { describe, expect, it } from "vitest";
 import { FIRST_AMOUNT, isLiquidFood, startingAmountFor } from "../src/lib/startingAmount";
-import { formatLoggedAmount, unitSymbol } from "../src/lib/loggedAmount";
+import { mapFdcSearchItem, mapMobileProduct, mapOpenFoodFactsItem } from "../src/lib/onlineFoodSearch";
+import { canonicalizeProductBarcode } from "../backend/food-data/gtin";
 import { FOODS, FOOD_MAP } from "../src/data/foods";
 import type { Food } from "../src/data/foodTypes";
-
-const NBSP = " ";
-const plain = (text: string | null | undefined) => (text ?? "").split(NBSP).join(" ");
 
 function food(partial: Partial<Food> & Pick<Food, "id" | "name">): Food {
   return { source: "usda", per100g: { energy: 100 }, servings: [], ...partial } as Food;
@@ -45,59 +43,62 @@ const CHICKEN = food({
   servings: [{ label: "1 breast (120 g)", grams: 120 }],
 });
 
-describe("rule A: the first log opens at 100 g (solid) or 100 mL (liquid)", () => {
-  it("a solid opens at exactly 100 g", () => {
-    const start = startingAmountFor(CHICKEN, []);
-    expect(start).toEqual({ amount: FIRST_AMOUNT, unit: "g", grams: 100, from: "default" });
+const OFF_TORTILLAS = { code: "0099482406165", product_name: "Corn tortillas", nutriments: { "energy-kcal_100g": 211, proteins_100g: 5, fat_100g: 3, carbohydrates_100g: 44 } };
+const fdc = (extra: object) => mapFdcSearchItem({
+  fdcId: 9100, description: "CORN TORTILLAS", dataType: "Branded",
+  foodNutrients: [{ nutrientNumber: "208", unitName: "KCAL", value: 211 }], ...extra,
+})!;
+
+describe("rule A: the first log opens at one package serving", () => {
+  it.each([
+    ["solid", CHICKEN, "1 breast (120 g)", 120],
+    ["liquid", WHOLE_MILK, "1 cup", 244],
+  ] as const)("a %s with a serving", (_kind, item, unit, grams) => {
+    expect(startingAmountFor(item, [])).toEqual({ amount: 1, unit, grams, from: "package" });
   });
 
-  it("a liquid opens at 100 mL, stored as \"ml\" and shown as \"mL\"", () => {
-    const start = startingAmountFor(WHOLE_MILK, []);
-    expect(start.amount).toBe(FIRST_AMOUNT);
-    expect(start.unit).toBe("ml");
-    expect(start.from).toBe("default");
-    expect(unitSymbol(start.unit)).toBe("mL");
-    expect(plain(formatLoggedAmount({ amount: start.amount, unit: start.unit }))).toBe("100 mL");
+  it("Open Food Facts with serving_size, serving_quantity, or both", () => {
+    const both = mapOpenFoodFactsItem({ ...OFF_TORTILLAS, serving_size: "2 tortillas (40 g)", serving_quantity: 40, serving_quantity_unit: "g" })!;
+    expect(startingAmountFor(both, [])).toEqual({ amount: 1, unit: "2 tortillas (40 g)", grams: 40, from: "package" });
+    const sizeOnly = mapOpenFoodFactsItem({ ...OFF_TORTILLAS, serving_size: "40 g" })!;
+    expect(startingAmountFor(sizeOnly, [])).toEqual({ amount: 1, unit: "40 g", grams: 40, from: "package" });
+    const quantityOnly = mapOpenFoodFactsItem({ ...OFF_TORTILLAS, serving_quantity: 40, serving_quantity_unit: "g" })!;
+    expect(startingAmountFor(quantityOnly, [])).toEqual({ amount: 1, unit: "1 serving (40 g)", grams: 40, from: "package" });
+  });
+
+  it("USDA household serving, and a USDA portion when there is no household serving", () => {
+    expect(startingAmountFor(fdc({ servingSize: 40, servingSizeUnit: "g", householdServingFullText: "2 tortillas" }), []))
+      .toEqual({ amount: 1, unit: "2 tortillas (40 g)", grams: 40, from: "package" });
+    expect(startingAmountFor(fdc({ foodMeasures: [{ disseminationText: "1 medium", gramWeight: 24 }] }), []))
+      .toEqual({ amount: 1, unit: "1 medium (24 g)", grams: 24, from: "package" });
+  });
+
+  it("a barcode scan keeps its serving, even one that weighs exactly 100 g", () => {
+    const code = "0099482406165";
+    const scan = canonicalizeProductBarcode(code);
+    if (!scan.ok) throw new Error("bad fixture");
+    const scanned = (servingSize: number, servingText?: string) => mapMobileProduct({
+      dataset: "openfoodfacts", sourceLicense: "ODbL-1.0", gtinUpc: code, name: "Yogurt", per100g: { energy: 60, protein: 5 },
+      labelRegion: "US", servingSize, servingSizeUnit: "g", servingText,
+    } as never, scan)!;
+    expect(startingAmountFor(scanned(40, "2 tortillas (40 g)"), [])).toMatchObject({ amount: 1, unit: "2 tortillas (40 g)", grams: 40 });
+    expect(startingAmountFor(scanned(100, "1 pot (100 g)"), [])).toEqual({ amount: 1, unit: "1 pot (100 g)", grams: 100, from: "package" });
+    expect(scanned(100, "100 g").servings).toEqual([{ label: "100 g", grams: 100 }]);
   });
 });
 
-describe("rule B: what 100 mL weighs", () => {
-  it("weighs what the food's own cup says (whole milk, 1 cup = 244 g -> about 103.1 g)", () => {
-    const start = startingAmountFor(WHOLE_MILK, []);
-    expect(start.unit).toBe("ml");
-    // 1 US cup = 236.588 mL, so 100 mL = 100 x 244 / 236.588 g.
-    expect(start.grams).toBeCloseTo((100 * 244) / 236.588, 1);
+describe("rule B: no package serving opens at 100 g", () => {
+  const DEFAULT = { amount: FIRST_AMOUNT, unit: "g", grams: 100, from: "default" };
+  it("Open Food Facts and USDA records without a serving", () => {
+    // The real "Heb yellow corn tortillas" record (0041220892051) has no serving fields at all.
+    expect(startingAmountFor(mapOpenFoodFactsItem({ ...OFF_TORTILLAS, code: "0041220892051" })!, [])).toEqual(DEFAULT);
+    expect(startingAmountFor(fdc({}), [])).toEqual(DEFAULT);
   });
 
-  it("weighs what the food's own fl oz serving says", () => {
-    const coffee = food({
-      id: "usda-coffee-floz",
-      name: "Coffee, brewed",
-      servings: [{ label: "8 fl oz (240 g)", grams: 240 }],
-    });
-    const start = startingAmountFor(coffee, []);
-    expect(start.unit).toBe("ml");
-    expect(start.grams).toBeCloseTo((100 * 240) / (8 * 29.5735), 1);
-  });
-
-  it("weighs what the food's own tbsp serving says", () => {
-    const oil = food({
-      id: "usda-olive-oil",
-      name: "Oil, olive, salad or cooking",
-      servings: [{ label: "1 tbsp (13.5 g)", grams: 13.5 }],
-    });
-    const start = startingAmountFor(oil, []);
-    expect(start.unit).toBe("ml");
-    expect(start.grams).toBeCloseTo((100 * 13.5) / 14.7868, 1);
-  });
-
-  it("is exactly 1 g/mL (100 g) when the food has no volume serving", () => {
-    const water = food({
-      id: "usda-water",
-      name: "Water, tap",
-      servings: [{ label: "100 g", grams: 100 }],
-    });
-    expect(startingAmountFor(water, [])).toEqual({ amount: 100, unit: "ml", grams: 100, from: "default" });
+  it("a food with no servings, only \"100 g\", or a drink without one", () => {
+    expect(startingAmountFor(food({ id: "bare", name: "Chicken" }), [])).toEqual(DEFAULT);
+    expect(startingAmountFor(food({ id: "usda-water", name: "Water, tap", servings: [{ label: "100 g", grams: 100 }] }), [])).toEqual(DEFAULT);
+    expect(startingAmountFor(food({ id: "ml", name: "Water", servings: [{ label: "100 ml (100 g)", grams: 100 }] }), [])).toEqual(DEFAULT);
   });
 });
 
@@ -146,6 +147,14 @@ describe("rule C: a food logged before opens at the last logged amount and unit"
     }
   });
 
+  it("plain grams that weigh one package serving open as that serving; any other weight stays in grams", () => {
+    const serving = { amount: 1, unit: "1 breast (120 g)", grams: 120, from: "package" };
+    expect(startingAmountFor(CHICKEN, [{ foodId: CHICKEN.id, grams: 120, amount: 120, unit: "g", addedAt: 1 }])).toEqual(serving);
+    expect(startingAmountFor(CHICKEN, [{ foodId: CHICKEN.id, grams: 120, addedAt: 1 }])).toEqual(serving);
+    expect(startingAmountFor(CHICKEN, [{ foodId: CHICKEN.id, grams: 121, amount: 121, unit: "g", addedAt: 1 }]))
+      .toEqual({ amount: 121, unit: "g", grams: 121, from: "logged" });
+  });
+
   it("a row with no amount or unit (old data) opens in grams", () => {
     const start = startingAmountFor(CHICKEN, [{ foodId: CHICKEN.id, grams: 156, addedAt: 10 }]);
     expect(start).toEqual({ amount: 156, unit: "g", grams: 156, from: "logged" });
@@ -156,7 +165,7 @@ describe("rule C: a food logged before opens at the last logged amount and unit"
       { foodId: "usda-someone-elses-food", grams: 500, amount: 5, unit: "oz", addedAt: 999 },
       { foodId: CHICKEN.id, grams: 0, amount: 3, unit: "cup", addedAt: 500 },
     ];
-    expect(startingAmountFor(CHICKEN, ignored)).toEqual({ amount: 100, unit: "g", grams: 100, from: "default" });
+    expect(startingAmountFor(CHICKEN, ignored)).toEqual({ amount: 1, unit: "1 breast (120 g)", grams: 120, from: "package" });
     // An older valid row still wins over the ignored newer rows.
     const valid = { foodId: CHICKEN.id, grams: 155.92, amount: 5.5, unit: "oz", addedAt: 100 };
     const start = startingAmountFor(CHICKEN, [...ignored, valid]);
@@ -167,7 +176,7 @@ describe("rule C: a food logged before opens at the last logged amount and unit"
 });
 
 describe("rule D: the person's own custom food opens at the serving they typed", () => {
-  it("never logged: the typed serving amount and unit", () => {
+  it("never logged: 1 x the serving typed in tablespoons", () => {
     const custom = food({
       id: "custom-granola",
       name: "My granola",
@@ -177,10 +186,10 @@ describe("rule D: the person's own custom food opens at the serving they typed",
       customServingUnitId: "tbsp",
       servings: [{ label: "2 tbsp (30 g)", grams: 30 }],
     });
-    expect(startingAmountFor(custom, [])).toEqual({ amount: 2, unit: "tbsp", grams: 30, from: "custom" });
+    expect(startingAmountFor(custom, [])).toEqual({ amount: 1, unit: "2 tbsp (30 g)", grams: 30, from: "package" });
   });
 
-  it("never logged and no typed unit: 1 x its first serving", () => {
+  it("never logged, a serving in its own words: 1 x its first serving", () => {
     const custom = food({
       id: "custom-smoothie",
       name: "My smoothie",
@@ -188,7 +197,7 @@ describe("rule D: the person's own custom food opens at the serving they typed",
       custom: true,
       servings: [{ label: "1 medium (118 g)", grams: 118 }],
     });
-    expect(startingAmountFor(custom, [])).toEqual({ amount: 1, unit: "1 medium (118 g)", grams: 118, from: "custom" });
+    expect(startingAmountFor(custom, [])).toEqual({ amount: 1, unit: "1 medium (118 g)", grams: 118, from: "package" });
   });
 
   it("once logged, the last logged amount wins over the custom serving", () => {
@@ -260,23 +269,15 @@ describe("rule E: isLiquidFood", () => {
 });
 
 describe("catalogue sanity (bundled foods, kept under 3 s)", () => {
-  it("every bundled food opens at a finite positive 100 g / 100 mL, and the catalog milk weighs its own cup", () => {
+  it("every bundled food opens at one of its own servings, or at 100 g", () => {
     const started = performance.now();
     for (const f of FOODS) {
       const start = startingAmountFor(f, []);
-      expect(start.from).toBe("default");
-      expect(start.amount).toBe(100);
-      expect(start.unit === "g" || start.unit === "ml").toBe(true);
-      expect(Number.isFinite(start.grams)).toBe(true);
+      if (start.from === "default") expect(start).toEqual({ amount: 100, unit: "g", grams: 100, from: "default" });
+      else expect(f.servings, f.name).toContainEqual({ label: start.unit, grams: start.grams });
       expect(start.grams).toBeGreaterThan(0);
     }
-    // Milk, low-fat 1% lists Cup (245 g): 100 mL must weigh its own cup, not water.
-    const milk = FOOD_MAP["usda-170872"];
-    expect(milk).toBeTruthy();
-    expect(isLiquidFood(milk!)).toBe(true);
-    const start = startingAmountFor(milk!, []);
-    expect(start.unit).toBe("ml");
-    expect(start.grams).toBeCloseTo((100 * 245) / 236.588, 1);
+    expect(startingAmountFor(FOOD_MAP["usda-170872"]!, [])).toEqual({ amount: 1, unit: "Cup (245 g)", grams: 245, from: "package" });
     expect(performance.now() - started).toBeLessThan(3000);
   });
 });

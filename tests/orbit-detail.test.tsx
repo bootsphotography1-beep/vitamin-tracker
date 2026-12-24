@@ -9,6 +9,9 @@ import {
 } from "../src/state/AppStateContext";
 import { AddFoodSheet } from "../src/components/AddFoodSheet";
 import { FOOD_MAP } from "../src/data/foods";
+import type { Food } from "../src/data/foodTypes";
+import { rememberBarcodeFood } from "../src/lib/barcodeLookup";
+import { foodFromGateway } from "../src/lib/gatewayFoods";
 import { defaultState, STORAGE_KEY, type DiaryEntry, type PersistedState } from "../src/lib/storage";
 import { todayKey } from "../src/lib/dates";
 import { whenLabel } from "../src/lib/logWhen";
@@ -24,6 +27,11 @@ const OZ = 28.3495;
 const OATS = FOOD_MAP["usda-173904"]!; // Rolled oats, dry — solid, servings "Serving (40 g)" and "100 g"
 const MILK = FOOD_MAP["usda-170872"]!; // Milk, low-fat 1% — liquid
 const PER100_ENERGY = OATS.per100g.energy!;
+
+/** A product whose record has no serving, like the H-E-B tortillas Fin found: only the "100 g" every food carries. */
+const NO_SERVING = foodFromGateway({ source: "openfoodfacts", id: "off-0041220892051", barcode: "0041220892051", description: "Heb yellow corn tortillas",
+  per100g: { kcal: 200, protein_g: 5, carbs_g: 40, fat_g: 3 } } as never, "Heb yellow corn tortillas");
+const TORTILLAS: Food = { ...NO_SERVING, id: "off-0099482406165", name: "Corn tortillas", servings: [{ label: "2 tortillas (40 g)", grams: 40 }, { label: "100 g", grams: 100 }] };
 
 type Probe = { state: AppState | null };
 
@@ -41,6 +49,8 @@ function Harness({ target, probe }: { target: PortionTarget; probe: Probe }) {
 
 function mount(target: PortionTarget, seed?: Partial<PersistedState>) {
   window.localStorage.clear();
+  rememberBarcodeFood(NO_SERVING);
+  rememberBarcodeFood(TORTILLAS);
   if (seed) window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...defaultState(), ...seed }));
   const probe: Probe = { state: null };
   const container = document.createElement("div");
@@ -130,22 +140,48 @@ function track<T extends { unmount: () => void }>(m: T): T {
 }
 
 describe("orbit detail: starting amount", () => {
-  it("a new solid food, never logged: 100 g, 'Grams', the per-100 g kcal, 'Add to {meal}'", () => {
-    const m = track(mount({ foodId: OATS.id, meal: "breakfast" }));
+  it("a new food with a package serving: 1 of it, its clean label and weight, and it saves under the stored label", () => {
+    const m = track(mount({ foodId: TORTILLAS.id, meal: "breakfast" }));
+    expect(m.input().value).toBe("1");
+    expect(m.unitSymbol()).toBe("");
+    expect(m.unitRow().textContent).toContain("2 tortillas · 40 g");
+    expect(m.kcal()).toBe("80 kcal");
+    const option = m.options(m.unitRow()).find((o) => o.getAttribute("aria-checked") === "true")!;
+    expect([...option.querySelectorAll("span")].map((s) => s.textContent)).toEqual(["2 tortillas", "40 g"]);
+    m.save();
+    expect(m.persisted().diary[0]).toMatchObject({ amount: 1, unit: "2 tortillas (40 g)", grams: 40 });
+  });
+
+  it("40 g handed over by another screen, or logged as grams before, opens as the 40 g package serving", () => {
+    const preset = track(mount({ foodId: TORTILLAS.id, meal: "breakfast", presetGrams: 40 }));
+    expect(preset.input().value).toBe("1");
+    expect(preset.unitRow().textContent).toContain("2 tortillas · 40 g");
+    preset.unmount();
+    const other = track(mount({ foodId: TORTILLAS.id, meal: "breakfast", presetGrams: 55 }));
+    expect(other.input().value).toBe("55");
+    expect(other.unitSymbol()).toBe("g");
+    other.unmount();
+    const before = oatsEntry({ foodId: TORTILLAS.id, grams: 40, amount: 40, unit: "g" });
+    const again = track(mount({ foodId: TORTILLAS.id, meal: "breakfast" }, { diary: [before] }));
+    expect(again.input().value).toBe("1");
+    expect(again.unitRow().textContent).toContain("2 tortillas · 40 g");
+  });
+
+  it("a new food without a serving: 100 g, 'Grams', the per-100 g kcal, 'Add to {meal}'", () => {
+    const m = track(mount({ foodId: NO_SERVING.id, meal: "breakfast" }));
     expect(m.input().value).toBe("100");
     expect(m.unitSymbol()).toBe("g");
     expect(m.unitRow().textContent).toContain("Serving size");
     expect(m.unitRow().textContent).toContain("Grams");
-    expect(m.kcal()).toBe(`${Math.round(PER100_ENERGY)} kcal`);
+    expect(m.kcal()).toBe("200 kcal");
     expect(m.commit().textContent?.trim()).toBe("Add to Breakfast");
   });
 
-  it("a new liquid, never logged: 100 mL, 'Milliliters'", () => {
+  it("a new liquid with a serving: 1 cup", () => {
     const m = track(mount({ foodId: MILK.id, meal: "breakfast" }));
-    expect(m.input().value).toBe("100");
-    expect(m.unitSymbol()).toBe("mL");
-    expect(m.unitRow().textContent).toContain("Milliliters");
-    expect(m.kcal()).toBe("44 kcal");
+    expect(m.input().value).toBe("1");
+    expect(m.unitRow().textContent).toContain("Cup · 245 g");
+    expect(m.kcal()).toBe("103 kcal");
   });
 
   it("a food logged before opens at the last logged amount and unit, never reset to 100 g, and saves them", () => {
@@ -169,7 +205,7 @@ describe("orbit detail: editing a logged entry", () => {
     const entry = oatsEntry();
     const m = track(mount({ foodId: OATS.id, meal: "breakfast", entryId: entry.id }, { diary: [entry] }));
     expect(m.input().value).toBe("2");
-    expect(m.unitRow().textContent).toContain("Serving (40 g)");
+    expect(m.unitRow().textContent).toContain("1 serving · 40 g");
     expect(m.whenRow().textContent).toContain(whenLabel(entry.date, timestampToTimeInput(entry.addedAt)));
     expect(m.mealRow().textContent).toContain("Lunch");
     expect(m.commit().textContent?.trim()).toBe("Save changes");
@@ -185,6 +221,17 @@ describe("orbit detail: editing a logged entry", () => {
       meal: "lunch",
       addedAt: entry.addedAt,
     });
+  });
+
+  it("an entry logged as 40 g keeps 40 g on reopen, with the package serving there to pick", () => {
+    const entry = oatsEntry({ foodId: TORTILLAS.id, grams: 40, amount: 40, unit: "g" });
+    const m = track(mount({ foodId: TORTILLAS.id, meal: "lunch", entryId: entry.id, presetGrams: 40 }, { diary: [entry] }));
+    expect(m.input().value).toBe("40");
+    expect(m.unitSymbol()).toBe("g");
+    expect(m.unitRow().textContent).toContain("Grams");
+    expect(m.options(m.unitRow()).map((o) => o.querySelector("span")!.textContent)).toContain("2 tortillas");
+    m.save();
+    expect(m.persisted().diary[0]).toMatchObject({ id: entry.id, amount: 40, unit: "g", grams: 40 });
   });
 
   it("editing the amount, serving size and meal updates the same row (same id), row count unchanged", () => {
@@ -231,13 +278,24 @@ describe("orbit detail: the inline serving-size picker", () => {
     expect(options.length).toBeGreaterThan(1);
     const checked = options.filter((o) => o.getAttribute("aria-checked") === "true");
     expect(checked).toHaveLength(1);
-    expect(checked[0].querySelector("span")?.textContent?.trim()).toBe("Grams");
+    expect(checked[0].querySelector("span")?.textContent?.trim()).toBe("1 serving");
     act(() => { row.click(); });
     expect(row.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("an untouched package serving switched to grams shows its weight, any other unit 1 of it, and back is 1 again", () => {
+    const m = track(mount({ foodId: TORTILLAS.id, meal: "breakfast" }));
+    m.pickOption(m.unitRow(), "Grams");
+    expect(m.input().value).toBe("40");
+    m.pickOption(m.unitRow(), "Ounces");
+    expect(m.input().value).toBe("1");
+    m.pickOption(m.unitRow(), "2 tortillas");
+    expect(m.input().value).toBe("1");
+    expect(m.kcal()).toBe("80 kcal");
+  });
+
   it("an untouched default switched to another unit becomes 1 of it (100 for g)", () => {
-    const m = track(mount({ foodId: OATS.id, meal: "breakfast" }));
+    const m = track(mount({ foodId: NO_SERVING.id, meal: "breakfast" }));
     m.pickOption(m.unitRow(), "Ounces");
     expect(m.input().value).toBe("1");
     expect(m.unitSymbol()).toBe("oz");
@@ -246,14 +304,12 @@ describe("orbit detail: the inline serving-size picker", () => {
     expect(m.unitSymbol()).toBe("g");
   });
 
-  it("an untouched liquid default switched to another unit becomes 1 of it (100 for mL)", () => {
+  it("an untouched liquid serving switched to mL shows its volume", () => {
     const m = track(mount({ foodId: MILK.id, meal: "breakfast" }));
-    expect(m.input().value).toBe("100");
-    expect(m.unitSymbol()).toBe("mL");
     m.pickOption(m.unitRow(), "Cups");
     expect(m.input().value).toBe("1");
     m.pickOption(m.unitRow(), "Milliliters");
-    expect(m.input().value).toBe("100");
+    expect(m.input().value).toBe("236.6");
     expect(m.unitSymbol()).toBe("mL");
   });
 
@@ -268,7 +324,7 @@ describe("orbit detail: the inline serving-size picker", () => {
 
   it("a typed amount converts so the grams stay the same (within rounding)", () => {
     const m = track(mount({ foodId: OATS.id, meal: "breakfast" }));
-    m.type("200");
+    m.type("5"); // 5 servings = 200 g
     m.pickOption(m.unitRow(), "Ounces");
     expect(m.unitSymbol()).toBe("oz");
     expect(Number(m.input().value) * OZ).toBeCloseTo(200, 0);
@@ -278,8 +334,8 @@ describe("orbit detail: the inline serving-size picker", () => {
 describe("orbit detail: typing an amount", () => {
   it("updates portion-summary-kcal; an empty or 0 amount disables the add button and shows no NaN", () => {
     const m = track(mount({ foodId: OATS.id, meal: "breakfast" }));
-    expect(m.kcal()).toBe(`${Math.round(PER100_ENERGY)} kcal`);
-    m.type("200");
+    expect(m.kcal()).toBe(`${Math.round(PER100_ENERGY * 0.4)} kcal`);
+    m.type("5");
     expect(m.kcal()).toBe(`${Math.round(PER100_ENERGY * 2)} kcal`);
     expect(m.commit().disabled).toBe(false);
     m.type("");
@@ -311,7 +367,7 @@ describe("orbit detail: neutral rows and the macros", () => {
       expect(el).not.toBeNull();
       expect(el.textContent).toContain(label);
       expect(el.textContent).toContain("g");
-      expect(el.querySelector(".sr-only")?.textContent).toBe(figure(per100));
+      expect(el.querySelector(".sr-only")?.textContent).toBe(figure(per100 * 0.4)); // 1 serving = 40 g
     }
   });
 });

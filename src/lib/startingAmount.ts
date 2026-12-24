@@ -1,23 +1,23 @@
 import type { Food, Serving } from "../data/foodTypes";
 import { iconForFood, type FoodIconId } from "./foodIconMap";
-import { gramsForLoggedAmount, gramsPerUnitOf, isLoggedAmount, loggedAmountOf, type LoggedAmount } from "./loggedAmount";
-import { CUSTOM_FOOD_UNITS } from "./portionUnits";
+import { GRAMS_UNIT, gramsForLoggedAmount, gramsPerUnitOf, isLoggedAmount, loggedAmountOf, UNIVERSAL_SHORT_LABELS, type LoggedAmount } from "./loggedAmount";
+import { findUniversalUnit } from "./portionUnits";
 
 /**
- * The amount a food opens at (Fin, 2026-12-22). One rule for the search rows and the food detail, so the calories on a
+ * The amount a food opens at (Fin, 2026-12-22 and 2026-12-23). One rule for the search rows and the food detail, so the calories on a
  * row are always the calories the detail opens with:
  *
- *  1. Logged before: the last logged amount in the unit it was logged in. Never reset, never converted.
- *  2. The person's own custom food: the serving they typed for it.
- *  3. First time: 100 g for a solid, 100 mL for a liquid. The millilitre weight comes from the food's own cup, spoon or
- *     mL serving; without one it is 1 g/mL (portionUnits.ts).
+ *  1. Logged before: the last logged amount in the unit it was logged in. The one exception is a log in plain grams that
+ *     weighs exactly one package serving: it opens as that serving, with the same nutrition.
+ *  2. First time: one package serving (the label's, USDA's, or the one typed for a custom food).
+ *  3. No package serving: 100 g.
  */
 export interface StartingAmount extends LoggedAmount {
   grams: number;
-  from: "logged" | "custom" | "default";
+  from: "logged" | "package" | "default";
 }
 
-/** The amount a food starts at the first time it is logged, in g or mL. */
+/** The amount a food without a package serving starts at, in grams. */
 export const FIRST_AMOUNT = 100;
 
 type LoggedRow = { foodId: string; grams: number; amount?: number; unit?: string; addedAt: number };
@@ -71,21 +71,45 @@ export function servingsWithLoggedUnit(servings: readonly Serving[], row: Omit<L
   return [...servings, { label: row.unit, grams: gramsPerUnitOf(row) }];
 }
 
+const BARE_WEIGHT = /^\d+(?:[.,]\d+)?\s*(?:g|gr|gms?|grams?|ml|millilit(?:er|re)s?)\.?$/i;
+const WEIGHT_NOTE = /\s*\(\s*\d+(?:[.,]\d+)?\s*(g|gr|gms?|grams?|ml|millilit(?:er|re)s?)\.?\s*\)/gi;
+
+/** A serving label without its weight: "2 tortillas (40 g)" is "2 tortillas", and "40 g" on its own is "". `volume` says
+ *  the weight was written in millilitres. */
+export function servingLabelParts(label: string): { name: string; volume: boolean } {
+  const notes = [...label.matchAll(WEIGHT_NOTE)].map((match) => match[1]!);
+  const name = label.replace(WEIGHT_NOTE, "").replace(/\s+/g, " ").trim();
+  const bare = !name || BARE_WEIGHT.test(name);
+  const units = notes.length > 0 ? notes : bare ? [name.replace(/[\d.,\s]/g, "")] : [];
+  return { name: bare ? "" : name, volume: units.length > 0 && units.every((unit) => /^m/i.test(unit)) };
+}
+
+/** A serving that belongs to this food, not the "100 g" every record carries or a unit the picker always lists. */
+export function isPackageServing(serving: Serving): boolean {
+  if (!(serving.grams > 0) || serving.label === GRAMS_UNIT || findUniversalUnit(serving.label) || UNIVERSAL_SHORT_LABELS.includes(serving.label)) return false;
+  return serving.grams !== 100 || servingLabelParts(serving.label).name !== "";
+}
+
+/** One package serving of this food, or null when its record has none. */
+function packageAmountFor(food: Pick<Food, "servings">): StartingAmount | null {
+  const serving = food.servings.find(isPackageServing);
+  return serving ? { amount: 1, unit: serving.label, grams: serving.grams, from: "package" } : null;
+}
+
+/** Plain grams that weigh exactly one package serving, as that serving; null for any other weight. */
+export function gramsAsPackageServing(food: Pick<Food, "servings">, grams: number): StartingAmount | null {
+  const serving = packageAmountFor(food);
+  return serving && Math.abs(serving.grams - grams) < 0.01 ? serving : null;
+}
+
 export function startingAmountFor(food: Food, diary: readonly LoggedRow[]): StartingAmount {
   const last = lastLoggedRow(food.id, diary);
   if (last) {
     const logged = loggedAmountOf(last);
+    const asServing = logged.unit === GRAMS_UNIT ? gramsAsPackageServing(food, last.grams) : null;
+    if (asServing) return asServing;
     const servings = servingsWithLoggedUnit(food.servings, last);
     return { ...logged, grams: gramsForLoggedAmount(logged, servings) ?? last.grams, from: "logged" };
   }
-  if (food.custom || food.customMeal) {
-    const unit = CUSTOM_FOOD_UNITS.find((u) => u.id === food.customServingUnitId);
-    const serving = food.servings[0];
-    if (unit && food.customServingAmount) {
-      return { amount: food.customServingAmount, unit: unit.shortLabel, grams: serving?.grams ?? food.customServingAmount * unit.gramsPerUnit, from: "custom" };
-    }
-    if (serving) return { amount: 1, unit: serving.label, grams: serving.grams, from: "custom" };
-  }
-  const first: LoggedAmount = { amount: FIRST_AMOUNT, unit: isLiquidFood(food) ? "ml" : "g" };
-  return { ...first, grams: gramsForLoggedAmount(first, food.servings) ?? FIRST_AMOUNT, from: "default" };
+  return packageAmountFor(food) ?? { amount: FIRST_AMOUNT, unit: GRAMS_UNIT, grams: FIRST_AMOUNT, from: "default" };
 }

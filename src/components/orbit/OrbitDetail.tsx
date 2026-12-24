@@ -21,7 +21,7 @@ import { computeTotals, scaleFood } from "../../lib/nutrition";
 import { MAX_PLAUSIBLE_GRAMS, MAX_TYPED_GRAMS } from "../../lib/portionLimits";
 import { findUniversalUnit, formatConvertedAmount, GRAMS_UNIT_VALUE, resolveServingUnit, universalUnitsForFood } from "../../lib/portionUnits";
 import { cue } from "../../lib/sfx";
-import { FIRST_AMOUNT, isLiquidFood, lastLoggedRow, servingsWithLoggedUnit, startingAmountFor } from "../../lib/startingAmount";
+import { FIRST_AMOUNT, gramsAsPackageServing, isLiquidFood, isPackageServing, lastLoggedRow, servingsWithLoggedUnit, startingAmountFor } from "../../lib/startingAmount";
 import type { DiaryEntry } from "../../lib/storage";
 import { microShares } from "../../lib/v7Micros";
 import { useRouteFooterTarget } from "../AppShell";
@@ -37,7 +37,7 @@ import { Icon } from "../ui/Icon";
 import { FoodTile } from "../v7/FoodTile";
 import { PortionMicros } from "../v7/PortionMicros";
 import { EasedNumber } from "./EasedNumber";
-import { shortSource, unitName } from "./foodLabels";
+import { servingText, shortSource, unitName } from "./foodLabels";
 import { macroArcs, OrbitRing, type OrbitArc } from "./OrbitRing";
 import "../../styles/orbit-detail.css";
 
@@ -125,7 +125,7 @@ function Detail({ target, food, entry, getFood }: {
   const [start] = useState(() => {
     if (entry) return { ...loggedAmountOf(entry), grams: entry.grams, from: "logged" as const, row: entry };
     if (target.presetAmount) return { ...target.presetAmount, grams: target.presetGrams ?? NaN, from: "preset" as const, row: undefined };
-    if (target.presetGrams) return { amount: target.presetGrams, unit: "g", grams: target.presetGrams, from: "preset" as const, row: undefined };
+    if (target.presetGrams) return { ...gramsAsPackageServing(food, target.presetGrams) ?? { amount: target.presetGrams, unit: "g", grams: target.presetGrams, from: "preset" as const }, row: undefined };
     return { ...startingAmountFor(food, state.diary), row: lastLoggedRow(food.id, state.diary) };
   });
   const servings = useMemo(() => servingsWithLoggedUnit(food.servings, start.row), [food, start]);
@@ -135,7 +135,7 @@ function Detail({ target, food, entry, getFood }: {
   const [amount, setAmount] = useState(startAmount);
   const [unit, setUnit] = useState(startUnit);
   /** The person typed an amount, or it was theirs already: changing the serving size then keeps the nutrition the same. */
-  const [ownAmount, setOwnAmount] = useState(start.from !== "default");
+  const [ownAmount, setOwnAmount] = useState(start.from !== "default" && start.from !== "package");
   const [meal, setMeal] = useState<MealId>(entry?.meal ?? resolveLogMeal(diaryMeals.config, target.meal));
   const [date, setDate] = useState(entry?.date ?? (state.quickLog.open ? state.quickLog.date : state.selectedDate));
   const startTime = entry ? timestampToTimeInput(entry.addedAt) : state.quickLog.open ? state.quickLog.time ?? "" : "";
@@ -192,7 +192,10 @@ function Detail({ target, food, entry, getFood }: {
     if (!weight) return;
     setUnit(next);
     const measured = next === GRAMS_UNIT_VALUE || next === "__unit:ml__";
-    if (!ownAmount || !Number.isFinite(grams) || grams <= 0) setAmount(measured ? String(FIRST_AMOUNT) : "1");
+    if (!ownAmount || !Number.isFinite(grams) || grams <= 0) {
+      // Untouched: one of the new unit. Grams and mL show what the package serving weighs, or 100 without one.
+      setAmount(!measured ? "1" : start.from === "package" ? String(Math.round((start.grams / weight) * 10) / 10) : String(FIRST_AMOUNT));
+    }
     else if (next === GRAMS_UNIT_VALUE) setAmount(String(Math.round(grams * 10) / 10));
     else setAmount(formatConvertedAmount(grams / weight, Boolean(findUniversalUnit(next))));
   };
@@ -209,8 +212,6 @@ function Detail({ target, food, entry, getFood }: {
 
   const units = useMemo(() => {
     const universal = new Map(universalUnitsForFood(servings).map((u) => [u.id as string, u]));
-    const plain = new Set([...universal.values()].map((u) => u.shortLabel).concat("g"));
-    const own = servings.filter((s) => s.grams > 0 && !findUniversalUnit(s.label) && !plain.has(s.label) && !/^100\s*(?:g|ml)$/i.test(s.label.trim()));
     const round = (n: number) => (n >= 10 ? Math.round(n) : Math.round(n * 10) / 10);
     const base = (id: string) => ({
       id,
@@ -219,7 +220,10 @@ function Detail({ target, food, entry, getFood }: {
         ? `${round(universal.get(id)!.ml!)} mL`
         : `${round(universal.get(id)!.grams)} g`,
     });
-    const household = own.map((s) => ({ id: s.label, label: s.label, detail: /\d\s*g\b/i.test(s.label) ? "" : `${round(s.grams)} g` }));
+    const household = servings.filter(isPackageServing).map((s) => {
+      const { name: label, weight: detail } = servingText(s);
+      return { id: s.label, label, detail };
+    });
     const weights = [GRAMS_UNIT_VALUE, "__unit:oz__", "__unit:lb__"];
     const volumes = ["__unit:cup__", "__unit:tbsp__", "__unit:tsp__", "__unit:fl_oz__", "__unit:ml__"];
     return liquid
@@ -278,6 +282,8 @@ function Detail({ target, food, entry, getFood }: {
   const hiddenMicros = error ? [] : microShares(food, grams).filter((row) => !targetRows.some((shown) => shown.id === row.id));
   const exclusions = matchingExclusionLabels(food, state.preferences.exclusions);
   const correctionBarcode = !entry && !food.custom ? food.gtinUpc : undefined;
+  const ownServing = servings.find((s) => s.label === unit && isPackageServing(s));
+  const unitValue = ownServing ? Object.values(servingText(ownServing)).filter(Boolean).join(" · ") : unitName(unit);
   const unitText = findUniversalUnit(unit) || unit === GRAMS_UNIT_VALUE ? unitSymbol(unitForPickerValue(unit)) : "";
   const estimated = !liquid && Boolean(resolveServingUnit(unit, servings)?.estimatedDensity);
 
@@ -352,7 +358,7 @@ function Detail({ target, food, entry, getFood }: {
           </span>
         </label>
         {error ? <p className="orbd-error" id={`${ids}-error`} role="alert">{error}</p> : null}
-        {row("serving", t("Serving size"), unitName(unit), "portion-unit-select", units.map((option) => (
+        {row("serving", t("Serving size"), unitValue, "portion-unit-select", units.map((option) => (
           <Choice key={option.id} label={option.label} detail={option.detail} checked={option.id === unit} onPick={() => changeUnit(option.id)} />
         )))}
         {estimated ? <p className="orbd-note" data-testid="portion-volume-estimate-note">{t("Volume estimate uses water weight (~1 g/ml) for this food — use g, oz, or a package serving for exact weight.")}</p> : null}
