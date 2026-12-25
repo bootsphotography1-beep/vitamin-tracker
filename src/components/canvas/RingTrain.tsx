@@ -17,6 +17,7 @@ import { Icon } from "../ui/Icon";
 import { whole, useNextWorkout } from "./data";
 import { Frame } from "./DateCapsule";
 import { Reveal } from "./kit";
+import { Bookmarked, useBookmark, wasAt } from "./left";
 import { Behind } from "./ring";
 
 /** Train in the Ring language, as it came out of the argument in docs/design/ring-train-2026-12-25.md. The bar on top moves by week and unfolds the month.
@@ -102,21 +103,22 @@ function Week({ week }: { week: string }) {
 
 function Start() {
   const w = useNextWorkout(), { show } = useTraining(), { push } = useTrainNav(), [open, setOpen] = useState(false);
-  const { running } = w, name = running ? running.name : w.name.replace("Full body ", "Day "), last = !running && w.lifts.some(l => l.last);
+  // The program everyone starts with was never picked by anyone: that is an empty workout, not "Day A". One picked in Plans keeps its day in view.
+  const { running } = w, blank = !running && w.plan.id === "full-body", name = running ? running.name : blank ? "Today’s workout" : w.name.replace("Full body ", "Day "), last = !running && w.lifts.some(l => l.last);
   const ways = [
-    ...(running ? [] : [["plus", "Empty workout", w.startEmpty] as const]),
+    ...(running || blank ? [] : [["plus", "Empty workout", w.startEmpty] as const]),
     ["edit", "Type a workout", () => { haptic("light"); show("workoutEntry"); }] as const,
     ["library", "Plans & programs", () => { haptic("selection"); push({ name: "plans" }); }] as const,
   ];
   return <section className="cv-card cvg-card cvg-start" data-testid="train-start-card" aria-label="Start a workout">
-    <header><h2>{name}</h2><span>{running ? `${draftSets(running)} of ${w.sets} sets` : `${w.plan.name} · ${w.minutes} min`}</span>
-      {w.lifts.length ? <button type="button" className="cvg-text cvg-fold" aria-expanded={open} aria-controls="cvg-lifts" onClick={() => { haptic("selection"); setOpen(!open); }}>{count(w.lifts.length, "exercise")}<Icon name="chevronDown" size={16}/></button> : null}</header>
-    <Reveal open={open} id="cvg-lifts"><div className="cvg-lifts" data-last={last || undefined}>
+    <header><h2>{name}</h2>{blank ? null : <span>{running ? `${draftSets(running)} of ${w.sets} sets` : `${w.plan.name} · ${w.minutes} min`}</span>}
+      {w.lifts.length && !blank ? <button type="button" className="cvg-text cvg-fold" aria-expanded={open} aria-controls="cvg-lifts" onClick={() => { haptic("selection"); setOpen(!open); }}>{count(w.lifts.length, "exercise")}<Icon name="chevronDown" size={16}/></button> : null}</header>
+    {blank ? <p className="cvg-blank">Starts blank. Add exercises as you go.</p> : <Reveal open={open} id="cvg-lifts"><div className="cvg-lifts" data-last={last || undefined}>
       <p aria-hidden="true"><span>Exercise</span><span>{running ? "Done" : "Sets × reps"}</span>{last ? <span>Last</span> : null}</p>
       {w.lifts.map(l => <button key={l.id} type="button" onClick={() => { haptic("selection"); push({ name: "exercise", id: l.exerciseId }); }}>
         <span>{l.name}</span> <span>{running ? <><b>{l.done}</b> of {l.sets}</> : `${l.sets} × ${l.reps}`}</span>{last ? <span>{l.last ? <LastTime text={l.last}/> : "–"}</span> : null}</button>)}
-    </div></Reveal>
-    <button type="button" className="cv-cta cvg-go" onClick={w.start}><span><Icon name="train"/>{running ? "Resume workout" : `Start ${name}`}</span></button>
+    </div></Reveal>}
+    <button type="button" className="cv-cta cvg-go" onClick={blank ? w.startEmpty : w.start}><span><Icon name="train"/>{running ? "Resume workout" : "Start workout"}</span></button>
     <div className="cvg-ways">{ways.map(([icon, label, go]) => <button key={label} type="button" onClick={go}><Icon name={icon} size={20}/><span>{label}</span></button>)}</div>
   </section>;
 }
@@ -132,17 +134,18 @@ function Past({ week }: { week: string }) {
   const month = all.filter(s => s.date.startsWith(today.slice(0, 7))).length;
   return <section className="cv-card cvg-card cvg-body" data-testid="train-body-card" aria-label="Muscles and past workouts">
     <div className="cvg-muscles"><header><h2>Muscles</h2><span>{weekRange(week)}</span><Icon name="chevronRight" size={16}/></header>
-      <WeekMuscles key={week} sessions={sessions} onOpen={() => { haptic("selection"); push({ name: "muscles" }); }}/></div>
+      <WeekMuscles key={week} sessions={sessions} onOpen={() => { haptic("selection"); push({ name: "muscles", week }); }}/></div>
     <button type="button" className="cvg-line cvg-past" data-testid="train-history-card" onClick={() => { haptic("selection"); push({ name: "history" }); }}>
       <span>All workouts<small>{last ? `Last: ${sessionName(last, data.plans)}, ${short(last.date)}` : "Finish a workout to see it here"}</small></span><b>{month} <small>in {formatDate(day(today), { month: "short" })}</small></b><Icon name="chevronRight" size={16}/></button>
   </section>;
 }
 
 function Screen({ first }: { first: "week" | "start" }) {
-  const { today } = useTraining(), preview = useContext(RoutePreviewContext), now = weekStart(today), [picked, setWeek] = useState<string | null>(null), week = picked ?? now;
+  const { today } = useTraining(), preview = useContext(RoutePreviewContext), now = weekStart(today), [picked, setWeek] = useState<string | null>(() => wasAt("train")?.week ?? null), week = picked ?? now;
+  const nav = useBookmark("train", useMemo(() => ({ week: picked }), [picked]), !preview);
   const card = <Week week={week}/>;
-  return <>{preview ? null : <Bar week={week} onWeek={start => setWeek(start === now ? null : start)}/>}
-    <div className="cv cvg-trends cvg-train" data-testid="canvas-train">{first === "week" ? card : null}<Start/>{first === "start" ? card : null}<Past week={week}/></div></>;
+  return <Bookmarked value={nav}>{preview ? null : <Bar week={week} onWeek={start => setWeek(start === now ? null : start)}/>}
+    <div className="cv cvg-trends cvg-train" data-testid="canvas-train">{first === "week" ? card : null}<Start/>{first === "start" ? card : null}<Past week={week}/></div></Bookmarked>;
 }
 export const RingTrain = () => <Screen first="week"/>;
 /** The other order the argument could not settle outright. */

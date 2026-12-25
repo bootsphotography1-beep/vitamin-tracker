@@ -22,11 +22,13 @@ tile is the shipped part itself.
 | Trends | Lifts, Consistency, Muscle focus, Log weight | what they open today | Yes, shipped parts |
 | Trends | Day bars | that day in the ring above | New; nothing to compare |
 | Train | Week card, or "Weekly stats" | Weekly stats, for the week in the bar | Yes |
-| Train | Muscles | Muscle map, for the week in the bar | Yes |
+| Train | Muscles | Muscle map, for the week in the bar | New page (see ring-muscles-and-workout-2026-12-25.md), same levels, sets and shares |
 | Train | All workouts, also in the month calendar | History | Yes |
 | Train | Start or Resume, Empty workout, Type a workout, Plans & programs, Coach, Train settings | what they open today | Yes |
 | Train | Workout bar, undo, import prompt | what they do today | Yes, shipped parts |
-| Train | An exercise under "5 exercises" | that exercise's page | New shortcut to a shipped page |
+| Train | An exercise under "6 exercises", once a program is picked | that exercise's page | New shortcut to a shipped page |
+
+**Changed later the same day:** the start card says "Start workout" and Muscles opens a new page. See [ring-muscles-and-workout-2026-12-25.md](ring-muscles-and-workout-2026-12-25.md).
 
 ## Train
 

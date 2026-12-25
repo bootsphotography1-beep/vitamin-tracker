@@ -81,6 +81,9 @@ export interface TrendsCanvas {
 /** The top of the page behind "Score & vitamins". */
 export interface MicrosTopCanvas { date: string; score: MicronutrientScore }
 
+/** The muscle map page. `week` is the Monday Train was on. */
+export interface MusclesCanvas { week?: string }
+
 export interface CanvasScreens {
   today: ComponentType<TodayCanvas>;
   todayTop: ComponentType<TodayTopCanvas>;
@@ -89,6 +92,7 @@ export interface CanvasScreens {
   trends: ComponentType<TrendsCanvas>;
   microsTop: ComponentType<MicrosTopCanvas>;
   train: ComponentType<object>;
+  muscles: ComponentType<MusclesCanvas>;
 }
 
 let screens: Partial<CanvasScreens> = {};

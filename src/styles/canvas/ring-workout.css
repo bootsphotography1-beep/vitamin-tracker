@@ -1,0 +1,18 @@
+/* The workout screen under Ring: the shipped logger with three fixes, all in here, so the app without the preview keeps its own. */
+
+/* The rest timer is the pill. What is left fills it from the left behind the time; there is no bar under the number. */
+:root[data-canvas^="ring"] .tr .tr-rest-chip:not(#_) { isolation: isolate; }
+:root[data-canvas^="ring"] .tr .tr-rest-chip:not(#_) i { inset: 0; height: auto; border-radius: 0; z-index: -1; background: color-mix(in srgb, var(--tr-ink) 14%, transparent); }
+:root[data-canvas^="ring"] .tr .tr-set[data-done="true"] .tr-rest-chip:not(#_):has(> i) { background: color-mix(in srgb, var(--tr-green) 70%, black); }
+:root[data-canvas^="ring"] .tr .tr-set[data-done="true"] .tr-rest-chip:not(#_) i { background: var(--tr-green); }
+
+/* A number that the next key replaces stands on a block of green, like selected text. The first key, or a second tap, takes it away. */
+:root[data-canvas^="ring"] .tr :is(.tr-set, .tr-load-field) input[data-keypad-fresh="true"]:not(:placeholder-shown):not(#_) { color: var(--tr-bg); caret-color: transparent; transition: none; }
+:root[data-canvas^="ring"] .tr :is(.tr-set label, .tr-load-field) input[data-keypad-fresh="true"]:not(:placeholder-shown):not(#_) { height: 28px; border-radius: 0; background: var(--tr-green); box-shadow: 2px 0 0 var(--tr-green); }
+/* A reps cell is wider than its number, so the block is drawn in the middle of it. */
+:root[data-canvas^="ring"] .tr .tr-set > input[data-keypad-fresh="true"]:not(:placeholder-shown):not(#_) { background-image: linear-gradient(var(--tr-green) 0 0); background-position: center; background-size: calc(var(--chars, 2) * 1ch + 5px) 28px; background-repeat: no-repeat; }
+:root[data-canvas^="ring"] .tr .tr-rest-input:not(#_)::selection { background: var(--tr-green); color: var(--tr-bg); }
+
+/* Not logged and not typed yet: the gray number stays the gray number. */
+:root[data-canvas^="ring"] .tr .tr-set input:placeholder-shown:not(#_), :root[data-canvas^="ring"] .tr .tr-load-field input:placeholder-shown:not(#_) { caret-color: transparent; }
+:root[data-canvas^="ring"] .tr .tr-set input:not(#_):focus::placeholder { opacity: 1; }

@@ -380,13 +380,13 @@
     "<b>{top}</b> took the most work in {name}.": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:188"
+        "components/train/MuscleMap.tsx:189"
       ]
     },
     "<b>{top}</b> took the most work, {count, plural, one {# workout} other {# workouts}}.": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:189"
+        "components/train/MuscleMap.tsx:190"
       ]
     },
     "<dataset>Open Exercises Dataset</dataset> by Laurent Wu, licensed under <license>CC BY 4.0</license>.": {
@@ -955,7 +955,7 @@
       "refs": [
         "components/train/EditSession.tsx:370",
         "components/train/Plans.tsx:623",
-        "components/train/Workout.tsx:768"
+        "components/train/Workout.tsx:769"
       ]
     },
     "Add sets & reps": {
@@ -4091,7 +4091,7 @@
     "Choose a quick swap for {exercise}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:835"
+        "components/train/Workout.tsx:836"
       ]
     },
     "Choose a time.": {
@@ -4753,7 +4753,7 @@
     "Complete set {index}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:753"
+        "components/train/Workout.tsx:754"
       ]
     },
     "Complete the working leg, then switch sides and repeat.": {
@@ -8533,8 +8533,8 @@
     "Finish a workout and the muscles it worked light up here.": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:185",
-        "components/train/MuscleMap.tsx:213"
+        "components/train/MuscleMap.tsx:186",
+        "components/train/MuscleMap.tsx:214"
       ]
     },
     "Finish a workout and your volume and lifts start here.": {
@@ -9214,8 +9214,8 @@
     "Front": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:252",
-        "components/train/MuscleMap.tsx:297",
+        "components/train/MuscleMap.tsx:253",
+        "components/train/MuscleMap.tsx:298",
         "components/train/Muscles.tsx:63"
       ]
     },
@@ -10523,7 +10523,7 @@
     "How to and history": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:790"
+        "components/train/Workout.tsx:791"
       ]
     },
     "How to connect": {
@@ -11686,8 +11686,8 @@
     "Legend": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:176",
-        "components/train/MuscleMap.tsx:318"
+        "components/train/MuscleMap.tsx:177",
+        "components/train/MuscleMap.tsx:319"
       ]
     },
     "Legs": {
@@ -14733,15 +14733,15 @@
     "Muscle map": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:144",
-        "components/train/MuscleMap.tsx:208",
-        "components/train/MuscleMap.tsx:225"
+        "components/train/MuscleMap.tsx:145",
+        "components/train/MuscleMap.tsx:209",
+        "components/train/MuscleMap.tsx:226"
       ]
     },
     "Muscle map view": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:147"
+        "components/train/MuscleMap.tsx:148"
       ]
     },
     "Muscles": {
@@ -15353,7 +15353,7 @@
     "No muscles worked": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:247"
+        "components/train/MuscleMap.tsx:248"
       ]
     },
     "No new records today": {
@@ -15582,7 +15582,7 @@
     "No workouts logged this month yet.": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:186"
+        "components/train/MuscleMap.tsx:187"
       ]
     },
     "No workouts logged this week yet": {
@@ -15594,7 +15594,7 @@
     "No workouts logged this week yet.": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:186"
+        "components/train/MuscleMap.tsx:187"
       ]
     },
     "No {word}": {
@@ -15875,7 +15875,7 @@
       "refs": [
         "components/train/Plans.tsx:548",
         "components/train/Plans.tsx:627",
-        "components/train/Workout.tsx:769"
+        "components/train/Workout.tsx:770"
       ],
       "more": 1
     },
@@ -19076,7 +19076,7 @@
       "part": "core",
       "refs": [
         "components/train/Plans.tsx:550",
-        "components/train/Workout.tsx:796"
+        "components/train/Workout.tsx:797"
       ]
     },
     "Remove first logged meal": {
@@ -19194,7 +19194,7 @@
       "part": "core",
       "refs": [
         "components/train/Workout.tsx:663",
-        "components/train/Workout.tsx:798",
+        "components/train/Workout.tsx:799",
         "components/train/WorkoutOrder.tsx:155"
       ]
     },
@@ -19348,7 +19348,7 @@
     "Rest after set {index}, {time}": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:749"
+        "components/train/Workout.tsx:750"
       ]
     },
     "Rest alerts are on.": {
@@ -20804,13 +20804,13 @@
     "Set logged · Check reps before finishing": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:758"
+        "components/train/Workout.tsx:759"
       ]
     },
     "Set logged · Check weight and reps before finishing": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:758"
+        "components/train/Workout.tsx:759"
       ]
     },
     "Set my targets": {
@@ -20974,7 +20974,7 @@
       "refs": [
         "components/train/SetType.tsx:52",
         "components/train/SetType.tsx:74",
-        "components/train/Workout.tsx:798"
+        "components/train/Workout.tsx:799"
       ]
     },
     "Set up": {
@@ -23565,7 +23565,7 @@
       "refs": [
         "components/train/Exercises.tsx:411",
         "components/train/Exercises.tsx:68",
-        "components/train/Workout.tsx:791"
+        "components/train/Workout.tsx:792"
       ],
       "more": 1
     },
@@ -24739,7 +24739,7 @@
     "This hurt": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:792"
+        "components/train/Workout.tsx:793"
       ]
     },
     "This idea has no time to snooze.": {
@@ -26847,7 +26847,7 @@
       "part": "core",
       "refs": [
         "components/train/MuscleFocus.tsx:136",
-        "components/train/MuscleMap.tsx:151",
+        "components/train/MuscleMap.tsx:152",
         "lib/glp1Copy.ts:96"
       ]
     },
@@ -27448,7 +27448,7 @@
       "refs": [
         "components/AgentWorkouts.tsx:43",
         "components/more/AppleHealthSettings.tsx:173",
-        "components/train/MuscleMap.tsx:154"
+        "components/train/MuscleMap.tsx:155"
       ],
       "more": 2
     },
@@ -29182,8 +29182,8 @@
     "muscle\u0004Back": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:252",
-        "components/train/MuscleMap.tsx:297",
+        "components/train/MuscleMap.tsx:253",
+        "components/train/MuscleMap.tsx:298",
         "components/train/Muscles.tsx:63"
       ],
       "more": 2,
@@ -29630,7 +29630,7 @@
     "this workout": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:188"
+        "components/train/MuscleMap.tsx:189"
       ]
     },
     "today": {

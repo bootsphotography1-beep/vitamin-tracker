@@ -23,12 +23,12 @@ const same = async (a: Page, b: Page, open: string) => {
 };
 const number = (text: string | null) => Number(text!.replace(/[^\d]/g, ""));
 
-test("weekly stats, muscles, history, plans and settings open the shipped pages", async ({ page, browser, baseURL }) => {
+test("weekly stats, history, plans and settings open the shipped pages", async ({ page, browser, baseURL }) => {
   test.slow();
   await openTrain(page);
   const shipped = await shippedTrain(browser, baseURL);
   for (const [here, there, open] of [
-    ["Weekly stats", /^Weekly stats/, ".tr-stats"], ["Muscle map", "Muscle map", ".tr-muscles-page"], [/^All workouts/, "Workout history", ".tr-history"],
+    ["Weekly stats", /^Weekly stats/, ".tr-stats"], [/^All workouts/, "Workout history", ".tr-history"],
     ["Plans & programs", "Plans & programs", ".tr-plans-page"], ["Train settings", "Train settings", ".tr-tset-page"],
   ] as const) {
     await page.getByRole("button", { name: here }).click();
@@ -43,7 +43,7 @@ test("weekly stats, muscles, history, plans and settings open the shipped pages"
   await shipped.context().close();
 });
 
-for (const [name, open] of [["Type a workout", ".tr-full"], ["Coach", ".tr-full"], ["Empty workout", ".tr-logger"], ["Start Day A", ".tr-logger"]] as const) test(`${name} opens the shipped screen`, async ({ page, browser, baseURL }) => {
+for (const [name, open] of [["Type a workout", ".tr-full"], ["Coach", ".tr-full"]] as const) test(`${name} opens the shipped screen`, async ({ page, browser, baseURL }) => {
   test.slow();
   await openTrain(page);
   const shipped = await shippedTrain(browser, baseURL);
@@ -74,7 +74,45 @@ test("the ring, the numbers and the muscles are one week, and the bar changes it
   expect(number(await page.locator(".tr-stats").getByText(/^[\d,]+ kg$/).first().textContent())).toBe(volume);
   await page.locator(".tr-stats button").first().click();
   // The workout to start is about today, whatever week is shown.
-  await expect(page.getByRole("button", { name: "Start Day A" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start workout" })).toBeVisible();
+});
+
+/** A program picked in Plans, instead of the one everyone starts with. */
+const pickPlan = async (page: Page, planId: string) => {
+  await page.evaluate(planId => { const key = "mike:coach:v1"; localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), planId, day: 0 })); }, planId);
+  await page.reload();
+  await openTab(page, "Train");
+};
+
+test("the button says Start workout, and starts the shipped empty one", async ({ page, browser, baseURL }) => {
+  test.slow();
+  const train = await openTrain(page), card = page.getByTestId("train-start-card");
+  await expect(card.getByRole("heading")).toHaveText("Today’s workout");
+  await expect(card).toContainText("Starts blank. Add exercises as you go.");
+  await expect(train).not.toContainText(/Day A|Full body|exercises?\b.*min/);
+  // The big button does it, so it is not offered twice.
+  await expect(card.getByRole("button")).toHaveText(["Start workout", "Type a workout", "Plans & programs"]);
+  const shipped = await shippedTrain(browser, baseURL);
+  await card.getByRole("button", { name: "Start workout", exact: true }).click();
+  await shipped.getByRole("button", { name: "Empty workout", exact: true }).click();
+  await same(page, shipped, ".tr-logger");
+  await shipped.context().close();
+});
+
+test("a program somebody picked keeps its day, under the same button", async ({ page, browser, baseURL }) => {
+  test.slow();
+  await openTrain(page);
+  await pickPlan(page, "upper-lower");
+  const shipped = await shippedTrain(browser, baseURL);
+  await pickPlan(shipped, "upper-lower");
+  const card = page.getByTestId("train-start-card");
+  await expect(card.getByRole("heading")).not.toHaveText("Today’s workout");
+  await expect(card.getByRole("button", { name: /^\d+ exercises$/ })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Empty workout" })).toBeVisible();
+  await card.getByRole("button", { name: "Start workout", exact: true }).click();
+  await shipped.locator(".tr-start").getByRole("button", { name: /^Start / }).click();
+  await same(page, shipped, ".tr-logger");
+  await shipped.context().close();
 });
 
 test("the month unfolds from the bar: a row picks its week, All workouts opens history", async ({ page }) => {
@@ -101,10 +139,12 @@ test("the month unfolds from the bar: a row picks its week, All workouts opens h
 
 test("the exercises unfold in columns and each opens its own page", async ({ page }) => {
   test.slow();
-  const train = await openTrain(page), fold = page.getByRole("button", { name: "5 exercises" }), rows = train.locator(".cvg-lifts > button");
+  const train = await openTrain(page), fold = page.locator(".cvg-fold"), rows = train.locator(".cvg-lifts > button");
+  await pickPlan(page, "upper-lower");
+  const many = Number((await fold.textContent())!.match(/\d+/)![0]);
   await expect(fold).toHaveAttribute("aria-expanded", "false");
   await expect(train.locator("#cvg-lifts")).toHaveAttribute("inert", "");
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < many; i++) {
     await fold.click();
     const name = (await rows.nth(i).locator("span").first().textContent())!;
     await rows.nth(i).click();
@@ -124,7 +164,7 @@ test("a workout already running: resume it, or throw it away and get it back", a
   await page.reload();
   await openTab(page, "Train");
   await page.getByRole("button", { name: "Discard workout" }).click();
-  await expect(train).toContainText("Start Day A");
+  await expect(train).toContainText("Start workout");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.locator(".tr-logger")).toContainText("Push day");
 });
@@ -137,7 +177,8 @@ test("brand new, small phones and large text", async ({ page }) => {
   await expect(train.locator(".cvg-seven circle[data-on]")).toHaveCount(0);
   await expect(train).toContainText("Finish a workout to see it here");
   await expect(page.getByText("Bring your past workouts")).toBeVisible();
-  await page.getByRole("button", { name: "5 exercises" }).click();
+  await pickPlan(page, "upper-lower");
+  await page.locator(".cvg-fold").click();
   // Nothing done yet, so no empty column for it.
   await expect(train.locator(".cvg-lifts > p span")).toHaveText(["Exercise", "Sets × reps"]);
   for (const [width, size] of [[390, "100%"], [375, "100%"], [320, "100%"], [320, "130%"]] as const) {

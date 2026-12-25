@@ -17,6 +17,7 @@ import type { MuscleGroup, WorkoutSession } from "../../lib/train/types";
 import { loadProfile } from "../../lib/nutrientReference";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { MuscleInspector } from "./MuscleInspector";
+import { CanvasSlot } from "../canvas/slot";
 import { PillTabs } from "./PillTabs";
 import { Icon } from "../ui/Icon";
 import { useTrainNav } from "./nav";
@@ -42,7 +43,7 @@ import "./muscle-map.css";
  * summary's map (WorkoutMuscleMap) stays a plain image. */
 
 const LEVELS: readonly MuscleLevel[] = [1, 2, 3, 4];
-const UNWORKED: MuscleMapData = { scope: "week", workouts: 0, muscles: {}, ranking: [] };
+export const UNWORKED: MuscleMapData = { scope: "week", workouts: 0, muscles: {}, ranking: [] };
 /** The whole stagger, top to bottom. */
 const SWEEP_MS = 300;
 
@@ -51,7 +52,7 @@ function dayLabel(day: string): string {
 }
 
 /** The figure for the local profile's sex. Read on device only; never sent to analytics. */
-function useFigureBody(): FigureBody {
+export function useFigureBody(): FigureBody {
   const [body] = useState<FigureBody>(() => {
     try {
       return figureBodyFor(loadProfile().profile.sex);
@@ -64,7 +65,7 @@ function useFigureBody(): FigureBody {
 
 /** The figures mount once the tab switch has settled (idle, or after 600 ms),
  *  so a few hundred SVG paths never land in the frames that move the dock. */
-function useIdleReady(): boolean {
+export function useIdleReady(): boolean {
   // Under a finger the tab bar is not what moves them in, and the page has to be whole.
   const [ready, setReady] = useState(useAlreadyShown());
   useEffect(() => {
@@ -218,13 +219,13 @@ export function WeekMuscles({ sessions, onOpen }: { sessions: readonly WorkoutSe
 export function MusclesPage() {
   const t = useT();
   const { data, today } = useTraining();
-  const { back } = useTrainNav();
+  const { back, route } = useTrainNav();
   return <div className="tr tr-page tr-history tr-muscles-page">
     <header className="tr-hist-head">
       <button type="button" className="tr-hist-back" onClick={() => back()}><Icon name="chevronLeft" size={20}/> {t("Train")}</button>
       <h1>{t("Muscle map")}</h1>
     </header>
-    <div className="tr-scroll"><MuscleMapCard sessions={data.sessions} today={today}/></div>
+    <div className="tr-scroll"><CanvasSlot screen="muscles" data={{ week: route.name === "muscles" ? route.week : undefined }}><MuscleMapCard sessions={data.sessions} today={today}/></CanvasSlot></div>
   </div>;
 }
 
