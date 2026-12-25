@@ -62,6 +62,9 @@ struct TrainingProvider: TimelineProvider {
     }
 }
 
+/// "1 set", and "sets" for every other amount: "0 sets", "1.5 sets".
+private func setWord(_ amount: String) -> String { amount == "1" ? "set" : "sets" }
+
 extension TrainingWidgetSnapshot {
     var workoutWord: String { lifts == 1 ? "workout" : "workouts" }
 
@@ -78,7 +81,7 @@ extension TrainingWidgetSnapshot {
     func spokenMuscles(_ count: Int) -> String {
         guard !muscles.isEmpty else { return "No muscles worked yet this week." }
         let levels = ["", "light", "moderate", "strong", "max"]
-        return "Muscles this week: " + muscles.prefix(count).map { "\($0.label) \($0.sets) sets, \(levels[$0.level])" }.joined(separator: "; ") + "."
+        return "Muscles this week: " + muscles.prefix(count).map { "\($0.label) \($0.sets) \(setWord($0.sets)), \(levels[$0.level])" }.joined(separator: "; ") + "."
     }
 }
 
@@ -89,7 +92,7 @@ extension TrainingWidgetSnapshot {
 private func weekNumbers(_ week: TrainingWidgetSnapshot, _ theme: RingTheme, words: Bool = true) -> [ColumnRow] {
     [
         ColumnRow(id: "volume", name: "Volume", amount: week.volume, detail: week.unit, spoken: "Volume \(week.volume) \(week.unit)"),
-        ColumnRow(id: "sets", name: "Sets", amount: week.sets, detail: words ? "done" : "", spoken: "\(week.sets) sets"),
+        ColumnRow(id: "sets", name: "Sets", amount: week.sets, detail: words ? "done" : "", spoken: "\(week.sets) \(setWord(week.sets))"),
         ColumnRow(id: "records", name: "Records", amount: week.records, detail: words ? "new" : "", amountColor: week.records == "0" ? nil : theme.done, spoken: week.spokenRecords),
     ]
 }
@@ -103,7 +106,7 @@ private struct WeekRing: View {
 
     var body: some View {
         WeekDial(
-            diameter: entry.snapshot == nil ? diameter + 12 : diameter, theme: theme,
+            diameter: diameter, theme: theme,
             days: entry.snapshot?.days ?? Array(repeating: false, count: 7), letters: entry.snapshot?.letters ?? [],
             today: entry.today, showsLetters: entry.snapshot != nil
         ) {
@@ -112,26 +115,28 @@ private struct WeekRing: View {
                     Text("\(week.lifts)").amount(28, theme.ink)
                     Text(week.workoutWord).word(12, theme.ink)
                 }
-                .privacySensitive()
             }
         }
+        .privacySensitive()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(entry.snapshot?.spokenWeek ?? "Open Mike to see your training week.")
+        .accessibilityLabel(entry.snapshot?.spokenWeek ?? openMike)
     }
 }
 
-/// What a widget says before Mike has been opened once.
+/// What every Training widget says before Mike has been opened once.
+private let openMike = "Open Mike once to see your week"
+
+/// A line of words that may take several rows.
 @available(iOS 17.0, *)
-private struct OpenMike: View {
+private struct Sentence: View {
     let line: String
     let theme: RingTheme
-    var size: CGFloat = 14
     var alignment: TextAlignment = .leading
 
     var body: some View {
         Text(line)
-            .font(.system(size: size, weight: .medium))
-            .tracking(-0.01 * size)
+            .font(.system(size: 13, weight: .medium))
+            .tracking(-0.13)
             .foregroundStyle(theme.quiet)
             .multilineTextAlignment(alignment)
             .lineLimit(4)
@@ -152,6 +157,7 @@ private struct MuscleFigures: View {
             figure(back: false, levels)
             figure(back: true, levels)
         }
+        .privacySensitive()
     }
 
     private func figure(back: Bool, _ levels: [String: Int]) -> some View {
@@ -167,7 +173,7 @@ private struct MuscleFigures: View {
     }
 }
 
-/// Muscles and their sets, most first. Where a language has long names, they get the room of the word "sets".
+/// Muscles and their sets, most first. Where a language has long names, they get the room of the word "sets", then some of the number's.
 @available(iOS 17.0, *)
 private struct MuscleColumns: View {
     let muscles: [TrainingWidgetSnapshot.Muscle]
@@ -176,13 +182,14 @@ private struct MuscleColumns: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            columns("sets")
-            columns("")
+            columns(unit: true)
+            columns(unit: false)
+            columns(unit: false, amountSize: 13)
         }
     }
 
-    private func columns(_ unit: String) -> some View {
-        NumberColumns(rows: muscles.map { ColumnRow(id: $0.id, name: $0.label, amount: $0.sets, detail: unit, spoken: "") }, theme: theme, rowHeight: rowHeight)
+    private func columns(unit: Bool, amountSize: CGFloat = 15) -> some View {
+        NumberColumns(rows: muscles.map { ColumnRow(id: $0.id, name: $0.label, amount: $0.sets, detail: unit ? setWord($0.sets) : "", spoken: "") }, theme: theme, amountSize: amountSize, rowHeight: rowHeight)
     }
 }
 
@@ -216,8 +223,10 @@ private struct WeekView: View {
             case .systemLarge: large(theme)
             default:
                 if entry.snapshot == nil {
-                    WeekRing(entry: entry, theme: theme)
-                        .overlay { OpenMike(line: "Open Mike", theme: theme, size: 13) }
+                    VStack(spacing: 8) {
+                        WeekRing(entry: entry, theme: theme, diameter: 80)
+                        Sentence(line: openMike, theme: theme, alignment: .center).accessibilityHidden(true)
+                    }
                 } else {
                     WeekRing(entry: entry, theme: theme)
                 }
@@ -233,9 +242,10 @@ private struct WeekView: View {
                 ViewThatFits(in: .horizontal) {
                     NumberColumns(rows: weekNumbers(week, theme), theme: theme, size: 14, amountSize: 17, rowHeight: 28)
                     NumberColumns(rows: weekNumbers(week, theme, words: false), theme: theme, amountSize: 16, rowHeight: 28)
+                    NumberColumns(rows: weekNumbers(week, theme, words: false), theme: theme, size: 12, amountSize: 14, rowHeight: 28)
                 }
             } else {
-                OpenMike(line: "Open Mike to see your training week here.", theme: theme)
+                Sentence(line: openMike, theme: theme).frame(maxWidth: 128, alignment: .leading).accessibilityHidden(true)
                 Spacer(minLength: 0)
             }
         }
@@ -245,8 +255,12 @@ private struct WeekView: View {
         VStack(spacing: 20) {
             top(theme)
             Rectangle().fill(theme.track).frame(height: 1)
-            Link(destination: URL(string: WidgetGallery.muscles.url)!) {
-                MuscleSummary(week: entry.snapshot, theme: theme, figureHeight: 128, rows: 5, firstLine: "The muscles you worked show here.")
+            if let week = entry.snapshot, let url = URL(string: WidgetGallery.muscles.url) {
+                Link(destination: url) {
+                    MuscleSummary(week: week, theme: theme, figureHeight: 128, rows: 5)
+                }
+            } else {
+                MuscleFigures(week: nil, theme: theme, height: 128, gap: 32).accessibilityHidden(true)
             }
         }
     }
@@ -275,7 +289,6 @@ private struct MuscleSummary: View {
     let theme: RingTheme
     let figureHeight: CGFloat
     let rows: Int
-    var firstLine = "Open Mike to see the muscles you worked."
 
     var body: some View {
         HStack(spacing: 12) {
@@ -283,12 +296,12 @@ private struct MuscleSummary: View {
             if let week, !week.muscles.isEmpty {
                 MuscleColumns(muscles: Array(week.muscles.prefix(rows)), theme: theme)
             } else {
-                OpenMike(line: week == nil ? firstLine : "Finish a workout and the muscles it worked light up here.", theme: theme)
+                Sentence(line: week == nil ? openMike : "Finish a workout and the muscles it worked light up here.", theme: theme)
                 Spacer(minLength: 0)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(week?.spokenMuscles(rows) ?? firstLine)
+        .accessibilityLabel(week?.spokenMuscles(rows) ?? openMike)
     }
 }
 
@@ -309,7 +322,7 @@ private struct MusclesView: View {
 
     private func small(_ theme: RingTheme) -> some View {
         VStack(spacing: 8) {
-            MuscleFigures(week: entry.snapshot, theme: theme, height: 100, gap: 12)
+            MuscleFigures(week: entry.snapshot, theme: theme, height: entry.snapshot == nil ? 84 : 100, gap: 12)
             if let first = entry.snapshot?.muscles.first {
                 // A long name keeps its size: first the word "sets" goes, then the number.
                 ViewThatFits(in: .horizontal) {
@@ -319,18 +332,18 @@ private struct MusclesView: View {
                 }
                 .privacySensitive()
             } else {
-                Text(entry.snapshot == nil ? "Open Mike to fill it in" : "Fills in as you train").word(12, theme.quiet)
+                Sentence(line: entry.snapshot == nil ? openMike : "Fills in as you train", theme: theme, alignment: .center)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(entry.snapshot?.spokenMuscles(3) ?? "Open Mike to see the muscles you worked.")
+        .accessibilityLabel(entry.snapshot?.spokenMuscles(3) ?? openMike)
     }
 
     private func top(_ muscle: TrainingWidgetSnapshot.Muscle, unit: Bool, _ theme: RingTheme) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(muscle.label).word(12, theme.ink)
             Text(muscle.sets).amount(13, theme.ink).layoutPriority(1)
-            if unit { Text("sets").word(12, theme.quiet).layoutPriority(1) }
+            if unit { Text(setWord(muscle.sets)).word(12, theme.quiet).layoutPriority(1) }
         }
     }
 
@@ -357,11 +370,11 @@ private struct MusclesView: View {
                     MuscleColumns(muscles: Array(shown.prefix(5)), theme: theme, rowHeight: 22)
                 }
             } else {
-                OpenMike(line: entry.snapshot == nil ? "Open Mike to see the muscles you worked." : "Finish a workout and the muscles it worked light up here.", theme: theme, alignment: .center)
+                Sentence(line: entry.snapshot == nil ? openMike : "Finish a workout and the muscles it worked light up here.", theme: theme, alignment: .center)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(entry.snapshot?.spokenMuscles(8) ?? "Open Mike to see the muscles you worked.")
+        .accessibilityLabel(entry.snapshot?.spokenMuscles(8) ?? openMike)
     }
 
     /// The dot is the muscle's colour on the figure, named in the legend above.
@@ -407,8 +420,13 @@ private struct StartView: View {
                     Text("In progress").word(13, theme.quiet)
                     Text(running.name).word(17, theme.ink).padding(.top, 2)
                     HStack(spacing: 4) {
-                        Text("\(running.done)").amount(15, theme.ink)
-                        Text("of \(running.total) sets").word(13, theme.quiet)
+                        // An empty workout has no sets until an exercise is added.
+                        if running.total > 0 {
+                            Text("\(running.done)").amount(15, theme.ink)
+                            Text("of \(running.total) \(setWord("\(running.total)"))").word(13, theme.quiet)
+                        } else {
+                            Text("No sets yet").word(13, theme.quiet)
+                        }
                     }
                     .padding(.top, 4)
                 } else {
@@ -428,7 +446,7 @@ private struct StartView: View {
             }
             .privacySensitive(running != nil)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(running.map { "\($0.name) in progress, \($0.done) of \($0.total) sets done. Opens the page to resume it." } ?? "New workout. Opens the page where you choose and start one.")
+            .accessibilityLabel(running.map { "\($0.name) in progress, \($0.total > 0 ? "\($0.done) of \($0.total) \(setWord("\($0.total)")) done" : "no sets yet"). Opens the page to resume it." } ?? "New workout. Opens the page where you choose and start one.")
         }
     }
 }
@@ -476,6 +494,7 @@ private struct VolumeBars: View {
             }
         }
         .frame(height: height + (entry.snapshot == nil ? 0 : 18), alignment: .bottom)
+        .privacySensitive()
         .accessibilityHidden(true)
     }
 }
@@ -494,24 +513,38 @@ private struct NumbersView: View {
     private func small(_ theme: RingTheme) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let week = entry.snapshot {
-                volume(week, theme)
+                VolumeBars(entry: entry, theme: theme, height: 40)
                 Spacer(minLength: 4)
-                VolumeBars(entry: entry, theme: theme, height: 34)
-                Spacer(minLength: 4)
-                NumberColumns(rows: Array(rows(week, theme).suffix(2)), theme: theme, rowHeight: 20)
+                // Six figures leave no room for the unit.
+                ViewThatFits(in: .horizontal) {
+                    smallRows(week, unit: week.unit, theme)
+                    smallRows(week, unit: "", theme)
+                }
             } else {
-                OpenMike(line: "Open Mike to see your training week here.", theme: theme)
+                Sentence(line: openMike, theme: theme)
                 Spacer(minLength: 8)
-                VolumeBars(entry: entry, theme: theme, height: 34)
+                VolumeBars(entry: entry, theme: theme, height: 40)
             }
         }
+    }
+
+    private func smallRows(_ week: TrainingWidgetSnapshot, unit: String, _ theme: RingTheme) -> some View {
+        NumberColumns(
+            rows: [ColumnRow(id: "volume", name: "Volume", amount: week.volume, detail: unit, spoken: "Volume \(week.volume) \(week.unit)")] + rows(week, theme).suffix(2),
+            theme: theme, size: 12, amountSize: 14, rowHeight: 20
+        )
     }
 
     private func medium(_ theme: RingTheme) -> some View {
         HStack(spacing: 24) {
             VStack(alignment: .leading, spacing: 0) {
                 if let week = entry.snapshot {
-                    NumberColumns(rows: [weekNumbers(week, theme)[0]], theme: theme, size: 14, amountSize: 17)
+                    // Smaller for six figures, so the number never touches its unit.
+                    ViewThatFits(in: .horizontal) {
+                        NumberColumns(rows: [weekNumbers(week, theme)[0]], theme: theme, size: 14, amountSize: 17)
+                        NumberColumns(rows: [weekNumbers(week, theme)[0]], theme: theme, size: 13, amountSize: 15)
+                        NumberColumns(rows: [weekNumbers(week, theme)[0]], theme: theme, size: 12, amountSize: 14)
+                    }
                 }
                 Spacer(minLength: 8)
                 VolumeBars(entry: entry, theme: theme, height: 74)
@@ -520,26 +553,15 @@ private struct NumbersView: View {
             if let week = entry.snapshot {
                 NumberColumns(rows: rows(week, theme), theme: theme, size: 14, amountSize: 17, rowHeight: 28)
             } else {
-                OpenMike(line: "Open Mike to see your training week here.", theme: theme)
+                Sentence(line: openMike, theme: theme)
             }
         }
-    }
-
-    /// The week's total over the bars it is made of. The unit says it is weight; VoiceOver hears the word.
-    private func volume(_ week: TrainingWidgetSnapshot, _ theme: RingTheme) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(week.volume).amount(20, theme.ink)
-            Text(week.unit).word(13, theme.quiet).layoutPriority(1)
-        }
-        .privacySensitive()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Volume this week: \(week.volume) \(week.unit)")
     }
 
     private func rows(_ week: TrainingWidgetSnapshot, _ theme: RingTheme) -> [ColumnRow] {
         [
             ColumnRow(id: "workouts", name: "Workouts", amount: "\(week.lifts)", spoken: "\(week.lifts) \(week.workoutWord)"),
-            ColumnRow(id: "sets", name: "Sets", amount: week.sets, spoken: "\(week.sets) sets"),
+            ColumnRow(id: "sets", name: "Sets", amount: week.sets, spoken: "\(week.sets) \(setWord(week.sets))"),
             ColumnRow(id: "records", name: "Records", amount: week.records, amountColor: week.records == "0" ? nil : theme.done, spoken: week.spokenRecords),
         ]
     }

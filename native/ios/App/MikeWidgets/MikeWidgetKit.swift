@@ -174,30 +174,51 @@ struct RingDial<Content: View>: View {
 
     var body: some View {
         let width = diameter * (thin ? 6 : 12) / 124
-        let gap = 2 / 124 * Double(diameter) / (Double.pi * Double(diameter - width))
+        let round = Double.pi * Double(diameter - width)
+        let gap = 2 / 124 * Double(diameter) / round
+        // The goal's line is 3 pt with 2 free on each side.
+        let cut = mark == nil ? 0 : 3.5 / round
         ZStack {
-            Circle().inset(by: width / 2).stroke(theme.track, lineWidth: width)
-            ForEach(parts) { part in
-                if part.to - part.from > gap * 1.5 {
-                    Circle()
-                        .inset(by: width / 2)
-                        .trim(from: part.from + gap / 2, to: part.to - gap / 2)
-                        .stroke(part.color, style: StrokeStyle(lineWidth: width, lineCap: .butt))
-                        .rotationEffect(.degrees(-90))
-                        .widgetAccentable()
-                }
+            if let mark {
+                Circle()
+                    .inset(by: width / 2)
+                    .trim(from: cut, to: 1 - cut)
+                    .stroke(theme.track, style: StrokeStyle(lineWidth: width, lineCap: .butt))
+                    .rotationEffect(.degrees(mark * 360 - 90))
+            } else {
+                Circle().inset(by: width / 2).stroke(theme.track, lineWidth: width)
+            }
+            ForEach(arcs(gap: gap, cut: cut)) { arc in
+                Circle()
+                    .inset(by: width / 2)
+                    .trim(from: arc.from, to: arc.to)
+                    .stroke(arc.color, style: StrokeStyle(lineWidth: width, lineCap: .butt))
+                    .rotationEffect(.degrees(-90))
+                    .widgetAccentable()
             }
             if let mark {
-                ZStack {
-                    Rectangle().fill(theme.card).frame(width: 7, height: width + 2)
-                    Rectangle().fill(theme.ink).frame(width: 3, height: width + 2)
-                }
-                .offset(y: -(diameter - width) / 2)
-                .rotationEffect(.degrees(mark * 360))
+                Rectangle().fill(theme.ink).frame(width: 3, height: width + 2)
+                    .offset(y: -(diameter - width) / 2)
+                    .rotationEffect(.degrees(mark * 360))
             }
             content()
         }
         .frame(width: diameter, height: diameter)
+    }
+
+    /// The parts with their gaps, cut open around the goal's line. A real opening and not a card-coloured patch, because a tinted widget has no card colour.
+    private func arcs(gap: Double, cut: Double) -> [RingPart] {
+        parts.flatMap { part -> [RingPart] in
+            let from = part.from + gap / 2, to = part.to - gap / 2
+            guard let mark, from < mark + cut, to > mark - cut else {
+                return [RingPart(id: part.id, color: part.color, from: from, to: to)]
+            }
+            return [
+                RingPart(id: part.id, color: part.color, from: from, to: mark - cut),
+                RingPart(id: part.id + " past the goal", color: part.color, from: mark + cut, to: to),
+            ]
+        }
+        .filter { $0.to - $0.from > gap / 2 }
     }
 }
 

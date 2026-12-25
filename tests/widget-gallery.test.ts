@@ -157,7 +157,23 @@ describe("the Today widget", () => {
   });
 
   it("says so when no nutrient is below target, instead of leaving a hole", () => {
-    expect(nutrition).toContain('Text(snapshot.micro.score == nil ? "Nothing logged yet" : "None, all on target")');
+    const lowest = block(nutrition, "struct LowestNutrients: View {");
+    expect(lowest).toContain('if snapshot.micro.score == nil { return "Nothing logged yet" }');
+    // Food that says nothing about vitamins is not "all on target".
+    expect(lowest).toContain('if snapshot.micro.covered == 0 { return "No vitamin data yet" }');
+    expect(lowest).toContain('return snapshot.micro.covered == snapshot.micro.total ? "None, all on target" : "No data for the rest"');
+    expect(lowest).toMatch(/if shown\.isEmpty \{\s+Text\(noneWords\)/);
+    // The large size names no lowest then: the score and the groups fill the card.
+    expect(block(nutrition, "struct LargeVitamins: View {")).toMatch(/if snapshot\.lowest\.isEmpty \{[\s\S]*ScoreRing\([\s\S]*FamilyBars\([\s\S]*\} else \{[\s\S]*ScoreRing\([\s\S]*FamilyBars\([\s\S]*LowestNutrients\(/);
+  });
+});
+
+describe("the small Volume widget", () => {
+  it("has the bars and their day letters on top, then volume, sets and records in one grid", () => {
+    const view = block(training, "private struct NumbersView: View {");
+    expect(block(view, "private func small(")).toMatch(/if let week = entry\.snapshot \{\s+VolumeBars\([\s\S]*smallRows\(week, unit: week\.unit, theme\)\s+smallRows\(week, unit: "", theme\)/);
+    expect(block(view, "private func smallRows(")).toMatch(/NumberColumns\(\s+rows: \[ColumnRow\(id: "volume", name: "Volume", amount: week\.volume[\s\S]*\+ rows\(week, theme\)\.suffix\(2\)/);
+    expect(block(view, "private func rows(")).toMatch(/"Workouts"[\s\S]*"Sets"[\s\S]*"Records"/);
   });
 });
 
@@ -198,6 +214,9 @@ describe("the rings are the app's rings", () => {
     const dial = block(kit, "struct RingDial<Content: View>: View {");
     expect(dial).toContain(`diameter * (thin ? 6 : ${stroke}) / ${size}`);
     expect(ringTsx).toContain("const gap = 2 / ROUND");
+    // The goal line stands in an opening. A patch in the card's colour would be nothing on a tinted Home Screen, where the card is clear.
+    expect(dial).not.toContain("theme.card");
+    expect(dial).toMatch(/to: mark - cut\)[\s\S]*from: mark \+ cut/);
     expect(dial).toContain(`let gap = 2 / ${size} * Double(diameter)`);
     expect(dial).toContain("lineCap: .butt");
     expect(dial).toMatch(/\.rotationEffect\(\.degrees\(-90\)\)/);
@@ -228,7 +247,9 @@ describe("the rings are the app's rings", () => {
     expect(snapshot).toContain("(try? c.decodeIfPresent([Family].self, forKey: .families)) ?? []");
     expect(snapshot).toContain("var ring: Ring? = nil");
     expect(block(nutrition, "var card: Ring? {")).toMatch(/ring \?\? earlierRing[\s\S]*macros\.isEmpty \? nil : card/);
-    expect(block(nutrition, "struct VitaminsWidgetView: View {")).toContain("!snapshot.micro.families.isEmpty");
+    // Before the three groups were saved there is one number for all of them.
+    for (const part of ["struct FamilyBars: View {", "struct VitaminsWidgetView: View {"]) expect(block(nutrition, part), part).toMatch(/if (snapshot\.micro|score)\.families\.isEmpty \{\s+OnTarget\(score: /);
+    expect(block(nutrition, "struct OnTarget: View {")).toMatch(/score\.covered[\s\S]*of \\\(score\.total\) on target/);
   });
 });
 
@@ -401,13 +422,14 @@ describe("preserved contracts", () => {
   it("hides personal numbers on a locked screen, on every widget", () => {
     // In the parts the widgets are made of ...
     for (const [source, part] of [[kit, "struct NumberColumns: View {"], [nutrition, "struct CalorieRing: View {"], [nutrition, "struct ScoreRing: View {"], [nutrition, "struct BarRows<Bar: View>: View {"],
-      [today, "private struct MacroLetters: View {"], [today, "private struct ScoreLink: View {"], [training, "private struct WeekRing: View {"]] as const) {
+      [today, "private struct MacroLetters: View {"], [today, "private struct ScoreLink: View {"], [training, "private struct WeekRing: View {"],
+      [nutrition, "struct OnTarget: View {"], [training, "private struct MuscleFigures: View {"], [training, "private struct VolumeBars: View {"]] as const) {
       expect(block(source, part), part).toContain(".privacySensitive()");
     }
     // ... and where a widget writes a number itself.
-    expect(block(today, "struct WaterWidgetView: View {").match(/\.privacySensitive\(\)/g)).toHaveLength(2);
+    expect(block(today, "struct WaterWidgetView: View {").match(/\.privacySensitive\(\)/g)).toHaveLength(3);
     expect(block(training, "private struct StartView: View {")).toContain(".privacySensitive(running != nil)");
-    expect((kit + views).match(/\.privacySensitive\(/g)!.length).toBeGreaterThanOrEqual(12);
+    expect((kit + views).match(/\.privacySensitive\(/g)!.length).toBeGreaterThanOrEqual(16);
   });
 
   it("keeps the snapshot keys earlier builds wrote", () => {
@@ -423,9 +445,12 @@ describe("preserved contracts", () => {
   });
 
   it("handles missing data with an empty state, on every widget", () => {
-    expect(nutrition).toContain('Text("Open Mike once to see your day")');
+    // The same words on every widget of a group, written once.
+    expect(views.match(/"Open Mike[^"]*"/g)!.sort()).toEqual(['"Open Mike once to see your day"', '"Open Mike once to see your week"']);
+    expect(block(nutrition, "struct OpenMikeFirst: View {")).toContain('Text("Open Mike once to see your day")');
+    expect(training).toContain('private let openMike = "Open Mike once to see your week"');
     for (const title of ['entry.content == .micro ? "Vitamins" : "Today"', '"Macros"', '"Vitamins"', '"Water"']) expect(views).toContain(`OpenMikeFirst(title: ${title}, theme: theme)`);
-    for (const view of ["WeekView", "MuscleSummary", "MusclesView", "NumbersView"]) expect(block(training, `struct ${view}: View {`), view).toMatch(/Open Mike/);
+    for (const view of ["WeekView", "MuscleSummary", "MusclesView", "NumbersView"]) expect(block(training, `struct ${view}: View {`), view).toMatch(/Sentence\(line: (entry\.snapshot == nil \? |week == nil \? )?openMike\b/);
     // A quiet week is not missing data.
     expect(training).toContain("Finish a workout and the muscles it worked light up here.");
   });
@@ -446,7 +471,8 @@ describe("preserved contracts", () => {
     expect(kit).toContain('.accessibilityLabel(rows.map(\\.spoken).joined(separator: ", "))');
     expect(today).toContain('.accessibilityLabel("Add \\(amount) \\(state.unitLabel) of water")');
     expect(today).toContain("of water\\(complete ? \", goal met\" : \"\")");
-    expect(training).toContain('.accessibilityLabel(entry.snapshot?.spokenWeek ?? "Open Mike to see your training week.")');
+    expect(training).toContain('.accessibilityLabel(entry.snapshot?.spokenWeek ?? openMike)');
+    expect(training.match(/spokenMuscles\(\w+\) \?\? openMike\)/g)).toHaveLength(3);
     expect(training).toContain("New workout. Opens the page where you choose and start one.");
     // The figure's colours are named too.
     expect(training).toContain('let levels = ["", "light", "moderate", "strong", "max"]');

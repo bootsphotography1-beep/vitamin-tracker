@@ -21,7 +21,7 @@ h1{font-size:32px;line-height:40px;letter-spacing:-.02em}h2{font-size:26px;line-
 const sample = "Drawn from the real widget code on a PC, in Inter. An iPhone uses its own font, so letters will look slightly different.";
 const kinds = [...new Map(now.sort((a, b) => a.order - b.order).map(d => [d.kind, d])).values()];
 const group = (d: Drawing) => d.name.split(":")[0]!;
-const cell = (d: Drawing, note = "") => `<div>${draw(d)}<small>${note}</small></div>`;
+const cell = (d: Drawing, note = "") => `<div style="width:${d.width}px">${draw(d)}<small>${note}</small></div>`;
 const browser = await chromium.launch({ channel: "chrome" });
 const shots: [string, string, number][] = [];
 for (const look of ["light", "dark", "tinted"] as Look[]) {

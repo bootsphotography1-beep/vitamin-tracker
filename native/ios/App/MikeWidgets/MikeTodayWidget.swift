@@ -359,7 +359,7 @@ struct WaterWidgetView: View {
                 Text("Water").word(14, theme.ink)
                 if complete {
                     Spacer(minLength: 0)
-                    Text("goal met").amount(13, theme.ink).accessibilityHidden(true)
+                    Text("goal met").amount(13, theme.ink).privacySensitive().accessibilityHidden(true)
                 }
             }
             .frame(height: 20)

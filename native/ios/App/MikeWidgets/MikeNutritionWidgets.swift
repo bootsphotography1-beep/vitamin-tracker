@@ -153,21 +153,30 @@ struct CalorieRing: View {
 // MARK: - Macros
 
 @available(iOS 17.0, *)
+private extension TodayWidgetSnapshot.Ring.Row {
+    /// A goal of 0 is no goal: there is nothing to fill or to go past.
+    var aim: Int? { goal.flatMap { $0 > 0 ? $0 : nil } }
+}
+
+@available(iOS 17.0, *)
 extension TodayWidgetSnapshot.Ring {
     /// Name, grams eaten and the goal, for the columns.
     func rows(_ theme: RingTheme, dots: Bool, unit: String = " g", goals: Bool = true) -> [ColumnRow] {
-        macros.map { macro in
+        // Beside "of 150 g" a lone "g" would stand far from its amount, so a macro without a goal shows the amount alone there.
+        let alone = goals && macros.contains { $0.aim != nil } ? "" : "g"
+        return macros.map { macro in
             let eaten = macro.grams.map { "\($0)" }
             return ColumnRow(
                 id: macro.id, name: macro.label, dot: dots ? theme.macro(macro.id) : nil, amount: eaten ?? "–",
-                detail: goals ? macro.goal.map { "of \($0)\(unit)" } ?? "g" : "g",
-                spoken: "\(macro.label) \(eaten ?? "unknown")\(macro.goal.map { " of \($0)" } ?? "") grams"
+                detail: goals ? macro.aim.map { "of \($0)\(unit)" } ?? alone : alone,
+                spoken: "\(macro.label) \(eaten ?? "unknown")\(macro.aim.map { " of \($0)" } ?? "") grams"
             )
         }
     }
 }
 
 /// How far one amount is on the way to its goal. Past the goal the bar is everything eaten and a line stands where the goal was, as on the ring.
+/// Without a goal it is an empty track.
 @available(iOS 17.0, *)
 struct GoalBar: View {
     let amount: Double
@@ -177,7 +186,7 @@ struct GoalBar: View {
 
     var body: some View {
         // The ring's own rule: a few more bites do not take "goal met" back.
-        if amount > goal * 1.05 {
+        if goal > 0, amount > goal * 1.05 {
             GeometryReader { geometry in
                 let at = geometry.size.width * goal / amount
                 ZStack(alignment: .leading) {
@@ -251,7 +260,7 @@ struct MacroBars: View {
     var showsUnit = true
 
     var body: some View {
-        if ring.macros.contains(where: { $0.goal != nil }) {
+        if ring.macros.contains(where: { $0.aim != nil }) {
             ViewThatFits(in: .horizontal) {
                 if showsUnit { bars(ring.rows(theme, dots: false), size) }
                 bars(ring.rows(theme, dots: false, unit: ""), 12)
@@ -265,7 +274,7 @@ struct MacroBars: View {
     private func bars(_ rows: [ColumnRow], _ size: CGFloat) -> some View {
         BarRows(rows: rows, theme: theme, size: size, amountSize: amountSize, rowHeight: rowHeight) { index in
             let macro = ring.macros[index]
-            GoalBar(amount: Double(macro.grams ?? 0), goal: Double(macro.goal ?? 0), color: theme.macro(macro.id), theme: theme)
+            GoalBar(amount: Double(macro.grams ?? 0), goal: Double(macro.aim ?? 0), color: theme.macro(macro.id), theme: theme)
         }
     }
 }
@@ -313,17 +322,43 @@ extension TodayWidgetSnapshot.Score {
     }
 }
 
+/// How many nutrients are on target, for a snapshot from before the three groups were saved. Mike saves them the next time it opens.
+@available(iOS 17.0, *)
+struct OnTarget: View {
+    let score: TodayWidgetSnapshot.Score
+    let theme: RingTheme
+    var size: CGFloat = 13
+    var amountSize: CGFloat = 16
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text("\(score.covered)").amount(amountSize, theme.ink)
+            Text("of \(score.total) on target").word(size, theme.quiet)
+        }
+        .privacySensitive()
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// The three groups with one piece for each nutrient.
 @available(iOS 17.0, *)
 struct FamilyBars: View {
     let score: TodayWidgetSnapshot.Score
     let theme: RingTheme
+    var size: CGFloat = 13
+    var amountSize: CGFloat = 16
     var rowHeight: CGFloat = 40
 
     var body: some View {
-        BarRows(rows: score.rows(theme, dots: false), theme: theme, rowHeight: rowHeight) { index in
-            let family = score.families[index]
-            PieceBar(count: family.covered, total: family.total, color: theme.family(family.id), track: theme.track).frame(height: 10)
+        if score.families.isEmpty {
+            OnTarget(score: score, theme: theme, size: size, amountSize: amountSize)
+                .frame(maxWidth: .infinity)
+                .frame(height: rowHeight * 3)
+        } else {
+            BarRows(rows: score.rows(theme, dots: false), theme: theme, size: size, amountSize: amountSize, rowHeight: rowHeight) { index in
+                let family = score.families[index]
+                PieceBar(count: family.covered, total: family.total, color: theme.family(family.id), track: theme.track).frame(height: 10)
+            }
         }
     }
 }
@@ -339,12 +374,19 @@ struct LowestNutrients: View {
     var rowHeight: CGFloat = 24
     var showsBars = false
 
+    /// Food can say nothing about vitamins. Then nothing is low, and nothing is on target either.
+    private var noneWords: String {
+        if snapshot.micro.score == nil { return "Nothing logged yet" }
+        if snapshot.micro.covered == 0 { return "No vitamin data yet" }
+        return snapshot.micro.covered == snapshot.micro.total ? "None, all on target" : "No data for the rest"
+    }
+
     var body: some View {
         let shown = Array(snapshot.lowest.prefix(count))
         VStack(alignment: .leading, spacing: 0) {
             Text("Lowest so far").word(size, theme.quiet).frame(height: rowHeight < 20 ? 18 : 20)
             if shown.isEmpty {
-                Text(snapshot.micro.score == nil ? "Nothing logged yet" : "None, all on target").word(size, theme.ink).frame(height: min(rowHeight, 24)).privacySensitive()
+                Text(noneWords).word(size, theme.ink).frame(height: min(rowHeight, 24)).privacySensitive()
             } else if showsBars {
                 BarRows(rows: rows(shown), theme: theme, size: size, amountSize: amountSize, rowHeight: rowHeight) { index in
                     MeterBar(fill: shown[index].fill, color: theme.family(shown[index].group), track: theme.track).frame(height: 10)
@@ -371,20 +413,29 @@ struct Hairline: View {
 }
 
 /// Everything about nutrients on one large card: the score, the three groups, and the lowest.
+/// With no lowest to name, as before the first food or with all on target, the score and the groups take the whole card, as large Macros does.
 @available(iOS 17.0, *)
 struct LargeVitamins: View {
     let snapshot: TodayWidgetSnapshot
     let theme: RingTheme
 
     var body: some View {
-        VStack(spacing: 16) {
-            HStack(spacing: 16) {
-                ScoreRing(score: snapshot.micro, diameter: 124, theme: theme)
-                FamilyBars(score: snapshot.micro, theme: theme)
+        if snapshot.lowest.isEmpty {
+            VStack(spacing: 0) {
+                ScoreRing(score: snapshot.micro, diameter: 164, theme: theme, amountSize: 38, wordSize: 17)
+                Spacer(minLength: 0)
+                FamilyBars(score: snapshot.micro, theme: theme, size: 15, amountSize: 18, rowHeight: 46)
             }
-            Hairline(theme: theme)
-            LowestNutrients(snapshot: snapshot, theme: theme, count: 4, amountSize: 16, rowHeight: 36, showsBars: true)
-                .frame(maxHeight: .infinity, alignment: .top)
+        } else {
+            VStack(spacing: 16) {
+                HStack(spacing: 16) {
+                    ScoreRing(score: snapshot.micro, diameter: 124, theme: theme)
+                    FamilyBars(score: snapshot.micro, theme: theme)
+                }
+                Hairline(theme: theme)
+                LowestNutrients(snapshot: snapshot, theme: theme, count: 4, amountSize: 16, rowHeight: 36, showsBars: true)
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
         }
     }
 }
@@ -448,7 +499,7 @@ struct VitaminsWidgetView: View {
 
     var body: some View {
         RingCard { theme in
-            if let snapshot = entry.snapshot, !snapshot.micro.families.isEmpty {
+            if let snapshot = entry.snapshot {
                 switch family {
                 case .systemLarge:
                     LargeVitamins(snapshot: snapshot, theme: theme)
@@ -460,7 +511,16 @@ struct VitaminsWidgetView: View {
                 default:
                     VStack(spacing: 8) {
                         SmallScore(score: snapshot.micro, theme: theme)
-                        NumberColumns(rows: snapshot.micro.rows(theme, dots: true), theme: theme, size: 12, amountSize: 14, rowHeight: 20)
+                        if snapshot.micro.families.isEmpty {
+                            OnTarget(score: snapshot.micro, theme: theme, amountSize: 14).frame(height: 60)
+                        } else {
+                            // "14 of 14" leaves "Electrolytes" too little room: then the dots go, not the size of the words.
+                            ViewThatFits(in: .horizontal) {
+                                NumberColumns(rows: snapshot.micro.rows(theme, dots: true), theme: theme, size: 12, amountSize: 14, rowHeight: 20)
+                                NumberColumns(rows: snapshot.micro.rows(theme, dots: true), theme: theme, size: 11.5, amountSize: 13, rowHeight: 20)
+                                NumberColumns(rows: snapshot.micro.rows(theme, dots: false), theme: theme, size: 12, amountSize: 14, rowHeight: 20)
+                            }
+                        }
                     }
                 }
             } else {
