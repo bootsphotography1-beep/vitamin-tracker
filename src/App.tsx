@@ -1,7 +1,8 @@
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useScreenAnalytics } from "./lib/useScreenAnalytics";
 import { createPortal, flushSync } from "react-dom";
-import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
+import { AppStateProvider, rewardMatches, useAppState, type TrainPage, type View } from "./state/AppStateContext";
+import type { TrendsPage } from "./lib/webRoutes";
 import { TrainingProvider, useTrainingOptional } from "./components/train/TrainingContext";
 import { dismissOverlays } from "./lib/dismissOverlays";
 import { PremiumProvider } from "./state/PremiumContext";
@@ -270,6 +271,14 @@ interface DeepLinkDetail {
   meal?: unknown;
   route?: unknown;
   note?: unknown;
+  /** With the route "train". */
+  page?: unknown;
+}
+
+/** The page over Today that a widget's link names, or null when it names none. */
+function widgetPage({ route, page }: DeepLinkDetail): TrendsPage | TrainPage | null {
+  if (route === "macros" || route === "micros") return route;
+  return route === "train" && (page === "stats" || page === "muscles" || page === "start") ? page : null;
 }
 
 /** The first-run walkthrough host (design: the first-meal flow).
@@ -341,18 +350,23 @@ function DeepLinks({ showsFlow }: { showsFlow: boolean }) {
   // Train's full-screen pages (workout logger, Coach, quick entry). Desktop has none.
   const showTraining = useTrainingOptional()?.show;
   const handleDeepLink = useCallback((detail: DeepLinkDetail) => {
-    // mike://today (the Home Screen widgets) means Today itself, at the top, with nothing over it.
-    if (detail.route === "today") {
+    // The Home Screen widgets (mike://today, macros, micros, train?page=) mean that page itself, at the top, with nothing over it.
+    const page = widgetPage(detail);
+    if (detail.route === "today" || page) {
       (document.activeElement as HTMLElement | null)?.blur?.();
       dismissOverlays();
       showTraining?.(null);
       closeGaps?.();
       closeExplainer?.();
       scrollTodayToTop();
-      // Unlike "navigate", this also closes the custom food screen.
-      dispatch({ type: "applyWebRoute", route: { kind: "day", date: todayKey() } });
+      clearTabScroll("nutrients");
+      clearTabScroll("recommendations");
+      // Unlike "navigate", both also close the custom food screen.
+      dispatch(page ? { type: "openWidgetPage", page } : { type: "applyWebRoute", route: { kind: "day", date: todayKey() } });
       return;
     }
+    // A link this build does not know opens nothing.
+    if (detail.route != null && detail.route !== "gaps") return;
     dispatch({ type: "navigate", view: "diary" });
     dispatch({ type: "setDate", date: todayKey() });
     // mike://gaps?note=<opaque id>: the Gaps sheet over Today with the named nutrients outlined.
@@ -1418,7 +1432,7 @@ const MobileBaseContent = memo(function MobileBaseContent() {
     case "nutrients":
       return <NutrientsScreen />;
     case "recommendations":
-      return <TrainScreen />;
+      return <TrainScreen page={state.trainPage} visit={state.widgetVisit} />;
     case "preferences":
     case "rhythm":
     case "reminders":

@@ -46,6 +46,7 @@ import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { SigninScreen } from "../SigninScreen";
 import { FoundingPaywall } from "./FoundingPaywall";
 import { PaywallSheet } from "./PaywallSheet";
+import { useDismissOverlays } from "../../lib/dismissOverlays";
 import { PaywallClaimedScreen } from "./PaywallClaimedScreen";
 import { msg, useT } from "../../i18n";
 
@@ -389,6 +390,12 @@ export function PremiumPaywallProvider({
     setStatusMessage(null);
     setMode("closed");
   }, []);
+
+  // A widget's link closes the offer like its own close button. A claim on its way to the account stays.
+  useDismissOverlays(mode !== "closed" && !claimBusy, () => {
+    if (mode === "paywall") handleDismiss("close");
+    else handleDoneClaimed();
+  });
 
   const firstName = profile.firstName?.trim() || auth?.user?.firstName?.trim() || null;
 

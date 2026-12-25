@@ -7,6 +7,7 @@ import { SlideStackView } from "../motion/SlideStackView";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { useTraining } from "./TrainingContext";
 import { usePremiumOptional } from "../../state/PremiumContext";
+import type { TrainPage } from "../../state/AppStateContext";
 import { Coach } from "./shared";
 import { TrainNavContext, routeKey, useTrainNav, type TrainNav, type TrainRoute } from "./nav";
 import { PAGES } from "./pages";
@@ -18,9 +19,13 @@ import { ImportPrompt } from "./WorkoutImport";
 import "./hub.css";
 import "./polish.css";
 
-/** Train tab: the hub plus its pushed pages (plans, stats, past lifts, exercise, settings). */
-export function TrainScreen() {
-  const [stack, setStack] = useState<TrainRoute[]>([{ name: "home" }]);
+/** The pages under and at the one a widget asked for. `start` is the hub itself. */
+const arrival = (page: TrainPage | null): TrainRoute[] => page && page !== "start" ? [{ name: "home" }, { name: page }] : [{ name: "home" }];
+
+/** Train tab: the hub plus its pushed pages (plans, stats, past lifts, exercise, settings). `page` is where a home-screen
+ *  widget asked to land, and `visit` goes up with each tap, so the same page opens afresh. */
+export function TrainScreen({ page: asked = null, visit = 0 }: { page?: TrainPage | null; visit?: number }) {
+  const [stack, setStack] = useState<TrainRoute[]>(() => arrival(asked));
   const push = useCallback((route: TrainRoute) => setStack(s => [...s, route]), []);
   const back = useCallback(() => setStack(s => (s.length > 1 ? s.slice(0, -1) : s)), []);
   const replace = useCallback((route: TrainRoute) => setStack(s => [...s.slice(0, -1), route]), []);
@@ -73,6 +78,29 @@ export function TrainScreen() {
     return () => scroller.removeEventListener("scroll", onScroll);
   }, []);
 
+  // A widget tapped while Train was already showing.
+  const landed = useRef(visit);
+  useLayoutEffect(() => {
+    if (landed.current === visit) return;
+    landed.current = visit;
+    if (!asked) return;
+    offsets.current = [];
+    lastTop.current = 0;
+    setStack(arrival(asked));
+    const scroller = scrollerOf(anchor.current);
+    if (scroller) scroller.scrollTop = 0;
+  }, [asked, visit]);
+  // The Start card is on the first screen on most phones. Where it is not, scroll just far enough. After the tab's own scroll
+  // is put back, which happens in a layout effect of the app.
+  const revealed = useRef<number>();
+  useEffect(() => {
+    if (asked !== "start" || route.name !== "home" || revealed.current === visit) return;
+    revealed.current = visit;
+    const scroller = scrollerOf(anchor.current);
+    const card = anchor.current?.querySelector<HTMLElement>('[data-testid="train-start-card"]');
+    if (scroller && card) revealCard(card, scroller);
+  }, [asked, visit, route.name]);
+
   // A workout can finish from a pushed page or a previously scrolled tab.
   const { page } = useTraining();
   const completing = page === "summary" || page === "records";
@@ -88,10 +116,18 @@ export function TrainScreen() {
   return <TrainNavContext.Provider value={nav}>
     <div ref={anchor} style={{ display: "contents" }}>
       <SlideStackView viewKey={routeKey(route)} isChild={stack.length > 1} onBack={back}>
-        <Page/>
+        <Page key={visit}/>
       </SlideStackView>
     </div>
   </TrainNavContext.Provider>;
+}
+
+/** Not scrollIntoView: that can move the fixed shell too. */
+function revealCard(card: HTMLElement, scroller: HTMLElement): void {
+  const box = card.getBoundingClientRect(), view = scroller.getBoundingClientRect(), style = getComputedStyle(scroller);
+  const below = box.bottom - (view.bottom - (parseFloat(style.scrollPaddingBottom) || 0));
+  const room = box.top - (view.top + (parseFloat(style.scrollPaddingTop) || 0));
+  if (below > 0) scroller.scrollTop += Math.max(0, Math.min(below, room));
 }
 
 /** The nearest scrolling ancestor (the app's main scroller), or the document. */

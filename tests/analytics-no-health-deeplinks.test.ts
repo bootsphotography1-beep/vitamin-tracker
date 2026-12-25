@@ -88,7 +88,8 @@ describe("SceneDelegate.swift — no deep link reaches a third-party SDK", () =>
   it("handleURL still processes mike:// app routes independently", () => {
     expect(scene).toContain("private func handleURL(_ url: URL)");
     expect(scene).toContain('components.scheme == "mike"');
-    expect(scene).toContain('case "today":');
+    expect(scene).toContain('case "today", "macros", "micros":');
+    expect(scene).toContain('case "train":');
     expect(scene).toContain('case "log":');
     expect(scene).toContain('case "gaps":');
   });

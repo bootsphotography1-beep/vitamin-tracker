@@ -213,7 +213,7 @@ final class MikeBridgeViewController: CAPBridgeViewController {
     private var webFirstPaintReady = false
     private var launchVeilDismissed = false
     private var launchRevealAnnounced = false
-    /// Set when a cold start arrived from `mike://log`, `mike://gaps` or a Mike notification, so the web splash plays its compressed 0.75x opening.
+    /// Set when a cold start arrived from a widget (`mike://today` and the like), `mike://log`, `mike://gaps` or a Mike notification, so the web splash plays its compressed 0.75x opening.
     var launchedFromDeepLink = false
     private var safeAreaDebounce: DispatchWorkItem?
     private var scrollOffsetObservation: NSKeyValueObservation?
@@ -841,7 +841,10 @@ final class MikeBridgeViewController: CAPBridgeViewController {
 private enum MikeDeepLink {
     case log(meal: String?)
     case gaps(note: String?)
-    case today
+    /// A page of Mike with nothing over it: today, macros or micros.
+    case page(String)
+    /// Train: the page of this week's stats, the muscles, or its Start card. Never starts a workout.
+    case train(page: String)
 }
 
 private final class MikeMealDeepLinkHandler: NSObject, NotificationHandlerProtocol {
@@ -926,17 +929,22 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
     }
 
-    /// Accepted links: `mike://today`, `mike://log`, `mike://log?meal=<slot>`, `mike://gaps` and
-    /// `mike://gaps?note=<opaque id>` (a nutrient nudge; the id never names a nutrient).
+    /// Accepted links: `mike://today`, `mike://macros`, `mike://micros`, `mike://train?page=<stats|muscles|start>` (the widgets),
+    /// `mike://log`, `mike://log?meal=<slot>`, `mike://gaps` and `mike://gaps?note=<opaque id>` (a nutrient nudge; the id never
+    /// names a nutrient). Anything else is ignored.
     private func handleURL(_ url: URL) {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               components.scheme == "mike",
-              components.path.isEmpty, components.user == nil, components.port == nil else { return }
+              components.path.isEmpty, components.user == nil, components.port == nil, components.fragment == nil else { return }
         let query = components.queryItems ?? []
         switch components.host {
-        case "today":
-            if query.isEmpty {
-                queueOrDispatch(.today)
+        case "today", "macros", "micros":
+            if query.isEmpty, let page = components.host {
+                queueOrDispatch(.page(page))
+            }
+        case "train":
+            if query.count == 1, query[0].name == "page", let page = query[0].value, ["stats", "muscles", "start"].contains(page) {
+                queueOrDispatch(.train(page: page))
             }
         case "log":
             if query.isEmpty {
@@ -1003,10 +1011,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func dispatchDeepLink(_ link: MikeDeepLink, webView: WKWebView) {
         switch link {
-        case .today:
+        case .page(let route):
             webView.callAsyncJavaScript(
-                "window.dispatchEvent(new CustomEvent('mike:deep-link', { detail: { route: 'today' } }));",
-                arguments: [:], in: nil, in: .page, completionHandler: nil
+                "window.dispatchEvent(new CustomEvent('mike:deep-link', { detail: { route } }));",
+                arguments: ["route": route], in: nil, in: .page, completionHandler: nil
+            )
+        case .train(let page):
+            webView.callAsyncJavaScript(
+                "window.dispatchEvent(new CustomEvent('mike:deep-link', { detail: { route: 'train', page } }));",
+                arguments: ["page": page], in: nil, in: .page, completionHandler: nil
             )
         case .log(let meal):
             webView.callAsyncJavaScript(

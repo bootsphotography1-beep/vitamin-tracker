@@ -240,6 +240,18 @@ public struct Spacer: _Leaf {
     public init(minLength: CGFloat? = nil) { least = minLength ?? 8 }
     public func _nodes(_ env: EnvironmentValues) -> [Node] { let n = Node(size: { CGSize(width: $0.w ?? 0, height: $0.h ?? 0) }, draw: { _, _ in }); n.spacer = least; return [n] }
 }
+public struct Axis { public struct Set: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let horizontal = Set(rawValue: 1), vertical = Set(rawValue: 2) } }
+/// The first view whose ideal size fits, or the last one.
+public struct ViewThatFits<Content: View>: _Leaf {
+    let axes: Axis.Set, c: Content
+    public init(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> Content) { self.axes = axes; c = content() }
+    public func _nodes(_ env: EnvironmentValues) -> [Node] {
+        let all = SwiftUI._nodes(of: c, env)
+        func pick(_ p: Proposal) -> Node { all.first { let s = $0.size(Proposal(w: nil, h: nil)); return (!axes.contains(.horizontal) || s.width <= (p.w ?? .infinity) + 0.01) && (!axes.contains(.vertical) || s.height <= (p.h ?? .infinity) + 0.01) } ?? all.last! }
+        return [Node(size: { pick($0).size($0) }, draw: { r, pen in pick(Proposal(w: r.width, h: r.height)).draw(r, pen) })]
+    }
+}
 public struct GeometryProxy { public let size: CGSize }
 public struct GeometryReader<Content: View>: _Leaf {
     let content: (GeometryProxy) -> Content

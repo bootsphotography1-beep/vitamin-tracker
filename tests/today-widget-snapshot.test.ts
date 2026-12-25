@@ -92,6 +92,71 @@ describe("Today widget snapshot", () => {
     }
   });
 
+  describe("the Ring card", () => {
+    const eat = (grams: number, over: Partial<Food["per100g"]> = {}) => [
+      [{ ...entry, grams }], () => ({ ...food, per100g: { ...food.per100g, ...over } }) as Food,
+    ] as const;
+    const ringOf = ([diary, resolve]: ReturnType<typeof eat>, targets: typeof personalTargets | null = personalTargets, profile = {}, hide = false) =>
+      buildTodayWidgetSnapshot(diary, resolve, profile, targets, date, 0, updatedAt, hide).ring;
+
+    it("shares the calories eaten between the macros by their energy, on a circle that is the goal", () => {
+      const ring = ringOf(eat(100));
+      // Protein 62 x 4 = 248, carbs 156 x 4 = 624, fat 42 x 9 = 378: 1,250 parts of the 450 eaten, on 2,000.
+      expect(ring).toEqual({
+        state: "under", eaten: "450", goal: "2,000", mark: null,
+        arcs: [
+          { id: "protein", from: 0, to: 0.0446 },
+          { id: "carbohydrates", from: 0.0446, to: 0.157 },
+          { id: "totalFat", from: 0.157, to: 0.225 },
+        ],
+        macros: [
+          { id: "protein", label: "Protein", grams: 62, goal: 50 },
+          { id: "carbohydrates", label: "Carbs", grams: 156, goal: 200 },
+          { id: "totalFat", label: "Fat", grams: 42, goal: 60 },
+        ],
+      });
+    });
+
+    it("says goal met at the goal and not before, and draws where the goal was once the day is 5% past it", () => {
+      const at = (energy: number) => ringOf(eat(100, { energy }));
+      expect(at(1999)).toMatchObject({ state: "under", mark: null });
+      expect(at(2000)).toMatchObject({ state: "reached", mark: null });
+      expect(at(2000).arcs.at(-1)!.to).toBe(1);
+      expect(at(2100)).toMatchObject({ state: "reached", mark: null });
+      const past = at(2500);
+      expect(past).toMatchObject({ state: "past", eaten: "2,500", goal: "2,000", mark: 0.8 });
+      // Past the goal the circle is everything eaten, so nothing is cut off.
+      expect(past.arcs[0]!.from).toBe(0);
+      expect(past.arcs.at(-1)!.to).toBe(1);
+    });
+
+    it("has no goal in track-only and protein focus, and no macro goals without personal ones", () => {
+      expect(ringOf(eat(100), personalTargets, { goal: "track-only" })).toMatchObject({ state: "no-goal", goal: null, mark: null });
+      const focus = ringOf(eat(100), personalTargets, {}, true);
+      expect(focus).toMatchObject({ state: "no-goal", goal: null });
+      expect(focus.macros[0]).toMatchObject({ grams: 62, goal: 50 });
+      // Without a goal the circle is what was eaten.
+      expect(focus.arcs.at(-1)!.to).toBe(1);
+      expect(ringOf(eat(100), null).macros.map(({ goal }) => goal)).toEqual([null, null, null]);
+    });
+
+    it("tells an empty day from an unknown one", () => {
+      const empty = buildTodayWidgetSnapshot([], getFood, {}, personalTargets, date, 0, updatedAt).ring;
+      expect(empty).toMatchObject({ state: "empty", eaten: "0", goal: "2,000", arcs: [], mark: null });
+      expect(empty.macros.map(({ grams, goal }) => [grams, goal])).toEqual([[0, 50], [0, 200], [0, 60]]);
+
+      const { energy: _energy, protein: _protein, ...rest } = food.per100g;
+      const unknown = ringOf([[entry], () => ({ ...food, per100g: rest }) as Food]);
+      expect(unknown).toMatchObject({ eaten: "—", arcs: [] });
+      expect(unknown.macros[0]!.grams).toBeNull();
+    });
+
+    it("gives calories without macros an arc of their own", () => {
+      const bare = { ...food, per100g: { energy: 500 } } as Food;
+      expect(ringOf([[entry], () => bare]).arcs).toEqual([{ id: "other", from: 0, to: 0.25 }]);
+    });
+  });
+
   it("shows only grams without personalized targets, including track-only mode", () => {
     const defaultProfile = buildTodayWidgetSnapshot([entry], getFood, {}, null, date, 0, updatedAt);
     const trackOnly = buildTodayWidgetSnapshot([entry], getFood, { goal: "track-only" }, personalTargets, date, 0, updatedAt);
@@ -116,5 +181,6 @@ describe("Today widget snapshot", () => {
     expect(snapshot.lowest).toEqual([]);
     expect(snapshot.macros).toEqual([]);
     expect(snapshot.calories).toBeNull();
+    expect(snapshot.ring.state).toBe("empty");
   });
 });

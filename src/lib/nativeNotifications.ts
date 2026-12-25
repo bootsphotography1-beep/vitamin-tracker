@@ -14,6 +14,7 @@ import type {
 } from "./mealCheckInNotifications";
 import type { TodayWidgetSnapshot } from "./todayWidgetSnapshot";
 import type { RestToneId } from "./train/restTones";
+import type { TrainingWidgetSnapshot } from "./trainingWidgetSnapshot";
 
 export type NotificationAccessStatus =
   | "not_determined"
@@ -111,6 +112,7 @@ interface MikeNotificationsPlugin {
   syncWidgetSnapshot(options: { snapshot: MealCheckInWidgetSnapshot }): Promise<void>;
   syncTodayWidgetSnapshot?(options: { snapshot: TodayWidgetSnapshot }): Promise<void>;
   syncWaterWidget?(options: { state: WaterWidgetState; taken: readonly string[] }): Promise<{ taps?: unknown }>;
+  syncTrainingWidget?(options: { snapshot: TrainingWidgetSnapshot }): Promise<void>;
   syncNutrientNudges?(options: { items: readonly NativeNutrientNudge[] }): Promise<SyncNutrientNudgesResult>;
   clearNutrientNudges?(): Promise<void>;
   syncWaterReminders?(options: { items: readonly NativeWaterReminder[] }): Promise<SyncWaterRemindersResult>;
@@ -219,6 +221,15 @@ export async function syncTodayWidgetSnapshot(snapshot: TodayWidgetSnapshot): Pr
     await nativePlugin()?.syncTodayWidgetSnapshot?.({ snapshot });
   } catch {
     // Keep Today usable if the shared container is unavailable.
+  }
+}
+
+/** Sends the Training widgets their week. */
+export async function syncTrainingWidget(snapshot: TrainingWidgetSnapshot): Promise<void> {
+  try {
+    await nativePlugin()?.syncTrainingWidget?.({ snapshot });
+  } catch {
+    // The widgets keep the last week they had, and start a new one by themselves.
   }
 }
 

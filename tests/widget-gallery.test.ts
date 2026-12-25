@@ -1,101 +1,234 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { RING_SHAPE } from "../src/components/micronutrientGaugeGeometry";
 import { MACRO_COLORS } from "../src/lib/macroColors";
 
 /**
- * Widget gallery contracts for the MikeToday SwiftUI widget.
+ * Contracts for the home-screen widgets, read from their Swift sources (the PC that runs these tests has no WidgetKit).
  *
- * One design, Paper Light: the macros beside Today's micronutrient score ring, in small, medium and large.
- * The only setting is Show (Micronutrients / Macronutrients / Both). The obsolete MikeMealCheckInWidget is
- * removed. The widget extension deployment target is iOS 17 (AppIntents requirement); the app target stays
- * at 15.0. The snapshot adds optional calories, ring families and each nutrient's family.
+ * Eight widgets in two groups, Nutrition and Training, all drawn from the parts in MikeWidgetKit.swift with the numbers and
+ * colours of the Ring cards. The Today widget keeps its kind and its one setting, Show, so widgets already placed carry on.
+ * The widget extension deployment target is iOS 17 (AppIntents requirement); the app target stays at 15.0.
  */
 
 const WIDGETS_DIR = join(__dirname, "..", "native/ios/App/MikeWidgets");
-const PBXPROJ = join(__dirname, "..", "native/ios/App/App.xcodeproj/project.pbxproj");
+const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8").replace(/\r\n/g, "\n");
+const readWidget = (name: string) => read(`native/ios/App/MikeWidgets/${name}`);
+const code = (source: string) => source.replace(/^\s*\/\/.*$/gm, "");
 
-const readWidget = (name: string) => readFileSync(join(WIDGETS_DIR, name), "utf8").replace(/\r\n/g, "\n");
-const todayWidget = readWidget("MikeTodayWidget.swift");
-/** The Today widget alone: the Water widget shares the file. */
-const today = todayWidget.split("// MARK: - Color helper")[0];
-const readStyles = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
+const kit = readWidget("MikeWidgetKit.swift");
+const today = readWidget("MikeTodayWidget.swift");
+const nutrition = readWidget("MikeNutritionWidgets.swift");
+const training = readWidget("MikeTrainingWidgets.swift");
+const views = [today, nutrition, training].join("\n");
 const bundle = readWidget("MikeWidgetsBundle.swift");
+const gallerySource = readWidget("WidgetGallery.swift");
 const snapshot = readWidget("TodayWidgetSnapshot.swift");
-const pbxproj = readFileSync(PBXPROJ, "utf8");
+const plugin = read("native/ios/App/App/MikeNotificationsPlugin.swift");
+const pbxproj = read("native/ios/App/App.xcodeproj/project.pbxproj");
 
-describe("one design, three sizes", () => {
-  const body = (name: string) => today.split(new RegExp(`private var ${name}: some View \\{`))[1]?.split(/\n    }\n/)[0] ?? "";
+/** The text of a declaration, from its first line to the brace that closes it. */
+function block(source: string, start: string): string {
+  const from = source.indexOf(start);
+  expect(from, start).toBeGreaterThanOrEqual(0);
+  let depth = 0;
+  for (let i = source.indexOf("{", from + start.length - 1); i < source.length; i += 1) {
+    if (source[i] === "{") depth += 1;
+    else if (source[i] === "}" && (depth -= 1) === 0) return source.slice(from, i + 1);
+  }
+  throw new Error(`${start} never ends`);
+}
 
-  it("keeps a single configurable picker entry with kind MikeToday", () => {
-    expect(today.match(/kind: "([^"]+)"/g)).toEqual(['kind: "MikeToday"']);
-    expect(today).toMatch(/AppIntentConfiguration/);
+type Entry = { key: string; kind: string; name: string; about: string; url: string };
+const gallery: Entry[] = [...gallerySource.matchAll(/static let (\w+) = WidgetGallery\(kind: "([^"]+)", name: "([^"]+)", about: "([^"]+)", url: "([^"]+)"\)/g)]
+  .map(([, key, kind, name, about, url]) => ({ key: key!, kind: kind!, name: name!, about: about!, url: url! }));
+/** Every widget: its struct, its line in WidgetGallery and its sizes. */
+const WIDGETS = [
+  { widget: "MikeTodayWidget", key: "today", file: today, sizes: [".systemSmall", ".systemMedium", ".systemLarge"] },
+  { widget: "MikeMacrosWidget", key: "macros", file: nutrition, sizes: [".systemSmall", ".systemMedium"] },
+  { widget: "MikeVitaminsWidget", key: "vitamins", file: nutrition, sizes: [".systemSmall", ".systemMedium", ".systemLarge"] },
+  { widget: "MikeWaterWidget", key: "water", file: today, sizes: [".systemSmall", ".systemMedium"] },
+  { widget: "MikeWeekWidget", key: "week", file: training, sizes: [".systemSmall", ".systemMedium", ".systemLarge"] },
+  { widget: "MikeMusclesWidget", key: "muscles", file: training, sizes: [".systemSmall", ".systemMedium", ".systemLarge"] },
+  { widget: "MikeStartWorkoutWidget", key: "start", file: training, sizes: [".systemSmall"] },
+  { widget: "MikeTrainingNumbersWidget", key: "numbers", file: training, sizes: [".systemSmall", ".systemMedium"] },
+];
+
+describe("Apple's widget gallery", () => {
+  it("shows our widgets in the order of the bundle, each group together and Today first", () => {
+    const listed = [...block(bundle, "var body: some Widget {").matchAll(/^\s+(\w+)\(\)$/gm)].map((m) => m[1]!);
+    expect(listed).toEqual([...WIDGETS.map((w) => w.widget), "MikeWorkoutLiveActivity"]);
+    const groups = WIDGETS.map(({ key }) => gallery.find((g) => g.key === key)!.name.split(":")[0]);
+    expect(groups).toEqual(["Nutrition", "Nutrition", "Nutrition", "Nutrition", "Training", "Training", "Training", "Training"]);
   });
 
-  it("supports small, medium and large", () => {
-    expect(today).toMatch(/\.supportedFamilies\(\[\.systemSmall, \.systemMedium, \.systemLarge\]\)/);
-    expect(today).not.toMatch(/accessoryRectangular|systemExtraLarge/);
+  it("has one name, one line, one kind and one link for each widget, and nothing beside them", () => {
+    expect(gallery.map((g) => g.key)).toEqual(WIDGETS.map((w) => w.key));
+    expect(gallerySource.match(/WidgetGallery\(kind:/g)).toHaveLength(gallery.length);
+    for (const field of ["kind", "name", "about"] as const) expect(new Set(gallery.map((g) => g[field])).size, field).toBe(gallery.length);
   });
+
+  it("names the group first, stays short, and says what a widget does in plain words", () => {
+    for (const { name, about } of gallery) {
+      expect(name).toMatch(/^(Nutrition|Training): [A-Z]/);
+      expect(name.length, name).toBeLessThan(24);
+      // Apple: begin with a verb, sentence case, never "This widget shows".
+      expect(about).toMatch(/^(See|Follow|Check|Log|Open|Compare) /);
+      expect(about.length, about).toBeLessThan(80);
+      expect(name + about).not.toMatch(/[—–]|widget|left|heart|coach/i);
+      expect(about).not.toMatch(/\.$/);
+    }
+  });
+
+  it("keeps the kinds of the widgets people have already placed", () => {
+    const kinds = Object.fromEntries(gallery.map((g) => [g.key, g.kind]));
+    expect(kinds).toMatchObject({ today: "MikeToday", water: "MikeWater" });
+    // Water is drawn and reloaded by the kind in its own state.
+    expect(snapshot).toContain(`static let kind = "${kinds.water}"`);
+  });
+
+  it.each(WIDGETS)("$widget takes all of that from WidgetGallery, at the sizes it is drawn for", ({ widget, key, file, sizes }) => {
+    const source = block(file, `struct ${widget}: Widget {`);
+    expect(source).toMatch(key === "water" ? /kind: WaterWidgetState\.kind,/ : new RegExp(`kind: WidgetGallery\\.${key}\\.kind,`));
+    expect(source).toContain(`.configurationDisplayName(WidgetGallery.${key}.name)`);
+    expect(source).toContain(`.description(WidgetGallery.${key}.about)`);
+    expect(source).toMatch(new RegExp(`\\.widgetURL\\(URL\\(string: .*WidgetGallery\\.${key}\\.url\\)\\)`));
+    expect(source).toContain(`.supportedFamilies([${sizes.join(", ")}])`);
+    expect(source).toContain(".contentMarginsDisabled()");
+    expect(source).not.toMatch(/accessory|systemExtraLarge|"/);
+  });
+
+  it("shows sample numbers in the gallery only, never on the Home Screen", () => {
+    for (const [source, sample] of [[today, ".galleryExample"], [nutrition, ".galleryExample"], [training, ".gallery("]] as const) {
+      const uses = code(source).split("\n").filter((line) => line.includes(sample));
+      expect(uses.length).toBeGreaterThan(0);
+      for (const line of uses) expect(line).toContain("context.isPreview ?");
+    }
+    expect(today).toContain("completion(context.isPreview ? placeholder(in: context) : entry(at: Date()))");
+  });
+
+  it("reloads each widget by the same names", () => {
+    expect(gallerySource).toContain("static let food = [today, macros, vitamins]");
+    expect(gallerySource).toContain("static let training = [week, muscles, start, numbers]");
+    expect(block(plugin, "func syncTodayWidgetSnapshot(")).toContain("WidgetGallery.food.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0.kind) }");
+    expect(block(plugin, "func syncTrainingWidget(")).toContain("WidgetGallery.training.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0.kind) }");
+    expect(plugin).toContain('CAPPluginMethod(name: "syncTrainingWidget", returnType: CAPPluginReturnPromise)');
+    // Only what the struct holds reaches the App Group, and only when it can be drawn.
+    const sync = block(plugin, "func syncTrainingWidget(");
+    expect(sync).toMatch(/JSONSerialization\.isValidJSONObject\(input\)[\s\S]*decode\(TrainingWidgetSnapshot\.self[\s\S]*snapshot\.isValid[\s\S]*widgetQueue\.async[\s\S]*encode\(snapshot\)/);
+  });
+});
+
+describe("the Today widget", () => {
+  const view = block(today, "struct TodayWidgetView: View {");
 
   it("has Show as its only setting, so a widget saved with a Style still decodes", () => {
-    const intent = today.split("struct TodayWidgetIntent: WidgetConfigurationIntent {")[1].split("\n}\n")[0];
+    expect(today).toContain("AppIntentConfiguration(kind: WidgetGallery.today.kind, intent: TodayWidgetIntent.self");
+    const intent = block(today, "struct TodayWidgetIntent: WidgetConfigurationIntent {");
     expect(intent.match(/@Parameter/g)).toHaveLength(1);
     expect(intent).toContain('@Parameter(title: "Show", default: .both)\n    var show: TodayWidgetContent');
     expect(today).toMatch(/case micro, macro, both/);
     expect(today).not.toMatch(/TodayWidgetStyle|configuration\.style|\.ledger|\.orbit|\.bands/);
   });
 
-  it("has a layout for every size and Show choice", () => {
-    for (const size of ["small", "medium", "large"]) {
-      for (const content of ["Both", "Macro", "Micro"]) {
-        expect(body(`${size}${content}`), `${size}${content}`).not.toBe("");
-      }
-    }
-  });
-
-  it("puts the score ring in every layout that shows micronutrients, and calories in every one with macros", () => {
-    for (const name of ["smallBoth", "smallMicro", "mediumMicro", "largeMicro"]) expect(body(name), name).toMatch(/ring\(\d+\)/);
-    for (const name of ["mediumBoth", "largeBoth"]) expect(body(name), name).toMatch(/ringColumn\(\d+\)/);
-    for (const size of ["small", "medium", "large"]) {
-      for (const content of ["Both", "Macro"]) expect(body(`${size}${content}`)).toContain("kcalHeadline(");
-    }
+  it("has a layout for every size and Show choice, with calories in every one that shows macros", () => {
+    const card = view.slice(view.indexOf("entry.content != .micro"), view.indexOf("} else {\n                OpenMikeFirst"));
+    const [large, rest] = card.split("case .systemMedium:"), [medium, small] = rest!.split("default:");
+    expect(large).toContain("if entry.content == .macro { largeMacro(ring, theme) } else { largeBoth(ring, snapshot, theme) }");
+    expect(block(view, "private func largeMacro(")).toMatch(/CalorieRing\([\s\S]*MacroBars\(/);
+    expect(block(view, "private func largeBoth(")).toMatch(/CalorieRing\([\s\S]*MacroGrid\([\s\S]*ScoreRing\([\s\S]*FamilyBars\(/);
+    expect(medium).toMatch(/CalorieRing\([\s\S]*entry\.content == \.macro[\s\S]*MacroBars\([\s\S]*MacroGrid\([\s\S]*ScoreLink\(/);
+    expect(small).toMatch(/CalorieRing\([\s\S]*MacroLetters\(/);
     expect(snapshot).toMatch(/let calories: Calories\?/);
   });
 
-  it("scales one margin rule with the widget, with no system margins on top", () => {
-    expect(today).toContain(".contentMarginsDisabled()");
-    expect(today.match(/\.padding\(margin\)/g)).toHaveLength(1);
-    expect(today).toContain(".scaleEffect(scale)");
+  it("shows the score and the lowest nutrients at every size of Micronutrients", () => {
+    const [, large, medium, small] = block(view, "private func micro(").split(/case \.systemLarge:|case \.systemMedium:|default:/);
+    expect(large).toContain("LargeVitamins(");
+    expect(block(nutrition, "struct LargeVitamins: View {")).toMatch(/ScoreRing\([\s\S]*FamilyBars\([\s\S]*LowestNutrients\(/);
+    expect(medium).toMatch(/ScoreRing\([\s\S]*LowestNutrients\(/);
+    expect(small).toMatch(/SmallScore\([\s\S]*LowestNutrients\(/);
+    expect(block(nutrition, "struct SmallScore: View {")).toContain("ScoreRing(");
   });
 
-  it("has no illustration: no drawings or pictures beside the ring and meters", () => {
-    expect(today).not.toMatch(/Image\(|Path\s*\{|WidgetMark/);
+  it("opens the page of what it shows, and the score opens the vitamins", () => {
+    expect(today).toContain(".widgetURL(URL(string: entry.content == .micro ? WidgetGallery.vitamins.url : WidgetGallery.today.url))");
+    expect(block(today, "private struct ScoreLink: View {")).toContain("URL(string: WidgetGallery.vitamins.url)");
   });
 
   it("says so when no nutrient is below target, instead of leaving a hole", () => {
-    expect(today).toContain("Nothing below target");
+    expect(nutrition).toContain('Text(snapshot.micro.score == nil ? "Nothing logged yet" : "None, all on target")');
   });
 });
 
-describe("the score ring is Today's ring", () => {
-  it("uses Today's proportions: the line width and the gap between families", () => {
-    expect(today).toContain(`diameter * ${RING_SHAPE.stroke} / ${RING_SHAPE.size}`);
-    expect(today).toContain(`${RING_SHAPE.gapDeg} / 360.0`);
-    expect(today).toContain("lineCap: .butt");
-    expect(today).toMatch(/\.rotationEffect\(\.degrees\(-90\)\)/);
+describe("the card every widget is", () => {
+  it("scales one margin rule with the widget, with no system margins on top", () => {
+    const card = block(kit, "struct RingCard<Content: View>: View {");
+    expect(card.match(/\.padding\(/g)).toEqual([".padding("]);
+    expect(card).toContain(".padding(16)");
+    expect(card).toContain(".scaleEffect(fit.isFinite && fit > 0.01 ? fit : 1)");
+    expect(card).toContain(".containerBackground(for: .widget)");
+    // Each widget's view is one such card, and none has a second background.
+    for (const name of ["TodayWidgetView", "MacrosWidgetView", "VitaminsWidgetView", "WaterWidgetView", "WeekView", "MusclesView", "StartView", "NumbersView"]) {
+      expect(block(views, `struct ${name}: View {`).match(/RingCard \{/g), name).toHaveLength(1);
+    }
+    expect(views).not.toContain("containerBackground");
   });
 
-  it("fills each family's arc by how many of its nutrients are on target", () => {
-    expect(today).toContain("Double(family.covered) / Double(family.total)");
-    expect(today).toContain("usable * Double(family.total) / Double(total)");
+  it("has no pictures and nothing pressed that starts a workout", () => {
+    expect(views).not.toMatch(/\bImage\(/);
+    expect(training).not.toMatch(/\bButton\(|AppIntent\b|Toggle\(/);
+    // The one button logs water.
+    expect(views.match(/\bButton\(/g)).toHaveLength(1);
+    expect(views).toContain("Button(intent: LogWaterIntent(");
+  });
+
+  it("never says what is left, and never shows a heart rate or a goal nobody chose", () => {
+    const words = [...code(views).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]!);
+    expect(words.length).toBeGreaterThan(50);
+    for (const text of words) expect(text).not.toMatch(/\bleft\b|remaining|heart|bpm|pulse|\w — |of \d+ (workouts|lifts)/i);
+  });
+});
+
+describe("the rings are the app's rings", () => {
+  const ringTsx = read("src/components/canvas/ring.tsx"), trainTsx = read("src/components/canvas/RingTrain.tsx");
+
+  it("uses the Ring card's proportions: the line width, the gap and where it starts", () => {
+    const [, size, stroke] = ringTsx.match(/const SIZE = (\d+), STROKE = (\d+)/)!;
+    const dial = block(kit, "struct RingDial<Content: View>: View {");
+    expect(dial).toContain(`diameter * (thin ? 6 : ${stroke}) / ${size}`);
+    expect(ringTsx).toContain("const gap = 2 / ROUND");
+    expect(dial).toContain(`let gap = 2 / ${size} * Double(diameter)`);
+    expect(dial).toContain("lineCap: .butt");
+    expect(dial).toMatch(/\.rotationEffect\(\.degrees\(-90\)\)/);
+  });
+
+  it("draws the arcs and the goal line the app worked out, and works none out itself", () => {
+    expect(nutrition).toContain("parts: ring.arcs.map { RingPart(id: $0.id, color: theme.macro($0.id), from: $0.from, to: $0.to) }");
+    expect(nutrition).toContain("mark: ring.mark, thin: ring.goal == nil");
+  });
+
+  it("uses Train's proportions for the week: seven slices, Monday first", () => {
+    const [, r, stroke, gap] = trainTsx.match(/R = (\d+), STROKE = (\d+), ROUND = 2 \* Math\.PI \* R, GAP = (\d+)/)!;
+    const across = 2 * Number(r) + Number(stroke), dial = block(kit, "struct WeekDial<Content: View>: View {");
+    expect(dial).toContain(`diameter * ${stroke} / ${across}`);
+    expect(dial).toContain(`${gap} / ${across} * Double(diameter)`);
+    expect(dial).toContain("ForEach(0..<7, id: \\.self)");
+    expect(dial).toMatch(/\.rotationEffect\(\.degrees\(-90\)\)/);
+  });
+
+  it("fills one piece for each nutrient on target, in each family", () => {
+    expect(nutrition).toContain("PieceBar(count: family.covered, total: family.total, color: theme.family(family.id), track: theme.track)");
+    expect(block(kit, "struct PieceBar: View {")).toContain("index < count ? color : track");
     expect(snapshot).toMatch(/let families: \[Family\]/);
+    expect(snapshot).toMatch(/let group: String\?/);
   });
 
-  it("falls back to one arc of the score for a snapshot without families", () => {
+  it("still draws a day an earlier build saved, or asks to open Mike instead of drawing half of one", () => {
     expect(snapshot).toContain("(try? c.decodeIfPresent([Family].self, forKey: .families)) ?? []");
-    expect(today).toMatch(/if arcs\.isEmpty \{[\s\S]*?Double\(value\) \/ 100/);
-    expect(snapshot).toMatch(/let group: String\?/);
+    expect(snapshot).toContain("var ring: Ring? = nil");
+    expect(block(nutrition, "var card: Ring? {")).toMatch(/ring \?\? earlierRing[\s\S]*macros\.isEmpty \? nil : card/);
+    expect(block(nutrition, "struct VitaminsWidgetView: View {")).toContain("!snapshot.micro.families.isEmpty");
   });
 });
 
@@ -115,87 +248,166 @@ describe("obsolete meal check-in widget removed", () => {
   });
 });
 
+describe("the Xcode project", () => {
+  const section = (name: string) => pbxproj.split(`/* Begin ${name} section */`)[1]!.split(`/* End ${name} section */`)[0]!;
+  const APP = "504EC3001FED79650016851F", WIDGETS_TARGET = "AA0000080000000000000008";
+  const defined = [...pbxproj.matchAll(/^\t\t([0-9A-F]{24}) (?:\/\* .*? \*\/ )?= \{/gm)].map((m) => m[1]!);
+  const refs = new Map([...section("PBXFileReference").matchAll(/^\t\t([0-9A-F]{24}) \/\* (.*?) \*\/ = \{(.*)\};$/gm)].map((m) => [m[1]!, { name: m[2]!, path: m[3]!.match(/\bpath = "?([^;"]+)/)![1]! }]));
+  const built = new Map([...section("PBXBuildFile").matchAll(/^\t\t([0-9A-F]{24}) \/\* (.*?) \*\/ = \{.*?(?:fileRef|productRef) = ([0-9A-F]{24})/gm)].map((m) => [m[1]!, { label: m[2]!, ref: m[3]! }]));
+  /** The Swift files a target compiles, by file reference. */
+  const sources = (phase: string) => [...section("PBXSourcesBuildPhase").split(`${phase} /*`)[1]!.split("files = (")[1]!.split(");")[0]!.matchAll(/([0-9A-F]{24}) \/\*/g)]
+    .map((m) => refs.get(built.get(m[1]!)!.ref)!.path);
+
+  it("defines every id once, and points at nothing that is not there", () => {
+    expect(defined.length).toBeGreaterThan(100);
+    expect(defined.filter((id, i) => defined.indexOf(id) !== i)).toEqual([]);
+    const known = new Set(defined);
+    expect([...new Set(pbxproj.match(/\b[0-9A-F]{24}\b/g))].filter((id) => !known.has(id))).toEqual([]);
+  });
+
+  it("puts every built file in exactly one build phase, under its own name", () => {
+    const phases = ["PBXSourcesBuildPhase", "PBXResourcesBuildPhase", "PBXFrameworksBuildPhase", "PBXCopyFilesBuildPhase"].map(section).join("");
+    for (const [id, { label, ref }] of built) {
+      expect(phases.split(id).length - 1, label).toBe(1);
+      if (refs.has(ref)) expect(label).toContain(refs.get(ref)!.name);
+    }
+  });
+
+  it("compiles every Swift file of the widgets into the widgets, once", () => {
+    const files = readdirSync(WIDGETS_DIR).filter((name) => name.endsWith(".swift")).sort();
+    expect(sources(WIDGETS_TARGET).sort()).toEqual(files);
+    const group = pbxproj.match(/\/\* MikeWidgets \*\/ = \{\s+isa = PBXGroup;\s+children = \(([\s\S]*?)\);/)![1]!;
+    for (const file of files) expect(group.split(`/* ${file} */`).length - 1, file).toBe(1);
+  });
+
+  it("gives the app the widget files it uses, and no views", () => {
+    const shared = sources(APP).filter((name) => readdirSync(WIDGETS_DIR).includes(name)).sort();
+    expect(shared).toEqual(["MikeWorkoutAttributes.swift", "TodayWidgetSnapshot.swift", "TrainingWidgetSnapshot.swift", "WidgetGallery.swift"]);
+    expect(new Set(sources(APP)).size).toBe(sources(APP).length);
+    // The app still runs on iOS 15, where none of WidgetKit's newer views exist.
+    for (const file of shared.filter((name) => name !== "MikeWorkoutAttributes.swift")) expect(readWidget(file).match(/^import .*/gm)).toEqual(["import Foundation"]);
+  });
+});
+
 describe("deployment targets", () => {
   it("raises only the widget extension to iOS 17", () => {
     // MikeWidgets extension Debug + Release configs
     const widgetConfigs = pbxproj.split("MikeWidgets/Info.plist");
+    expect(widgetConfigs).toHaveLength(3);
     // Each occurrence of the widget Info.plist is followed by its deployment target
     for (let i = 1; i < widgetConfigs.length; i++) {
-      const after = widgetConfigs[i].slice(0, 200);
+      const after = widgetConfigs[i]!.slice(0, 200);
       expect(after).toMatch(/IPHONEOS_DEPLOYMENT_TARGET = 17\.0/);
     }
   });
 
   it("preserves the app deployment target at 15.0", () => {
     const appConfigs = pbxproj.split("App/Info.plist");
+    expect(appConfigs).toHaveLength(3);
     for (let i = 1; i < appConfigs.length; i++) {
-      const after = appConfigs[i].slice(0, 200);
+      const after = appConfigs[i]!.slice(0, 200);
       expect(after).toMatch(/IPHONEOS_DEPLOYMENT_TARGET = 15\.0/);
     }
+  });
+
+  it("needs no permission the app does not already have", () => {
+    for (const file of ["App/App.entitlements", "MikeWidgets/MikeWidgets.entitlements"]) expect(read(`native/ios/App/${file}`)).toContain("<string>group.com.bootsphotography.Mike</string>");
+    expect(read("native/ios/App/MikeWidgets/MikeWidgets.entitlements").match(/<key>/g)).toHaveLength(1);
   });
 });
 
 describe("colours", () => {
-  const swiftHex = (css: string) => `0x${css.replace("#", "").toUpperCase()}`;
-  const theme = today.split("struct PaperTheme {")[1].split("\n}\n")[0];
-  const fullColor = theme.slice(theme.lastIndexOf("return PaperTheme("));
-  const token = (source: string, name: string) => source.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`))![1];
-  const glance = readStyles("src/styles/today-summary.css").split(".mike-bento-score.is-glance {")[1];
-  const hybridDark = readStyles("src/styles/v7/hybrid-dark.css").split(".mike-bento-score.is-glance {")[1];
+  const full = kit.slice(kit.indexOf("return RingTheme(", kit.indexOf("return RingTheme(") + 1), kit.indexOf("func macro("));
+  const tinted = kit.slice(kit.indexOf("guard fullColor else {"), kit.indexOf("return RingTheme(", kit.indexOf("return RingTheme(") + 1));
+  const hex = (css: string) => `0x${css.replace("#", "").toUpperCase()}`;
+  /** The values a CSS custom property has in a file, in order. */
+  const tokens = (file: string, name: string) => [...read(file).matchAll(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`, "g"))].map((m) => hex(m[1]!));
+  const expectPair = (field: string, dark: string | undefined, light: string | undefined) => expect(full).toContain(`${field}: Color(rgb: dark ? ${dark} : ${light})`);
+  const RING = "src/styles/canvas/ring.css", CARDS = "src/styles/canvas/cards.css", HYBRID = "src/styles/glass/elevated-hybrid.css", MAP = "src/components/train/muscle-map.css";
 
   it("draws the macros in Today's macro colours, the same in light and dark", () => {
-    expect(fullColor).toContain(`protein: Color(hex: ${swiftHex(MACRO_COLORS.protein)})`);
-    expect(fullColor).toContain(`carbs: Color(hex: ${swiftHex(MACRO_COLORS.carbohydrates)})`);
-    expect(fullColor).toContain(`fat: Color(hex: ${swiftHex(MACRO_COLORS.totalFat)})`);
-    expect(today).toMatch(/case "protein": return protein/);
-    expect(today).toMatch(/case "carbohydrates": return carbs/);
-    expect(today).toMatch(/case "totalFat": return fat/);
+    expect(full).toContain(`protein: Color(rgb: ${hex(MACRO_COLORS.protein)})`);
+    expect(full).toContain(`carbs: Color(rgb: ${hex(MACRO_COLORS.carbohydrates)})`);
+    expect(full).toContain(`fat: Color(rgb: ${hex(MACRO_COLORS.totalFat)})`);
+    expect(kit).toMatch(/case "protein": return protein/);
+    expect(kit).toMatch(/case "carbohydrates": return carbs/);
+    expect(kit).toMatch(/case "totalFat": return fat/);
   });
 
-  it("takes the ring, ink and track from the Today summary card", () => {
-    for (const [field, name] of [["ink", "glance-ink"], ["muted", "glance-grey"], ["track", "glance-track"]]) {
-      expect(fullColor).toContain(`${field}: Color(hex: dark ? ${swiftHex(token(hybridDark, name))} : ${swiftHex(token(glance, name))})`);
-    }
-    expect(fullColor).toContain(`vitamin: Color(hex: ${swiftHex(token(glance, "gauge-vitamin"))})`);
-    const dark = readStyles("src/styles/today-summary.css").split(':root[data-theme="dark"] .mike-bento-score.is-glance {')[1];
-    for (const family of ["mineral", "electrolyte"]) {
-      expect(fullColor).toContain(`${family}: Color(hex: dark ? ${swiftHex(token(dark, `gauge-${family}`))} : ${swiftHex(token(glance, `gauge-${family}`))})`);
+  it("takes the card, the track and the quiet words from the Ring cards", () => {
+    const track = tokens(CARDS, "cv-track");
+    expectPair("track", track[1], track[0]);
+    const quiet = tokens(HYBRID, "gl-quiet");
+    expectPair("quiet", quiet[1], quiet[0]);
+    expect(full).toContain(`card: Color(rgb: dark ? ${tokens(HYBRID, "gl-card-hero").at(-1)} : 0xFFFFFF)`);
+    expect(tokens("src/styles/v7/hybrid-dark.css", "mike-ink")).toContain("0xECE8E2");
+    expectPair("ink", "0xECE8E2", "0x000000");
+  });
+
+  it("takes the three families from the page behind Score & vitamins", () => {
+    const [vitamin] = tokens(RING, "cvg-vitamins"), minerals = tokens(RING, "cvg-minerals"), electrolytes = tokens(RING, "cvg-electrolytes");
+    expect(full).toContain(`vitamin: Color(rgb: ${vitamin})`);
+    expectPair("mineral", minerals[1], minerals[0]);
+    expectPair("electrolyte", electrolytes[1], electrolytes[0]);
+  });
+
+  it("takes training's green and the muscle levels from Train, and no macro colour", () => {
+    const done = tokens(RING, "cvg-done"), onDone = tokens(RING, "cvg-on-done");
+    expectPair("done", done[1], done[0]);
+    expectPair("onDone", onDone[1], onDone[0]);
+    expect(full).toContain(`levels: [${[1, 2, 3, 4].map((n) => `Color(rgb: ${tokens(MAP, `mm-${n}`)[0]})`).join(", ")}]`);
+    const [, body] = read(MAP).match(/--mm-body: light-dark\((#\w+)/)!, [, idle] = read(MAP).match(/--mm-idle: light-dark\((#\w+)/)!;
+    expectPair("figure", tokens("src/styles/v7/hybrid-dark.css", "mm-body")[0], hex(body!));
+    expectPair("resting", tokens("src/styles/v7/hybrid-dark.css", "mm-idle")[0], hex(idle!));
+    expect(training).not.toMatch(/theme\.(protein|carbs|fat|macro)\b/);
+  });
+
+  it("writes the macro letters in the app's own text colours for them", () => {
+    const letters = block(today, "private struct MacroLetters: View {");
+    for (const [id, name] of [["protein", "protein"], ["carbohydrates", "carbs"], ["totalFat", "fat"]]) {
+      const [light, dark] = tokens("src/styles/food-columns.css", `food-${name}-text`);
+      expect(letters).toContain(`case "${id}": return Color(rgb: dark ? ${dark} : ${light})`);
     }
   });
 
-  it("sits on Paper Light in light and dark, with a hairline border", () => {
-    expect(theme).toContain("paper: Color(hex: dark ? 0x141210 : 0xFBF9F5)");
-    expect(today).toContain("Color.white.opacity(0.1) : Color.black.opacity(0.05)");
+  it("has a hairline and a lit top edge on the card, in light and dark", () => {
+    expect(full).toContain("line: dark ? Color(rgb: 0x050504) : Color(rgb: 0x100F0E).opacity(0.15)");
+    expect(block(kit, "struct RingCard<Content: View>: View {")).toMatch(/theme\.catchlight[\s\S]*strokeBorder\(theme\.line, lineWidth: 1\)/);
   });
 
   it("stays readable tinted: filled parts are accented and the track differs by opacity", () => {
-    expect(theme).toContain("track: .primary.opacity(0.22)");
-    expect(today).toContain("renderingMode == .fullColor");
-    expect(today).toContain(".widgetAccentable(index < filled)");
-    expect(today.match(/\.widgetAccentable\(\)/g)!.length).toBeGreaterThanOrEqual(3);
+    expect(tinted).toContain("track: .primary.opacity(0.22)");
+    expect(tinted).not.toContain("Color(rgb:");
+    expect(kit).toContain("RingTheme.make(colorScheme, fullColor: renderingMode == .fullColor)");
+    expect(kit).toContain(".widgetAccentable(index < count)");
+    expect(kit).toContain(".widgetAccentable(days[day])");
+    expect((kit + views).match(/\.widgetAccentable\(\)/g)!.length).toBeGreaterThanOrEqual(3);
+    // Every colour a view adds of its own steps aside there.
+    for (const name of ["MacroLetters", "WaterWidgetView"]) expect(block(today, `struct ${name}: View {`)).toContain("renderingMode == .fullColor else");
   });
 
-  it("leaves the Water widget and the workout Live Activity their own theme", () => {
-    const shared = todayWidget.split("struct WidgetTheme {")[1].split("\n}\n")[0];
-    for (const hex of ["0x191815", "0xF5F1E9", "0xB8B2A9", "0x2E2B26", "0xE8A87C", "0xFAF7F2", "0x1C1A17", "0x78716C", "0xE8E2D9", "0xC97B4A"]) {
-      expect(shared).toContain(hex);
+  it("leaves the workout Live Activity its own theme", () => {
+    const shared = block(today, "struct WidgetTheme {");
+    for (const value of ["0x191815", "0xF5F1E9", "0xB8B2A9", "0x2E2B26", "0xE8A87C", "0xFAF7F2", "0x1C1A17", "0x78716C", "0xE8E2D9", "0xC97B4A"]) {
+      expect(shared).toContain(value);
     }
     for (const [, member] of readWidget("MikeWorkoutLiveActivity.swift").matchAll(/\btheme\.(\w+)/g)) {
       expect(shared).toContain(`let ${member}: Color`);
     }
-    expect(todayWidget).toContain(".containerBackground(theme.background, for: .widget)");
-    expect(todayWidget).toContain(".supportedFamilies([.systemSmall, .systemMedium])");
   });
 });
 
 describe("preserved contracts", () => {
-  it("keeps the deep link to mike://today", () => {
-    expect(todayWidget).toMatch(/widgetURL\(URL\(string: "mike:\/\/today"\)\)/);
-  });
-
-  it("keeps privacySensitive on score and macro values", () => {
-    const privacyCount = (todayWidget.match(/\.privacySensitive\(\)/g) ?? []).length;
-    expect(privacyCount).toBeGreaterThanOrEqual(6);
+  it("hides personal numbers on a locked screen, on every widget", () => {
+    // In the parts the widgets are made of ...
+    for (const [source, part] of [[kit, "struct NumberColumns: View {"], [nutrition, "struct CalorieRing: View {"], [nutrition, "struct ScoreRing: View {"], [nutrition, "struct BarRows<Bar: View>: View {"],
+      [today, "private struct MacroLetters: View {"], [today, "private struct ScoreLink: View {"], [training, "private struct WeekRing: View {"]] as const) {
+      expect(block(source, part), part).toContain(".privacySensitive()");
+    }
+    // ... and where a widget writes a number itself.
+    expect(block(today, "struct WaterWidgetView: View {").match(/\.privacySensitive\(\)/g)).toHaveLength(2);
+    expect(block(training, "private struct StartView: View {")).toContain(".privacySensitive(running != nil)");
+    expect((kit + views).match(/\.privacySensitive\(/g)!.length).toBeGreaterThanOrEqual(12);
   });
 
   it("keeps the snapshot keys earlier builds wrote", () => {
@@ -207,21 +419,36 @@ describe("preserved contracts", () => {
     expect(snapshot).toMatch(/let micro: Score/);
     expect(snapshot).toMatch(/let lowest: \[Reading\]/);
     expect(snapshot).toMatch(/let macros: \[Macro\]/);
+    expect(readWidget("TrainingWidgetSnapshot.swift")).toContain('static let defaultsKey = "mike.widget.training.v1"');
   });
 
-  it("handles missing data with an empty state", () => {
-    expect(todayWidget).toMatch(/No food logged yet/);
-    expect(todayWidget).toMatch(/Open Mike to update/);
+  it("handles missing data with an empty state, on every widget", () => {
+    expect(nutrition).toContain('Text("Open Mike once to see your day")');
+    for (const title of ['entry.content == .micro ? "Vitamins" : "Today"', '"Macros"', '"Vitamins"', '"Water"']) expect(views).toContain(`OpenMikeFirst(title: ${title}, theme: theme)`);
+    for (const view of ["WeekView", "MuscleSummary", "MusclesView", "NumbersView"]) expect(block(training, `struct ${view}: View {`), view).toMatch(/Open Mike/);
+    // A quiet week is not missing data.
+    expect(training).toContain("Finish a workout and the muscles it worked light up here.");
   });
 
   it("preserves the cutoff-aware timeline refresh", () => {
-    expect(todayWidget).toMatch(/nextDay\(after:/);
-    expect(todayWidget).toMatch(/\.after\(now\.addingTimeInterval\(15 \* 60\)\)/);
+    for (const [source, provider] of [[nutrition, "struct NutritionProvider: TimelineProvider {"], [today, "struct WaterWidgetProvider: TimelineProvider {"], [training, "struct TrainingProvider: TimelineProvider {"]] as const) {
+      const timeline = block(source, provider);
+      expect(timeline).toMatch(/nextDay\(after: now\)|WidgetDay\.next\(after: now, cutoffHour: cutoffHour\)/);
+      expect(timeline).toMatch(/\.after\(now\.addingTimeInterval\(15 \* 60\)\)/);
+      expect(timeline).toMatch(/entries: \[[^\]]*, [^\]]*\], policy: \.after\((nextDay|next)\)/);
+      expect(timeline).not.toContain(".never");
+    }
+    expect(today).toContain("NutritionProvider.timeline { TodayWidgetEntry(");
   });
 
-  it("labels the ring, calories and macros for VoiceOver", () => {
-    for (const label of ['.accessibilityLabel("Micro score")', '.accessibilityLabel("Calories")', ".accessibilityLabel(macro.label)"]) {
-      expect(today).toContain(label);
-    }
+  it("speaks for VoiceOver what the rings, rows and buttons show", () => {
+    for (const part of ["calories eaten", "of 100, \\(score.covered) of \\(score.total) nutrients on target", "grams\"", "on target\""]) expect(nutrition).toContain(part);
+    expect(kit).toContain('.accessibilityLabel(rows.map(\\.spoken).joined(separator: ", "))');
+    expect(today).toContain('.accessibilityLabel("Add \\(amount) \\(state.unitLabel) of water")');
+    expect(today).toContain("of water\\(complete ? \", goal met\" : \"\")");
+    expect(training).toContain('.accessibilityLabel(entry.snapshot?.spokenWeek ?? "Open Mike to see your training week.")');
+    expect(training).toContain("New workout. Opens the page where you choose and start one.");
+    // The figure's colours are named too.
+    expect(training).toContain('let levels = ["", "light", "moderate", "strong", "max"]');
   });
 });

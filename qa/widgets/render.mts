@@ -44,7 +44,7 @@ for (const k of kinds.length > 1 ? ["", ...kinds] : [""]) {
 }
 if (args.includes("--png")) {
   const one = await browser.newPage({ viewport: { width: 338, height: 354 }, deviceScaleFactor: 3 });
-  await one.setContent(`<style>${face2}body{margin:0;background:transparent}i{font:500 9px Inter}b{font:700 9px Inter}</style><i>a</i><b>b</b><div id=w></div>`); await one.evaluate(() => document.fonts.ready);
+  await one.setContent(`<style>${face2}body{margin:0;background:transparent;font:500 13px Inter}i{font:500 9px Inter}b{font:700 9px Inter}</style><i>a</i><b>b</b><div id=w></div>`); await one.evaluate(() => document.fonts.ready);
   await one.evaluate(() => document.querySelectorAll("i,b").forEach(e => e.remove()));
   for (const d of drawings) {
     await one.evaluate(svg => { document.getElementById("w")!.innerHTML = svg; }, picture(d));

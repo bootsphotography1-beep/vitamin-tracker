@@ -60,7 +60,7 @@ export function NutrientsScreen() {
   /** Logged workouts, for the muscle focus chart (mobile only: the Train provider wraps the phone app). */
   const training = useTrainingOptional();
   // The Today ring (and `/trends/micros`) lands here with the Micros page
-  // already pushed; a preview of this page never opens it.
+  // already pushed, a widget with Macros or Micros; a preview of this page never opens it.
   const arrivalPage = preview ? null : (state.trendsPage ?? null);
   const [openPage, setOpenPage] = useState<ChartsPageId | null>(arrivalPage);
   const [sleepDate, setSleepDate] = useState(state.selectedDate);
@@ -151,9 +151,10 @@ export function NutrientsScreen() {
   // Each pushed Charts page is its own screen in analytics (StrictMode-safe).
   useOverlayScreen(openPage ? `charts_${openPage}` : null);
 
+  const visit = state.widgetVisit;
   useEffect(() => {
     if (arrivalPage) setOpenPage(arrivalPage);
-  }, [arrivalPage]);
+  }, [arrivalPage, visit]);
   /** Close a pushed page, and drop the arrival flag so the URL is `/trends` again. */
   const closePage = () => {
     setOpenPage(null);
@@ -301,19 +302,20 @@ export function NutrientsScreen() {
       />
       </CanvasSlot>
 
-      <PushedPage open={openPage === "macros"} onClose={() => setOpenPage(null)} onExited={focusBackCard}>
+      {/* A widget's page opens at its top, also when it was open already: each visit has its own copy of these two. */}
+      <PushedPage key={`macros-${visit}`} open={openPage === "macros"} onClose={closePage} onExited={focusBackCard}>
         {openPage === "macros" ? (
           <MacrosDetailPage
             date={date}
             totals={totals.totals}
             split={split}
             targets={targets}
-            onClose={() => setOpenPage(null)}
+            onClose={closePage}
           />
         ) : null}
       </PushedPage>
 
-      <PushedPage open={openPage === "micros"} onClose={closePage} onExited={focusBackCard}>
+      <PushedPage key={`micros-${visit}`} open={openPage === "micros"} onClose={closePage} onExited={focusBackCard}>
         {openPage === "micros" ? (
           <MicrosDetailPage
             summary={<CanvasSlot screen="microsTop" data={{ date, score: microScore }}>{null}</CanvasSlot>}

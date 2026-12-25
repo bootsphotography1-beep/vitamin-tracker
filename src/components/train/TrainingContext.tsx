@@ -11,6 +11,7 @@ import { coachEnabled } from "../../lib/mikeFeatures";
 import { TrainOverlays } from "./TrainOverlays";
 import { useWorkoutHeartRate } from "./useHeartRate";
 import { useRestCues } from "./useRestCues";
+import { useTrainingWidget } from "./useTrainingWidget";
 import { useHealthWorkouts } from "./useHealthWorkouts";
 import { useWorkoutSync, type WorkoutSyncApi } from "./useWorkoutSync";
 import { navItem, type NavItemId } from "../navItems";
@@ -101,6 +102,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
   // The Live Activity hears about a change only when something it shows changed.
   const activity = useMemo(() => data.draft ? JSON.stringify(workoutActivity(data.draft)) : "", [data.draft, t]);
   useEffect(() => { void syncWorkoutActivity(activity ? JSON.parse(activity) : null); }, [activity]);
+  useTrainingWidget(data);
   return <Context.Provider value={{ data, setData, health, sync, heartRateMessage, saveSession, today, premium, coaching, page, backLabel, show }}>
     {children}
     {!suspended && <TrainOverlays />}
