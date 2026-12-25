@@ -4,6 +4,7 @@ import { createPortal, flushSync } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type TrainPage, type View } from "./state/AppStateContext";
 import type { TrendsPage } from "./lib/webRoutes";
 import { TrainingProvider, useTrainingOptional } from "./components/train/TrainingContext";
+import { DashboardDots } from "./components/motion/DashboardDots";
 import { resetTrainBookmarks } from "./components/canvas/left";
 import { dismissOverlays } from "./lib/dismissOverlays";
 import { PremiumProvider } from "./state/PremiumContext";
@@ -1131,6 +1132,8 @@ function MobileApp({ suspended }: { suspended: boolean }) {
       data-mike-chat-open={state.mikeChatOpen ? "true" : undefined}
       data-log-motion={state.pendingLogMotion ? "true" : undefined}
     >
+      {(route === "diary" || route === "nutrients" || route === "recommendations") &&
+        <DashboardDots scroller={scroller} route={route} reduced={reduced || suspended} />}
       <div className="mike-refresh-surface" aria-hidden={isAddFoodSheetOpen || state.mikeChatOpen || undefined} {...behindSheetInert}>
         <AppHeader
           minimal
