@@ -416,9 +416,16 @@ private struct StartView: View {
             let full = renderingMode == .fullColor
             let label = full ? theme.card : theme.ink
             VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    Barbell()
+                        .stroke(theme.ink, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+                        .frame(width: 20, height: 20)
+                    if running != nil {
+                        Text("In progress").word(13, theme.quiet)
+                    }
+                }
                 if let running {
-                    Text("In progress").word(13, theme.quiet)
-                    Text(running.name).word(17, theme.ink).padding(.top, 2)
+                    Text(running.name).word(15, theme.ink).padding(.top, 8)
                     HStack(spacing: 4) {
                         // An empty workout has no sets until an exercise is added.
                         if running.total > 0 {
@@ -428,25 +435,22 @@ private struct StartView: View {
                             Text("No sets yet").word(13, theme.quiet)
                         }
                     }
-                    .padding(.top, 4)
+                    .padding(.top, 2)
                 } else {
-                    Text("New workout").word(17, theme.ink)
-                    Text("Choose it in Mike").word(13, theme.quiet).padding(.top, 4)
+                    Text("Today\u{2019}s workout").word(15, theme.ink).padding(.top, 8)
+                    Text("Choose it in Mike").word(13, theme.quiet).padding(.top, 2)
                 }
                 Spacer(minLength: 8)
-                HStack(spacing: 8) {
-                    Barbell()
-                        .stroke(label, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
-                        .frame(width: 20, height: 20)
-                    Text(running == nil ? "Start" : "Resume").font(.system(size: 16, weight: .semibold)).tracking(-0.16).foregroundStyle(label).lineLimit(1)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(full ? theme.ink : theme.track, in: Capsule())
+                // Fin's words, the same as the button on Train.
+                Text(running == nil ? "Start workout" : "Resume")
+                    .font(.system(size: 14, weight: .semibold)).tracking(-0.14).foregroundStyle(label).lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(full ? theme.ink : theme.track, in: Capsule())
             }
             .privacySensitive(running != nil)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(running.map { "\($0.name) in progress, \($0.total > 0 ? "\($0.done) of \($0.total) \(setWord("\($0.total)")) done" : "no sets yet"). Opens the page to resume it." } ?? "New workout. Opens the page where you choose and start one.")
+            .accessibilityLabel(running.map { "\($0.name) in progress, \($0.total > 0 ? "\($0.done) of \($0.total) \(setWord("\($0.total)")) done" : "no sets yet"). Opens the page to resume it." } ?? "Start workout. Opens the page where you choose and start one.")
         }
     }
 }

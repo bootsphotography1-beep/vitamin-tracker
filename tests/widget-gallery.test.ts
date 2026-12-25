@@ -473,7 +473,8 @@ describe("preserved contracts", () => {
     expect(today).toContain("of water\\(complete ? \", goal met\" : \"\")");
     expect(training).toContain('.accessibilityLabel(entry.snapshot?.spokenWeek ?? openMike)');
     expect(training.match(/spokenMuscles\(\w+\) \?\? openMike\)/g)).toHaveLength(3);
-    expect(training).toContain("New workout. Opens the page where you choose and start one.");
+    expect(training).toContain("Start workout. Opens the page where you choose and start one.");
+    expect(training).toContain('Text(running == nil ? "Start workout" : "Resume")');
     // The figure's colours are named too.
     expect(training).toContain('let levels = ["", "light", "moderate", "strong", "max"]');
   });
