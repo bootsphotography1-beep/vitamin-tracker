@@ -10,7 +10,9 @@ import { NumbersToday, NumbersTrends } from "../components/canvas/Numbers";
 import { NextToday, NextTrends } from "../components/canvas/Next";
 import { WeekToday, WeekTrends } from "../components/canvas/Week";
 import { BarCard, RingCard } from "../components/canvas/cards";
-import { EatenBar, EatenLanes, EatenRider, EatenRing } from "../components/canvas/eaten";
+import { EatenBar, EatenLanes, EatenRider } from "../components/canvas/eaten";
+import { EatenRing, ScoreTop } from "../components/canvas/ring";
+import { RingTrends } from "../components/canvas/RingTrends";
 import { DateCapsule, NoWeek } from "../components/canvas/DateCapsule";
 import "../styles/canvas/base.css";
 import "../styles/canvas/ledger.css";
@@ -23,6 +25,7 @@ import "../styles/canvas/plain.css";
 import "../styles/canvas/easy.css";
 import "../styles/canvas/cards.css";
 import "../styles/canvas/eaten.css";
+import "../styles/canvas/ring.css";
 import "../styles/canvas/date-capsule.css";
 import "../styles/canvas/switcher.css";
 
@@ -30,16 +33,16 @@ import "../styles/canvas/switcher.css";
  *  development and in `vite build --mode canvas-preview`, never in a normal build.
  *
  *  The switch above the tab bar offers the four that came out of the second design argument (docs/design/today-card-debate-2026-12-24.md):
- *  Bar, Ring, Rider and Lanes. Each shows what you have had today, changes only the top card on Today and stands under the date capsule.
- *  Everything else is the shipped app. Earlier rounds open from the address only: `top` (the capsule with the shipped card), `bar-left` and
+ *  Ring, which Fin picked and which also has its own Trends and the score on top of the Micros page, then Bar, Rider and Lanes, which change only
+ *  the top card on Today. All show what you have had today and stand under the date capsule. Everything else is the shipped app. Earlier rounds open from the address only: `top` (the capsule with the shipped card), `bar-left` and
  *  `ring-left` (what is left), A to C (the dial), D to F ("doing too much"), G Plain, H Numbers, J Next and K Week.
  *
- *  `?canvas=bar`, `rider`, `g`, or `off` picks one. In development nothing shows until the address has `?canvas`. Phones
+ *  `?canvas=ring`, `bar`, `g`, or `off` picks one; the preview build opens on Ring. In development nothing shows until the address has `?canvas`. Phones
  *  only: a wide window keeps the normal screens.
  *  Once one is picked: keep base.css, that direction's css and component file, put its screens straight into the slots, and
  *  delete this file with the others. */
 const KEY = "mike:canvas-preview";
-const CHOICES = [["off", "Now"], ["bar", "Bar"], ["ring", "Ring"], ["rider", "Rider"], ["lanes", "Lanes"]] as const;
+const CHOICES = [["off", "Now"], ["ring", "Ring"], ["bar", "Bar"], ["rider", "Rider"], ["lanes", "Lanes"]] as const;
 const EARLIER = ["top", "bar-left", "ring-left", "a", "b", "c", "d", "e", "f", "g", "h", "j", "k"] as const;
 type Canvas = (typeof CHOICES)[number][0] | (typeof EARLIER)[number];
 /** The date capsule in the top bar, without the title and week strip it replaces. */
@@ -48,7 +51,7 @@ const SCREENS: Record<Canvas, Partial<CanvasScreens>> = {
   off: {},
   top: TOP,
   bar: { todayCard: EatenBar, ...TOP },
-  ring: { todayCard: EatenRing, ...TOP },
+  ring: { todayCard: EatenRing, trends: RingTrends, microsTop: ScoreTop, ...TOP },
   rider: { todayCard: EatenRider, ...TOP },
   lanes: { todayCard: EatenLanes, ...TOP },
   "bar-left": { todayCard: BarCard },
@@ -72,7 +75,7 @@ export function startCanvasPreview() {
   // A plain dev server (and the browser tests on it) stays exactly as it ships until ?canvas asks.
   if (asked === null && saved === null && import.meta.env.MODE !== "canvas-preview") return;
   const phone = window.matchMedia("(max-width: 767.98px)");
-  let current: Canvas = isCanvas(asked) ? asked : isCanvas(saved) ? saved : "off";
+  let current: Canvas = isCanvas(asked) ? asked : isCanvas(saved) ? saved : "ring";
   const apply = () => {
     const shown = phone.matches ? current : "off";
     if (shown === "off") delete document.documentElement.dataset.canvas;

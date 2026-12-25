@@ -4,7 +4,7 @@ import { MACRO, whole, type MacroId } from "./data";
 import { arrival, between, eatenSlices, type Slice } from "./stack";
 import type { TodayCardCanvas } from "./slot";
 
-/** Four top cards for Today that show what you have had, from the second design argument (docs/design/today-card-debate-2026-12-24.md).
+/** Three top cards for Today that show what you have had (the fourth, Ring, is in ring.tsx), from the second design argument (docs/design/today-card-debate-2026-12-24.md).
  *  Calories eaten lead, every gram stands beside its goal, and nothing says what is left. Past the goal is never a warning: Mike keeps smiling. */
 
 const paint = (id: string) => MACRO[id as MacroId] ?? "var(--mike-ink)";
@@ -78,32 +78,6 @@ export function EatenRider(p: TodayCardCanvas) {
 const Where = ({ day }: { day: Day }) => <p className="cve-had"><b>{whole(day.had)}</b> <span>{day.words}{" "}
   <i data-there={day.there || undefined}>{day.state === "no-goal" ? "no goal" : day.state === "reached" ? <><Check/>{whole(day.goal!)} reached</> : `${day.state === "past" ? "past" : "of"} ${whole(day.goal!)}`}</i></span></p>;
 const Amount = ({ m }: { m: Had }) => <span className="cve-amount"><b>{grams(m)}</b>{m.goal ? ` of ${whole(m.goal)}` : ""} g</span>;
-
-const R = 42.5, VINE = 52, round = (r: number) => 2 * Math.PI * r;
-const dash = (r: number, from: number, to: number): CSSProperties => ({ strokeDasharray: `${(to - from) * round(r)} ${round(r)}`, strokeDashoffset: -from * round(r) });
-/** Ring: Mike wears the day. The ring fills to the goal and closes there, and Mike turns from outline to solid. Past the goal his stem
- *  grows round the outside, along the part of the day that lies past it. */
-export function EatenRing(p: TodayCardCanvas) {
-  const day = useDay(p), { had, goal, slices } = day, span = Math.max(goal ?? 0, had, 1), gap = 2 / round(R), past = day.state === "past";
-  return <section className="cv cv-card cve cve-ring" data-testid="canvas-today" aria-label="Today so far">
-    <svg className="cve-face" viewBox="0 0 112 126" role="img" aria-label={day.said} data-there={day.there || undefined} data-free={goal ? undefined : ""}>
-      <path className="cve-ink" transform="translate(56 19)" d="M0 0C-11 0-17-5-16-14C-6-14 0-9 0 0C0-9 6-14 16-14C17-5 11 0 0 0ZM-1.5-3h3v7h-3z"/>
-      <g transform="rotate(-90 56 69)">
-        {!day.there && (goal || !slices.length) ? <circle className="cve-track" cx="56" cy="69" r={R}/> : null}
-        {slices.map(s => { const from = s.from / span + gap / 2, to = s.to / span - gap / 2; return to - from > gap / 2 ? <circle key={s.id} className="cve-arc" data-macro={s.id} cx="56" cy="69" r={R} style={{ stroke: paint(s.id), ...dash(R, from, to) }}/> : null; })}
-        {/* It thickens over the first bites past the goal, so nothing pops up. */}
-        {past && goal ? <circle className="cve-vine" cx="56" cy="69" r={VINE} strokeWidth={Math.min(5, 1.5 + (had / goal - 1.05) * 50)} style={dash(VINE, goal / had, 1)}/> : null}
-      </g>
-      <circle className="cve-head" cx="56" cy="69" r="33.5"/>
-      <path className="cve-eye" d="M36 72q5.5-8 11 0M65 72q5.5-8 11 0"/><path className="cve-grin" d="M47 80h18q-9 14-18 0Z"/>
-    </svg>
-    <div className="cve-side">
-      <Where day={day}/>
-      <ul>{day.macros.map(m => <li key={m.id}><i style={{ background: paint(m.id) }}/>{m.name} <Amount m={m}/></li>)}</ul>
-      <button type="button" className="cve-micros" onClick={p.openMicros}>Vitamins, minerals <span>{p.micros.covered} of {p.micros.total}<i className="cv-said"> at their daily goal</i></span></button>
-    </div>
-  </section>;
-}
 
 /** Lanes: protein, carbs and fat, each in a lane that ends at its own goal. A lane past its goal is full and shows where the goal was. */
 export function EatenLanes(p: TodayCardCanvas) {

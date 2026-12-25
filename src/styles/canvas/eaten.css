@@ -1,4 +1,4 @@
-/* The four cards that show what you have had (components/canvas/eaten.tsx): Bar, Rider, Ring and Lanes. The surface, gutters and macro colors come
+/* Three cards that show what you have had (components/canvas/eaten.tsx): Bar, Rider and Lanes. The surface, gutters and macro colors come
  * from .cv-card in cards.css. Nothing under 15 px, text in rem so it can grow, every gap on the 4 px grid. */
 .cv.cve { padding: 16px; line-height: 1.25rem; font-weight: 500; font-variant-numeric: normal; }
 .cve :is(i, em, small) { font-style: normal; }
@@ -80,30 +80,6 @@
 .cve-amount { color: var(--cv-dim); white-space: nowrap; }
 .cve-amount b { font-weight: 700; color: var(--cv-ink); }
 
-.cv.cve-ring { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding-block: 12px; }
-.cve-face { flex: none; display: block; width: 112px; height: auto; margin-left: -8px; }
-.cve-face :is(.cve-track, .cve-arc) { fill: none; stroke-width: 9; }
-.cve-face[data-free] :is(.cve-track, .cve-arc) { stroke-width: 5; }
-.cve-track { stroke: var(--cv-track); }
-.cve-arc { transition: stroke-dasharray 420ms var(--cv-ease), stroke-dashoffset 420ms var(--cv-ease); }
-.cve-ink, .cve-grin { fill: var(--cv-ink); }
-.cve-vine { fill: none; stroke: var(--cv-ink); stroke-linecap: round; }
-.cve-head { fill: transparent; stroke: var(--cv-ink); stroke-width: 3; transition: fill 420ms var(--cv-ease); }
-.cve-eye { fill: none; stroke: var(--cv-ink); stroke-width: 4; stroke-linecap: round; }
-.cve-face[data-there] .cve-head { fill: var(--cv-ink); }
-.cve-face[data-there] .cve-eye { stroke: var(--gl-card-hero); }
-.cve-face[data-there] .cve-grin { fill: var(--gl-card-hero); }
-.cve-ring .cve-check { display: none; }
-/* At regular weight "2,000 reached" fits beside the number. */
-.cv.cve-ring .cve-had i[data-there] { font-weight: 500; }
-.cve-side { flex: 1 1 11rem; min-width: 0; }
-.cv.cve-ring ul { margin-block: 4px; }
-.cve-ring li { display: flex; align-items: center; }
-.cve-ring li > i { flex: none; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; }
-.cve-ring .cve-amount { margin-left: auto; }
-.cv.cve-ring .cve-micros { display: flex; flex-wrap: wrap; justify-content: space-between; width: 100%; color: var(--cv-dim); }
-@container (max-width: 19.2rem) { .cve-face { width: 96px; } }
-
 .cv.cve-lanes { padding-block: 12px; }
 .cve-lanes .cve-top { padding-right: 52px; }
 .cve-lanes .cve-had { column-gap: 8px; }
@@ -122,4 +98,4 @@
 /* Large text on a small phone: each lane under its words. */
 @container (max-width: 13rem) { .cv.cve-lanes ul { grid-template-columns: 1fr auto; } .cve-lanes .cve-amount { justify-self: end; } .cve-lane { grid-column: 1 / -1; height: 0.75rem; } }
 
-@media (prefers-reduced-motion: reduce) { .cve :is(i, span, svg, circle) { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .cve :is(i, span, svg) { transition: none; } }

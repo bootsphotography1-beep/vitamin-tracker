@@ -264,7 +264,7 @@ export function NutrientsScreen() {
       <CanvasSlot
         screen="trends"
         data={{
-          date, history, targetKcal: diaryTargets.energy, targetProtein: targets?.protein ?? null, weight: weightSeries, imperial: units === "imperial",
+          preview, date, history, targetKcal: diaryTargets.energy, targetProtein: targets?.protein ?? null, goals: profile.goal === "track-only" ? null : diaryTargets, weight: weightSeries, imperial: units === "imperial",
           score: microScore, healthOn: healthOn && !preview, connectHealth, open: openDetail, logWeight: openWeightLog,
         }}
       >
@@ -311,6 +311,7 @@ export function NutrientsScreen() {
       <PushedPage open={openPage === "micros"} onClose={closePage} onExited={focusBackCard}>
         {openPage === "micros" ? (
           <MicrosDetailPage
+            summary={<CanvasSlot screen="microsTop" data={{ date, score: microScore }}>{null}</CanvasSlot>}
             profile={profile}
             totals={totals.totals}
             hasEntries={hasEntries}

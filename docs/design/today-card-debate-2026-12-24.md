@@ -1,5 +1,7 @@
 # The Today card, argued out (2026-12-24)
 
+**Outcome: Fin picked Ring, without the face. See [ring-today-and-trends-2026-12-24.md](ring-today-and-trends-2026-12-24.md). The Ring described below is the one from before that pick.**
+
 Held for after the App Store release. Preview only: a normal build contains none of it, and the default dashboard is unchanged.
 No database migration and no backend change.
 

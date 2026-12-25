@@ -81,6 +81,7 @@ export function MacrosDetailPage({ date, totals, split, targets, onClose }: {
  *  the nutrient drill-down pushed over it. The targets follow the age and sex in
  *  the person's profile. */
 export function MicrosDetailPage({
+  summary,
   profile,
   totals,
   hasEntries,
@@ -90,6 +91,8 @@ export function MicrosDetailPage({
   onCloseNutrient,
   onClose,
 }: {
+  /** Above the nutrient rings. */
+  readonly summary?: ReactNode;
   readonly profile: NutritionProfile;
   readonly totals: Record<NutrientId, NutrientTotal>;
   readonly hasEntries: boolean;
@@ -104,6 +107,7 @@ export function MicrosDetailPage({
   return (
     <ChartsDetailShell title={t("Micros")} testId="micros-detail-page" onClose={onClose}>
       <div className="mike-stats-stack">
+        {summary}
         {!hasEntries ? (
           <p className="mike-note">{t("Add food to see your vitamins and minerals.")}</p>
         ) : null}

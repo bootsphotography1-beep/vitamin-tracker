@@ -30,8 +30,8 @@ test("the switch offers the four cards and goes back to Now", async ({ page }) =
   await pick(page, "off");
   await openMike(page);
   const choices = page.getByRole("radiogroup", { name: "Canvas preview" });
-  await expect(choices.getByRole("radio")).toHaveText(["Now", "Bar", "Ring", "Rider", "Lanes"]);
-  for (const name of ["Bar", "Ring", "Rider", "Lanes"]) {
+  await expect(choices.getByRole("radio")).toHaveText(["Now", "Ring", "Bar", "Rider", "Lanes"]);
+  for (const name of ["Ring", "Bar", "Rider", "Lanes"]) {
     await choices.getByRole("radio", { name }).click();
     await expect(page.getByTestId("canvas-today")).toBeVisible();
   }

@@ -6,7 +6,7 @@ import type { computeTotals } from "../../lib/nutrition";
 import type { DiaryEntry } from "../../lib/storage";
 import type { CaloriesLeftModel, MacroColumnModel, MicronutrientScore } from "../diaryNutrientPreviewModel";
 
-/** Where the canvas preview (lib/canvasPreview.ts) draws its Today, Trends and Train. Each real screen hands over what it
+/** Where the canvas preview (lib/canvasPreview.ts) draws its Today, Trends, Micros and Train. Each real screen hands over what it
  *  already worked out and passes its normal layout as children. Nothing registers a screen in a normal build, where
  *  CanvasSlot is only a pass-through, so the app renders exactly what it did before. */
 
@@ -54,11 +54,15 @@ export interface TodayCardCanvas {
 }
 
 export interface TrendsCanvas {
+  /** The copy of Trends shown while a finger drags between tabs. */
+  preview: boolean;
   /** The last day shown. */
   date: string;
   history: ReadonlyMap<string, Record<NutrientId, { sum: number | null }>>;
   targetKcal: number;
   targetProtein: number | null;
+  /** The daily goals; null when the person tracks without them. */
+  goals: Readonly<Record<"energy" | "protein" | "carbohydrates" | "totalFat", number>> | null;
   weight: readonly MergedWeightPoint[];
   imperial: boolean;
   score: MicronutrientScore;
@@ -68,12 +72,16 @@ export interface TrendsCanvas {
   logWeight: (from: HTMLButtonElement) => void;
 }
 
+/** The top of the page behind "Score & vitamins". */
+export interface MicrosTopCanvas { date: string; score: MicronutrientScore }
+
 export interface CanvasScreens {
   today: ComponentType<TodayCanvas>;
   todayTop: ComponentType<TodayTopCanvas>;
   todayWeek: ComponentType<object>;
   todayCard: ComponentType<TodayCardCanvas>;
   trends: ComponentType<TrendsCanvas>;
+  microsTop: ComponentType<MicrosTopCanvas>;
   train: ComponentType<object>;
 }
 

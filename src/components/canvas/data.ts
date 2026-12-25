@@ -149,7 +149,7 @@ export interface Metric {
 /** The full page behind a metric. */
 export const PAGES: Partial<Record<MetricId, readonly ["macros" | "weight" | "sleep", string]>> = { weight: ["weight", "Weight history"], calories: ["macros", "All macros"], protein: ["macros", "All macros"], sleep: ["sleep", "Sleep in detail"] };
 export const RANGES = [["14", "2 weeks"], ["30", "30 days"], ["84", "12 weeks"]] as const;
-export type RangeId = (typeof RANGES)[number][0];
+export type RangeId = (typeof RANGES)[number][0] | "7";
 
 const nights = new Map<string, number | null>();
 function useSleep(days: readonly string[], on: boolean) {

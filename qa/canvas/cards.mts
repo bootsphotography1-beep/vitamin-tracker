@@ -1,5 +1,5 @@
 /** The Today cards from the design argument, on real days in the real app: pictures and reading checks in one go (about a minute).
- *  Serve the preview build first (capture.mts, step 1), then: node qa/canvas/cards.mts <outDir> [variants=now,bar,ring,rider,lanes] [baseUrl]
+ *  Serve the preview build first (capture.mts, step 1), then: node qa/canvas/cards.mts <outDir> [variants=now,ring,bar,rider,lanes] [baseUrl]
  *
  *  Seven days, both themes: nothing logged, a light morning, usual, uneven macros, goal reached, far over, no goals. "now" is the shipped card under the new top bar, "today" the app as it ships.
  *  Per card: height, smallest text, weakest text contrast,
@@ -9,13 +9,13 @@ import { mkdirSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium, devices, type Page } from "@playwright/test";
 import { openMike, TODAY } from "../../tests/e2e/trainTrendsSeed.ts";
+import { COLORS, reach, read } from "./audit.mts";
 
-const [out = "test-results/cards", variantArg = "now,bar,ring,rider,lanes", baseURL = "http://127.0.0.1:5394"] = process.argv.slice(2);
+const [out = "test-results/cards", variantArg = "now,ring,bar,rider,lanes", baseURL = "http://127.0.0.1:5394"] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const variants = variantArg.split(","), themes = ["light", "dark"], days = ["empty", "light", "usual", "uneven", "goal", "over", "nogoals"];
 const NAMES: Record<string, string> = { now: "Card that ships, new top bar", today: "Today, what ships", bar: "Bar", ring: "Ring", rider: "Rider", lanes: "Lanes", "bar-left": "Bar (left)", "ring-left": "Ring (left)" };
 const DAY: Record<string, string> = { empty: "Nothing yet", light: "Breakfast only", usual: "Usual day", uneven: "Uneven macros", goal: "Goal reached", over: "Far over", nogoals: "No goals" };
-const COLORS = { protein: "rgb(93, 187, 63)", carbohydrates: "rgb(76, 125, 240)", totalFat: "rgb(240, 96, 77)" };
 const browser = await chromium.launch({ channel: "chrome" }), shots = new Map<string, string>(), rows: Record<string, unknown>[] = [], problems: string[] = [];
 
 const seedDay = (page: Page, day: string) => page.evaluate(({ day, TODAY }) => {
@@ -38,28 +38,11 @@ async function run(v: string, theme: string, day: string) {
     await page.locator(card).waitFor({ timeout: 20_000 }); await page.locator(".cold-start-splash").waitFor({ state: "detached" }); await page.waitForTimeout(1200);
     await page.setViewportSize({ width: 390, height: 844 });
     shots.set(`${v}_${day}_${theme}`, (await page.screenshot({ path: `${out}/${v}_${day}_${theme}.png` })).toString("base64"));
-    const found = await page.evaluate(({ card, COLORS }) => {
-      const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!, box = document.querySelector(card)!, r = box.getBoundingClientRect();
-      const rgba = (color: string) => { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = "#000"; canvas.fillStyle = color; canvas.fillRect(0, 0, 1, 1); const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data; return [r!, g!, b!, a! / 255]; };
-      const over = (top: number[], under: number[]) => [0, 1, 2].map(i => top[i]! * top[3]! + under[i]! * (1 - top[3]!));
-      const light = (c: number[]) => { const [r, g, b] = c.map(x => { const s = x / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; }); return .2126 * r! + .7152 * g! + .0722 * b!; };
-      const ratio = (a: number[], b: number[]) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x! + .05) / (y! + .05); };
-      const behind = (el: Element | null): number[] => { const stack: number[][] = []; for (let e = el; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3]! > 0) stack.push(c); if (c[3]! > .99) break; } let base = [255, 255, 255]; for (const c of stack.reverse()) base = over(c, base); return base; };
-      const shown = [...box.querySelectorAll("*")].filter(e => !e.closest(".cv-said, .ms-sr-only") && e.getClientRects().length && getComputedStyle(e).visibility !== "hidden");
-      const text = shown.filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent!.trim())).map(e => { const s = getComputedStyle(e), bg = behind(e), q = e.getBoundingClientRect(); return { say: e.textContent!.trim().slice(0, 30), size: parseFloat(s.fontSize), ratio: ratio(over(rgba(s.color), bg), bg), out: q.right > r.right + .5 || q.left < r.left - .5 }; });
-      const targets = [...box.querySelectorAll("button")].map(e => { const q = e.getBoundingClientRect(), grow = (["::before", "::after"] as const).map(p => { const s = getComputedStyle(e, p); return s.content === "none" ? [0, 0] : [parseFloat(s.width), parseFloat(s.height)]; }); return { say: e.textContent!.slice(0, 24), w: Math.max(q.width, ...grow.map(g => g[0]!)), h: Math.max(q.height, ...grow.map(g => g[1]!)) }; });
-      const painted = [...box.querySelectorAll("[data-macro]")].map(e => { const s = getComputedStyle(e); return [(e as HTMLElement).dataset.macro!, e instanceof SVGElement ? s.stroke : s.backgroundColor]; });
-      return { height: Math.round(r.height), text, targets, wrong: painted.filter(([id, c]) => id! in COLORS && COLORS[id as keyof typeof COLORS] !== c), say: (box as HTMLElement).innerText.replace(/\s+/g, " "), meal: Math.round(document.querySelector(".mike-meal")?.getBoundingClientRect().y ?? 0), top: r.y, capsule: Math.round(document.querySelector(".dc-bar")?.getBoundingClientRect().bottom ?? 0), wide: [r.width, document.querySelector(".mike-meal")!.getBoundingClientRect().width],
-        look: ["cve-say", "cve-had", "cve-micros"].flatMap(c => [...box.querySelectorAll("." + c)].map(e => { const s = getComputedStyle(e); return `${c} ${s.fontSize}/${s.fontWeight}/${s.lineHeight} ${s.color} top ${s.paddingTop} ${s.borderTopWidth}`; })),
-        moving: document.getAnimations().filter(a => (a.effect as KeyframeEffect)?.target?.closest(".cv")).length };
-    }, { card, COLORS });
+    const found = { ...await page.evaluate(read, { scope: card, COLORS }), ...await page.evaluate(() => ({ meal: Math.round(document.querySelector(".mike-meal")?.getBoundingClientRect().y ?? 0), capsule: Math.round(document.querySelector(".dc-bar")?.getBoundingClientRect().bottom ?? 0), mealWide: document.querySelector(".mike-meal")!.getBoundingClientRect().width })) };
     const small = Math.min(...found.text.map(t => t.size)), faint = Math.min(...found.text.map(t => t.ratio)), target = found.targets.length ? Math.min(...found.targets.map(t => Math.min(t.w, t.h))) : 0;
-    const row: Record<string, unknown> = { card: at, height: found.height, "smallest text": small, contrast: +faint.toFixed(1), target: Math.round(target), "first meal": found.meal, top: found.top, "top bar ends": found.capsule, "card/meal width": found.wide.join("/") };
-    if (theme === "light" && found.look.length) console.log(day, found.look.join(" | "));
+    const row: Record<string, unknown> = { card: at, height: found.height, "smallest text": small, contrast: +faint.toFixed(1), target: Math.round(target), "first meal": found.meal, top: found.top, "top bar ends": found.capsule, "card/meal width": `${found.wide}/${found.mealWide}` };
     if (!shipped) {
-      const past = () => page.evaluate(() => { const c = document.querySelector(".cv-card")!, r = c.getBoundingClientRect(); return Math.max(Math.round(r.right - innerWidth), ...[...c.querySelectorAll("*")].filter(e => !e.closest(".cv-said, svg")).map(e => Math.round(e.getBoundingClientRect().right - r.right)),
-        // Ring: how far the words inside reach into the colored line.
-        ...[...c.querySelectorAll(".cvr-ring p > *")].flatMap(e => { const o = c.querySelector(".cvr-ring svg")!.getBoundingClientRect(), k = o.width / 124, t = document.createRange(); t.selectNodeContents(e); const q = t.getBoundingClientRect(), x = o.x + 62 * k, y = o.y + 78 * k, mid = (q.top + q.bottom) / 2; return [q.left, q.right].map(a => Math.ceil(Math.hypot(a - x, mid - y) - 51 * k)); })); });
+      const past = () => page.evaluate(reach, ".cv-card");
       const spill = [await past()], tall = [found.height], height = () => page.evaluate(() => Math.round(document.querySelector(".cv-card")!.getBoundingClientRect().height));
       await page.setViewportSize({ width: 375, height: 812 }); await page.waitForTimeout(200); spill.push(await past()); tall.push(await height()); if (theme === "light") await page.screenshot({ path: `${out}/iphone375_${v}_${day}.png` });
       await page.setViewportSize({ width: 320, height: 700 }); await page.waitForTimeout(200); spill.push(await past()); if (theme === "light") await page.screenshot({ path: `${out}/narrow_${v}_${day}.png` });

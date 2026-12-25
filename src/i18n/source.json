@@ -911,7 +911,7 @@
     "Add food to see your vitamins and minerals.": {
       "part": "core",
       "refs": [
-        "components/ChartsDetailPages.tsx:108"
+        "components/ChartsDetailPages.tsx:112"
       ]
     },
     "Add food to {label}": {
@@ -12420,7 +12420,7 @@
       "part": "core",
       "refs": [
         "components/ChartsBodyCards.tsx:157",
-        "components/ChartsDetailPages.tsx:155",
+        "components/ChartsDetailPages.tsx:159",
         "components/WeightLogScreen.tsx:178"
       ],
       "more": 1
@@ -13972,7 +13972,7 @@
     "Micros": {
       "part": "core",
       "refs": [
-        "components/ChartsDetailPages.tsx:105",
+        "components/ChartsDetailPages.tsx:108",
         "components/ChartsRingCards.tsx:184",
         "components/ChartsRingCards.tsx:189"
       ],

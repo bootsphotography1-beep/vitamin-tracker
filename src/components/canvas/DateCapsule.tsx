@@ -8,7 +8,7 @@ import { weekDays } from "../DateNav";
 import { Icon } from "../ui/Icon";
 import type { TodayTopCanvas } from "./slot";
 
-/** The new top bar for Today, from the glass, spacing and date work (commit d0718374 on feat/mike-glassmorphism-depth-2026-12-24, held). The capsule is
+/** The new top bar for Today and Trends, from the glass, spacing and date work (commit d0718374 on feat/mike-glassmorphism-depth-2026-12-24, held). The capsule is
  *  that component as it was built. Two things around it differ, so the shipped files stay as they are: the week's arithmetic is copied here instead of
  *  being shared with the date strip, and it makes its own room in the top bar instead of asking AppShell for it. If the capsule ships, take that commit. */
 
@@ -64,7 +64,7 @@ const asDate = (key: string) => {
 
 /** Today's top bar: one capsule with the day and an arrow either side, and Edit beside it. The arrows step a day. The day
  *  itself unfolds the week underneath, which has arrows of its own that step a week. */
-function Capsule({ editing, onEdit }: Pick<TodayTopCanvas, "editing" | "onEdit">) {
+function Capsule({ editing, onEdit }: { editing?: boolean; onEdit?: () => void }) {
   const t = useT();
   const { state, dispatch } = useAppState();
   const slot = useTopBar();
@@ -162,7 +162,7 @@ function Capsule({ editing, onEdit }: Pick<TodayTopCanvas, "editing" | "onEdit">
         </button>
       </div>
       {/* While editing, the bottom bar's Done is the only way out, so Edit steps aside but keeps its place and its focus. */}
-      <button
+      {onEdit ? <button
         type="button"
         className="tw-head-edit dc-edit"
         data-testid="today-edit-toggle"
@@ -176,7 +176,7 @@ function Capsule({ editing, onEdit }: Pick<TodayTopCanvas, "editing" | "onEdit">
           <circle cx="8" cy="16" r="2.6" />
         </svg>
         <span className="sr-only">{t("Edit")}</span>
-      </button>
+      </button> : null}
 
       <div id={panelId} className="dc-panel" {...(open ? {} : { inert: "" })}>
         <div className="dc-month">
@@ -220,5 +220,7 @@ function Capsule({ editing, onEdit }: Pick<TodayTopCanvas, "editing" | "onEdit">
 
 /** While a finger pulls a neighbouring tab into view, only the page itself is drawn. */
 export const DateCapsule = ({ preview, ...rest }: TodayTopCanvas) => preview ? null : <Capsule {...rest}/>;
+/** Trends has the same bar, with nothing to edit. */
+export const TrendsCapsule = ({ preview }: { preview: boolean }) => preview ? null : <Capsule/>;
 /** The capsule holds the week, so the strip under the title goes. */
 export const NoWeek = () => null;

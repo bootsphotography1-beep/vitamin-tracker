@@ -34,30 +34,31 @@ for (const card of CARDS) {
   test(`${card}: says what was eaten, agrees with the meals and changes nothing else`, async ({ page }) => {
     const box = await openCard(page, card), meals = await mealsTotal(page);
     expect(number(await box.locator("b").first().textContent())).toBe(meals);
-    await expect(box).toContainText("calories eaten");
+    // Ring says it in the ring: "1,498 calories of 2,000".
+    await expect(box).toContainText(card === "ring" ? /calories\s*of 2,\d{3}/ : "calories eaten");
     await expect(box).toContainText(/Protein\s*\d+(\/| of )\d+ g/);
     await expect(box).not.toContainText(/left|remaining|to go/i);
     if (card !== "lanes") await expect(box.getByRole("img")).toHaveAccessibleName(new RegExp(`^${meals.toLocaleString("en-US")} of 2,\\d{3} calories eaten`));
     await expect(page.locator(".mike-meal")).toHaveCount(4);
     await expect(page.locator(".mike-bento-score")).toHaveCount(0);
     await expect(page.locator(".tw-cell[data-widget=week]")).toBeHidden();
-    await box.getByRole("button", { name: /of\s?28|\/28/ }).click();
+    await box.getByRole("button", { name: card === "ring" ? "Score & vitamins" : /of\s?28|\/28/ }).click();
     await expect(page.getByRole("dialog").or(page.locator(".sheet, .mike-sheet")).first()).toBeVisible();
   });
 
   test(`${card}: a bare morning, the goal, far over and no goals each read differently`, async ({ page }) => {
     test.slow(); // five days, five full loads
     const box = await openCard(page, card, "empty"), words = card === "bar" || card === "rider";
-    await expect(box).toContainText(words ? "Nothing eaten yet" : /0\s*calories eaten/);
+    await expect(box).toContainText(words ? "Nothing eaten yet" : card === "ring" ? /0\s*calories\s*of 2,/ : /0\s*calories eaten/);
     await expect(box.locator("[data-macro]")).toHaveCount(0);
     await expect(box).toContainText(/Protein\s*0(\/| of )\d+ g/);
     await swapDay(page, "usual");
-    await expect(box).not.toContainText(/reached|met|past/i);
+    await expect(box).not.toContainText(/reached|\bmet\b|past/i);
     await swapDay(page, "goal");
-    await expect(box).toContainText({ bar: "Reached: Goal 2,", ring: "reached", rider: "Goal met", lanes: "reached" }[card]);
+    await expect(box).toContainText({ bar: "Reached: Goal 2,", ring: "goal met", rider: "Goal met", lanes: "reached" }[card]);
     await swapDay(page, "over");
-    await expect(box).toContainText({ bar: "Reached: Goal 2,", ring: "past 2,", rider: /Goal 2,\d{3} met/, lanes: "past 2," }[card]);
-    await expect(box).toContainText("calories eaten");
+    await expect(box).toContainText({ bar: "Reached: Goal 2,", ring: "past goal", rider: /Goal 2,\d{3} met/, lanes: "past 2," }[card]);
+    await expect(box).toContainText(card === "ring" ? "calories" : "calories eaten");
     await swapDay(page, "nogoals");
     await expect(box).toContainText(/Protein\s*\d+ g/);
     await expect(box).not.toContainText(/2,000|Goal|reached|NaN|null/);
@@ -97,7 +98,7 @@ test("the pictures are true to the number", async ({ page }) => {
   const trail = (await page.locator(".cve-food").boundingBox())!, pole = (await page.locator(".cve-pole").boundingBox())!;
   expect(trail.width / (pole.x - trail.x)).toBeCloseTo(share, 2);
   await show("ring");
-  expect(await page.locator(".cve-arc").evaluateAll(all => { const last = all.at(-1) as SVGCircleElement, round = 2 * Math.PI * last.r.baseVal.value, s = getComputedStyle(last); return (parseFloat(s.strokeDasharray) - parseFloat(s.strokeDashoffset)) / round; })).toBeCloseTo(share, 1);
+  expect(await page.locator(".cvg-arc").evaluateAll(all => { const last = all.at(-1) as SVGCircleElement, round = 2 * Math.PI * last.r.baseVal.value, s = getComputedStyle(last); return (parseFloat(s.strokeDasharray) - parseFloat(s.strokeDashoffset)) / round; })).toBeCloseTo(share, 1);
   await show("lanes");
   const said = (await page.locator(".cve-amount").first().textContent())!.split(" of ").map(number);
   expect(await page.locator(".cve-lane > i").first().evaluate(e => e.getBoundingClientRect().width / e.parentElement!.getBoundingClientRect().width)).toBeCloseTo(said[0]! / said[1]!, 2);
