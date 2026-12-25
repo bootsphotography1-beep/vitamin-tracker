@@ -1,5 +1,6 @@
 /** Train in the Ring language: checks every state against the design's own rules and takes the pictures.
  *  npx vite build --mode canvas-preview, serve it, then: node qa/canvas/train.mts <outDir> [baseUrl] */
+import AxeBuilder from "@axe-core/playwright";
 import { chromium, devices, type Page } from "@playwright/test";
 import { openMike, openTab, type SeedOptions } from "../../tests/e2e/trainTrendsSeed.ts";
 
@@ -40,6 +41,10 @@ async function shoot(state: State, theme: "light" | "dark") {
     });
     if (theme === "light") console.log(state.name.padEnd(11), "cards", seen.sizes.join(" "), "| Start ends at", seen.go);
     problems.push(...seen.say.map(s => `${at}: ${s}`));
+    const axe = await new AxeBuilder({ page }).include(state.name === "month" ? ".dc" : "[data-testid=canvas-train]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    // Two names are right as they are: "Muscle map" is the shipped button's own, and a week of the calendar says its dates and lifting days, not seven loose numbers.
+    for (const x of axe.violations) x.nodes = x.nodes.filter(n => !(x.id === "label-content-name-mismatch" && /tr-week-muscles|data-week/.test(n.target.join(" "))));
+    for (const x of axe.violations.filter(x => x.nodes.length)) problems.push(`${at}: axe ${x.id} ${x.nodes.slice(0, 3).map(n => `${n.target.join(" ")} ${n.any[0]?.message ?? ""}`).join(" | ")}`);
   }
   await page.setViewportSize({ width: state.width ?? 390, height: 1240 });
   await page.waitForTimeout(300);

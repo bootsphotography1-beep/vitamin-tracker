@@ -63,7 +63,8 @@ language. After round 1 the lead wrote MERGE: WEEK's bar and ring, NEXT's exerci
 ## Checks
 
 - `qa/canvas/train.mts` (Train, ten states), `trends.mts` (Trends, now with blood glucose and a check that words never touch a chart), `cards.mts` (Today) and `opens.mts` (what each Trends tile opens): no
-  problems, light and dark. The Trends and Today checks include axe (WCAG 2.2 AA). The Train check does not.
+  problems, light and dark. All but the last include axe (WCAG 2.2 AA). The
+  Train check skips two spoken names on purpose: "Muscle map" is the shipped button's own, and a calendar week says its dates and lifting days.
 - 9,426 unit tests passed, 12 skipped, the same as before. 103 browser tests passed (89 before): 10 for Ring Today and Trends (7 before), 11 new for Train, the other 82 unchanged, 1 skipped as before.
 - Typecheck, translation check and production build pass. The production build has no preview code, the same CSS size and 232 bytes more JavaScript than at c89f8252.
 

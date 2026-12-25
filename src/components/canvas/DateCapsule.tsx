@@ -159,7 +159,7 @@ export function Frame({ title, detail, name, testId, prev, next, more, folded, b
           }}
         >
           <span className="dc-label" key={name}>
-            <span className="dc-title">{title}{more ? <Icon name="chevronDown" size={16} /> : null}</span>
+            <span className="dc-title">{title}{more ? <Icon name="chevronDown" size={16} /> : null}</span>{" "}
             <span className="dc-detail">{detail}</span>
           </span>
         </button>
