@@ -6,7 +6,7 @@ import { standing, type Goal } from "./goals";
 import { between, eatenSlices, type Slice } from "./stack";
 import type { TodayCardCanvas } from "./slot";
 
-/** The two top cards for Today that came out of the design argument (docs/design/today-card-debate-2026-12-24.md). Each stands where the
+/** The first design argument: two top cards for Today that show what is left (docs/design/today-card-debate-2026-12-24.md). eaten.tsx has the ones that replaced them. Each stands where the
  *  shipped card stands and nothing else on Today changes. In both, color is calories eaten and the empty part is calories left. */
 
 const paint = (id: string) => MACRO[id as MacroId] ?? "var(--mike-ink)";

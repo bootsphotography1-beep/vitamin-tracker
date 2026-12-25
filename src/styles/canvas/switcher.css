@@ -1,6 +1,6 @@
-/* The preview's own switch (canvasPreview.ts). Never part of a normal build. */
+/* The preview's own switch (canvasPreview.ts), above the tab bar so it never covers the top bar being tried. Never part of a normal build. */
 .canvas-switch {
-  position: fixed; z-index: 2000; top: calc(env(safe-area-inset-top, 0px) + 7px); left: 12px; display: flex; padding: 3px; border-radius: 999px;
+  position: fixed; z-index: 2000; bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); left: 50%; translate: -50%; display: flex; padding: 3px; border-radius: 999px;
   background: rgba(20, 22, 24, 0.82); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 16px rgba(0, 0, 0, 0.24);
 }
 .canvas-switch button {

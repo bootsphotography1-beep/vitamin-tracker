@@ -10,6 +10,8 @@ import { NumbersToday, NumbersTrends } from "../components/canvas/Numbers";
 import { NextToday, NextTrends } from "../components/canvas/Next";
 import { WeekToday, WeekTrends } from "../components/canvas/Week";
 import { BarCard, RingCard } from "../components/canvas/cards";
+import { EatenBar, EatenLanes, EatenRider, EatenRing } from "../components/canvas/eaten";
+import { DateCapsule, NoWeek } from "../components/canvas/DateCapsule";
 import "../styles/canvas/base.css";
 import "../styles/canvas/ledger.css";
 import "../styles/canvas/dial.css";
@@ -20,27 +22,37 @@ import "../styles/canvas/board.css";
 import "../styles/canvas/plain.css";
 import "../styles/canvas/easy.css";
 import "../styles/canvas/cards.css";
+import "../styles/canvas/eaten.css";
+import "../styles/canvas/date-capsule.css";
 import "../styles/canvas/switcher.css";
 
 /** Preview only: directions for Today, Trends and Train on the real data, for Fin to pick from. main.tsx loads this in
  *  development and in `vite build --mode canvas-preview`, never in a normal build.
  *
- *  The switch at the top left offers the two that came out of the design argument (docs/design/today-card-debate-2026-12-24.md):
- *  Bar and Ring. Each changes only the top card on Today; everything else is the shipped app. The earlier rounds, whole screens,
- *  open from the address only: A to C (the dial), D to F ("doing too much"), G Plain, H Numbers, J Next and K Week.
+ *  The switch above the tab bar offers the four that came out of the second design argument (docs/design/today-card-debate-2026-12-24.md):
+ *  Bar, Ring, Rider and Lanes. Each shows what you have had today, changes only the top card on Today and stands under the date capsule.
+ *  Everything else is the shipped app. Earlier rounds open from the address only: `top` (the capsule with the shipped card), `bar-left` and
+ *  `ring-left` (what is left), A to C (the dial), D to F ("doing too much"), G Plain, H Numbers, J Next and K Week.
  *
- *  `?canvas=bar`, `ring`, `g`, or `off` picks one. In development nothing shows until the address has `?canvas`. Phones
+ *  `?canvas=bar`, `rider`, `g`, or `off` picks one. In development nothing shows until the address has `?canvas`. Phones
  *  only: a wide window keeps the normal screens.
  *  Once one is picked: keep base.css, that direction's css and component file, put its screens straight into the slots, and
  *  delete this file with the others. */
 const KEY = "mike:canvas-preview";
-const CHOICES = [["off", "Now"], ["bar", "Bar"], ["ring", "Ring"]] as const;
-const EARLIER = ["a", "b", "c", "d", "e", "f", "g", "h", "j", "k"] as const;
+const CHOICES = [["off", "Now"], ["bar", "Bar"], ["ring", "Ring"], ["rider", "Rider"], ["lanes", "Lanes"]] as const;
+const EARLIER = ["top", "bar-left", "ring-left", "a", "b", "c", "d", "e", "f", "g", "h", "j", "k"] as const;
 type Canvas = (typeof CHOICES)[number][0] | (typeof EARLIER)[number];
+/** The date capsule in the top bar, without the title and week strip it replaces. */
+const TOP: Partial<CanvasScreens> = { todayTop: DateCapsule, todayWeek: NoWeek };
 const SCREENS: Record<Canvas, Partial<CanvasScreens>> = {
   off: {},
-  bar: { todayCard: BarCard },
-  ring: { todayCard: RingCard },
+  top: TOP,
+  bar: { todayCard: EatenBar, ...TOP },
+  ring: { todayCard: EatenRing, ...TOP },
+  rider: { todayCard: EatenRider, ...TOP },
+  lanes: { todayCard: EatenLanes, ...TOP },
+  "bar-left": { todayCard: BarCard },
+  "ring-left": { todayCard: RingCard },
   a: { today: LedgerToday, trends: LedgerTrends, train: LedgerTrain },
   b: { today: DialToday, trends: DialTrends, train: DialTrain },
   c: { today: TimelineToday, trends: TimelineTrends, train: TimelineTrain },

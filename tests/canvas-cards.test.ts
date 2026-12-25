@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { between, eatenSlices } from "../src/components/canvas/stack";
+import { arrival, between, eatenSlices } from "../src/components/canvas/stack";
 
-/* The Today cards from the design argument (Bar and Ring) promise one thing: color is calories eaten, the empty part is calories left. */
+/* The arithmetic behind the Today cards from the two design arguments: color is calories eaten, and the goal is reached at the goal. */
 
 const macros = (protein: number | null, carbohydrates: number | null, totalFat: number | null) =>
   [{ id: "protein", eaten: protein }, { id: "carbohydrates", eaten: carbohydrates }, { id: "totalFat", eaten: totalFat }];
@@ -44,5 +44,16 @@ describe("the part past the goal", () => {
   it("is nothing until the goal is passed", () => {
     expect(between(eatenSlices(1498, macros(114, 166, 43)), 2000, 1498)).toEqual([]);
     expect(long(between(eatenSlices(1498, macros(114, 166, 43)), 0, 2000))).toBeCloseTo(1498);
+  });
+});
+
+describe("where the day stands", () => {
+  it("reaches the goal at the goal, never before, and keeps it for a few more bites", () => {
+    expect([0, 1, 1960, 1999, 1999.4].map(kcal => arrival(kcal, 2000))).toEqual(["empty", "under", "under", "under", "under"]);
+    expect([1999.5, 2000, 2080, 2100].map(kcal => arrival(kcal, 2000))).toEqual(["reached", "reached", "reached", "reached"]);
+    expect([2101, 3128, 5000].map(kcal => arrival(kcal, 2000))).toEqual(["past", "past", "past"]);
+  });
+  it("has nothing to reach without a goal", () => {
+    expect([arrival(1498, null), arrival(0, null), arrival(1498, 0)]).toEqual(["no-goal", "no-goal", "no-goal"]);
   });
 });

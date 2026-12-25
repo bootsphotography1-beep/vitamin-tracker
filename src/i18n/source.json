@@ -868,7 +868,7 @@
     "Add custom meal…": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1071"
+        "components/DiaryScreen.tsx:1073"
       ]
     },
     "Add details": {
@@ -917,7 +917,7 @@
     "Add food to {label}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:952"
+        "components/DiaryScreen.tsx:954"
       ]
     },
     "Add how much is in one unit to count it.": {
@@ -4372,7 +4372,7 @@
     "Clear {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1088"
+        "components/DiaryScreen.tsx:1090"
       ]
     },
     "Cleared {meal}": {
@@ -5226,7 +5226,7 @@
     "Copy from another day…": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1055"
+        "components/DiaryScreen.tsx:1057"
       ]
     },
     "Copy items to {meal}": {
@@ -6032,7 +6032,7 @@
       "part": "core",
       "refs": [
         "components/CustomMealSheet.tsx:503",
-        "components/DiaryScreen.tsx:1252",
+        "components/DiaryScreen.tsx:1254",
         "components/SearchScreen.tsx:1158"
       ],
       "more": 2
@@ -7259,7 +7259,7 @@
     "Drop here": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:999"
+        "components/DiaryScreen.tsx:1001"
       ]
     },
     "Drop set": {
@@ -7467,16 +7467,16 @@
     "Edit": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:561",
+        "components/DiaryScreen.tsx:562",
         "components/MikeChatPage.tsx:182",
-        "components/firstmeal/FirstMealAddFood.tsx:387"
+        "components/canvas/DateCapsule.tsx:178"
       ],
-      "more": 3
+      "more": 4
     },
     "Edit Today": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:718",
+        "components/DiaryScreen.tsx:720",
         "components/today/TodayEditBar.tsx:43"
       ]
     },
@@ -13786,7 +13786,7 @@
     "Meals": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:619",
+        "components/DiaryScreen.tsx:621",
         "components/MealsScreen.tsx:165",
         "components/PreferencesScreen.tsx:456"
       ],
@@ -14603,7 +14603,7 @@
     "More options for {label}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:939"
+        "components/DiaryScreen.tsx:941"
       ]
     },
     "More {macro}": {
@@ -14921,9 +14921,9 @@
       "refs": [
         "components/DateNav.tsx:106",
         "components/GlucoseCharts.tsx:559",
-        "components/orbit/OrbitDetail.tsx:383"
+        "components/canvas/DateCapsule.tsx:160"
       ],
-      "more": 1
+      "more": 2
     },
     "Next night": {
       "part": "core",
@@ -14941,6 +14941,7 @@
       "part": "core",
       "refs": [
         "components/DateNav.tsx:22",
+        "components/canvas/DateCapsule.tsx:187",
         "components/train/WeeklyStats.tsx:176"
       ]
     },
@@ -15745,7 +15746,7 @@
       "part": "core",
       "refs": [
         "components/DiaryNutrientPreview.tsx:566",
-        "components/DiaryScreen.tsx:922"
+        "components/DiaryScreen.tsx:924"
       ]
     },
     "Not logged yet.": {
@@ -17940,9 +17941,9 @@
       "refs": [
         "components/DateNav.tsx:95",
         "components/GlucoseCharts.tsx:552",
-        "components/orbit/OrbitDetail.tsx:381"
+        "components/canvas/DateCapsule.tsx:138"
       ],
-      "more": 1
+      "more": 2
     },
     "Previous night": {
       "part": "core",
@@ -17961,6 +17962,7 @@
       "part": "core",
       "refs": [
         "components/DateNav.tsx:22",
+        "components/canvas/DateCapsule.tsx:184",
         "components/train/WeeklyStats.tsx:169"
       ]
     },
@@ -19205,7 +19207,7 @@
     "Repeat yesterday’s {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1036"
+        "components/DiaryScreen.tsx:1038"
       ]
     },
     "Repeating {meal} from {date}": {
@@ -23908,7 +23910,7 @@
     "Tap + next to any meal to add food.": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:756"
+        "components/DiaryScreen.tsx:758"
       ]
     },
     "Tap <b>Export & Import Data</b>, then <b>Export Data</b>.": {
@@ -26175,7 +26177,7 @@
     "View logged {meal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:610"
+        "components/DiaryScreen.tsx:612"
       ]
     },
     "View pass": {
@@ -26837,6 +26839,7 @@
       "part": "core",
       "refs": [
         "components/DateNav.tsx:55",
+        "components/canvas/DateCapsule.tsx:191",
         "lib/todayWidgets.ts:72"
       ]
     },
@@ -30170,7 +30173,7 @@
     "{count, plural, one {# item} other {# items}} · {kcal}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1038"
+        "components/DiaryScreen.tsx:1040"
       ]
     },
     "{count, plural, one {# lift} other {# lifts}}": {
@@ -30609,13 +30612,15 @@
     "{date}, food logged": {
       "part": "core",
       "refs": [
-        "components/DateNav.tsx:71"
+        "components/DateNav.tsx:71",
+        "components/canvas/DateCapsule.tsx:54"
       ]
     },
     "{date}, no food logged": {
       "part": "core",
       "refs": [
-        "components/DateNav.tsx:71"
+        "components/DateNav.tsx:71",
+        "components/canvas/DateCapsule.tsx:54"
       ]
     },
     "{date}, {time}": {
@@ -31291,7 +31296,7 @@
     "{label} options": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1015"
+        "components/DiaryScreen.tsx:1017"
       ]
     },
     "{label} per serving": {
@@ -31877,13 +31882,13 @@
     "{name}, logged at {time}, via {agent}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1201"
+        "components/DiaryScreen.tsx:1203"
       ]
     },
     "{name}, logged at {time}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1203"
+        "components/DiaryScreen.tsx:1205"
       ]
     },
     "{name}, part {chapter} of 4": {
@@ -31901,7 +31906,7 @@
     "{name}, via {agent}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1205"
+        "components/DiaryScreen.tsx:1207"
       ]
     },
     "{name}, {dose}, logged at {time}. Edit": {
@@ -31925,7 +31930,7 @@
     "{name}, {portion}": {
       "part": "core",
       "refs": [
-        "components/DiaryScreen.tsx:1206"
+        "components/DiaryScreen.tsx:1208"
       ]
     },
     "{name}, {serving}: {kcal} kcal, protein {protein} g, carbs {carbs} g, fat {fat} g.": {

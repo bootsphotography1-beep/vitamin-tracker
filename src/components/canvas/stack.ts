@@ -20,3 +20,12 @@ export function eatenSlices(kcal: number | null, macros: readonly Pick<Goal, "id
 /** The part of the slices between two amounts, cut where they cross. */
 export const between = (slices: readonly Slice[], from: number, to: number): Slice[] =>
   slices.map(s => ({ ...s, from: Math.max(s.from, from), to: Math.min(s.to, to) })).filter(s => s.to > s.from);
+
+export type Arrival = "no-goal" | "empty" | "under" | "reached" | "past";
+/** Where the day stands for the cards that show what was eaten. "Reached" comes at the goal, never before, and a few more bites do not take it
+ *  back: past starts 5% on, when there is enough of it to draw. Read from the rounded numbers on screen. */
+export function arrival(eaten: number, goal: number | null): Arrival {
+  if (!goal) return "no-goal";
+  const had = Math.round(eaten), aim = Math.round(goal);
+  return had <= 0 ? "empty" : had < aim ? "under" : had <= aim * 1.05 ? "reached" : "past";
+}

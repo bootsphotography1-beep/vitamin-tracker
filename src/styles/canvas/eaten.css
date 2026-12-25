@@ -1,0 +1,125 @@
+/* The four cards that show what you have had (components/canvas/eaten.tsx): Bar, Rider, Ring and Lanes. The surface, gutters and macro colors come
+ * from .cv-card in cards.css. Nothing under 15 px, text in rem so it can grow, every gap on the 4 px grid. */
+.cv.cve { padding: 16px; line-height: 1.25rem; font-weight: 500; font-variant-numeric: normal; }
+.cve :is(i, em, small) { font-style: normal; }
+.cve .cve-micros:where(button) { appearance: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.cv .cve-micros { position: relative; }
+/* 44 pt to touch without making the card taller. */
+.cve-micros::before { content: ""; position: absolute; inset: -12px -8px; }
+.cve-micros:active { opacity: 0.55; }
+.cv.cve ul { margin: 0; padding: 0; list-style: none; }
+.cve-mike { flex: none; overflow: visible; fill: var(--cv-ink); }
+.cve-air { fill: var(--gl-card-hero); }
+.cve-line { fill: none; stroke: var(--gl-card-hero); stroke-width: 2.5; stroke-linecap: round; }
+.cve-mouth { fill: var(--gl-card-hero); }
+.cve-check { width: 12px; height: 10px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+.cve-top { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 8px; }
+.cv .cve-say { font-size: 1.0625rem; line-height: 1.75rem; font-weight: 600; letter-spacing: -0.02em; }
+.cve-say b { margin-right: 2px; font-size: 2rem; line-height: 0; font-weight: 700; letter-spacing: -0.035em; }
+.cv .cve-say[data-none] { font-size: 1.375rem; letter-spacing: -0.025em; }
+.cve-food { display: flex; gap: 2px; min-width: 0; overflow: hidden; }
+.cve-food > i { flex: 1 1 0; min-width: 0; }
+.cve-road { background: var(--cv-track); }
+
+.cve-facts { display: flex; justify-content: space-between; column-gap: 4px; white-space: nowrap; letter-spacing: -0.02em; }
+.cve-facts span { display: flex; align-items: center; color: var(--cv-dim); letter-spacing: -0.01em; }
+.cve-facts span > i { flex: none; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; }
+.cve-facts b { font-weight: 650; }
+/* A slightly narrower phone drops the unit and keeps the goal beside the number, a small one goes two and two. */
+@container (max-width: 18.9rem) { .cv .cve-say:not([data-none]) { font-size: 1rem; } .cve-say b { font-size: 1.875rem; } .cve-bar .cve-top { column-gap: 4px; } }
+@container (max-width: 18.9rem) and (min-width: 17.5rem) { .cve-facts em { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container (max-width: 17.49rem) { .cve-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } }
+
+.cve-goal { color: var(--cv-dim); white-space: nowrap; }
+.cve-goal[data-there] { color: var(--cv-ink); font-weight: 600; }
+.cve-way { position: relative; display: flex; height: 36px; margin-top: 12px; }
+.cve-way .cve-mike { position: relative; width: 36px; height: 48px; margin: -12px 0 0 3px; }
+.cve-way:not([data-there]) .cve-air { display: none; }
+.cve-way > .cve-food { flex: 1 1 0; border-radius: var(--r) 6px 6px var(--r); transition: flex-grow 420ms var(--cv-ease); }
+.cve-way > .cve-road { flex: 1 1 0; min-width: 0; height: 8px; margin-top: 14px; border-radius: 0 4px 4px 0; transition: flex-grow 420ms var(--cv-ease); }
+.cve-way > .cve-road:first-child { border-radius: 4px; }
+/* Touching: the last color closes round Mike's cheek. That bit lies outside the measured length. */
+.cve-way[data-there] > .cve-food { border-radius: var(--r) 0 0 var(--r); }
+.cve-cup { flex: none; width: 21px; margin-right: -21px; }
+.cve-way[data-there] > .cve-past { margin-left: 3px; border-radius: 4px 12px 12px 4px; }
+/* No goal, nowhere to stand: he sits on the food. */
+.cve-way[data-free] > .cve-food { border-radius: 12px; }
+.cve-way[data-free] .cve-mike { position: absolute; right: 12px; bottom: 100%; width: 30px; height: 40px; margin: 0; }
+.cve-bar:has(.cve-way[data-free]) .cve-top { padding-right: 48px; }
+.cve-bar .cve-facts { margin-top: 12px; }
+
+.cv.cve-rider { padding-bottom: 12px; }
+.cve-walk { position: relative; height: 64px; }
+.cve-walk > :is(.cve-road, .cve-food) { position: absolute; left: 0; top: 40px; }
+.cve-walk > .cve-road { right: 0; height: 4px; border-radius: 2px; }
+.cve-walk > .cve-food { width: var(--end); height: 24px; border-radius: 0 0 8px 8px; background: var(--gl-card-hero); transition: width 420ms var(--cv-ease); }
+.cve-walk > .cve-mike { position: absolute; top: 0; left: max(0px, calc(var(--end) - 30px)); width: 30px; height: 40px; clip-path: inset(-4px -4px 0); transition: left 420ms var(--cv-ease); }
+.cve-pole { position: absolute; left: var(--at); top: -1.625rem; bottom: 0; width: 3px; border-radius: 2px; background: var(--cv-dim); }
+.cve-flag { position: absolute; left: var(--at); top: -1.625rem; padding: 0 4px 0 8px; border-radius: 0 6px 6px 0; line-height: 1.5rem; white-space: nowrap; letter-spacing: -0.03em; background: var(--cv-track); }
+.cve-pole[data-there], .cve-flag[data-there] { background: var(--cv-ink); }
+.cve-flag[data-there] { padding-right: 8px; color: var(--gl-card-hero); font-weight: 600; }
+/* Far over, the flag hangs beside Mike's row: back over the trail while there is room, else forward. */
+:is(.cve-pole, .cve-flag):not([data-side="top"]) { top: 4px; }
+.cve-flag[data-side="back"] { left: auto; right: calc(100% - var(--at)); border-radius: 6px 0 0 6px; }
+.cve-rider .cve-facts { margin-top: 8px; }
+/* Small phone or large text: the flag gets a row of its own under the headline. */
+@container (max-width: 18.25rem) {
+  .cve-walk { margin-top: 2rem; }
+  :is(.cve-pole, .cve-flag):is([data-side]) { top: -1.75rem; }
+  .cve-flag:not([data-side="on"]) { left: auto; right: calc(100% - var(--at)); border-radius: 6px 0 0 6px; }
+  .cve-flag > i { display: none; }
+}
+
+.cve-had { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; }
+.cve-had > b { font-size: 2.0625rem; line-height: 2.5rem; font-weight: 700; letter-spacing: -0.045em; }
+.cve-had > span { font-weight: 600; line-height: 1.125rem; letter-spacing: -0.02em; white-space: nowrap; }
+.cve-had > span > i { display: block; font-weight: 500; color: var(--cv-dim); }
+.cv .cve-had i[data-there] { font-weight: 600; color: var(--cv-ink); }
+.cve-amount { color: var(--cv-dim); white-space: nowrap; }
+.cve-amount b { font-weight: 700; color: var(--cv-ink); }
+
+.cv.cve-ring { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding-block: 12px; }
+.cve-face { flex: none; display: block; width: 112px; height: auto; margin-left: -8px; }
+.cve-face :is(.cve-track, .cve-arc) { fill: none; stroke-width: 9; }
+.cve-face[data-free] :is(.cve-track, .cve-arc) { stroke-width: 5; }
+.cve-track { stroke: var(--cv-track); }
+.cve-arc { transition: stroke-dasharray 420ms var(--cv-ease), stroke-dashoffset 420ms var(--cv-ease); }
+.cve-ink, .cve-grin { fill: var(--cv-ink); }
+.cve-vine { fill: none; stroke: var(--cv-ink); stroke-linecap: round; }
+.cve-head { fill: transparent; stroke: var(--cv-ink); stroke-width: 3; transition: fill 420ms var(--cv-ease); }
+.cve-eye { fill: none; stroke: var(--cv-ink); stroke-width: 4; stroke-linecap: round; }
+.cve-face[data-there] .cve-head { fill: var(--cv-ink); }
+.cve-face[data-there] .cve-eye { stroke: var(--gl-card-hero); }
+.cve-face[data-there] .cve-grin { fill: var(--gl-card-hero); }
+.cve-ring .cve-check { display: none; }
+/* At regular weight "2,000 reached" fits beside the number. */
+.cv.cve-ring .cve-had i[data-there] { font-weight: 500; }
+.cve-side { flex: 1 1 11rem; min-width: 0; }
+.cv.cve-ring ul { margin-block: 4px; }
+.cve-ring li { display: flex; align-items: center; }
+.cve-ring li > i { flex: none; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; }
+.cve-ring .cve-amount { margin-left: auto; }
+.cv.cve-ring .cve-micros { display: flex; flex-wrap: wrap; justify-content: space-between; width: 100%; color: var(--cv-dim); }
+@container (max-width: 19.2rem) { .cve-face { width: 96px; } }
+
+.cv.cve-lanes { padding-block: 12px; }
+.cve-lanes .cve-top { padding-right: 52px; }
+.cve-lanes .cve-had { column-gap: 8px; }
+.cve-lanes .cve-had > b { font-size: 2.25rem; }
+/* He stands on the lanes and marks nothing. */
+.cve-lanes .cve-mike { position: absolute; right: 4px; bottom: -8px; width: 40px; height: 53px; }
+.cv.cve-lanes ul { display: grid; grid-template-columns: auto minmax(5.75rem, auto) minmax(0, 1fr); gap: 4px 8px; margin: 8px 0 4px; letter-spacing: -0.02em; white-space: nowrap; }
+.cve-lanes li { display: contents; }
+.cve-lane { position: relative; height: 1.25rem; overflow: hidden; border-radius: 10px; background: var(--cv-track); }
+.cve-lane > i { position: absolute; inset: 0 auto 0 0; transition: width 420ms var(--cv-ease); }
+.cve-lane[data-free] { background: none; }
+.cve-lane[data-free] > i { border-radius: 10px; }
+.cve-lane > u { position: absolute; top: 0; bottom: 0; box-sizing: border-box; width: 7px; margin-left: -3.5px; border: solid var(--gl-card-hero); border-width: 0 2px; background: var(--cv-ink); }
+.cv.cve-lanes .cve-micros { color: var(--cv-dim); text-wrap: balance; }
+.cve-lanes .cve-micros b { font-weight: 600; }
+/* Large text on a small phone: each lane under its words. */
+@container (max-width: 13rem) { .cv.cve-lanes ul { grid-template-columns: 1fr auto; } .cve-lanes .cve-amount { justify-self: end; } .cve-lane { grid-column: 1 / -1; height: 0.75rem; } }
+
+@media (prefers-reduced-motion: reduce) { .cve :is(i, span, svg, circle) { transition: none; } }

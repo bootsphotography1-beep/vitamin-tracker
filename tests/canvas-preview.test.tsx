@@ -64,7 +64,7 @@ describe("canvas styles keep Mike's rules", () => {
     expect(css).toContain("prefers-reduced-motion: reduce");
   });
   it("applies nothing until a direction is on", () => {
-    const loose = css.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter(line => /^[^@\s}][^{]*\{/.test(line) && !/\.(cv|lg|dl|tl|hl|mz|bd|pl|ez|canvas-switch)|data-canvas/.test(line));
+    const loose = css.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter(line => /^[^@\s}][^{]*\{/.test(line) && !/\.(cv|lg|dl|tl|hl|mz|bd|pl|ez|dc|canvas-switch)|data-canvas/.test(line));
     expect(loose).toEqual([]);
   });
   it("uses no violet", () => {

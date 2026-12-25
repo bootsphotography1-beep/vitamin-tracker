@@ -1,13 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openMike, openTab, TODAY } from "./trainTrendsSeed";
 
-/* Bar and Ring, the two top cards for Today that came out of the design argument (docs/design/today-card-debate-2026-12-24.md), on real data.
+/* Bar and Ring as they were when they said what is left (the first design argument, docs/design/today-card-debate-2026-12-24.md), on real data. They open
+ * from the address as bar-left and ring-left; mike-today-eaten.spec.ts has the cards that replaced them.
  * Preview only (src/lib/canvasPreview.ts); mike-canvas-dashboards.spec.ts holds the shipped app to what it was. */
 
 type Day = "usual" | "over" | "empty" | "nogoals";
 /** Opens Today with a card picked, then swaps in the day: dinner not logged yet, twice the food, nothing, or no goals. */
 async function openCard(page: Page, card: "bar" | "ring", day: Day = "usual", options: Parameters<typeof openMike>[1] = {}) {
-  await page.addInitScript(card => sessionStorage.setItem("mike:canvas-preview", card), card);
+  await page.addInitScript(card => sessionStorage.setItem("mike:canvas-preview", card), `${card}-left`);
   await openMike(page, options);
   await page.evaluate(({ day, TODAY }) => {
     // From the first seed every time, so one test can walk through several days.
@@ -52,6 +53,7 @@ for (const card of ["bar", "ring"] as const) {
   });
 
   test(`${card}: over, nothing logged, no goals and a finished day say so`, async ({ page }) => {
+    test.slow(); // four full loads
     const over = await openCard(page, card, "over");
     await expect(over).toContainText("calories over");
     await expect(over).toContainText(/Protein\s*\d+ g over/);
@@ -68,6 +70,7 @@ for (const card of ["bar", "ring"] as const) {
   });
 
   test(`${card}: a narrow phone, large text and Reduce Motion`, async ({ page }) => {
+    test.slow();
     const errors: string[] = [];
     page.on("pageerror", e => errors.push(String(e)));
     for (const day of ["usual", "over", "empty"] as const) {

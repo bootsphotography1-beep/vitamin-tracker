@@ -26,17 +26,20 @@ test("without the preview, Today and Trends are the shipped ones", async ({ page
   await expect(page.locator(".cv")).toHaveCount(0);
 });
 
-test("the switch offers Bar and Ring and goes back to Now", async ({ page }) => {
+test("the switch offers the four cards and goes back to Now", async ({ page }) => {
   await pick(page, "off");
   await openMike(page);
   const choices = page.getByRole("radiogroup", { name: "Canvas preview" });
-  await expect(choices.getByRole("radio")).toHaveText(["Now", "Bar", "Ring"]);
-  for (const name of ["Bar", "Ring"]) {
+  await expect(choices.getByRole("radio")).toHaveText(["Now", "Bar", "Ring", "Rider", "Lanes"]);
+  for (const name of ["Bar", "Ring", "Rider", "Lanes"]) {
     await choices.getByRole("radio", { name }).click();
     await expect(page.getByTestId("canvas-today")).toBeVisible();
   }
   await choices.getByRole("radio", { name: "Now" }).click();
   await expect(page.locator(".mike-bento-score")).toBeVisible();
+  // Everything the preview put in the top bar goes with it.
+  await expect(page.locator(".dc")).toHaveCount(0);
+  await expect(page.locator(".mike-today-head")).toBeVisible();
 });
 
 test("the earlier rounds still open from the address", async ({ page }) => {

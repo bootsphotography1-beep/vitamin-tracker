@@ -33,6 +33,14 @@ export interface TodayCanvas {
   openMicros: () => void;
 }
 
+/** Today's title, date and Edit. */
+export interface TodayTopCanvas {
+  /** The copy of Today shown while a finger drags between tabs. */
+  preview: boolean;
+  editing: boolean;
+  onEdit: () => void;
+}
+
 /** The top card on Today by itself; everything around it stays the shipped screen. */
 export interface TodayCardCanvas {
   date: string;
@@ -62,6 +70,8 @@ export interface TrendsCanvas {
 
 export interface CanvasScreens {
   today: ComponentType<TodayCanvas>;
+  todayTop: ComponentType<TodayTopCanvas>;
+  todayWeek: ComponentType<object>;
   todayCard: ComponentType<TodayCardCanvas>;
   trends: ComponentType<TrendsCanvas>;
   train: ComponentType<object>;
