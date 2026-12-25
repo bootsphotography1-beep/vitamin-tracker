@@ -8,6 +8,7 @@ import { buildDiaryHistory, computeTotals } from "../lib/nutrition";
 import { macroEnergyShares } from "../lib/nutritionTargets";
 import type { NutrientId } from "../data/nutrients";
 import { DateNav } from "./DateNav";
+import { CanvasSlot } from "./canvas/slot";
 import { NutrientDetail } from "./NutrientDetail";
 import { DashboardInsights } from "./DashboardInsights";
 import { buildDashboardInsights } from "../lib/dashboardInsights";
@@ -59,7 +60,7 @@ export function NutrientsScreen() {
   /** Logged workouts, for the muscle focus chart (mobile only: the Train provider wraps the phone app). */
   const training = useTrainingOptional();
   // The Today ring (and `/trends/micros`) lands here with the Micros page
-  // already pushed; a preview of this page never opens it.
+  // already pushed, a widget with Macros or Micros; a preview of this page never opens it.
   const arrivalPage = preview ? null : (state.trendsPage ?? null);
   const [openPage, setOpenPage] = useState<ChartsPageId | null>(arrivalPage);
   const [sleepDate, setSleepDate] = useState(state.selectedDate);
@@ -150,9 +151,10 @@ export function NutrientsScreen() {
   // Each pushed Charts page is its own screen in analytics (StrictMode-safe).
   useOverlayScreen(openPage ? `charts_${openPage}` : null);
 
+  const visit = state.widgetVisit;
   useEffect(() => {
     if (arrivalPage) setOpenPage(arrivalPage);
-  }, [arrivalPage]);
+  }, [arrivalPage, visit]);
   /** Close a pushed page, and drop the arrival flag so the URL is `/trends` again. */
   const closePage = () => {
     setOpenPage(null);
@@ -255,11 +257,24 @@ export function NutrientsScreen() {
     ) : null,
   ];
 
+  const overlay = training ? (
+    <TrainingOverlayCard weight={weightSeries} history={history} healthOn={healthOn && !preview} end={date}
+      targets={{ protein: targets?.protein, energy: diaryTargets.energy }} imperial={units === "imperial"} />
+  ) : null;
+
   return (
     <div className="mike-stats-stack charts-unified-page mike-trends-v91">
       <h1 className="mike-page-title mike-nutrients-title mike-charts-title" data-testid="charts-title" tabIndex={-1}>
         {t("Trends")}
       </h1>
+      <CanvasSlot
+        screen="trends"
+        data={{
+          preview, date, history, targetKcal: diaryTargets.energy, targetProtein: targets?.protein ?? null, goals: profile.goal === "track-only" ? null : diaryTargets, weight: weightSeries, imperial: units === "imperial",
+          score: microScore, healthOn: healthOn && !preview, connectHealth, open: openDetail, logWeight: openWeightLog,
+          cards: { macros: rings[0], micros: rings[1], weight: body[0], sleep: body[1], glucose: body[2], training: overlay }, glucose, glucoseUnit,
+        }}
+      >
       <DateNav />
 
       <div className="chart-bento" data-testid="chart-bento">
@@ -269,8 +284,7 @@ export function NutrientsScreen() {
       </div>
       {training ? (
         <div className="tr trends-focus">
-          <TrainingOverlayCard weight={weightSeries} history={history} healthOn={healthOn && !preview} end={date}
-            targets={{ protein: targets?.protein, energy: diaryTargets.energy }} imperial={units === "imperial"} />
+          {overlay}
           <TrendGrid columns={3}>
             <LiftsCard weight={weightSeries} />
             <ConsistencyCard />
@@ -286,22 +300,25 @@ export function NutrientsScreen() {
         onNavigateNutrients={() => setOpenPage("micros")}
         onNavigatePreferences={() => dispatch({ type: "navigate", view: "preferences" })}
       />
+      </CanvasSlot>
 
-      <PushedPage open={openPage === "macros"} onClose={() => setOpenPage(null)} onExited={focusBackCard}>
+      {/* A widget's page opens at its top, also when it was open already: each visit has its own copy of these two. */}
+      <PushedPage key={`macros-${visit}`} open={openPage === "macros"} onClose={closePage} onExited={focusBackCard}>
         {openPage === "macros" ? (
           <MacrosDetailPage
             date={date}
             totals={totals.totals}
             split={split}
             targets={targets}
-            onClose={() => setOpenPage(null)}
+            onClose={closePage}
           />
         ) : null}
       </PushedPage>
 
-      <PushedPage open={openPage === "micros"} onClose={closePage} onExited={focusBackCard}>
+      <PushedPage key={`micros-${visit}`} open={openPage === "micros"} onClose={closePage} onExited={focusBackCard}>
         {openPage === "micros" ? (
           <MicrosDetailPage
+            summary={<CanvasSlot screen="microsTop" data={{ date, score: microScore }}>{null}</CanvasSlot>}
             profile={profile}
             totals={totals.totals}
             hasEntries={hasEntries}

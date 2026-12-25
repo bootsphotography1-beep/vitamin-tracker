@@ -1,0 +1,85 @@
+/* G, "Plain" (components/canvas/Plain.tsx). Five sizes: 60 the number, 22 a heading, 17 to read, 15 beside it, 13 on a chart.
+ * Three weights: 400, 500, 600. Every gap is a multiple of 4. */
+.pl { font-size: 17px; line-height: 24px; letter-spacing: -0.01em; }
+.pl :where(.pl-week button, .pl-row) {
+  appearance: none; box-sizing: border-box; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: opacity 180ms var(--cv-ease), scale 180ms var(--cv-ease), color 220ms var(--cv-ease), background-color 220ms var(--cv-ease);
+}
+.pl b { font-weight: 600; }
+.pl small { font-size: 15px; line-height: 20px; }
+
+.pl-week { display: grid; grid-template-columns: repeat(7, 1fr); margin-inline: -4px; }
+.cv .pl-week button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 68px; }
+.pl-week small { font-size: 13px; line-height: 16px; }
+.pl-week b { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; font-weight: 500; transition: background-color 220ms var(--cv-ease), color 220ms var(--cv-ease); }
+.pl-week button[aria-pressed="true"] b { background: var(--cv-ink); color: var(--mike-canvas); font-weight: 600; }
+.pl-week button:disabled { opacity: 0.45; }
+.pl-week button:not(:disabled):active { scale: 0.95; }
+
+.cv .pl-big { display: flex; align-items: baseline; align-content: flex-end; flex-wrap: wrap; gap: 0 8px; min-height: 64px; margin-top: 24px; font-size: 60px; line-height: 64px; font-weight: 600; letter-spacing: -0.04em; }
+.pl-big > span:last-child { font-size: 22px; line-height: 28px; font-weight: 500; letter-spacing: -0.015em; }
+.cv .pl-note { margin-top: 8px; color: var(--cv-dim); }
+.cv .pl-name { margin-top: 20px; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.015em; }
+.pl-name + .pl-big { margin-top: 0; }
+.pl .cv-cta { min-height: 56px; margin: 20px 0 8px; font-weight: 600; }
+
+.pl-bar { display: block; height: 6px; border-radius: 3px; overflow: hidden; background: var(--cv-line); }
+.pl-bar::before { content: ""; display: block; height: 100%; border-radius: 3px; background: currentColor; transform: translateX(calc((var(--v) - 1) * 100%)); transition: transform 520ms var(--cv-ease); }
+.pl-bar--big { height: 10px; margin-top: 16px; border-radius: 5px; }
+.pl-bar--big::before { border-radius: 5px; }
+.pl-macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 28px; }
+.pl-macros p { display: flex; flex-direction: column; }
+.pl-macros b { font-size: 22px; line-height: 28px; letter-spacing: -0.02em; }
+.pl-macros .pl-bar { margin: 8px 0; }
+
+.pl-meal { margin-top: 36px; }
+.pl-meal header { display: flex; align-items: center; min-height: 44px; }
+.pl-meal h2 { flex: 1; min-width: 0; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.015em; }
+.pl-meal header > b { font-size: 17px; }
+.pl-meal header .cv-round { margin: 0 -6px 0 8px; }
+/* Name left, value right, always. */
+.cv .pl-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; }
+.pl-row > span:not(.cv-stepper) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pl-row > span > small { display: block; }
+.pl-row > b { flex: none; font-weight: 500; }
+.pl-row > svg { flex: none; color: var(--cv-dim); transition: rotate 360ms var(--cv-ease); }
+.pl-row[aria-expanded="true"] > svg { rotate: 180deg; }
+.cv .pl-row[data-quiet] { color: var(--cv-dim); }
+.pl-row:is(button):not(:disabled):active { opacity: 0.55; }
+.pl-save { display: flex; justify-content: flex-end; gap: 20px; padding-bottom: 8px; }
+
+.pl-list { margin-top: 20px; }
+.cv .pl-list .pl-row { min-height: 64px; }
+.pl-list .pl-row > span { font-weight: 500; }
+.pl-list .pl-row small { font-weight: 400; }
+.pl-list .pl-row > b { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+/* The row in the chart sits on a soft fill, 12 px wider than the text on each side. */
+.cv .pl-row[role="radio"] { width: calc(100% + 24px); margin-inline: -12px; padding-inline: 12px; border-radius: 16px; }
+.cv .pl-row[aria-checked="true"] { background: color-mix(in srgb, var(--cv-ink) 9%, transparent); }
+/* Clip, not hidden: a hidden box can still be scrolled sideways when a button in it gets focus. */
+.pl .cv-reveal > div { overflow: clip; }
+.pl-edit { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 16px; }
+.pl-edit > span:first-child { color: var(--cv-dim); font-size: 15px; line-height: 20px; }
+.pl-edit > span:first-child b { display: block; color: var(--cv-ink); font-size: 17px; line-height: 24px; }
+.pl-edit .cv-stepper b { min-width: 56px; text-align: center; }
+.pl-links { display: flex; gap: 24px; }
+
+.pl-chart { margin-top: 20px; }
+.pl-plot { position: relative; height: 168px; touch-action: pan-y; cursor: pointer; }
+.pl-chart[data-line] { padding-right: 56px; }
+.pl-plot .sl { position: absolute; inset: 0; pointer-events: none; }
+.pl-plot .sl-fill { opacity: 0.4; }
+.pl-plot > small { position: absolute; left: calc(100% + 12px); white-space: nowrap; font-size: 13px; line-height: 16px; }
+.pl-plot > small[data-high] { top: 5px; }
+.pl-plot > small[data-low] { bottom: 9px; }
+.pl-at { position: absolute; inset-block: 0; width: 1px; background: var(--cv-ink); pointer-events: none; }
+.pl-bars { position: absolute; inset: 0; display: flex; align-items: flex-end; }
+.pl-bars i { position: relative; flex: 1; height: 100%; }
+.pl-bars i::before { content: ""; position: absolute; inset: auto 14% 0; height: calc(var(--v) * 100%); border-radius: 3px 3px 0 0; background: currentColor; transition: height 420ms var(--cv-ease), opacity 220ms var(--cv-ease); }
+.pl-bars i[data-part]::before { opacity: 0.45; }
+.pl-bars[data-picking] i::before { opacity: 0.35; }
+.pl-bars[data-picking] i[data-on]::before { opacity: 1; }
+.pl-goal { position: absolute; inset-inline: 0; border-top: 1px dashed var(--cv-dim); pointer-events: none; font-style: normal; }
+.pl-goal small { position: absolute; right: 0; bottom: 4px; font-size: 13px; line-height: 16px; }
+.cv .pl-dates { display: flex; justify-content: space-between; margin-top: 8px; }
+.pl-dates small { font-size: 13px; line-height: 16px; }

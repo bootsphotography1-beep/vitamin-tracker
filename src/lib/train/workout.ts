@@ -93,6 +93,8 @@ export interface Training {
   quickSwapBySlot?: Record<string, string>;
   /** The "bring your history" prompt was closed or used. */
   importPromptSeen?: boolean;
+  /** An explicit library choice, including Full Body which is also the initial planId. */
+  programPicked?: boolean;
   /** Storage schema marker: 1 means Start workout opens blank (drops stale pre-156 untouched program drafts). */
   blankStartVersion?: number;
 }

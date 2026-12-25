@@ -149,12 +149,14 @@ describe("SetKeypad", () => {
     try {
       const weight = byLabel<HTMLInputElement>("Weight 1");
       act(() => weight.focus());
-      // Fresh: backspace removes the last character and clears fresh.
-      tapKey("keypad-key-backspace");
-      expect(weight.value).toBe("3");
-      expect(weight.dataset.keypadFresh).toBeUndefined();
+      // The first tap clears the selection. After typing, delete one digit.
       tapKey("keypad-key-backspace");
       expect(weight.value).toBe("");
+      expect(weight.dataset.keypadFresh).toBeUndefined();
+      tapKey("keypad-key-3");
+      tapKey("keypad-key-5");
+      tapKey("keypad-key-backspace");
+      expect(weight.value).toBe("3");
     } finally { view.unmount(); }
   });
 

@@ -220,6 +220,10 @@ export interface AppState {
   /** A Trends page to show pushed when Trends opens (the Today ring's tap,
    *  `/trends/micros`). Cleared by any navigation and when that page closes. */
   trendsPage?: TrendsPage | null;
+  /** Where Train opens when a home-screen widget asked for it. Cleared by any navigation. */
+  trainPage?: TrainPage | null;
+  /** Goes up with each widget tap, so a page that is already open (scrolled, on another week) opens afresh. */
+  widgetVisit?: number;
   dailyPlanOrigin: "recommendations" | "rhythm" | "reminders";
   /** The stable occurrence key of the meal idea being opened. */
   mealIdeaKey: string | null;
@@ -230,6 +234,9 @@ export interface AppState {
   /** A question to ask as soon as the chat opens (e.g. the food scale guide). */
   mikeChatPrompt?: string | null;
 }
+
+/** The pages of Train a widget can open: this week's stats, the muscle map, or the hub with its Start card in view. */
+export type TrainPage = "stats" | "muscles" | "start";
 
 export interface ToastState {
   kind: "success" | "error" | "info";
@@ -365,6 +372,8 @@ export type Action =
   /** Trends, with the all-micronutrients page already open. */
   | { type: "openTrendsMicros" }
   | { type: "closeTrendsPage" }
+  /** A home-screen widget's page: today's data, with everything that was open closed. Never starts or changes a workout. */
+  | { type: "openWidgetPage"; page: TrendsPage | TrainPage }
   | { type: "closeNutrient" }
   | { type: "openMealIdea"; occurrenceKey: string }
   | { type: "closeMealIdea" }
@@ -805,6 +814,7 @@ function reduceCore(state: AppState, action: Action): AppState {
           : state.search,
         nutrientDetail: null,
         trendsPage: null,
+        trainPage: null,
         // The meal idea keeps its occurrence when it is the destination, and
         // while the education screen it opened is on top of it, so the
         // "back" action can return to the same idea.
@@ -1267,6 +1277,13 @@ function reduceCore(state: AppState, action: Action): AppState {
       return { ...reduceCore(state, { type: "navigate", view: "nutrients" }), trendsPage: "micros" };
     case "closeTrendsPage":
       return state.trendsPage ? { ...state, trendsPage: null } : state;
+    case "openWidgetPage": {
+      const today = applyWebRoute(state, { kind: "day", date: todayKey() });
+      const widgetVisit = (state.widgetVisit ?? 0) + 1;
+      return action.page === "macros" || action.page === "micros"
+        ? { ...reduceCore(today, { type: "navigate", view: "nutrients" }), trendsPage: action.page, widgetVisit }
+        : { ...reduceCore(today, { type: "navigate", view: "recommendations" }), trainPage: action.page, widgetVisit };
+    }
     case "openMealIdea":
       return { ...state, view: "mealIdea", mealIdeaKey: action.occurrenceKey, portion: null };
     case "closeMealIdea":

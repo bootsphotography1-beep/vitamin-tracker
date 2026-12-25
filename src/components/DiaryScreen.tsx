@@ -36,6 +36,7 @@ import {
   type WidgetSize,
 } from "../lib/todayWidgets";
 import { TodayWidgetGrid, trackWidget } from "./today/TodayWidgetGrid";
+import { CanvasSlot } from "./canvas/slot";
 import { TodayEditBar } from "./today/TodayEditBar";
 import { setTodayEditing } from "../lib/todayEditing";
 import { AddWidgetSheet } from "./today/AddWidgetSheet";
@@ -542,6 +543,7 @@ export function DiaryScreen() {
       {logMotionNode}
       <h1 className="sr-only mike-page-title" tabIndex={-1}>{t("Today")}</h1>
 
+      <CanvasSlot screen="todayTop" data={{ preview: Boolean(preview), editing, onEdit: startEditing }}>
       <header className="mike-today-head v7 v7-today-head" data-title-scrolled={titleScrolled ? "true" : undefined}>
         <div className="mike-today-heading">
           <p className="mike-today-date"><span className="v7-num">{formatDayLabel(date)}</span></p>
@@ -560,6 +562,7 @@ export function DiaryScreen() {
           {t("Edit")}
         </button>
       </header>
+      </CanvasSlot>
 
       <TodayEditBar open={editing} concealed={addOpen} onAdd={() => setAddOpen(true)} onDone={stopEditing} />
 
@@ -574,9 +577,9 @@ export function DiaryScreen() {
       };
       const renderWidget = (id: WidgetId, size: WidgetSize): React.ReactNode => {
         switch (id) {
-          case "week": return <WeekStrip />;
+          case "week": return <CanvasSlot screen="todayWeek" data={{}}><WeekStrip /></CanvasSlot>;
           case "summary": return (
-            <>
+            <CanvasSlot screen="todayCard" data={{ date, eaten: totals.totals.energy.sum, goal: calories.trackOnly || proteinFocus ? null : targets.energy, macros, micros: score, openMicros }}>
               <DiaryNutrientPreview
                 score={score}
                 deltaText={deltaText}
@@ -599,7 +602,7 @@ export function DiaryScreen() {
                 showCalories
                 showBanner={false}
               />
-            </>
+            </CanvasSlot>
           );
           case "meals": return (
             <>
@@ -668,7 +671,7 @@ export function DiaryScreen() {
           {paywall?.showTodayBanner ? <TodayPremiumBanner onClaim={() => paywall.openPaywall("banner")} /> : null}
         </TodayLead>
       );
-      return (
+      const grid = (
         <>
           {/* Resume cards and the premium banner sit above the widgets (under the week strip when it leads). */}
           {!editing && shown[0] !== "week" ? lead : null}
@@ -681,6 +684,21 @@ export function DiaryScreen() {
             onRemove={removeFromToday}
             onReorder={reorderToday}
           />
+        </>
+      );
+      return (
+        <>
+          {editing ? grid : (
+            <CanvasSlot
+              screen="today"
+              data={{
+                date, entries: mealEntries, getFood, totals: totals.totals, targetKcal: targets.energy, calories, macros, score, hasEntries,
+                lead, meals: renderWidget("meals", "medium"), supplements: <SupplementsSection entries={supplementEntries} landed={landedIds} />, openTrends, openMicros,
+              }}
+            >
+              {grid}
+            </CanvasSlot>
+          )}
           <AddWidgetSheet
             open={addOpen}
             layout={widgetLayout}

@@ -1,0 +1,199 @@
+/* Ring (components/canvas/ring.tsx): the top card on Today and the cards on Trends that follow it. Surface, gutters and macro colors come from
+ * .cv-card in cards.css. Two weights: 700 for the amounts, 500 for every word. Nothing under 15 px, rem so it can grow, every gap on the 4 px grid. */
+.cv.cvg { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; padding: 16px; line-height: 1.25rem; font-weight: 500; }
+/* In rem, so the ring grows with the words inside it. */
+.cvg-ring { position: relative; flex: none; width: 7.75rem; }
+.cvg-ring svg { display: block; width: 100%; height: auto; overflow: visible; }
+.cvg-ring circle { fill: none; stroke-width: 12; }
+.cvg-ring[data-free] circle { stroke-width: 6; }
+.cvg-track { stroke: var(--cv-track); }
+.cvg-arc { transition: stroke-dasharray 420ms var(--cv-ease), stroke-dashoffset 420ms var(--cv-ease); }
+.cvg-goal { transform-origin: 50% 50%; transform-box: view-box; fill: none; stroke: var(--gl-card-hero); stroke-width: 8; }
+.cvg-goal > :last-child { stroke: var(--cv-ink); stroke-width: 4; }
+.cv .cvg-ring > p { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; white-space: nowrap; }
+.cvg-ring b { font-size: 1.875rem; line-height: 2rem; font-weight: 700; letter-spacing: -0.04em; }
+.cvg-ring span { line-height: 1.125rem; letter-spacing: -0.02em; }
+.cvg-ring span + span { color: var(--cv-dim); }
+.cvg-ring span[data-there] { font-weight: 700; color: var(--cv-ink); }
+
+.cvg-side { flex: 1 1 10rem; min-width: 0; }
+/* Three columns the rows share, so amounts line up under amounts and goals under goals. */
+.cv.cv .cvg-grid { display: grid; grid-template-columns: 1fr auto auto; gap: 0 4px; margin: 0; padding: 0; list-style: none; white-space: nowrap; }
+.cvg-grid li { display: contents; }
+.cvg-grid li > * { line-height: 1.75rem; }
+.cvg-grid span { display: flex; align-items: center; min-width: 0; }
+.cvg-grid span > i { flex: none; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; }
+.cvg-grid b { justify-self: end; font-size: 1.125rem; font-weight: 700; letter-spacing: -0.02em; }
+.cv .cvg-grid small { justify-self: end; letter-spacing: -0.02em; }
+
+.cv .cvg-more { position: relative; appearance: none; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 2rem; margin: 8px 0 0; padding: 0 8px 0 12px; border: 0; border-radius: 1rem;
+  background: var(--cv-track); box-shadow: none; color: var(--cv-ink); font: inherit; font-weight: 600; letter-spacing: -0.015em; text-align: left; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/* 44 pt to touch without making the card taller. */
+.cvg-more::before { content: ""; position: absolute; inset: -4px -8px -12px; }
+.cvg-more:active { opacity: 0.55; }
+/* On Today a tap anywhere on the card opens what is behind it, as on the shipped card. */
+.cvg-today { position: relative; }
+.cv.cvg-today .cvg-more { position: static; }
+.cvg-today .cvg-more::before { inset: 0; border-radius: 24px; }
+/* A 375 px phone keeps the grid beside the ring; a smaller one puts it underneath. */
+@container (max-width: 19.2rem) { .cvg-ring { width: 7rem; } .cvg-ring b { font-size: 1.75rem; } }
+
+/* ---- Trends ---- */
+/* The date bar says where you are, as on Today. The title stays for VoiceOver. */
+.mike-trends-v91:has(> .cvg-trends) > h1 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.cv.cvg-trends { --cvg-thumb: #FFFFFF; --cvg-groove: #DEDEDE; gap: 12px; font-size: 0.9375rem; line-height: 1.25rem; font-weight: 500; }
+.cv.cvg-trends .cv-chips { margin: 0 6px; padding: 0 4px; border-radius: 22px; background: var(--cvg-groove); }
+.cvg-trends .cv-chips::before { top: 4px; border: 0; background: var(--cvg-thumb); box-shadow: var(--dc-ground); z-index: 0; }
+.cv.cvg-trends .cv-chips button { position: relative; flex: 1 1 auto; padding: 0 8px; height: 44px; font-size: 0.9375rem; text-align: center; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cv.cvg-trends { --cvg-thumb: #55504A; --cvg-groove: #2A2826; } }
+:root[data-theme="dark"] .cv.cvg-trends { --cvg-thumb: #55504A; --cvg-groove: #2A2826; }
+.cvg-card { line-height: 1.25rem; font-weight: 500; }
+.cvg-card > header { display: flex; align-items: center; gap: 8px; min-height: 1.75rem; margin-bottom: 12px; }
+.cv .cvg-card h2 { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+.cvg-card > header > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cv-dim); }
+.cv .cvg-text { position: relative; appearance: none; display: flex; align-items: center; gap: 4px; flex: none; margin: 0 0 0 auto; padding: 0; border: 0; background: none; box-shadow: none; color: var(--cv-ink); font: inherit; font-weight: 600; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.cvg-text::before { content: ""; position: absolute; inset: -12px -8px; }
+.cvg-text:active { opacity: 0.55; }
+.cvg-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; }
+
+.cvg-days { margin-top: 20px; }
+/* Room at the end of the line to say what it is. */
+.cvg-days[data-goal] { padding-right: 2.75rem; }
+.cvg-bars { position: relative; display: flex; gap: 8px; height: 72px; cursor: pointer; touch-action: pan-y; }
+.cvg-bars[data-many] { gap: 2px; }
+.cvg-bars > span { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; border-radius: 4px; }
+.cvg-bars i { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; overflow: hidden; border-radius: 4px 4px 0 0; transition: height 420ms var(--cv-ease), opacity 220ms var(--cv-ease); }
+.cvg-bars[data-many] i { gap: 0; border-radius: 2px 2px 0 0; }
+.cvg-bars u { flex: 1 1 0; min-height: 0; }
+.cvg-bars[data-picked] > span:not([data-on]) i { opacity: 0.32; }
+.cvg-bars > em { position: absolute; inset-inline: 0; height: 0; margin-bottom: -1px; border-top: 2px dashed var(--cv-ink); font-style: normal; pointer-events: none; }
+.cv .cvg-bars > em small { position: absolute; left: 100%; top: -1px; translate: 0 -50%; padding-left: 8px; }
+.cv .cvg-axis { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; color: var(--cv-dim); }
+.cvg-axis > span { white-space: nowrap; }
+.cvg-axis i { font-style: normal; }
+@container (max-width: 17.5rem) { .cvg-axis i { display: none; } }
+.cvg-axis > span:nth-last-child(n + 4), .cvg-axis > span:nth-last-child(n + 4) ~ span { flex: 1 1 0; min-width: 0; text-align: center; letter-spacing: -0.03em; }
+.cvg-axis > span[data-on] { color: var(--cv-ink); font-weight: 700; }
+
+.cv.cv .cvg-rows { margin: -4px 0 -8px; padding: 0; list-style: none; }
+.cvg-rows > li + li { border-top: 1px solid var(--cv-line); }
+/* A row takes the whole width of its card, so the card it opens grows from all of it. */
+.cv .cvg-line { appearance: none; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) 72px minmax(5.5rem, auto) 16px; align-items: center; gap: 0 8px; width: calc(100% + 32px); min-height: 60px; margin: 0 -16px; padding: 8px 16px; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.cvg-line:active { opacity: 0.55; }
+.cvg-line span > small { display: block; white-space: nowrap; letter-spacing: -0.02em; }
+.cvg-line > b { justify-self: end; font-size: 1.125rem; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+.cv .cvg-line > b small { font-size: 0.9375rem; font-weight: 500; }
+.cvg-line > svg:last-child { color: var(--cv-dim); }
+
+/* ---- what a row or a button opens ---- */
+/* The card has left its row, and is back before it lands (trendTile.css does the same for a square). */
+.cvg-tap[data-away] { visibility: hidden; }
+.cv.cvg-ghost { height: 100%; font-size: 0.9375rem; line-height: 1.25rem; font-weight: 500; letter-spacing: -0.01em; --cv-track: #DEDEDE; }
+.cvg-ghost > .cvg-line { width: 100%; height: 100%; margin: 0; }
+.cvg-ghost > :is(.cvg-more, .cvg-text) { height: 100%; margin: 0; }
+.cv.cvg-when { display: block; margin: 0 0 12px; font-size: 0.9375rem; line-height: 1.25rem; font-weight: 500; }
+.cvg-when span { color: var(--cv-dim); }
+.cvg-when em { float: right; font-style: normal; }
+/* The training chart is a card of its own on the shipped page; in here the card around it is enough. */
+.cvg-overlay .tr-overlay:not(#_) { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.cvg-overlay .tr-overlay > .tr-trend-title { display: none; }
+.cvg-spark { display: block; width: 72px; height: 32px; overflow: visible; fill: var(--cvg-shape); --cvg-shape: color-mix(in srgb, var(--cv-ink) 48%, var(--gl-card-hero)); }
+.cvg-spark circle { fill: var(--cv-ink); }
+.cvg-spark path { fill: none; stroke: var(--cvg-shape); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cvg-tiles { margin: 0 6px; }
+.cvg-tiles > .ez-rest { margin: 0; }
+/* Large text on a small phone: names over amounts, and no small charts. */
+@container (max-width: 15rem) { .cv .cvg-line { grid-template-columns: minmax(0, 1fr) auto 16px; } .cvg-line .cvg-spark, .cvg-line span:empty { display: none; } .cvg-card > header { flex-wrap: wrap; } }
+
+/* ---- behind the tap ---- */
+.cvg-behind { --cvg-vitamins: #FF8A3D; --cvg-minerals: #1E7FE8; --cvg-electrolytes: #1F9254; font-size: 0.9375rem; line-height: 1.25rem; font-weight: 500; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cvg-behind { --cvg-minerals: #4DA3FF; --cvg-electrolytes: #AFF36A; } }
+:root[data-theme="dark"] .cvg-behind { --cvg-minerals: #4DA3FF; --cvg-electrolytes: #AFF36A; }
+.cv.cvg-behind h3 { margin-bottom: 12px; font-size: 1.0625rem; font-weight: 700; }
+.cvg-behind .cv-card { margin: 0; display: flex; }
+.cv.cv .cvg-groups { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.cvg-groups p { display: flex; justify-content: space-between; }
+.cvg-groups b { font-size: 1.125rem; font-weight: 700; }
+.cvg-groups i { display: flex; gap: 2px; height: 6px; margin-top: 4px; }
+.cvg-groups u { flex: 1 1 0; border-radius: 2px; background: var(--cv-track); }
+.cvg-groups [data-group="vitamins"] > [data-on] { background: var(--cvg-vitamins); }
+.cvg-groups [data-group="minerals"] > [data-on] { background: var(--cvg-minerals); }
+.cvg-groups [data-group="electrolytes"] > [data-on] { background: var(--cvg-electrolytes); }
+.cv .cvg-note { margin-top: 12px; color: var(--cv-dim); }
+/* ---- Train ---- */
+/* The bar carries the week and Coach. The title stays for VoiceOver. */
+.tr-hub:has(> .cvg-train) > header { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.tr-hub:has(> .cvg-train) > header :is(button, small) { display: none; }
+.cvg-train .cv-card { margin: 0; }
+/* The shared top bar, which the shipped Train hides, is back while the week is in it (data-canvas-week). A page pushed over Train has no such bar. */
+:root:root:root:root:root[data-canvas-week] .phone-shell[data-route="recommendations"] .ms-header.app-header { position: relative; opacity: 1; visibility: visible; pointer-events: auto; background: var(--mike-canvas); transition: opacity 240ms cubic-bezier(0.65, 0, 0.35, 1), visibility 0s; }
+.cvg-train, .cvg-month { --cvg-done: #0D7645; --cvg-on-done: #FFFFFF; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.cvg-train, .cvg-month) { --cvg-done: #39CB86; --cvg-on-done: #11100F; } }
+:root[data-theme="dark"] :is(.cvg-train, .cvg-month) { --cvg-done: #39CB86; --cvg-on-done: #11100F; }
+.dc .dc-title > svg { margin-left: 4px; vertical-align: -3px; }
+.dc .dc-edit .tr-coach { display: grid; place-items: center; border: 0; background: none; box-shadow: none; color: inherit; }
+.dc-edit .tr-coach svg { position: static; width: 24px; height: 24px; }
+/* The smallest phones: the title needs the room more than the arrows do. */
+@media (max-width: 350px) { :root[data-canvas-week] .dc { gap: 8px; } :root[data-canvas-week] .dc-bar > .dc-arrow { width: 36px; } :root[data-canvas-week] .dc-title > svg { display: none; } }
+
+.cvg-seven { width: 8.5rem; margin: -4px -4px -4px -6px; }
+.cvg-seven b { font-size: 1.75rem; line-height: 1.75rem; }
+.cvg-week .cvg-side { flex-basis: 8.5rem; }
+.cvg-seven text { font-size: 15px; font-weight: 500; fill: var(--cv-dim); }
+.cvg-seven text[data-today] { font-weight: 700; fill: var(--cv-ink); }
+.cvg-seven .cvg-arc { stroke: var(--cvg-done); }
+.cvg-seven circle { transition: stroke 320ms var(--cv-ease); }
+.cvg-week .cvg-grid b[data-good] { color: var(--cvg-done); }
+
+.cv.cv .cvg-start > header { margin-bottom: 8px; }
+.cv.cv :is(.cvg-text, .cvg-more) { min-height: 0; }
+.cv.cv .cvg-more { min-height: 2rem; }
+.cvg-fold svg { transition: rotate 380ms var(--cv-ease); }
+.cvg-fold[aria-expanded="true"] svg { rotate: 180deg; }
+.cvg-lifts { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding-bottom: 12px; }
+.cvg-lifts[data-last] { grid-template-columns: minmax(0, 1fr) auto auto; }
+.cv .cvg-lifts > * { appearance: none; box-sizing: border-box; display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; width: 100%; min-height: 44px; margin: 0; padding: 4px 0; border: 0; border-top: 1px solid var(--cv-line); border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: -0.02em; text-align: left; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.cv .cvg-lifts > p { min-height: 28px; border-top: 0; color: var(--cv-dim); }
+.cvg-lifts > button:active { opacity: 0.55; }
+.cvg-lifts > * > span + span { justify-self: end; text-align: right; white-space: nowrap; }
+.cvg-lifts > button > span + span { color: var(--cv-dim); }
+.cvg-lifts b { font-weight: 700; color: var(--cv-ink); }
+.cv .cvg-go { min-height: 52px; }
+.cvg-go > span { display: flex; align-items: center; gap: 8px; }
+.cvg-ways { display: flex; gap: 8px; margin: 8px 0 -8px; }
+.cv .cvg-ways button { appearance: none; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-height: 64px; margin: 0; padding: 8px 0; border: 0; border-radius: 12px; background: none; box-shadow: none; color: inherit; font: inherit; font-weight: 600; letter-spacing: -0.02em; text-align: center; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.cvg-ways button:active { opacity: 0.55; }
+
+/* The shipped muscle card, without a card of its own, and the whole block answers. */
+.cvg-muscles { position: relative; }
+.cvg-muscles > header { display: flex; align-items: center; gap: 8px; min-height: 1.75rem; margin-bottom: 8px; }
+.cvg-muscles > header > span { color: var(--cv-dim); }
+.cvg-muscles > header > svg { margin-left: auto; color: var(--cv-dim); }
+.tr .cvg-muscles .tr-week-muscles.tr-mmap { position: static; margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.cvg-muscles .tr-week-muscles::before { content: ""; position: absolute; inset: -16px -16px 0; }
+.cvg-muscles .tr-week-muscles:active { opacity: 0.55; }
+.tr .cvg-muscles .tr-week-muscles.tr-mmap .tr-mmap-figures { flex-basis: 8.25rem; }
+.tr .cvg-muscles .tr-week-top { gap: 8px; font-size: 0.9375rem; line-height: 1.25rem; font-weight: 500; }
+.tr .cvg-muscles .tr-week-top small { font-size: 0.9375rem; line-height: 1.25rem; font-weight: 700; color: var(--cv-ink); }
+.tr .cvg-muscles .tr-week-top > small { font-weight: 500; color: var(--cv-dim); }
+.cv .cvg-past { grid-template-columns: minmax(0, 1fr) auto 16px; margin-top: 16px; margin-bottom: -8px; border-top: 1px solid var(--cv-line); }
+
+/* The month under the bar. A row is a week. */
+.cv.cvg-month { gap: 0; padding: 0 0 4px; font-size: 0.9375rem; line-height: 1.25rem; font-weight: 500; }
+.cvg-month > :is(p, button) { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); place-items: center; }
+.cv .cvg-month > p { height: 24px; color: var(--cv-dim); }
+.cvg-month > button { appearance: none; position: relative; width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 22px; background: none; color: inherit; font: inherit; }
+.cvg-month > button[aria-pressed="true"] { background: var(--mike-rule); }
+.cvg-month > button:active { opacity: 0.55; }
+.cvg-month button span { position: relative; }
+.cvg-month button i { box-sizing: border-box; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-style: normal; }
+.cvg-month [data-out] i { color: var(--cv-dim); }
+.cvg-month [data-today] i { box-shadow: 0 0 0 2px var(--cv-ink); }
+.cvg-month [data-mark="lift"] i { background: var(--cvg-done); color: var(--cvg-on-done); }
+.cvg-month button [data-mark="other"]::after { content: ""; position: absolute; left: 50%; bottom: -2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--cv-ink); }
+.cvg-month > footer { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 12px; }
+.cvg-month footer p { display: flex; align-items: center; color: var(--cv-dim); }
+.cvg-month footer p i { width: 12px; height: 12px; margin: 0 6px 0 0; border-radius: 50%; background: var(--cvg-done); }
+.cvg-month footer p i + i, .cvg-month footer p i[data-mark="other"] { width: 4px; height: 4px; margin-left: 16px; }
+.dc-month .cvg-many { margin-left: 8px; font-size: 0.9375rem; font-weight: 500; color: var(--mike-ink-2); }
+@media (prefers-reduced-motion: reduce) { :is(.cvg, .cvg-card) :is(circle, i, svg) { transition: none; } .cvg-trends .cv-chips::before { transition: none; } }

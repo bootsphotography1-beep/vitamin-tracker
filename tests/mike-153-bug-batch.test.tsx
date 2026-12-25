@@ -67,17 +67,23 @@ describe("Bug 1: Home-screen widget reliability contracts", () => {
   it("MikeTodayWidget defines explicit init(), avoids .never on empty timeline, and clamps scale & bar fill", () => {
     const swift = read("native/ios/App/MikeWidgets/MikeTodayWidget.swift");
     expect(swift).toContain("init() {");
-    expect(swift).not.toContain("policy: .never");
-    expect(swift).toContain("No food logged yet");
-    expect(swift).toContain("fill.isFinite ? min(1, max(0, fill)) : 0");
-    expect(swift).toContain("rawScale.isFinite && rawScale > 0.01 ? rawScale : 1");
+    // The timeline, the empty state, the bars and the scale are shared by every widget now, so all of them hold this.
+    const [kit, nutrition, training] = ["MikeWidgetKit", "MikeNutritionWidgets", "MikeTrainingWidgets"].map((name) => read(`native/ios/App/MikeWidgets/${name}.swift`));
+    for (const source of [swift, nutrition, training]) expect(source).not.toContain("policy: .never");
+    expect(nutrition).toContain("Open Mike once to see your day");
+    expect(nutrition).toContain("Nothing logged yet");
+    expect(kit).toContain("fill.isFinite ? min(1, max(0, fill)) : 0");
+    expect(kit).toContain("fit.isFinite && fit > 0.01 ? fit : 1");
   });
 
   it("MikeNotificationsPlugin writes widget snapshots on dedicated widgetQueue and validates JSON", () => {
     const swift = read("native/ios/App/App/MikeNotificationsPlugin.swift");
     expect(swift).toContain("widgetQueue");
     expect(swift).toContain("JSONSerialization.isValidJSONObject(input)");
-    expect(swift).toContain('WidgetCenter.shared.reloadTimelines(ofKind: "MikeToday")');
+    expect(swift).toContain("WidgetGallery.food.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0.kind) }");
+    const gallery = read("native/ios/App/MikeWidgets/WidgetGallery.swift");
+    expect(gallery).toContain('static let today = WidgetGallery(kind: "MikeToday"');
+    expect(gallery).toContain("static let food = [today, macros, vitamins]");
   });
 
   it("SceneDelegate reloads widget timelines on background", () => {

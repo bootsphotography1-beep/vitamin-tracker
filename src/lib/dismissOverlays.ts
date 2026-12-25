@@ -1,4 +1,4 @@
-/** `mike://today` (the Home Screen widgets) means Today itself. Whatever is open over the app closes the way
+/** A Home Screen widget's link (`mike://today` and the like) means that page itself. Whatever is open over the app closes the way
  *  its own close button would, with its own exit motion. Sheets and pages kept in component state listen here;
  *  what lives in app state is closed by the deep-link handler. */
 

@@ -5,6 +5,7 @@ import { StreakFlame } from "./StreakFlame";
 import type { StreakWeekDay } from "../lib/trackingStreaks";
 import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 import { useT } from "../i18n";
+import { useDismissOverlays } from "../lib/dismissOverlays";
 
 interface StreakCommitmentModalProps {
   open: boolean;
@@ -60,6 +61,8 @@ export function StreakCommitmentModal({ open, days, meals, strip, onClose, onDis
       prevFocusRef.current = null;
     };
   }, [open]);
+
+  useDismissOverlays(open, onClose);
 
   if (!open) return null;
 

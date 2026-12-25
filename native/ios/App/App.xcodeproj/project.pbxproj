@@ -40,6 +40,14 @@
 		AA0000150000000000000015 /* MikeTodayWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000160000000000000016 /* MikeTodayWidget.swift */; };
 		AA0000170000000000000017 /* TodayWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000180000000000000018 /* TodayWidgetSnapshot.swift */; };
 		AA0000190000000000000019 /* TodayWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000180000000000000018 /* TodayWidgetSnapshot.swift */; };
+		AA0000230000000000000023 /* MikeWidgetKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000220000000000000022 /* MikeWidgetKit.swift */; };
+		AA0000250000000000000025 /* WidgetGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000240000000000000024 /* WidgetGallery.swift */; };
+		AA0000260000000000000026 /* WidgetGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000240000000000000024 /* WidgetGallery.swift */; };
+		AA0000280000000000000028 /* MikeNutritionWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000270000000000000027 /* MikeNutritionWidgets.swift */; };
+		AA0000300000000000000030 /* MikeTrainingWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000290000000000000029 /* MikeTrainingWidgets.swift */; };
+		AA0000320000000000000032 /* MuscleFigure.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000310000000000000031 /* MuscleFigure.swift */; };
+		AA0000340000000000000034 /* TrainingWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000330000000000000033 /* TrainingWidgetSnapshot.swift */; };
+		AA0000350000000000000035 /* TrainingWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000330000000000000033 /* TrainingWidgetSnapshot.swift */; };
 		AC0000010000000000000001 /* MikeWorkoutPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000020000000000000002 /* MikeWorkoutPlugin.swift */; };
 		AC0000030000000000000003 /* MikeWorkoutAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000050000000000000005 /* MikeWorkoutAttributes.swift */; };
 		AC0000040000000000000004 /* MikeWorkoutAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0000050000000000000005 /* MikeWorkoutAttributes.swift */; };
@@ -146,6 +154,12 @@
 		AA0000140000000000000014 /* MikeWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MikeWidgets.entitlements; sourceTree = "<group>"; };
 		AA0000160000000000000016 /* MikeTodayWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeTodayWidget.swift; sourceTree = "<group>"; };
 		AA0000180000000000000018 /* TodayWidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayWidgetSnapshot.swift; sourceTree = "<group>"; };
+		AA0000220000000000000022 /* MikeWidgetKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWidgetKit.swift; sourceTree = "<group>"; };
+		AA0000240000000000000024 /* WidgetGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetGallery.swift; sourceTree = "<group>"; };
+		AA0000270000000000000027 /* MikeNutritionWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeNutritionWidgets.swift; sourceTree = "<group>"; };
+		AA0000290000000000000029 /* MikeTrainingWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeTrainingWidgets.swift; sourceTree = "<group>"; };
+		AA0000310000000000000031 /* MuscleFigure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuscleFigure.swift; sourceTree = "<group>"; };
+		AA0000330000000000000033 /* TrainingWidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingWidgetSnapshot.swift; sourceTree = "<group>"; };
 		AC0000020000000000000002 /* MikeWorkoutPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWorkoutPlugin.swift; sourceTree = "<group>"; };
 		AC0000050000000000000005 /* MikeWorkoutAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWorkoutAttributes.swift; sourceTree = "<group>"; };
 		AC0000070000000000000007 /* MikeWorkoutLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWorkoutLiveActivity.swift; sourceTree = "<group>"; };
@@ -270,6 +284,12 @@
 				AA0000040000000000000004 /* MikeWidgetsBundle.swift */,
 				AA0000160000000000000016 /* MikeTodayWidget.swift */,
 				AA0000180000000000000018 /* TodayWidgetSnapshot.swift */,
+				AA0000220000000000000022 /* MikeWidgetKit.swift */,
+				AA0000240000000000000024 /* WidgetGallery.swift */,
+				AA0000270000000000000027 /* MikeNutritionWidgets.swift */,
+				AA0000290000000000000029 /* MikeTrainingWidgets.swift */,
+				AA0000310000000000000031 /* MuscleFigure.swift */,
+				AA0000330000000000000033 /* TrainingWidgetSnapshot.swift */,
 				AC0000050000000000000005 /* MikeWorkoutAttributes.swift */,
 				AC0000070000000000000007 /* MikeWorkoutLiveActivity.swift */,
 				AA0000210000000000000021 /* Assets.xcassets */,
@@ -493,6 +513,8 @@
 				5C0000070000000000000007 /* MikeRevenueCatPlugin.swift in Sources */,
 				5C0000090000000000000009 /* MikeDiagnosticsPlugin.swift in Sources */,
 				AA0000190000000000000019 /* TodayWidgetSnapshot.swift in Sources */,
+				AA0000260000000000000026 /* WidgetGallery.swift in Sources */,
+				AA0000350000000000000035 /* TrainingWidgetSnapshot.swift in Sources */,
 				AC0000010000000000000001 /* MikeWorkoutPlugin.swift in Sources */,
 				AC0000030000000000000003 /* MikeWorkoutAttributes.swift in Sources */,
 			);
@@ -505,6 +527,12 @@
 				AA0000020000000000000002 /* MikeWidgetsBundle.swift in Sources */,
 				AA0000150000000000000015 /* MikeTodayWidget.swift in Sources */,
 				AA0000170000000000000017 /* TodayWidgetSnapshot.swift in Sources */,
+				AA0000230000000000000023 /* MikeWidgetKit.swift in Sources */,
+				AA0000250000000000000025 /* WidgetGallery.swift in Sources */,
+				AA0000280000000000000028 /* MikeNutritionWidgets.swift in Sources */,
+				AA0000300000000000000030 /* MikeTrainingWidgets.swift in Sources */,
+				AA0000320000000000000032 /* MuscleFigure.swift in Sources */,
+				AA0000340000000000000034 /* TrainingWidgetSnapshot.swift in Sources */,
 				AC0000040000000000000004 /* MikeWorkoutAttributes.swift in Sources */,
 				AC0000060000000000000006 /* MikeWorkoutLiveActivity.swift in Sources */,
 			);

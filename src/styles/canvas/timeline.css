@@ -1,0 +1,112 @@
+/* C, "Timeline" (Timeline.tsx). Edge to edge across, one thin rail down. */
+.tl-head { display: flex; flex-direction: column; margin-top: 6px; }
+.tl-head > p:first-child { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 17px; color: var(--cv-dim); }
+.tl-head b { color: var(--cv-ink); font-weight: 600; }
+.cv .tl-big { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 52px; line-height: 58px; font-weight: 600; letter-spacing: -0.05em; }
+.tl-big .cv-val small { font-size: 24px; letter-spacing: -0.03em; }
+.tl-big > span:last-child:not(.cv-swap) { font-size: 17px; font-weight: 500; letter-spacing: -0.015em; color: var(--cv-dim); }
+.cv .tl-macros { display: flex; gap: 20px; margin-top: 6px; font-size: 15px; color: var(--cv-dim); }
+.tl-macros .cv-dot { margin-right: 6px; }
+
+.tl-wave, .tl-strips { position: relative; margin-inline: calc(50% - 50vw); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.tl-wave { height: 128px; margin-top: 18px; cursor: ew-resize; }
+.tl-bars { display: flex; align-items: flex-end; height: 100%; }
+.tl-wave .tl-bars { align-items: center; height: 96px; }
+.tl-bars i { flex: 1; min-width: 0; display: grid; justify-items: center; height: 100%; }
+.tl-bars i::before { content: ""; width: 2.5px; height: 100%; border-radius: 2px; background: currentColor; transform: scaleY(max(0.035, var(--v))); transform-origin: bottom; transition: transform 420ms var(--cv-ease), background-color 200ms var(--cv-ease); }
+.tl-wave .tl-bars i::before { background: var(--cv-tick); transform-origin: center; }
+.tl-wave .tl-bars i[data-on]::before { background: var(--cv-ink); }
+.tl-wave .tl-bars i[data-later]::before { height: 2.5px; align-self: center; border-radius: 50%; transform: none; background: var(--cv-tick); }
+.tl-head-line { position: absolute; top: 0; bottom: 0; left: calc(var(--at) * 100%); width: 2px; margin-left: -1px; border-radius: 1px; background: var(--mike-fat); pointer-events: none; }
+.tl-wave .tl-head-line { bottom: 32px; transition: left 260ms var(--cv-ease); }
+.tl-wave[data-held] .tl-head-line { transition: none; }
+.tl-wave .tl-head-line::before { content: ""; position: absolute; top: -5px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: inherit; transition: scale 220ms var(--cv-ease); }
+.tl-wave[data-held] .tl-head-line::before { scale: 1.4; }
+.tl-hours { position: absolute; inset: auto 0 0; height: 24px; }
+.tl-hours > small { position: absolute; bottom: 0; translate: -50% 0; font-size: 13px; white-space: nowrap; }
+
+/* The rail. */
+.tl-rail { --col: 92px; position: relative; margin-top: 22px !important; }
+.tl-rail > li { position: relative; display: grid; grid-template-columns: var(--col) minmax(0, 1fr); padding-bottom: 20px; transition: opacity 260ms var(--cv-ease); }
+.tl-rail > li::before { content: ""; position: absolute; left: calc(var(--col) - 15px); top: 24px; bottom: -8px; width: 1px; background: var(--cv-line); }
+.tl-rail > li:last-child::before { display: none; }
+.tl-rail > li::after { content: ""; position: absolute; left: calc(var(--col) - 18px); top: 13px; width: 7px; height: 7px; border-radius: 50%; background: var(--cv-ink); }
+.tl-rail > li > div { padding-left: 4px; min-width: 0; }
+.tl-rail > li[data-later] { opacity: 0.42; }
+.tl-rail > li[data-kind="usual"]::after, .tl-rail > li[data-kind="water"]::after { background: var(--mike-canvas); box-shadow: 0 0 0 1.5px var(--cv-dim); }
+.tl-rail > li[data-kind="water"]::after { box-shadow: 0 0 0 1.5px var(--mike-carbs); }
+.tl-rail > li[data-kind="now"]::after { background: var(--mike-fat); }
+.tl-rail > li[data-kind="usual"] { opacity: 1; }
+.tl-rail > li[data-kind="usual"] :is(h3, .tl-time) { color: var(--cv-dim); }
+.cv .tl-time { align-self: start; min-height: 44px; margin: -6px 0 -12px; padding-top: 1px; font-size: 13px; line-height: 20px; color: var(--cv-dim); white-space: nowrap; }
+.tl-rail > li[data-kind="now"] .tl-time { color: var(--cv-ink); font-weight: 600; }
+span.tl-time { display: flex; align-items: center; }
+.cv .tl-gap { display: block; margin: -4px 0 6px; font-size: 14px; line-height: 18px; }
+.cv .tl-rail h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 32px; font-size: 19px; line-height: 32px; font-weight: 600; letter-spacing: -0.025em; }
+.tl-rail h3 span { font-size: 15px; font-weight: 500; letter-spacing: -0.01em; color: var(--cv-dim); }
+.cv .tl-food { display: flex; align-items: center; width: 100%; min-height: 40px; font-size: 16px; }
+.tl-food span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cv .tl-more { gap: 7px; margin-left: -4px; font-size: 15px; color: var(--cv-dim); }
+.cv .tl-water { min-height: 32px; line-height: 32px; font-size: 15px; color: var(--cv-dim); }
+.tl-water b { color: var(--cv-ink); font-weight: 600; }
+.cv .tl-usual { font-size: 15px; color: var(--cv-dim); }
+.tl-now-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin-top: -6px; }
+.tl-usual + .tl-now-actions { margin-top: 4px; gap: 0 16px; }
+
+/* Trends: strips on one time axis, one playhead through all of them. */
+.tl-head--trends { min-height: 48px; }
+.cv .tl-head--trends h2 { font-size: 28px; line-height: 38px; font-weight: 600; letter-spacing: -0.04em; }
+/* Time runs in from the left edge and stops 8px past the text edge, so the newest day is whole and the playhead rests beside the values. */
+.cv .tl-strips { margin: 10px -8px 0 calc(50% - 50vw); }
+.tl-strip { padding-top: 12px; }
+.tl-strip header { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin: 0 8px 0 18px; }
+.cv .tl-strip header button, .tl-strip-name { display: inline-flex; align-items: center; gap: 3px; min-height: 44px; font-size: 16px; color: var(--cv-dim); }
+.tl-strip header b { position: relative; z-index: 1; font-size: 24px; font-weight: 600; letter-spacing: -0.035em; }
+.tl-strip header b small { font-size: 15px; letter-spacing: -0.015em; }
+.tl-none { font-size: 16px; font-weight: 500; letter-spacing: -0.01em; color: var(--cv-dim); }
+.tl-plot { position: relative; height: 62px; cursor: ew-resize; touch-action: pan-y; }
+.tl-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.tl-plot path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.tl-plot .tl-bars { position: absolute; inset: 0 calc(-50% / var(--n, 30)); height: 100%; }
+.tl-plot .tl-bars i { opacity: 0.45; transition: opacity 200ms var(--cv-ease); }
+.tl-plot .tl-bars i::before { width: min(5px, 58%); }
+.tl-plot .tl-bars i[data-on] { opacity: 1; }
+.tl-plot .tl-bars i[data-none]::before { height: 3px; align-self: end; transform: none; background: var(--cv-tick); }
+.tl-goal { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--cv-tick); }
+.tl-dot { position: absolute; z-index: 1; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px var(--mike-canvas); }
+.tl-strips > .tl-head-line { top: 52px; bottom: 28px; opacity: 0.55; width: 1px; margin-left: -0.5px; }
+.tl-ends { display: flex; justify-content: space-between; margin: 8px 8px 0 18px; }
+.tl-ends small { font-size: 13px; }
+
+/* Train: the week as sets, the next workout as steps. */
+.tl-week-nav { display: inline-flex; margin-right: -6px; }
+.tl-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 16px calc(50% - 50vw + 14px) 0; }
+.cv .tl-week button { display: flex; flex-direction: column; gap: 8px; min-width: 0; text-align: center; }
+.tl-week .tl-bars { align-self: stretch; height: 72px; }
+.tl-week .tl-bars i::before { width: min(2.5px, 60%); background: var(--cv-ink); }
+.tl-week .tl-bars i[data-none]::before { width: 4px; height: 4px; align-self: end; border-radius: 50%; transform: none; background: var(--cv-tick); }
+.tl-week [data-planned] .tl-bars i::before { background: var(--cv-tick); }
+.tl-week small { font-size: 13px; }
+.tl-week [data-today] small { color: var(--cv-ink); font-weight: 700; }
+.tl-next { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 34px 0 8px; }
+.cv .tl-next h2 { font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.04em; }
+.tl-next h2 small { display: block; font-size: 15px; line-height: 20px; font-weight: 400; letter-spacing: -0.01em; }
+.cv .tl-next .cv-pill { min-height: 54px; font-size: 17px; }
+.tl-rail--steps { --col: 38px; }
+.tl-rail--steps > li { padding-bottom: 4px; }
+.tl-rail--steps > li::after { display: none; }
+.tl-rail--steps > li::before { left: 13.5px; top: 40px; bottom: -6px; }
+.tl-step { display: grid; place-items: center; width: 28px; height: 28px; margin-top: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--cv-tick); font-size: 14px; font-weight: 600; transition: background-color 260ms var(--cv-ease), color 260ms var(--cv-ease); }
+.tl-rail--steps > li:first-child:not([data-later]) .tl-step, .tl-rail--steps > li[data-done] .tl-step { background: var(--cv-ink); color: var(--mike-canvas); }
+.cv .tl-lift { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; }
+.tl-lift > span { min-width: 0; font-weight: 500; }
+.tl-lift small { display: block; font-size: 14px; font-weight: 400; line-height: 19px; }
+.tl-lift b { flex: none; font-size: 16px; font-weight: 600; }
+.tl-sets { display: flex; align-items: center; justify-content: space-between; padding-bottom: 10px; font-size: 15px; color: var(--cv-dim); }
+.tl-sets .lg-count { color: var(--cv-ink); }
+.cv .tl-title { margin-top: 34px; font-size: 20px; font-weight: 600; letter-spacing: -0.03em; }
+.tl-title + .tl-rail { margin-top: 8px !important; }
+.tl-rail > li[data-kind="session"]::after { top: 22px; }
+.tl-rail > li[data-kind="session"]::before { top: 32px; bottom: -20px; }
+.tl-rail > li[data-kind="session"] .tl-time { min-height: 52px; margin: 0; padding: 0; }
+.cv .tl-all { align-self: flex-start; }

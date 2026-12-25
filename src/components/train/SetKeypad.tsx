@@ -235,7 +235,7 @@ export function SetKeypad() {
     let next = value;
     let caret: number | null = null;
     if (key === "backspace") {
-      if (fresh) next = value.slice(0, -1);
+      if (fresh) { next = ""; caret = 0; }
       else {
         const start = input.selectionStart ?? value.length;
         const end = input.selectionEnd ?? value.length;

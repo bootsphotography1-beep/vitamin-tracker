@@ -13,6 +13,7 @@ import { MikeStage } from "./motion/MikeStage";
 import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 import { displayMealName } from "./DiaryMealDrag";
 import { useT } from "../i18n";
+import { useDismissOverlays } from "../lib/dismissOverlays";
 
 export function DayCompletion({ entries, energy }: { entries: DiaryEntry[]; energy: NutrientTotal }) {
   const t = useT();
@@ -86,6 +87,8 @@ function DayReward({ date, meals, energy, streak, onDismiss }: { date: string; m
     node.showModal();
     heading.current?.focus({ preventScroll: true });
   }, []);
+
+  useDismissOverlays(true, onDismiss);
 
   return createPortal(
     <dialog

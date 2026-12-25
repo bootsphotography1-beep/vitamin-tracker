@@ -18,6 +18,7 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "syncWidgetSnapshot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncTodayWidgetSnapshot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncWaterWidget", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncTrainingWidget", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncNutrientNudges", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearNutrientNudges", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncWaterReminders", returnType: CAPPluginReturnPromise),
@@ -477,9 +478,29 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 if changed || !self.didReloadTodayWidgetThisSession {
                     self.didReloadTodayWidgetThisSession = true
-                    WidgetCenter.shared.reloadTimelines(ofKind: "MikeToday")
-                    WidgetCenter.shared.reloadAllTimelines()
+                    WidgetGallery.food.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0.kind) }
                 }
+            }
+            call.resolve()
+        }
+    }
+
+    /// Saves the week the Training widgets show. The web view sends it only when something in it changed (useTrainingWidget.ts).
+    @objc public func syncTrainingWidget(_ call: CAPPluginCall) {
+        guard let input = call.getObject("snapshot"),
+              JSONSerialization.isValidJSONObject(input),
+              let json = try? JSONSerialization.data(withJSONObject: input),
+              let snapshot = try? JSONDecoder().decode(TrainingWidgetSnapshot.self, from: json),
+              snapshot.isValid else {
+            call.resolve()
+            return
+        }
+
+        widgetQueue.async {
+            // Only the decoded snapshot fields cross into the App Group.
+            if let shared = UserDefaults(suiteName: TodayWidgetSnapshot.appGroup), let data = try? JSONEncoder().encode(snapshot) {
+                shared.set(data, forKey: TrainingWidgetSnapshot.defaultsKey)
+                WidgetGallery.training.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0.kind) }
             }
             call.resolve()
         }

@@ -60,8 +60,8 @@ export interface RouteStateSlice {
   signinMode: "signup" | "signin";
 }
 
-/** Trends pages a route can open on arrival. */
-export type TrendsPage = "micros";
+/** Trends pages that can open on arrival. Only `micros` has a URL; `macros` comes from the home-screen widget. */
+export type TrendsPage = "micros" | "macros";
 /** The path segment of the all-micronutrients page. No nutrient slug can match it. */
 export const MICROS_SEGMENT = "micros";
 

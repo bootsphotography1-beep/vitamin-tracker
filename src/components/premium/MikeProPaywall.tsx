@@ -16,6 +16,7 @@ import glint from "../../assets/onboarding/glint-orange.svg";
 import leaf from "../../assets/onboarding/glint-green.svg";
 import "../../styles/mike-pro.css";
 import { msg, useT } from "../../i18n";
+import { useDismissOverlays } from "../../lib/dismissOverlays";
 
 type Placement = "offer" | "ai_food_scan" | "coach";
 type ProPeriod = "yearly" | "monthly";
@@ -85,6 +86,7 @@ export function MikeProPaywall({ placement, onClose }: { placement: Placement; o
   // A free trial is always spelled out before purchase (App Store intro offer via RevenueCat).
   const trial = trialDays(chosen);
   const close = () => { if (!busy) setClosing(true); };
+  useDismissOverlays(true, close);
 
   useLayoutEffect(() => {
     const node = dialog.current!;

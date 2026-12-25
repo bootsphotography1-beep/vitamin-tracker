@@ -142,6 +142,43 @@ struct TodayWidgetSnapshot: Codable {
         }
     }
 
+    /// The Ring card of Today. The app works it out (src/lib/todayWidgetSnapshot.ts); the widget only draws it.
+    struct Ring: Codable {
+        struct Arc: Codable, Identifiable {
+            /// A macro's id, or "other" for calories whose food says nothing about macros.
+            let id: String
+            /// Parts of the circle, 0 to 1.
+            let from: Double
+            let to: Double
+        }
+
+        struct Row: Codable, Identifiable {
+            let id: String
+            let label: String
+            /// Nil when food was logged but none of it said how much.
+            let grams: Int?
+            let goal: Int?
+        }
+
+        /// "no-goal", "empty", "under", "reached" or "past".
+        let state: String
+        /// Calories eaten, already formatted. A dash when unknown.
+        let eaten: String
+        let goal: String?
+        let arcs: [Arc]
+        /// Where the goal was, once the day is past it.
+        let mark: Double?
+        let macros: [Row]
+
+        /// The same goals on a day with nothing eaten yet.
+        var emptied: Ring {
+            Ring(
+                state: goal == nil ? "no-goal" : "empty", eaten: "0", goal: goal, arcs: [], mark: nil,
+                macros: macros.map { Row(id: $0.id, label: $0.label, grams: 0, goal: $0.goal) }
+            )
+        }
+    }
+
     static let appGroup = "group.com.bootsphotography.Mike"
     static let defaultsKey = "mike.widget.today.v1"
 
@@ -153,13 +190,53 @@ struct TodayWidgetSnapshot: Codable {
     let calories: Calories?
     let lowest: [Reading]
     let macros: [Macro]
+    /// Optional: snapshots saved by earlier builds have none.
+    var ring: Ring? = nil
 
     static func load(at now: Date) -> Self? {
+        guard let snapshot = loadAny(), snapshot.date == snapshot.dayKey(at: now) else { return nil }
+        return snapshot
+    }
+
+    /// The last snapshot the app saved, whatever its day.
+    static func loadAny() -> Self? {
         guard let data = UserDefaults(suiteName: appGroup)?.data(forKey: defaultsKey),
               let snapshot = try? JSONDecoder().decode(Self.self, from: data),
-              (0...5).contains(snapshot.cutoffHour), snapshot.updatedAt.isFinite,
-              snapshot.date == snapshot.dayKey(at: now) else { return nil }
+              (0...5).contains(snapshot.cutoffHour), snapshot.updatedAt.isFinite else { return nil }
         return snapshot
+    }
+
+    /// What the widget shows at `now`. A new day starts from nothing with the same goals, as Today does.
+    static func current(at now: Date) -> Self? {
+        guard let snapshot = loadAny() else { return nil }
+        return snapshot.date == snapshot.dayKey(at: now) ? snapshot : snapshot.emptied(at: now)
+    }
+
+    private func emptied(at now: Date) -> Self {
+        TodayWidgetSnapshot(
+            date: dayKey(at: now), cutoffHour: cutoffHour, updatedAt: updatedAt,
+            micro: Score(score: nil, covered: 0, total: micro.total, families: micro.families.map { Family(id: $0.id, covered: 0, total: $0.total) }),
+            calories: nil, lowest: [], macros: [], ring: (ring ?? earlierRing).emptied
+        )
+    }
+
+    /// The ring for a snapshot saved by an earlier build, from what that build did send.
+    var earlierRing: Ring {
+        let perGram = ["protein": 4.0, "carbohydrates": 4.0, "totalFat": 9.0]
+        let energy = macros.map { (id: $0.id, kcal: Double(max(0, $0.grams ?? 0)) * (perGram[$0.id] ?? 0)) }.filter { $0.kcal > 0 }
+        let sum = energy.reduce(0) { $0 + $1.kcal }
+        let fill = calories?.target == nil ? 1 : calories?.fill ?? 0
+        var at = 0.0
+        let arcs = sum > 0 && calories != nil ? energy.map { part -> Ring.Arc in
+            let from = at
+            at += part.kcal / sum * fill
+            return Ring.Arc(id: part.id, from: from, to: at)
+        } : []
+        return Ring(
+            state: calories?.target == nil ? "no-goal" : fill >= 1 ? "reached" : "under",
+            eaten: calories?.value ?? (macros.isEmpty ? "0" : "—"), goal: calories?.target, arcs: arcs, mark: nil,
+            macros: macros.map { Ring.Row(id: $0.id, label: $0.label, grams: $0.grams, goal: $0.targetGrams) }
+        )
     }
 
     private func dayKey(at date: Date) -> String {

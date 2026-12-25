@@ -40,9 +40,11 @@ export function ChartsDetailShell({ title, testId, onClose, children }: ChartsDe
   const close = pushedClose ?? onClose;
   const backRef = useRef<HTMLButtonElement>(null);
 
-  // Move focus into the pushed page; Charts returns it to the card on exit.
+  // Move focus into the pushed page; Charts returns it to the card on exit. When nothing had focus the page opened by a touch or
+  // from a home-screen widget, and a browser without a touch to go by would draw the keyboard's focus ring around Back.
   useEffect(() => {
-    backRef.current?.focus({ preventScroll: true });
+    const fromCard = document.activeElement !== document.body;
+    backRef.current?.focus({ preventScroll: true, ...(fromCard ? {} : { focusVisible: false }) } as FocusOptions);
   }, []);
 
   return (
@@ -81,6 +83,7 @@ export function MacrosDetailPage({ date, totals, split, targets, onClose }: {
  *  the nutrient drill-down pushed over it. The targets follow the age and sex in
  *  the person's profile. */
 export function MicrosDetailPage({
+  summary,
   profile,
   totals,
   hasEntries,
@@ -90,6 +93,8 @@ export function MicrosDetailPage({
   onCloseNutrient,
   onClose,
 }: {
+  /** Above the nutrient rings. */
+  readonly summary?: ReactNode;
   readonly profile: NutritionProfile;
   readonly totals: Record<NutrientId, NutrientTotal>;
   readonly hasEntries: boolean;
@@ -104,6 +109,7 @@ export function MicrosDetailPage({
   return (
     <ChartsDetailShell title={t("Micros")} testId="micros-detail-page" onClose={onClose}>
       <div className="mike-stats-stack">
+        {summary}
         {!hasEntries ? (
           <p className="mike-note">{t("Add food to see your vitamins and minerals.")}</p>
         ) : null}

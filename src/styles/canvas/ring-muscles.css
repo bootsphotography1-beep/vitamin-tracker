@@ -1,0 +1,71 @@
+/* The muscle map page of Ring (components/canvas/RingMuscles.tsx). Cards, grid, notes and chips come from ring.css. Green is only ever training. */
+.cv .cvg-blank { margin: -4px 0 12px; color: var(--cv-dim); }
+
+.cvg-map { padding: 8px 0 24px; }
+.cvg-map .cv-card { scroll-margin-top: 12px; }
+.cv.cvg-map h2 { white-space: normal; }
+.cvg-map .cv-card, .cvg-map .tr-mmap { --mm-1: #e9cd4c; --mm-2: #a8e27c; --mm-3: #3fca72; --mm-4: #14864a; --mm-idle: light-dark(#c9ced3, #8b939a); }
+.cvg-step { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px -8px 12px; }
+.cv .cvg-step > button { appearance: none; display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: inherit; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.cvg-step > button:active { opacity: 0.55; }
+.cv .cvg-step > button:disabled { opacity: 0.3; }
+.cvg-step > p { min-width: 0; text-align: center; }
+.cvg-step b { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.02em; }
+.cv .cvg-step small { white-space: nowrap; }
+
+/* A picked muscle already has a line around it. */
+.cvg-map .tr-mmap-muscle:focus { outline: none; }
+/* The figures are the shipped ones, larger, without the card they had. */
+.tr .cvg-map .tr-mmap { gap: 0; }
+.tr .cvg-map .tr-mmap-figures { gap: 4%; margin: 0; }
+.tr .cvg-map .tr-mmap-figures figure { width: 44%; max-width: 168px; }
+.tr .cvg-map .tr-mmap-figures figcaption { margin-top: 8px; font-size: 0.9375rem; line-height: 1.25rem; color: var(--cv-dim); }
+.cv.cv .cvg-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin: 8px -8px 0; padding: 0; list-style: none; font-size: 0.9375rem; line-height: 1.25rem; letter-spacing: -0.02em; color: var(--cv-dim); }
+.cvg-legend li { display: flex; align-items: center; white-space: nowrap; }
+.cvg-map i[data-level] { flex: none; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--mm-idle); }
+.cvg-map i[data-level="1"] { background: var(--mm-1); }
+.cvg-map i[data-level="2"] { background: var(--mm-2); }
+.cvg-map i[data-level="3"] { background: var(--mm-3); }
+.cvg-map i[data-level="4"] { background: var(--mm-4); }
+.cv .cvg-map .cvg-note, .cvg-map .cvg-note { margin-top: 8px; }
+.cvg-all, .cvg-one { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--cv-line); }
+.cvg-one { animation: cv-swap 320ms var(--cv-ease) both; }
+.cvg-one > header { display: flex; align-items: center; gap: 8px; min-height: 1.75rem; margin-bottom: 4px; }
+.cvg-one > header > span { color: var(--cv-dim); }
+.cvg-map .cvg-grid { column-gap: 8px; }
+.cvg-by { margin-top: 8px; padding-bottom: 0; }
+
+/* Percent on top, bar, when. The bar of the period on show is green. */
+.cv .cvg-hits { display: flex; gap: 8px; cursor: pointer; touch-action: pan-y; }
+.cvg-hits > span { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--cv-dim); white-space: nowrap; letter-spacing: -0.03em; }
+.cvg-hits b { font-weight: 500; }
+.cvg-hits i { position: relative; width: 100%; height: 96px; border-radius: 6px; overflow: hidden; }
+.cvg-hits i[data-track] { background: var(--cv-track); }
+.cvg-hits u { position: absolute; inset: auto 0 0; border-radius: 6px 6px 0 0; background: color-mix(in srgb, var(--cv-ink) 40%, var(--gl-card-hero)); transition: height 420ms var(--cv-ease), background-color 220ms var(--cv-ease); }
+.cvg-hits [data-on] u { background: var(--cvg-done); }
+.cv .cvg-hits [data-on] :is(b, small) { color: var(--cv-ink); font-weight: 700; }
+
+/* The wheel. Its labels stand on a circle that leaves room for the longest word, and the wheel is what is left inside. */
+.cvg-wheel { --far: min(8.5rem, (50cqw - 2.75rem) * 1.15); position: relative; height: calc(var(--far) * 1.95 + 2.5rem); margin: 0 0 8px; }
+.cvg-wheel svg { --r: calc(var(--far) - 1.875rem); position: absolute; left: calc(50% - var(--r)); top: calc(var(--far) + 1.25rem - var(--r)); width: calc(var(--r) * 2); height: calc(var(--r) * 2); overflow: visible; }
+.cvg-wheel circle { fill: none; stroke: var(--cv-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.cvg-wheel path { fill: color-mix(in srgb, var(--cvg-done) 52%, var(--gl-card-hero)); transform-origin: 0 0; transition: transform 420ms var(--cv-ease), fill 220ms var(--cv-ease); }
+.cvg-wheel path:is([data-most], [data-on]) { fill: var(--cvg-done); }
+.cvg-wheel path[data-off] { fill: color-mix(in srgb, var(--cv-ink) 24%, var(--gl-card-hero)); }
+.cvg-wheel > span { position: absolute; left: calc(50% + var(--far) * var(--x)); top: calc(var(--far) * (1 + var(--y)) + 1.25rem); translate: -50% -50%; text-align: center; white-space: nowrap; letter-spacing: -0.02em; }
+.cvg-wheel > span[data-none] { color: var(--cv-dim); }
+.cvg-wheel b { display: block; font-weight: 700; }
+
+.cvg-table { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 16px; }
+.cv .cvg-table > * { appearance: none; box-sizing: border-box; display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: normal; align-items: center; min-height: 44px; margin: 0 -8px; padding: 4px 8px; border: 0; border-top: 1px solid var(--cv-line); border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: -0.02em; text-align: left; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.cv .cvg-table > p { min-height: 28px; border-top: 0; color: var(--cv-dim); }
+.cvg-table > button:active { opacity: 0.55; }
+.cvg-table > button[aria-pressed="true"] { background: var(--cv-track); }
+.cvg-table > * > :first-child { display: flex; align-items: center; min-width: 0; }
+.cvg-table > * > * + * { justify-self: end; white-space: nowrap; }
+.cvg-table b { font-size: 1.0625rem; font-weight: 700; }
+.cvg-table > button > span + span { color: var(--cv-dim); }
+/* Small phones and large text: the volume of each muscle goes first, then every other date. */
+@container (max-width: 19rem) { .cvg-table { grid-template-columns: minmax(0, 1fr) auto auto; } .cvg-table > * > :last-child { display: none; } .cvg-hits { gap: 4px; } }
+@container (max-width: 14rem) { .cvg-wheel { display: none; } .cvg-hits > span:nth-child(odd):not([data-on]) small { visibility: hidden; } .cvg-hits > [data-on] small { position: relative; z-index: 1; } }
+@media (prefers-reduced-motion: reduce) { .cvg-one { animation: none; } .cvg-hits u, .cvg-wheel path { transition: none; } }

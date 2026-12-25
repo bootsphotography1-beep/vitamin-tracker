@@ -1,0 +1,70 @@
+import type { CSSProperties, ReactNode } from "react";
+import { isFuture, relativeLabel, relativeDay, formatShort } from "../../lib/dates";
+import { Icon } from "../ui/Icon";
+import { MACRO, whole, type MacroId } from "./data";
+import { arrival, eatenSlices } from "./stack";
+import type { MicrosTopCanvas, TodayCardCanvas } from "./slot";
+
+/** Ring, Fin's pick for Today (2026-12-24), and the parts Trends shares with it (RingTrends.tsx). Calories eaten stand in the ring, protein, carbs
+ *  and fat beside it in one grid: name, amount, goal. Amounts are the only bold thing. Score, vitamins and minerals are one tap away. */
+
+export const paint = (id: string) => MACRO[id as MacroId] ?? "var(--mike-ink)";
+export interface Had { id: string; name: string; grams: number | null; goal: number | null }
+
+const SIZE = 124, STROKE = 12, R = (SIZE - STROKE) / 2, ROUND = 2 * Math.PI * R;
+const dash = (from: number, to: number): CSSProperties => ({ strokeDasharray: `${(to - from) * ROUND} ${ROUND}`, strokeDashoffset: -from * ROUND });
+interface Arc { id: string; color: string; /** Parts of the circle, 0 to 1. */ from: number; to: number }
+
+/** A circle with three lines of words in it. */
+function Circle({ label, arcs, mark, thin, children }: { label: string; arcs: readonly Arc[]; /** Where a line crosses the circle, 0 to 1. */ mark?: number | null; thin?: boolean; children: ReactNode }) {
+  const gap = 2 / ROUND, line = `M${SIZE - STROKE - 1} ${SIZE / 2}H${SIZE + 1}`;
+  return <div className="cvg-ring" role="img" aria-label={label} data-free={thin ? "" : undefined}>
+    <svg viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true"><g transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}>
+      <circle className="cvg-track" cx={SIZE / 2} cy={SIZE / 2} r={R}/>
+      {arcs.map(s => { const from = s.from + gap / 2, to = s.to - gap / 2;
+        return to - from > gap / 2 ? <circle key={s.id} className="cvg-arc" data-macro={s.id} cx={SIZE / 2} cy={SIZE / 2} r={R} style={{ stroke: s.color, ...dash(from, to) }}/> : null; })}
+      {mark ? <g className="cvg-goal" style={{ rotate: `${mark}turn` }}><path d={line}/><path d={line}/></g> : null}
+    </g></svg>
+    <p>{children}</p>
+  </div>;
+}
+
+/** Calories. The whole circle is the goal; past it, the circle is everything eaten and a line shows where the goal was. */
+export function Ring({ kcal, goal: asked, macros, eaten = "eaten", said }: { kcal: number | null; goal: number | null; macros: readonly Had[]; /** Stands in for the goal when there is none. */ eaten?: string; /** Read aloud after the numbers. */ said: string }) {
+  const had = kcal ?? 0, goal = asked && asked > 0 ? asked : null, state = arrival(had, goal), there = state === "reached" || state === "past", span = Math.max(goal ?? 0, had, 1);
+  const where = state === "no-goal" ? eaten : state === "reached" ? "goal met" : state === "past" ? "past goal" : `of ${whole(goal!)}`;
+  return <Circle label={`${whole(had)}${goal ? ` of ${whole(goal)}` : ""} ${said}${there ? `, ${where}` : ""}`} thin={!goal} mark={state === "past" ? goal! / had : null}
+    arcs={eatenSlices(kcal, macros.map(m => ({ id: m.id, eaten: m.grams }))).map(s => ({ id: s.id, color: paint(s.id), from: s.from / span, to: s.to / span }))}>
+    <b>{whole(had)}</b><span>calories</span><span data-there={there || undefined}>{where}</span></Circle>;
+}
+
+/** Name, amount, goal. A dash when food was logged but none of it said how much. */
+export const Macros = ({ of }: { of: readonly Had[] }) => <ul className="cvg-grid">{of.map(m => <li key={m.id}>
+  <span><i style={{ background: paint(m.id) }}/>{m.name}</span> <b>{m.grams == null ? "–" : whole(m.grams)}</b> <small>{m.goal ? `of ${whole(m.goal)} g` : "g"}</small></li>)}</ul>;
+
+/** The way to the score out of 100 and every vitamin, mineral and electrolyte. It looks like a button, and on Today it answers for the whole card, as the shipped card does. */
+export const Behind = ({ onOpen, children = "Score & vitamins" }: { onOpen: (from: HTMLButtonElement) => void; children?: ReactNode }) =>
+  <button type="button" className="cvg-more" onClick={e => onOpen(e.currentTarget)}>{children}<Icon name="chevronRight" size={16}/></button>;
+
+export function EatenRing(p: TodayCardCanvas) {
+  const logged = (p.eaten ?? 0) > 0, macros: Had[] = p.macros.map(m => ({ id: m.id, name: m.label, grams: m.grams ?? (logged ? null : 0), goal: m.targetGrams && m.targetGrams > 0 ? m.targetGrams : null }));
+  const later = isFuture(p.date);
+  return <section className="cv cv-card cvg cvg-today" data-testid="canvas-today" aria-label="Today so far">
+    <Ring kcal={p.eaten} goal={p.goal} macros={macros} eaten={later ? "planned" : "eaten"} said={later ? "calories" : "calories eaten"}/>
+    <div className="cvg-side"><Macros of={macros}/><Behind onOpen={p.openMicros}/></div>
+  </section>;
+}
+
+const GROUPS = [["vitamins", "Vitamins"], ["minerals", "Minerals"], ["electrolytes", "Electrolytes"]] as const;
+/** What the shipped Today card says about nutrients, on top of the page that lists every one of them. */
+export function ScoreTop({ date, score }: MicrosTopCanvas) {
+  return <section className="cv cvg-behind" data-testid="canvas-score" aria-label="Score">
+    <h3>{relativeLabel(date)}{relativeDay(date) ? <small> {formatShort(date)}</small> : null}</h3>
+    <div className="cv cv-card cvg">
+      <Circle label={score.score == null ? "No score yet" : `Score ${score.score} of 100`} arcs={score.score ? [{ id: "score", color: "var(--cv-ink)", from: 0, to: score.score / 100 }] : []}><b>{score.score ?? "–"}</b><span>score</span><span>of 100</span></Circle>
+      <ul className="cvg-side cvg-groups">{GROUPS.map(([id, name]) => { const { covered, total } = score[id];
+        return <li key={id}><p>{name} <span><b>{covered}</b> <small>of {total}</small></span></p><i data-group={id} aria-hidden="true">{Array.from({ length: total }, (_, i) => <u key={i} data-on={i < covered || undefined}/>)}</i></li>; })}</ul>
+    </div>
+    <p className="cvg-note">In the score, a daily goal reached counts fully and at least halfway there counts half.</p>
+  </section>;
+}

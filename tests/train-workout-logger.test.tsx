@@ -365,6 +365,29 @@ describe("workout logger", () => {
     } finally { view.unmount(); }
   });
 
+  const stored = () => JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft;
+  const done = () => document.querySelector<HTMLButtonElement>('[data-testid="keypad-done"]')!;
+
+  it("edits a logged set in place, and never leaves it without its numbers", () => {
+    const draft = seed(90);
+    const row = draft.lifts[0].rows[0];
+    Object.assign(row, { weight: "50", reps: "8", done: new Date().toISOString() });
+    draft.timer = { id: row.id, seconds: 90, endAt: Date.now() + 60_000 };
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      const weight = byLabel<HTMLInputElement>("Barbell bench press weight 1")!, reps = byLabel<HTMLInputElement>("Barbell bench press reps 1")!;
+      act(() => weight.focus());
+      typeInto(weight, "52.5");
+      act(() => reps.focus());
+      typeInto(reps, "");
+      act(() => done().click());
+      expect(stored().lifts[0].rows[0]).toMatchObject({ weight: "52.5", reps: "8", done: row.done });
+      expect(stored().timer).toEqual(draft.timer);
+    } finally { view.unmount(); }
+  });
+
   it("raises its own number pad for a set field, with Next and Done", () => {
     seed();
     const view = renderLogger();

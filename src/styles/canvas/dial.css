@@ -1,0 +1,58 @@
+/* B, "Instrument" (Dial.tsx). The dial is the only decorated thing on the page; under it, hairlines. */
+.dl > .cv-chips { margin-top: 8px; }
+.dl-stage { position: relative; margin: 14px calc(50% - 50vw) 0; }
+.dl-dial { position: relative; height: 168px; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+.dl-dial[data-held] { cursor: grabbing; }
+.dl-fade { position: absolute; inset: 0; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent 2%, #000 38%, #000 62%, transparent 98%); mask-image: linear-gradient(90deg, transparent 2%, #000 38%, #000 62%, transparent 98%); }
+.dl-turn { position: absolute; top: 6px; left: 50%; width: 428px; height: 428px; margin-left: -214px; transform: rotate(calc(var(--at, 0) * var(--deg) * -1)); will-change: transform; }
+.dl-turn line { stroke-width: 3; stroke-linecap: round; transition: stroke 260ms var(--cv-ease); }
+.dl-turn line[data-quiet] { stroke-width: 2; }
+/* The lens: clear glass, lit from above, over the one tick being read. */
+.dl-lens { position: absolute; top: 0; left: 50%; width: 30px; height: 62px; margin-left: -15px; box-sizing: border-box; border-radius: 15px; border: 1px solid color-mix(in srgb, var(--cv-ink) 26%, transparent); pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cv-ink) 12%, transparent), color-mix(in srgb, var(--cv-ink) 2%, transparent) 55%, color-mix(in srgb, var(--cv-ink) 8%, transparent));
+  transition: scale 260ms var(--cv-ease), border-color 260ms var(--cv-ease); }
+.dl-dial[data-held] .dl-lens { scale: 1.1; border-color: color-mix(in srgb, var(--cv-ink) 55%, transparent); }
+.dl-dial:focus-visible { outline: 0 !important; }
+.dl-dial:focus-visible .dl-lens { outline: 2px solid var(--cv-ink); outline-offset: 3px; }
+.dl-read { position: relative; display: flex; flex-direction: column; align-items: center; margin-top: -88px; padding-inline: 24px; text-align: center; pointer-events: none; }
+.dl-read button { pointer-events: auto; }
+.cv .dl-over { min-height: 22px; font-size: 16px; color: var(--cv-dim); }
+.dl-over b { color: var(--cv-ink); font-weight: 600; }
+.cv .dl-big { font-size: 60px; line-height: 68px; font-weight: 600; letter-spacing: -0.05em; }
+.dl-big .cv-val small { font-size: 60px; font-weight: 500; letter-spacing: -0.05em; opacity: 0.62; }
+.dl-big .dl-none { color: var(--cv-dim); font-weight: 500; }
+.cv .dl-big--name { max-width: 300px; min-height: 68px; display: grid; place-items: center; font-size: 30px; line-height: 34px; letter-spacing: -0.035em; text-wrap: balance; }
+.cv .dl-pill { position: relative; z-index: 0; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 44px; margin: 8px 0 6px; padding: 0 16px 0 10px; font-size: 15px; }
+.dl-pill::before { content: ""; position: absolute; z-index: -1; inset: 2px 0; border-radius: 999px; border: 1px solid var(--cv-tick); }
+.dl-pill > svg:first-child { margin-left: 4px; }
+.dl-pill b { overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.dl-pill span:last-child { flex: none; color: var(--cv-dim); }
+.cv .dl-pair { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 22px; min-height: 44px; font-size: 15px; color: var(--cv-dim); }
+.dl-pair b { margin-left: 4px; color: var(--cv-ink); font-weight: 600; }
+.dl-count { min-width: 58px; text-align: center; font-weight: 600; }
+
+/* Readouts: two columns, split by hairlines, never boxed. */
+.dl-grid { display: grid; grid-template-columns: 1fr 1fr; margin-top: 22px; border-top: 1px solid var(--cv-line); }
+.dl-readout { min-width: 0; padding: 16px 0 12px; border-bottom: 1px solid var(--cv-line); }
+.dl-readout:nth-child(odd) { padding-right: 16px; }
+.dl-readout:nth-child(even) { padding-left: 18px; border-left: 1px solid var(--cv-line); }
+.dl-readout:nth-child(odd):last-child { grid-column: 1 / -1; }
+.dl-readout > small, .dl-readout > button > small { display: block; overflow: hidden; font-size: 14px; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
+.dl-readout > button { display: block !important; width: 100%; }
+.dl-readout b { font-weight: 600; }
+.dl-readout .cv-val { font-size: 26px; line-height: 34px; letter-spacing: -0.035em; }
+.dl-readout .cv-val small { font-size: 15px; letter-spacing: -0.015em; }
+.dl-readout-foot { display: flex; align-items: center; min-height: 44px; }
+.dl-readout-foot .cv-stepper { margin-left: -6px; }
+.dl-by { font-size: 14px; color: var(--cv-dim); }
+.dl-status { overflow: hidden; padding: 4px 10px; border-radius: 999px; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis;
+  color: color-mix(in srgb, var(--tone) 62%, var(--cv-ink)); background: color-mix(in srgb, var(--tone) 15%, transparent); }
+.dl-status[data-tone="good"] { --tone: var(--mike-protein); }
+.dl-status[data-tone="watch"] { --tone: var(--mike-fat); }
+.dl-status[data-tone="plain"] { --tone: var(--cv-dim); }
+.dl > .cv-cta { margin-top: 14px; }
+/* The grid above already drew the line. */
+.dl .dl-grid + .cv-flat { margin-top: 0; }
+.dl .cv-flat .tr-card:first-child { border-top: 0 !important; }
+.dl .cv-lead > * { margin-top: 0; }
+.dl .cv-lead .mike-get-started { border-top: 0 !important; }

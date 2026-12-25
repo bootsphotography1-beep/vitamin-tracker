@@ -60,6 +60,14 @@ initAnalytics();
 // Uncaught errors, unhandled rejections and last run's native crash, scrubbed (crashReporting.ts).
 installGlobalCrashHandlers();
 startScreenTracking();
+// Design comparisons require an explicit request in development. The release
+// bundle never imports the switcher or the alternate layouts.
+if (import.meta.env.MODE === "canvas-preview" ||
+    (import.meta.env.DEV && (new URLSearchParams(location.search).has("canvas") || sessionStorage.getItem("mike:canvas-preview")))) {
+  (await import("./lib/canvasPreview")).startCanvasPreview();
+} else {
+  (await import("./components/canvas/dashboard")).installDashboard();
+}
 installGlobalTapHaptics();
 
 type WelcomeAction = "get-started" | "sign-in";

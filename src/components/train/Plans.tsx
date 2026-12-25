@@ -85,7 +85,7 @@ export function PlansPage() {
     setPreview(undefined);
     if (data.draft) { show("logger"); return; }
     const draft = startHintedDraft(data.settings.unit, data.sessions, program, index);
-    setData(old => old.draft ? old : { ...old, draft, planId: program.id, day: index });
+    setData(old => old.draft ? old : { ...old, draft, planId: program.id, programPicked: true, day: index });
     show("logger");
   };
 

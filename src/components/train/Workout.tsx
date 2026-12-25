@@ -307,16 +307,23 @@ export function Workout({ draft: d }: { draft: Draft }) {
     save(draft => draft.lifts.some(l => l.id === lift.id)
       ? { ...draft, lifts: draft.lifts.map(l => l.id === lift.id ? { ...l, ...update(l) } : l) }
       : draft);
+  /** New numbers for a set. A logged set stays logged, with the time and the rest it already has. */
   const edit = (l: Lift, row: Row, update: Partial<Row>) => {
     if (invalid === row.id) mark("");
     save(draft => {
       const lift = draft.lifts.find(a => a.id === l.id);
-      const target = lift?.rows.find(r => r.id === row.id);
-      if (!lift || !target) return draft;
+      if (!lift?.rows.some(r => r.id === row.id)) return draft;
       return { ...draft, activeLiftId: l.id, lifts: draft.lifts.map(a => a.id === l.id ? { ...a,
-        rows: a.rows.map(r => r.id === row.id ? { ...r, ...update, done: r.autoLogged ? r.done : undefined } : r) } : a),
-        timer: !target.autoLogged && draft.timer?.id === row.id ? undefined : draft.timer };
+        rows: a.rows.map(r => r.id === row.id ? { ...r, ...update } : r) } : a) };
     });
+  };
+  /** What a set held when its field was tapped. */
+  const tapped = useRef<Row>();
+  /** A logged set needs its numbers: one left empty or at zero goes back to what it was. */
+  const leave = (l: Lift, r: Row, exercise: Exercise, key: "weight" | "reps") => {
+    const before = tapped.current;
+    if (!r.done || before?.id !== r.id || !before[key] || canComplete(r, exercise, r.unit ?? d.unit)) return;
+    edit(l, r, key === "weight" ? { weight: before.weight, unit: before.unit } : { reps: before.reps });
   };
 
   // The exercise menu hangs from the "..." it was opened with; the anchor outlives the close, so it can fold back.
@@ -740,10 +747,11 @@ export function Workout({ draft: d }: { draft: Draft }) {
                 <SetNumber index={liveIndex + 1} kind={r.kind} onClick={() => openPanel({ type: "set", lift: live, row: r })}/>
                 {body ? <span>–</span> : <label><input inputMode="none" data-set-keypad="decimal" autoComplete="off"
                   style={{ "--chars": cellChars(r.weight || hint?.weight) } as CSSProperties} aria-label={t("{exercise} weight {index}", { exercise: exerciseName, index: liveIndex + 1 })}
-                  placeholder={hint?.weight ?? ""} value={r.weight}
+                  placeholder={hint?.weight ?? ""} value={r.weight} onFocus={() => { tapped.current = r; }} onBlur={() => leave(live, r, exercise, "weight")}
                   onChange={e => { const weight = e.target.value.replace(",", "."); if (/^\d{0,4}(\.\d{0,3})?$/.test(weight)) edit(live, r, { weight, unit: undefined }); }}/>
                   {(!r.weight || r.weight.length <= 5) && <span>{unitLabel(r.weight ? r.unit ?? d.unit : hint?.weight ? hint.unit : d.unit)}</span>}</label>}
-                <input inputMode="none" data-set-keypad="integer" autoComplete="off" aria-label={t("{exercise} reps {index}", { exercise: exerciseName, index: liveIndex + 1 })} placeholder={hint?.reps || "–"} value={r.reps}
+                <input inputMode="none" data-set-keypad="integer" autoComplete="off" aria-label={t("{exercise} reps {index}", { exercise: exerciseName, index: liveIndex + 1 })} placeholder={hint?.reps || "–"} value={r.reps} onFocus={() => { tapped.current = r; }} onBlur={() => leave(live, r, exercise, "reps")}
+                  style={{ "--chars": cellChars(r.reps) } as CSSProperties}
                   onChange={e => edit(live, r, { reps: e.target.value.replace(/\D/g, "").slice(0, 3) })}/>
                 <button type="button" className="tr-rest-chip" onClick={() => openPanel({ type: "rest", lift: live, row: r })}
                   aria-label={t("Rest after set {index}, {time}", { index: liveIndex + 1, time: clock(running ? left : r.rest) })}>
