@@ -13,7 +13,8 @@ export type TrainRoute =
   /** Weekly stats; `week` is the Monday (YYYY-MM-DD), default this week. */
   | { name: "stats"; week?: string }
   | { name: "history" }
-  | { name: "muscles" }
+  /** The muscle map; `week` is the Monday to open on, which only the canvas preview reads. */
+  | { name: "muscles"; week?: string }
   /** Bring workouts over from another app. */
   | { name: "import" }
   | { name: "session"; id: string }

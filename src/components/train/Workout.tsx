@@ -744,6 +744,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
                   onChange={e => { const weight = e.target.value.replace(",", "."); if (/^\d{0,4}(\.\d{0,3})?$/.test(weight)) edit(live, r, { weight, unit: undefined }); }}/>
                   {(!r.weight || r.weight.length <= 5) && <span>{unitLabel(r.weight ? r.unit ?? d.unit : hint?.weight ? hint.unit : d.unit)}</span>}</label>}
                 <input inputMode="none" data-set-keypad="integer" autoComplete="off" aria-label={t("{exercise} reps {index}", { exercise: exerciseName, index: liveIndex + 1 })} placeholder={hint?.reps || "–"} value={r.reps}
+                  style={{ "--chars": cellChars(r.reps) } as CSSProperties}
                   onChange={e => edit(live, r, { reps: e.target.value.replace(/\D/g, "").slice(0, 3) })}/>
                 <button type="button" className="tr-rest-chip" onClick={() => openPanel({ type: "rest", lift: live, row: r })}
                   aria-label={t("Rest after set {index}, {time}", { index: liveIndex + 1, time: clock(running ? left : r.rest) })}>

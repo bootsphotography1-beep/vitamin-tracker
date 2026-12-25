@@ -44,7 +44,7 @@ describe("canvas preview stays out of the way", () => {
   });
 
   it("is reached from the app only through the slot", () => {
-    for (const screen of ["src/components/DiaryScreen.tsx", "src/components/NutrientsScreen.tsx", "src/components/train/TrainScreen.tsx"]) {
+    for (const screen of ["src/components/DiaryScreen.tsx", "src/components/NutrientsScreen.tsx", "src/components/train/TrainScreen.tsx", "src/components/train/MuscleMap.tsx"]) {
       expect([...read(screen).matchAll(/from "[^"]*canvas\/([^"]+)"/g)].map(found => found[1])).toEqual(["slot"]);
     }
   });

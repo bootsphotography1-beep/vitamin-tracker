@@ -6,13 +6,13 @@ import { openMike, openTab, type SeedOptions } from "../../tests/e2e/trainTrends
 
 const [out, baseURL = "http://127.0.0.1:5394"] = process.argv.slice(2);
 const RUNNING: SeedOptions = { lifts: [{ exerciseId: "barbell-bench-press", sets: 4 }, { exerciseId: "incline-dumbbell-press" }, { exerciseId: "machine-shoulder-press" }], draft: { id: "draft-1" } };
-interface State { name: string; seed?: SeedOptions; width?: number; size?: string; canvas?: string; act?: (page: Page) => Promise<void> }
+interface State { name: string; seed?: SeedOptions; width?: number; size?: string; canvas?: string; /** Picked in Plans. */ plan?: string; act?: (page: Page) => Promise<void> }
 const weekBack = async (page: Page) => { await page.getByRole("button", { name: "Previous week" }).click(); };
 const STATES: State[] = [
   { name: "usual" }, { name: "month", act: async p => { await p.getByTestId("train-week").click(); } }, { name: "lastweek", act: weekBack },
-  { name: "exercises", act: async p => { await p.locator(".cvg-fold").click(); } },
+  { name: "exercises", plan: "upper-lower", act: async p => { await p.locator(".cvg-fold").click(); } },
   { name: "running", seed: RUNNING }, { name: "new", seed: { empty: true } }, { name: "startfirst", canvas: "ring-start" },
-  { name: "w375", width: 375 }, { name: "w320", width: 320, act: async p => { await p.locator(".cvg-fold").click(); } }, { name: "large", width: 320, size: "130%" }, { name: "off", canvas: "off" },
+  { name: "w375", width: 375 }, { name: "w320", width: 320, plan: "upper-lower", act: async p => { await p.locator(".cvg-fold").click(); } }, { name: "large", width: 320, size: "130%" }, { name: "off", canvas: "off" },
 ];
 const browser = await chromium.launch({ channel: "chrome" }), problems: string[] = [];
 async function shoot(state: State, theme: "light" | "dark") {
@@ -20,6 +20,7 @@ async function shoot(state: State, theme: "light" | "dark") {
   page.on("pageerror", e => problems.push(`${at}: ${e}`));
   await page.addInitScript(canvas => { sessionStorage.setItem("mike:canvas-preview", canvas); sessionStorage.setItem("mike:canvas-preview:bare", "1"); }, state.canvas ?? "ring");
   await openMike(page, { dark: theme === "dark", reduced: true, ...state.seed });
+  if (state.plan) { await page.evaluate(planId => { const key = "mike:coach:v1"; localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), planId })); }, state.plan); await page.reload(); }
   await openTab(page, "Train");
   await page.setViewportSize({ width: state.width ?? 390, height: 844 });
   if (state.size) await page.evaluate(size => { document.documentElement.style.fontSize = size; }, state.size);

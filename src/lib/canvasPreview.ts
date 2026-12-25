@@ -14,6 +14,7 @@ import { EatenBar, EatenLanes, EatenRider } from "../components/canvas/eaten";
 import { EatenRing, ScoreTop } from "../components/canvas/ring";
 import { RingTrends } from "../components/canvas/RingTrends";
 import { RingTrain, RingTrainStart } from "../components/canvas/RingTrain";
+import { RingMuscles } from "../components/canvas/RingMuscles";
 import { DateCapsule, NoWeek } from "../components/canvas/DateCapsule";
 import "../styles/canvas/base.css";
 import "../styles/canvas/ledger.css";
@@ -27,6 +28,8 @@ import "../styles/canvas/easy.css";
 import "../styles/canvas/cards.css";
 import "../styles/canvas/eaten.css";
 import "../styles/canvas/ring.css";
+import "../styles/canvas/ring-muscles.css";
+import "../styles/canvas/ring-workout.css";
 import "../styles/canvas/date-capsule.css";
 import "../styles/canvas/switcher.css";
 
@@ -52,8 +55,8 @@ const SCREENS: Record<Canvas, Partial<CanvasScreens>> = {
   off: {},
   top: TOP,
   bar: { todayCard: EatenBar, ...TOP },
-  ring: { todayCard: EatenRing, trends: RingTrends, microsTop: ScoreTop, train: RingTrain, ...TOP },
-  "ring-start": { todayCard: EatenRing, trends: RingTrends, microsTop: ScoreTop, train: RingTrainStart, ...TOP },
+  ring: { todayCard: EatenRing, trends: RingTrends, microsTop: ScoreTop, train: RingTrain, muscles: RingMuscles, ...TOP },
+  "ring-start": { todayCard: EatenRing, trends: RingTrends, microsTop: ScoreTop, train: RingTrainStart, muscles: RingMuscles, ...TOP },
   rider: { todayCard: EatenRider, ...TOP },
   lanes: { todayCard: EatenLanes, ...TOP },
   "bar-left": { todayCard: BarCard },
