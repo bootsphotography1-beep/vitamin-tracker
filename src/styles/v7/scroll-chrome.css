@@ -6,6 +6,9 @@
  */
 @property --page-fade-from { syntax: "<length>"; inherits: false; initial-value: 100px; }
 @property --page-fade-to { syntax: "<length>"; inherits: false; initial-value: 56px; }
+/* The two built from them stay on the scroller as well. Inherited, every frame of the fade restyled the whole page. */
+@property --page-fade { syntax: "<length>"; inherits: false; initial-value: 44px; }
+@property --page-mask { syntax: "*"; inherits: false; }
 .mike-refresh-surface > :is(.scroll-viewport, .mike-pager-neighbor) {
   /* Measured up from the bottom edge. The dock's own top edge is 81 px above the safe area. */
   --page-fade-from: calc(100px + var(--safe-bottom, 0px));

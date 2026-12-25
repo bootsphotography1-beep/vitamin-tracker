@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAlreadyShown } from "../motion/alreadyShown";
 import { formatDate, formatList, lowerInSentence, useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
 import {
@@ -64,7 +65,8 @@ function useFigureBody(): FigureBody {
 /** The figures mount once the tab switch has settled (idle, or after 600 ms),
  *  so a few hundred SVG paths never land in the frames that move the dock. */
 function useIdleReady(): boolean {
-  const [ready, setReady] = useState(false);
+  // Under a finger the tab bar is not what moves them in, and the page has to be whole.
+  const [ready, setReady] = useState(useAlreadyShown());
   useEffect(() => {
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
     let idle: number | undefined;
@@ -116,7 +118,7 @@ export function MuscleMapCard({ sessions, today }: { sessions: readonly WorkoutS
   const host = useRef<HTMLElement>(null);
   const ready = useIdleReady();
   /** The muscles stay grey until the card is on screen, then fill in. */
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(useAlreadyShown());
   useEffect(() => {
     const el = host.current;
     if (!el || shown || !ready) return undefined;
@@ -197,7 +199,7 @@ export function WeekMuscles({ sessions, onOpen }: { sessions: readonly WorkoutSe
   const reduced = useReducedMotion();
   const ready = useIdleReady();
   const data = useMemo(() => muscleMap(sessions, "week"), [sessions]);
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(useAlreadyShown());
   useEffect(() => {
     if (!ready) return undefined;
     let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => setShown(true)); });

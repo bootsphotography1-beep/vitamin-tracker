@@ -18,6 +18,11 @@ export interface SwipeRelease {
   durationMs?: number;
 }
 
+/** What a control looks like hangs on these: without them a copy shows every switch off and every tab unpicked. */
+const STATE_ATTRIBUTES = new Set([
+  "aria-checked", "aria-pressed", "aria-selected", "aria-current", "aria-expanded", "aria-disabled", "aria-invalid", "aria-haspopup",
+]);
+
 export function cloneForMotion(source: HTMLElement): HTMLElement {
   const clone = source.cloneNode(true) as HTMLElement;
   for (const node of clone.querySelectorAll("iframe, video, audio, object, embed, .mike-blend-outgoing")) node.remove();
@@ -26,7 +31,8 @@ export function cloneForMotion(source: HTMLElement): HTMLElement {
     // for every element in the outgoing diary or chart.
     for (let i = node.attributes.length - 1; i >= 0; i--) {
       const name = node.attributes[i].name;
-      if (name === "id" || name === "data-testid" || name === "role" || name === "autofocus" || name.startsWith("aria-")) {
+      if (name === "id" || name === "data-testid" || name === "role" || name === "autofocus" ||
+        (name.startsWith("aria-") && !STATE_ATTRIBUTES.has(name))) {
         node.removeAttribute(name);
       }
     }
@@ -38,6 +44,26 @@ export function cloneForMotion(source: HTMLElement): HTMLElement {
     strip(node);
   }
   return clone;
+}
+
+/** A still copy of a page, drawings included. */
+export function copyPage(pane: HTMLElement): HTMLElement {
+  const copy = cloneForMotion(pane);
+  copyCanvases(pane, copy);
+  return copy;
+}
+
+/** Pixels drawn on a canvas are not part of its element, so a copy starts out empty. */
+export function copyCanvases(from: HTMLElement, to: HTMLElement) {
+  const sources = from.querySelectorAll("canvas");
+  if (sources.length === 0) return;
+  to.querySelectorAll("canvas").forEach((target, i) => {
+    try {
+      if (sources[i]?.width) target.getContext("2d")?.drawImage(sources[i], 0, 0);
+    } catch {
+      // A canvas that cannot be read stays blank in the copy.
+    }
+  });
 }
 
 /** One explicit forward hop that replaces the default cross-blend: the detail

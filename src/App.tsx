@@ -1,4 +1,4 @@
-import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useScreenAnalytics } from "./lib/useScreenAnalytics";
 import { createPortal, flushSync } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type View } from "./state/AppStateContext";
@@ -16,6 +16,7 @@ import {
   BottomNav,
   TabPanel,
   activeNavId,
+  type DockPager,
   clearTabScroll,
   rememberTabScroll,
   savedTabScroll,
@@ -31,7 +32,11 @@ import { useReducedMotion } from "./components/motion/useReducedMotion";
 import { SPLASH_LANDED_EVENT } from "./components/firstmeal/WelcomeNutrientRing";
 import { DiaryScreen } from "./components/DiaryScreen";
 import { LogSupplementHost } from "./components/supplements/LogSupplementSheet";
-import { cloneForMotion, RouteBlend, RoutePreviewContext, type SwipeRelease } from "./components/motion/RouteBlend";
+import { MOTION_S_CURVE } from "./components/motion/motionTokens";
+import { whenQuiet } from "./components/motion/whenQuiet";
+import "./components/motion/fingerNav.css";
+import { TabStrip } from "./components/motion/tabStrip";
+import { cloneForMotion, copyCanvases, copyPage, RouteBlend, RoutePreviewContext, type SwipeRelease } from "./components/motion/RouteBlend";
 import { registerNutrientHopHost, takeNutrientHop } from "./components/motion/nutrientMapHop";
 import { PortionScreen } from "./components/PortionScreen";
 import { AddFoodSheet } from "./components/AddFoodSheet";
@@ -497,6 +502,38 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     prevMikeChatOpen.current = state.mikeChatOpen;
   }, [state.mikeChatOpen, reduced]);
   const dockScrubTarget = useRef<View | null>(null);
+  /* A finger on the tab bar moves the pages too (TabStrip). The neighbours are drawn while it is down. */
+  const [stripTabs, setStripTabs] = useState<number[]>([]);
+  const [warmTab, setWarmTab] = useState<number | null>(null);
+  const drawTabs = useRef<(from: number | null) => void>(() => {});
+  const stripHost = useRef({ scroller, view: state.view, navigate: (_view: View) => {} });
+  const strip = useRef<TabStrip | null>(null);
+  strip.current ??= new TabStrip({
+    live: () => page.current,
+    copyLive: () => {
+      const { scroller, view } = stripHost.current;
+      const live = page.current;
+      if (!scroller || !live) return null;
+      const copy = copyPage(live);
+      const node = standIn(copy, live, scroller, view === "recommendations");
+      return node;
+    },
+    header: () => stripHost.current.scroller?.parentElement?.querySelector<HTMLElement>(":scope > .app-header") ?? null,
+    title: () => stripHost.current.scroller?.parentElement?.querySelector<HTMLElement>(":scope > .app-header .mike-header-compact") ?? null,
+    open: (index) => {
+      const view = ALL_PRIMARY_TABS[index];
+      rememberTabScroll(stripHost.current.view);
+      if (view) stripHost.current.navigate(view);
+    },
+    onRest: () => {
+      stageRef.current?.removeAttribute("data-tab-swipe-active");
+      drawTabs.current(null);
+    },
+    width: () => stripHost.current.scroller?.clientWidth || window.innerWidth || 390,
+    host: () => stripHost.current.scroller?.parentElement ?? null,
+    tabs: ALL_PRIMARY_TABS.length,
+    bareIndex: ALL_PRIMARY_TABS.indexOf("recommendations"),
+  });
   const swipeRelease = useRef<SwipeRelease>();
 
   const navigateTab = useCallback((view: View, animate = true) => {
@@ -507,6 +544,9 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     swipeRelease.current = undefined;
     dispatch({ type: "navigate", view, immediate: ALL_PRIMARY_TABS.includes(view) });
   }, [dispatch, state.view]);
+
+  stripHost.current = { scroller, view: state.view, navigate: (view) => navigateTab(view, false) };
+  useEffect(() => () => strip.current?.end(), []);
 
   const openDockAdd = (trigger: HTMLButtonElement) => {
     // Safari can leave a tapped button unfocused. Record it for focus return.
@@ -579,6 +619,53 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     }
   }, [dispatch, state.nutrientDetail, state.view, state.dailyPlanOrigin]);
 
+  const scrubEnabled = swipeEnabled && !reduced;
+  /* The neighbours are drawn nearest first: the finger reaches that one soonest. */
+  const farTabs = useRef<number | null>(null);
+  const drawStripTabs = useCallback((from: number | null) => {
+    if (farTabs.current != null) window.clearTimeout(farTabs.current);
+    farTabs.current = null;
+    if (from == null) {
+      setStripTabs([]);
+      return;
+    }
+    const others = ALL_PRIMARY_TABS.map((_, i) => i).filter((i) => i !== from);
+    const near = others.filter((i) => Math.abs(i - from) === 1);
+    startTransition(() => setStripTabs((drawn) => (drawn.length ? drawn : near)));
+    farTabs.current = window.setTimeout(() => {
+      farTabs.current = null;
+      startTransition(() => setStripTabs(others));
+    }, 90);
+  }, []);
+  useEffect(() => () => {
+    if (farTabs.current != null) window.clearTimeout(farTabs.current);
+  }, []);
+  drawTabs.current = drawStripTabs;
+  const dockPager = useMemo<DockPager>(() => ({
+    prepare: (index) => {
+      if (scrubEnabled && index === tabIndex && !strip.current?.active) drawStripTabs(index);
+    },
+    forget: () => {
+      if (!strip.current?.active) drawStripTabs(null);
+    },
+    begin: (index) => {
+      if (!scrubEnabled || index !== tabIndex || !strip.current) return false;
+      // Any page still arriving (a tap on a tab, a cancelled swipe) lands first.
+      blend.current?.interrupt();
+      setPeekDir(null);
+      stageRef.current?.setAttribute("data-tab-swipe-active", "true");
+      strip.current.begin(index);
+      drawStripTabs(index);
+      return true;
+    },
+    move: (t) => strip.current?.move(t),
+    grab: () => (strip.current?.active ? strip.current.grab() : null),
+    release: (to, timing) => strip.current?.release(to, timing),
+  }), [scrubEnabled, tabIndex, drawStripTabs]);
+  useEffect(() => {
+    if (!scrubEnabled) strip.current?.end();
+  }, [scrubEnabled]);
+
   // Let React yield to the next touch while preparing a heavy neighboring
   // screen. Dismissal stays synchronous so a stale peek cannot cover a commit.
   const peek = useCallback((direction: SwipeDirection | null) => {
@@ -593,6 +680,15 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     header.style.transition = leaving ? "none" : "";
     header.style.opacity = leaving ? String(1 - progress) : "";
   }, [scroller, tabIndex]);
+  /* Once, when the app has gone quiet: draw the tabs nobody has opened yet, so the first scrub has them too. */
+  useEffect(() => {
+    if (!scrubEnabled || !scroller || warmTab != null) return;
+    return whenQuiet(() => {
+      if (strip.current?.active) return;
+      const next = ALL_PRIMARY_TABS.findIndex((_, i) => i !== tabIndex && !strip.current?.hasKept(i));
+      if (next >= 0) startTransition(() => setWarmTab(next));
+    }, 1500);
+  }, [scrubEnabled, scroller, tabIndex, warmTab]);
   const swipe = useInteractiveTabSwipe({
     enabled: swipeEnabled,
     edgeBackEnabled: !suspended && isPushedSubpage,
@@ -604,7 +700,10 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     neighborRef,
     dockWrapRef,
     onDragProgress: fadeHeader,
-    onDragStart: () => blend.current?.interrupt(),
+    onDragStart: () => {
+      strip.current?.end();
+      blend.current?.interrupt();
+    },
     onNeighborPeek: peek,
     onCommitSwipe: (direction, release) => {
       const target = ALL_PRIMARY_TABS[tabIndex + (direction === "next" ? 1 : -1)];
@@ -644,6 +743,8 @@ function MobileApp({ suspended }: { suspended: boolean }) {
     previous.current = { route: baseRoute, tabIndex, view: state.view, isPushed: nowPushed };
     if (from.view !== state.view) restoreTabScroll(state.view);
     if (from.route === baseRoute) return;
+    if (tabIndex < 0 || state.nutrientDetail) strip.current?.end();
+    else strip.current?.opened(tabIndex);
     window.scrollTo(0, 0);
     if (scroller && state.nutrientDetail) scroller.scrollTop = 0;
 
@@ -1060,6 +1161,27 @@ function MobileApp({ suspended }: { suspended: boolean }) {
                   scroller={scroller}
                 />
               ) : null}
+              {stripTabs.map((index) => (
+                <TabPeek
+                  key={`strip-${index}`}
+                  view={ALL_PRIMARY_TABS[index]}
+                  direction="next"
+                  attach={(node) => strip.current?.attach(index, node) ?? false}
+                  scroller={scroller}
+                />
+              ))}
+              {warmTab != null ? (
+                <TabPeek
+                  key={`warm-${warmTab}`}
+                  view={ALL_PRIMARY_TABS[warmTab]}
+                  direction="next"
+                  keep={(node, contents) => {
+                    strip.current?.keep(warmTab, node, contents);
+                    setWarmTab(null);
+                  }}
+                  scroller={scroller}
+                />
+              ) : null}
             </div>
           </RouteBlend>
         </div>
@@ -1075,7 +1197,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
       <LogSupplementHost />
       <footer className="phone-bottom" data-dock-hidden={dockHidden ? "true" : undefined} data-dock-swapped={dockSwapped ? "true" : undefined} {...behindSheetInert}>
         <div ref={dockWrapRef} className="mike-dock-spring-wrap">
-          <BottomNav onNavigate={navigateTab} onAdd={openDockAdd} />
+          <BottomNav onNavigate={navigateTab} onAdd={openDockAdd} pager={dockPager} />
         </div>
       </footer>
       {streaksOn ? <TrackingStreaks popupOnly suppressAutomaticPopup={suspended || route !== "diary" || state.mikeChatOpen} /> : null}
@@ -1090,20 +1212,63 @@ function RoutePresentation({ onPresent }: { onPresent: () => void | (() => void)
   return null;
 }
 
+/** Put a copy of the live page where the live page stands, outside the scroller, so the scroller is free for the next tab. */
+function standIn(copy: HTMLElement, live: HTMLElement, scroller: HTMLElement, bare: boolean): HTMLElement | null {
+  const surface = scroller.parentElement;
+  if (!surface) return null;
+  const node = document.createElement("div");
+  node.className = "mike-pager-neighbor";
+  node.dataset.strip = "";
+  node.dataset.copy = "";
+  if (bare) node.dataset.full = "";
+  node.setAttribute("aria-hidden", "true");
+  node.setAttribute("inert", "");
+  node.style.top = `${scroller.offsetTop}px`;
+  node.style.height = `${scroller.clientHeight}px`;
+  // Layout offsets, not the painted box: the page is in the middle of a move.
+  let top = 0;
+  for (let at: HTMLElement | null = live; at && at !== scroller && scroller.contains(at); at = at.offsetParent as HTMLElement | null) top += at.offsetTop;
+  if (scroller !== live.offsetParent && getComputedStyle(scroller).position === "static") top -= scroller.offsetTop;
+  copy.removeAttribute("style");
+  copy.style.marginBlockStart = `${top - scroller.scrollTop}px`;
+  node.append(copy);
+  surface.append(node);
+  return node;
+}
+
 /** Keep the preview free of duplicate IDs, focus targets and test selectors. */
-function TabPeek({ view, direction, neighborRef, scroller }: {
+function TabPeek({ view, direction, neighborRef: sharedRef, attach, keep, scroller }: {
   view: View;
   direction: SwipeDirection;
-  neighborRef: React.MutableRefObject<HTMLDivElement | null>;
+  neighborRef?: React.MutableRefObject<HTMLDivElement | null>;
+  /** The tab strip places this page itself, beside the scroller. */
+  attach?: (node: HTMLDivElement | null, fresh?: boolean) => boolean;
+  /** Only drawn, never shown: what the strip shows while the real thing is still being drawn. */
+  keep?: (node: HTMLDivElement, contents: HTMLElement) => void;
   scroller: HTMLElement | null;
 }) {
+  const ownRef = useRef<HTMLDivElement | null>(null);
+  const neighborRef = sharedRef ?? ownRef;
+  const attachRef = useRef(attach);
+  attachRef.current = attach;
+  const keepRef = useRef(keep);
+  keepRef.current = keep;
   const [detached] = useState(() => document.createElement("div"));
   const populate = useCallback(() => {
     const neighbor = neighborRef.current;
     if (!neighbor || neighbor.firstChild || !detached.querySelector(".tab-panel")) return;
     const contents = cloneForMotion(detached);
     const offset = savedTabScroll(view);
+    if (keepRef.current) {
+      if (offset > 0) contents.style.transform = `translate3d(0, -${offset}px, 0)`;
+      keepRef.current(neighbor, contents);
+      return;
+    }
     neighbor.replaceChildren(contents);
+    copyCanvases(detached, contents);
+    // The finger was quicker than the page: it comes up out of the ground, not all at once.
+    const nothingYet = attachRef.current?.(neighbor);
+    if (nothingYet) contents.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: MOTION_S_CURVE });
     // Most peeks start at the top. Avoid forcing layout on their first frame.
     if (offset > 0) {
       const availableScroll = Math.max(0, neighbor.scrollHeight - neighbor.clientHeight);
@@ -1127,6 +1292,7 @@ function TabPeek({ view, direction, neighborRef, scroller }: {
   }, []);
   const bindNeighbor = useCallback((node: HTMLDivElement | null) => {
     neighborRef.current = node;
+    if (!node) attachRef.current?.(null);
     if (node) {
       node.setAttribute("inert", "");
       schedulePopulate();
@@ -1140,6 +1306,10 @@ function TabPeek({ view, direction, neighborRef, scroller }: {
     const header = surface?.querySelector<HTMLElement>(":scope > .app-header");
     const strip = header?.offsetHeight ?? 0;
     const onTrain = header ? getComputedStyle(header).position === "absolute" : false;
+    if ((attach || keep) && surface && header) {
+      const top = view === "recommendations" ? header.offsetTop : header.offsetTop + strip;
+      return { full: surface, style: { top, height: surface.clientHeight - top } };
+    }
     if (view === "recommendations" && surface && header && !onTrain) {
       return { full: surface, style: { top: header.offsetTop, height: surface.clientHeight - header.offsetTop } };
     }
@@ -1150,8 +1320,9 @@ function TabPeek({ view, direction, neighborRef, scroller }: {
     <div
       ref={bindNeighbor}
       className="mike-pager-neighbor"
-      data-side={direction === "next" ? "right" : "left"}
-      data-full={place.full ? "" : undefined}
+      data-side={attach || keep ? undefined : direction === "next" ? "right" : "left"}
+      data-strip={attach || keep ? "" : undefined}
+      data-full={place.full && view === "recommendations" ? "" : undefined}
       aria-hidden="true"
       style={place.style}
     >

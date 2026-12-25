@@ -49,6 +49,27 @@ export function resumedDragX(paintedX: number, travelPx: number, widthPx: number
   return Math.max(-widthPx, Math.min(widthPx, paintedX + travelPx));
 }
 
+let quietUntil = 0;
+
+/** A finger is bringing the next page in: what it shows is already there, so its numbers do not count up. */
+export function arriveByFinger(ms = 600): void {
+  quietUntil = performance.now() + ms;
+}
+export const arrivedByFinger = () => quietUntil > 0 && performance.now() < quietUntil;
+
+/** A page that arrives under a finger was on screen (as its copy) the whole way in, so what it plays when it
+ *  mounts (a number rolling up from zero, a card fading in) would only undo what is already there. */
+export function finishArrival(page: HTMLElement | null): void {
+  for (const animation of page?.getAnimations?.({ subtree: true }) ?? []) {
+    if (animation.effect?.getComputedTiming().endTime === Infinity) continue;
+    try {
+      animation.finish();
+    } catch {
+      // One that cannot be finished just plays on.
+    }
+  }
+}
+
 /** Freeze a WAAPI-driven frame into inline styles before cancelling the
  *  animation, so the element does not snap back to its pre-animation inline
  *  style. Returns the painted translateX (0 when nothing is painted). */

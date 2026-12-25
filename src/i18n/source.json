@@ -64,7 +64,7 @@
     "% BW": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:32"
+        "components/train/TrendsTraining.tsx:33"
       ]
     },
     "% DV": {
@@ -226,13 +226,13 @@
     "1M": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:174"
+        "components/train/TrendsTraining.tsx:175"
       ]
     },
     "1Y": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:174"
+        "components/train/TrendsTraining.tsx:175"
       ]
     },
     "2 AM": {
@@ -268,7 +268,7 @@
     "3M": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:174"
+        "components/train/TrendsTraining.tsx:175"
       ]
     },
     "4 AM": {
@@ -380,13 +380,13 @@
     "<b>{top}</b> took the most work in {name}.": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:186"
+        "components/train/MuscleMap.tsx:188"
       ]
     },
     "<b>{top}</b> took the most work, {count, plural, one {# workout} other {# workouts}}.": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:187"
+        "components/train/MuscleMap.tsx:189"
       ]
     },
     "<dataset>Open Exercises Dataset</dataset> by Laurent Wu, licensed under <license>CC BY 4.0</license>.": {
@@ -644,8 +644,8 @@
     "Account": {
       "part": "core",
       "refs": [
-        "App.tsx:1193",
-        "App.tsx:1217",
+        "App.tsx:1364",
+        "App.tsx:1388",
         "components/AccountScreen.tsx:109"
       ],
       "more": 1
@@ -896,7 +896,7 @@
     "Add food": {
       "part": "core",
       "refs": [
-        "App.tsx:1176",
+        "App.tsx:1347",
         "components/AddFoodSheet.tsx:779",
         "components/PackageScan.tsx:180"
       ],
@@ -1329,8 +1329,8 @@
     "All lifts": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:131",
-        "components/train/TrendsTraining.tsx:133"
+        "components/train/TrendsTraining.tsx:132",
+        "components/train/TrendsTraining.tsx:134"
       ]
     },
     "All meals": {
@@ -2214,7 +2214,7 @@
     "Average volume": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:301"
+        "components/train/TrendsTraining.tsx:302"
       ]
     },
     "Average while asleep": {
@@ -2769,7 +2769,7 @@
     "Best": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:195",
+        "components/train/TrendsTraining.tsx:196",
         "lib/chartInsights.ts:538"
       ]
     },
@@ -3635,9 +3635,9 @@
     "Change over 3 months": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:131",
-        "components/train/TrendsTraining.tsx:150",
-        "components/train/TrendsTraining.tsx:82"
+        "components/train/TrendsTraining.tsx:132",
+        "components/train/TrendsTraining.tsx:151",
+        "components/train/TrendsTraining.tsx:83"
       ]
     },
     "Change plan, cancel or ask for a refund": {
@@ -4735,7 +4735,7 @@
     "Compare training with": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:282"
+        "components/train/TrendsTraining.tsx:283"
       ]
     },
     "Compared with the {priorLabel}: {split}.": {
@@ -4825,7 +4825,7 @@
     "Connect Apple Health to see sleep next to your training.": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:303"
+        "components/train/TrendsTraining.tsx:304"
       ]
     },
     "Connect a Bluetooth wearable": {
@@ -4960,8 +4960,8 @@
     "Consistency": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:325",
-        "components/train/TrendsTraining.tsx:326"
+        "components/train/TrendsTraining.tsx:326",
+        "components/train/TrendsTraining.tsx:327"
       ]
     },
     "Contains {items}": {
@@ -5979,8 +5979,8 @@
     "Custom food": {
       "part": "core",
       "refs": [
-        "App.tsx:1178",
-        "components/AppShell.tsx:644",
+        "App.tsx:1349",
+        "components/AppShell.tsx:743",
         "components/CustomFoodScreen.tsx:278"
       ],
       "more": 3
@@ -7969,7 +7969,7 @@
       "part": "core",
       "refs": [
         "components/train/SessionGraph.tsx:75",
-        "components/train/TrendsTraining.tsx:32"
+        "components/train/TrendsTraining.tsx:33"
       ]
     },
     "Estimated from your details": {
@@ -8533,14 +8533,14 @@
     "Finish a workout and the muscles it worked light up here.": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:183",
-        "components/train/MuscleMap.tsx:211"
+        "components/train/MuscleMap.tsx:185",
+        "components/train/MuscleMap.tsx:213"
       ]
     },
     "Finish a workout and your volume and lifts start here.": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:110"
+        "components/train/TrendsTraining.tsx:111"
       ]
     },
     "Finish a workout to see it here": {
@@ -9214,8 +9214,8 @@
     "Front": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:250",
-        "components/train/MuscleMap.tsx:295",
+        "components/train/MuscleMap.tsx:252",
+        "components/train/MuscleMap.tsx:297",
         "components/train/Muscles.tsx:63"
       ]
     },
@@ -9954,8 +9954,8 @@
     "Help": {
       "part": "core",
       "refs": [
-        "App.tsx:1199",
-        "App.tsx:1223",
+        "App.tsx:1370",
+        "App.tsx:1394",
         "components/PreferencesScreen.tsx:562"
       ],
       "more": 1
@@ -11478,7 +11478,7 @@
     "Last 8 weeks, with training days marked": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:291"
+        "components/train/TrendsTraining.tsx:292"
       ]
     },
     "Last 90 days": {
@@ -11686,8 +11686,8 @@
     "Legend": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:174",
-        "components/train/MuscleMap.tsx:316"
+        "components/train/MuscleMap.tsx:176",
+        "components/train/MuscleMap.tsx:318"
       ]
     },
     "Legs": {
@@ -11940,14 +11940,14 @@
     "Lift number": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:125",
-        "components/train/TrendsTraining.tsx:178"
+        "components/train/TrendsTraining.tsx:126",
+        "components/train/TrendsTraining.tsx:179"
       ]
     },
     "Lift progress": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:175"
+        "components/train/TrendsTraining.tsx:176"
       ]
     },
     "Lift the foot on your unloaded side slightly off the floor so all your weight rests on the working leg.": {
@@ -11989,15 +11989,15 @@
     "Lifting": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:375"
+        "components/train/TrendsTraining.tsx:376"
       ]
     },
     "Lifts": {
       "part": "core",
       "refs": [
         "components/train/TrainHome.tsx:112",
-        "components/train/TrendsTraining.tsx:81",
-        "components/train/TrendsTraining.tsx:82"
+        "components/train/TrendsTraining.tsx:82",
+        "components/train/TrendsTraining.tsx:83"
       ],
       "more": 1
     },
@@ -12205,13 +12205,13 @@
     "Log Supplements": {
       "part": "core",
       "refs": [
-        "components/AppShell.tsx:655"
+        "components/AppShell.tsx:754"
       ]
     },
     "Log a few days of food to see it next to your training.": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:304"
+        "components/train/TrendsTraining.tsx:305"
       ]
     },
     "Log a meal": {
@@ -12471,7 +12471,7 @@
     "Log your first meal — Welcome": {
       "part": "core",
       "refs": [
-        "main.tsx:176"
+        "main.tsx:177"
       ]
     },
     "Log your first meal — {description}": {
@@ -12489,14 +12489,14 @@
     "Log your weight a few times to see it next to your training.": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:304"
+        "components/train/TrendsTraining.tsx:305"
       ]
     },
     "Log your weight to see this lift against it.": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:136",
-        "components/train/TrendsTraining.tsx:189"
+        "components/train/TrendsTraining.tsx:137",
+        "components/train/TrendsTraining.tsx:190"
       ]
     },
     "Log {count, plural, one {# item} other {# items}} to {meal}": {
@@ -13452,7 +13452,7 @@
     "Main": {
       "part": "core",
       "refs": [
-        "components/AppShell.tsx:686"
+        "components/AppShell.tsx:785"
       ]
     },
     "Main muscle": {
@@ -13657,7 +13657,7 @@
     "Max reps": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:32"
+        "components/train/TrendsTraining.tsx:33"
       ]
     },
     "Meal": {
@@ -13690,8 +13690,8 @@
     "Meal idea": {
       "part": "core",
       "refs": [
-        "App.tsx:1197",
-        "App.tsx:1221"
+        "App.tsx:1368",
+        "App.tsx:1392"
       ]
     },
     "Meal ideas are paused. You can still tell me what you ate to add it to your diary.": {
@@ -14589,7 +14589,7 @@
     "More": {
       "part": "core",
       "refs": [
-        "App.tsx:1213",
+        "App.tsx:1384",
         "components/PortionScreen.tsx:1057",
         "components/train/MealReviewScreen.tsx:87"
       ]
@@ -14733,15 +14733,15 @@
     "Muscle map": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:142",
-        "components/train/MuscleMap.tsx:206",
-        "components/train/MuscleMap.tsx:223"
+        "components/train/MuscleMap.tsx:144",
+        "components/train/MuscleMap.tsx:208",
+        "components/train/MuscleMap.tsx:225"
       ]
     },
     "Muscle map view": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:145"
+        "components/train/MuscleMap.tsx:147"
       ]
     },
     "Muscles": {
@@ -14824,7 +14824,7 @@
     "Needs two workouts": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:79"
+        "components/train/TrendsTraining.tsx:80"
       ]
     },
     "Negative tare for jars": {
@@ -15315,7 +15315,7 @@
     "No lifts yet": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:79"
+        "components/train/TrendsTraining.tsx:80"
       ]
     },
     "No local matches — try Search above.": {
@@ -15352,7 +15352,7 @@
     "No muscles worked": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:245"
+        "components/train/MuscleMap.tsx:247"
       ]
     },
     "No new records today": {
@@ -15370,7 +15370,7 @@
     "No numbers for this lift in this range.": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:189"
+        "components/train/TrendsTraining.tsx:190"
       ]
     },
     "No nutrients Mike tracks. It is still logged.": {
@@ -15492,7 +15492,7 @@
     "No sleep in Apple Health for these weeks.": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:303"
+        "components/train/TrendsTraining.tsx:304"
       ]
     },
     "No sleep recorded for this night.": {
@@ -15581,7 +15581,7 @@
     "No workouts logged this month yet.": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:184"
+        "components/train/MuscleMap.tsx:186"
       ]
     },
     "No workouts logged this week yet": {
@@ -15593,7 +15593,7 @@
     "No workouts logged this week yet.": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:184"
+        "components/train/MuscleMap.tsx:186"
       ]
     },
     "No {word}": {
@@ -16360,8 +16360,8 @@
     "One workout in this range. The line starts with the next one.": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:136",
-        "components/train/TrendsTraining.tsx:188"
+        "components/train/TrendsTraining.tsx:137",
+        "components/train/TrendsTraining.tsx:189"
       ]
     },
     "One {amount} {unit} dumbbell": {
@@ -16551,7 +16551,7 @@
     "Open workout, {date}": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:370"
+        "components/train/TrendsTraining.tsx:371"
       ]
     },
     "Open your arms in wide arcs until your upper arms are roughly level with your torso.": {
@@ -16722,7 +16722,7 @@
     "Other workouts": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:375"
+        "components/train/TrendsTraining.tsx:376"
       ]
     },
     "Ounces": {
@@ -17027,7 +17027,7 @@
     "Per set": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:32"
+        "components/train/TrendsTraining.tsx:33"
       ]
     },
     "Per {amount}": {
@@ -17453,7 +17453,7 @@
     "Portion": {
       "part": "core",
       "refs": [
-        "App.tsx:1177"
+        "App.tsx:1348"
       ]
     },
     "Portion for {name}": {
@@ -17988,7 +17988,7 @@
     "Profile and settings": {
       "part": "core",
       "refs": [
-        "components/AppShell.tsx:239"
+        "components/AppShell.tsx:241"
       ]
     },
     "Program days": {
@@ -18466,7 +18466,7 @@
     "Quick Log": {
       "part": "core",
       "refs": [
-        "components/AppShell.tsx:650",
+        "components/AppShell.tsx:749",
         "components/premium/MikeProPaywall.tsx:30"
       ]
     },
@@ -19371,7 +19371,7 @@
     "Rest days": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:302"
+        "components/train/TrendsTraining.tsx:303"
       ]
     },
     "Rest for {name} set {number}": {
@@ -20295,7 +20295,7 @@
     "Scan barcode": {
       "part": "core",
       "refs": [
-        "components/AppShell.tsx:638",
+        "components/AppShell.tsx:737",
         "components/BarcodeScan.tsx:441",
         "components/SearchScreen.tsx:1004"
       ],
@@ -20382,7 +20382,7 @@
     "Search food": {
       "part": "core",
       "refs": [
-        "components/AppShell.tsx:628"
+        "components/AppShell.tsx:727"
       ]
     },
     "Search food to swap…": {
@@ -21268,7 +21268,7 @@
     "Show all {count}": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:152",
+        "components/train/TrendsTraining.tsx:153",
         "components/train/WorkoutImport.tsx:234"
       ]
     },
@@ -21281,7 +21281,7 @@
     "Show fewer": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:152",
+        "components/train/TrendsTraining.tsx:153",
         "components/train/WorkoutImport.tsx:234"
       ]
     },
@@ -21354,8 +21354,8 @@
     "Sign in": {
       "part": "core",
       "refs": [
-        "App.tsx:1191",
-        "App.tsx:1219",
+        "App.tsx:1362",
+        "App.tsx:1390",
         "components/SigninScreen.tsx:378"
       ],
       "more": 4
@@ -22985,9 +22985,9 @@
     "Stats": {
       "part": "core",
       "refs": [
-        "App.tsx:1181",
-        "App.tsx:1185",
-        "App.tsx:1209"
+        "App.tsx:1352",
+        "App.tsx:1356",
+        "App.tsx:1380"
       ]
     },
     "Steady": {
@@ -25064,8 +25064,8 @@
     "Today": {
       "part": "core",
       "refs": [
-        "App.tsx:1201",
-        "App.tsx:1225",
+        "App.tsx:1372",
+        "App.tsx:1396",
         "components/DiaryScreen.tsx:543"
       ],
       "more": 7
@@ -25158,7 +25158,7 @@
     "Top set": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:32"
+        "components/train/TrendsTraining.tsx:33"
       ]
     },
     "Top weight": {
@@ -25321,8 +25321,8 @@
     "Train": {
       "part": "core",
       "refs": [
-        "App.tsx:1187",
-        "App.tsx:1211",
+        "App.tsx:1358",
+        "App.tsx:1382",
         "components/navItems.ts:19"
       ],
       "more": 8
@@ -25349,20 +25349,20 @@
     "Training and your body": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:280",
-        "components/train/TrendsTraining.tsx:281"
+        "components/train/TrendsTraining.tsx:281",
+        "components/train/TrendsTraining.tsx:282"
       ]
     },
     "Training day": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:287"
+        "components/train/TrendsTraining.tsx:288"
       ]
     },
     "Training days": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:302"
+        "components/train/TrendsTraining.tsx:303"
       ]
     },
     "Trans": {
@@ -25426,7 +25426,7 @@
       "refs": [
         "components/NutrientsScreen.tsx:261",
         "components/navItems.ts:18",
-        "components/train/TrendsTraining.tsx:389"
+        "components/train/TrendsTraining.tsx:390"
       ],
       "more": 1
     },
@@ -26473,8 +26473,8 @@
     "Vitamin guide": {
       "part": "core",
       "refs": [
-        "App.tsx:1195",
-        "App.tsx:1215",
+        "App.tsx:1366",
+        "App.tsx:1386",
         "components/EducationScreen.tsx:21"
       ],
       "more": 1
@@ -26555,7 +26555,7 @@
     "Volume each week": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:298"
+        "components/train/TrendsTraining.tsx:299"
       ]
     },
     "Volume estimate uses water weight (~1 g/ml) for this food — use g, oz, or a package serving for exact weight.": {
@@ -26574,7 +26574,7 @@
     "Volume, {range}": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:140"
+        "components/train/TrendsTraining.tsx:141"
       ]
     },
     "WHOOP: in the WHOOP app, open Device settings and turn on HR Broadcast.": {
@@ -26844,7 +26844,7 @@
       "part": "core",
       "refs": [
         "components/train/MuscleFocus.tsx:136",
-        "components/train/MuscleMap.tsx:149",
+        "components/train/MuscleMap.tsx:151",
         "lib/glp1Copy.ts:96"
       ]
     },
@@ -26877,8 +26877,8 @@
     "Weekly volume": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:141",
-        "components/train/TrendsTraining.tsx:297",
+        "components/train/TrendsTraining.tsx:142",
+        "components/train/TrendsTraining.tsx:298",
         "components/train/WeeklyStats.tsx:184"
       ]
     },
@@ -26952,7 +26952,7 @@
     "Weight in 8 weeks": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:300"
+        "components/train/TrendsTraining.tsx:301"
       ]
     },
     "Weight must be between {min} and {max} kg.": {
@@ -27445,7 +27445,7 @@
       "refs": [
         "components/AgentWorkouts.tsx:43",
         "components/more/AppleHealthSettings.tsx:173",
-        "components/train/MuscleMap.tsx:152"
+        "components/train/MuscleMap.tsx:154"
       ],
       "more": 2
     },
@@ -29179,8 +29179,8 @@
     "muscle\u0004Back": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:250",
-        "components/train/MuscleMap.tsx:295",
+        "components/train/MuscleMap.tsx:252",
+        "components/train/MuscleMap.tsx:297",
         "components/train/Muscles.tsx:63"
       ],
       "more": 2,
@@ -29627,7 +29627,7 @@
     "this workout": {
       "part": "core",
       "refs": [
-        "components/train/MuscleMap.tsx:186"
+        "components/train/MuscleMap.tsx:188"
       ]
     },
     "today": {
@@ -29862,13 +29862,13 @@
     "{amount} g": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:264"
+        "components/train/TrendsTraining.tsx:265"
       ]
     },
     "{amount} kcal": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:264"
+        "components/train/TrendsTraining.tsx:265"
       ]
     },
     "{amount} left": {
@@ -29919,7 +29919,7 @@
     "{amount} {unit} a week": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:301"
+        "components/train/TrendsTraining.tsx:302"
       ]
     },
     "{amount} {unit} avg": {
@@ -30067,7 +30067,7 @@
       "part": "core",
       "refs": [
         "components/ChartsBodyCards.tsx:120",
-        "components/train/TrendsTraining.tsx:182"
+        "components/train/TrendsTraining.tsx:183"
       ]
     },
     "{change} {unit} in the 2 hours after, highest {peak} at {time}": {
@@ -30104,7 +30104,7 @@
       "part": "core",
       "refs": [
         "components/nudges/gapsModel.ts:44",
-        "components/train/TrendsTraining.tsx:335"
+        "components/train/TrendsTraining.tsx:336"
       ]
     },
     "{count, plural, one {# day} other {# days}} streak. View streak progress": {
@@ -30241,13 +30241,13 @@
     "{count, plural, one {# training day in 12 months} other {# training days in 12 months}}": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:362"
+        "components/train/TrendsTraining.tsx:363"
       ]
     },
     "{count, plural, one {# training day in 3 months} other {# training days in 3 months}}": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:326"
+        "components/train/TrendsTraining.tsx:327"
       ]
     },
     "{count, plural, one {# workout added} other {# workouts added}}": {
@@ -30863,7 +30863,7 @@
     "{exercise}, {metric}": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:185"
+        "components/train/TrendsTraining.tsx:186"
       ]
     },
     "{exercise}: \"+\" with no weight after it": {
@@ -31150,7 +31150,7 @@
     "{hit} of {count} on target": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:273"
+        "components/train/TrendsTraining.tsx:274"
       ]
     },
     "{hours} h ago": {
@@ -32027,7 +32027,7 @@
     "{percent}% BW": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:36"
+        "components/train/TrendsTraining.tsx:37"
       ]
     },
     "{percent}% DV": {
@@ -32124,7 +32124,7 @@
     "{range}, {amount} {unit}": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:143"
+        "components/train/TrendsTraining.tsx:144"
       ]
     },
     "{rating}★ ({count})": {
@@ -32178,7 +32178,7 @@
     "{reps, plural, one {# rep} other {# reps}}": {
       "part": "core",
       "refs": [
-        "components/train/TrendsTraining.tsx:35"
+        "components/train/TrendsTraining.tsx:36"
       ]
     },
     "{reps} reps on {exercise} is past the range. Add weight next set; heavier sets build more.": {

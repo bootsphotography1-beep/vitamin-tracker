@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useReducedMotion } from "./motion/useReducedMotion";
+import { useAlreadyShown } from "./motion/alreadyShown";
 import { formatNumber } from "../i18n";
 
 /** Bone Mono "Rolling price" odometer (the owner's Marked save from Noah's plan
@@ -17,7 +18,7 @@ import { formatNumber } from "../i18n";
  *  true from the first render: nothing animates. */
 export function useSettled(): boolean {
   const reduced = useReducedMotion();
-  const [settled, setSettled] = useState(false);
+  const [settled, setSettled] = useState(useAlreadyShown());
   useEffect(() => {
     if (reduced || typeof requestAnimationFrame !== "function") {
       setSettled(true);

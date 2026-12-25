@@ -1,0 +1,10 @@
+/* ---------- tab strip ---------- */
+
+.mike-refresh-surface > .mike-pager-neighbor[data-strip] {
+  z-index: 11;
+  -webkit-mask-image: var(--page-mask);
+  mask-image: var(--page-mask);
+}
+.mike-pager-neighbor[data-strip][data-copy] { padding: 0; }
+/* Unseen until the strip has given it a place. */
+.mike-pager-neighbor[data-strip] { opacity: 0; }

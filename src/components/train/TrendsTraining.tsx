@@ -11,6 +11,7 @@ import { average, fillDays, liftGrowth, liftTrend, LIFT_METRICS, rankedLifts, re
 import type { WeightUnit, WorkoutSession } from "../../lib/train/types";
 import { convert, formatAmount, roundHalf, unitLabel } from "../../lib/train/units";
 import { ChartsDetailShell } from "../ChartsDetailPages";
+import { useAlreadyShown } from "../motion/alreadyShown";
 import { SlideStackView } from "../motion/SlideStackView";
 import { evenPoints, smoothPath, StockLine } from "../trends/StockLine";
 import { TrendTile } from "../trends/TrendTile";
@@ -50,7 +51,7 @@ function Spark({ values }: { values: readonly number[] }) {
 /** Holds a card's drawing until it scrolls into view, so the motion is seen. */
 function useSeen<E extends HTMLElement>() {
   const ref = useRef<E>(null);
-  const [seen, setSeen] = useState(false);
+  const [seen, setSeen] = useState(useAlreadyShown());
   useEffect(() => {
     const el = ref.current;
     if (!el || seen) return;

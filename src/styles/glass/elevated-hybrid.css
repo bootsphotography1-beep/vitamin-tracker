@@ -1,0 +1,129 @@
+/* Elevated Hybrid. The phone shell and scroller share a 16px dot grid.
+ * Opaque cards carry the outline, top highlight and contact shadows. */
+@media (max-width: 767.98px) {
+  :root {
+    --gl-canvas: #FBFBFA;
+    --gl-dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Ccircle cx='8' cy='8' r='.9' fill='%23100F0E' fill-opacity='.12'/%3E%3C/svg%3E");
+    --gl-quiet: #565B60;
+    --gl-faint: #5E6368;
+    --gl-card-hero: #FFFFFF;
+    --gl-list: #FFFFFF;
+    --gl-dock: #FFFFFF;
+    --gl-ring: rgba(16, 15, 14, 0.07);
+    --gl-drop-dock: 0 1px 2px rgba(16, 15, 14, 0.06), 0 12px 28px -8px rgba(16, 15, 14, 0.2);
+    --gl-dots-head: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='128'%3E%3Cpath d='M8 8v113' stroke='%23100F0E' stroke-opacity='.12' stroke-width='1.8' stroke-linecap='round' stroke-dasharray='0 16'/%3E%3C/svg%3E");
+    --gl-line: rgba(16, 15, 14, 0.15);
+    --gl-line-in: 1px;
+    --gl-line-out: 0px;
+    --gl-catch: #FFFFFF;
+    --gl-rim-side: #FFFFFF;
+    --gl-groove: rgba(16, 15, 14, 0.04);
+    --gl-under: rgba(16, 15, 14, 0.08);
+    --gl-ground: 0 1px 1px rgba(16, 15, 14, 0.08), 0 3px 6px -1px rgba(16, 15, 14, 0.08), 0 10px 14px -8px rgba(16, 15, 14, 0.18);
+    --gl-ground-hero: 0 1px 1px rgba(16, 15, 14, 0.09), 0 4px 8px -1px rgba(16, 15, 14, 0.1), 0 14px 18px -10px rgba(16, 15, 14, 0.24);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --gl-canvas: #100F0E;
+      --gl-dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Ccircle cx='8' cy='8' r='.9' fill='%23ECE8E2' fill-opacity='.12'/%3E%3C/svg%3E");
+      --gl-quiet: #BAB5AD;
+      --gl-faint: #BAB5AD;
+      --gl-card-hero: #262422;
+      --gl-list: #201F1D;
+      --gl-dock: #211F1D;
+      --gl-ring: rgba(236, 232, 226, 0.08);
+      --gl-drop-dock: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 28px -8px rgba(0, 0, 0, 0.7);
+      --gl-dots-head: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='128'%3E%3Cpath d='M8 8v113' stroke='%23ECE8E2' stroke-opacity='.12' stroke-width='1.8' stroke-linecap='round' stroke-dasharray='0 16'/%3E%3C/svg%3E");
+      --gl-line: #050504;
+      --gl-line-in: 0px;
+      --gl-line-out: 1px;
+      --gl-catch: rgba(255, 252, 246, 0.36);
+      --gl-rim-side: rgba(255, 252, 246, 0.09);
+      --gl-groove: rgba(0, 0, 0, 0.16);
+      --gl-under: rgba(0, 0, 0, 0.4);
+      --gl-ground: 0 1px 1px rgba(0, 0, 0, 0.7), 0 4px 6px -1px rgba(0, 0, 0, 0.6), 0 12px 16px -10px rgba(0, 0, 0, 0.85);
+      --gl-ground-hero: 0 1px 1px rgba(0, 0, 0, 0.75), 0 5px 8px -1px rgba(0, 0, 0, 0.65), 0 16px 20px -12px rgba(0, 0, 0, 0.95);
+    }
+  }
+  :root[data-theme="dark"] {
+    --gl-canvas: #100F0E;
+    --gl-dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Ccircle cx='8' cy='8' r='.9' fill='%23ECE8E2' fill-opacity='.12'/%3E%3C/svg%3E");
+    --gl-quiet: #BAB5AD;
+    --gl-faint: #BAB5AD;
+    --gl-card-hero: #262422;
+    --gl-list: #201F1D;
+    --gl-dock: #211F1D;
+    --gl-ring: rgba(236, 232, 226, 0.08);
+    --gl-drop-dock: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 28px -8px rgba(0, 0, 0, 0.7);
+    --gl-dots-head: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='128'%3E%3Cpath d='M8 8v113' stroke='%23ECE8E2' stroke-opacity='.12' stroke-width='1.8' stroke-linecap='round' stroke-dasharray='0 16'/%3E%3C/svg%3E");
+    --gl-line: #050504;
+    --gl-line-in: 0px;
+    --gl-line-out: 1px;
+    --gl-catch: rgba(255, 252, 246, 0.36);
+    --gl-rim-side: rgba(255, 252, 246, 0.09);
+    --gl-groove: rgba(0, 0, 0, 0.16);
+    --gl-under: rgba(0, 0, 0, 0.4);
+    --gl-ground: 0 1px 1px rgba(0, 0, 0, 0.7), 0 4px 6px -1px rgba(0, 0, 0, 0.6), 0 12px 16px -10px rgba(0, 0, 0, 0.85);
+    --gl-ground-hero: 0 1px 1px rgba(0, 0, 0, 0.75), 0 5px 8px -1px rgba(0, 0, 0, 0.65), 0 16px 20px -12px rgba(0, 0, 0, 0.95);
+  }
+
+  /* ---------- 1 · the page ---------- */
+  :root:not(#_) { --mike-canvas: var(--gl-canvas); --hd-canvas: var(--gl-canvas); --hd-wash: none; --hd-glow-hero: none; --hd-glow-green: none; --hd-glow-trends: none; }
+  /* The dots start under the status bar in the shell, and at the header's lower edge (64, four dots down) in the scroller. */
+  /* Cards fade out above the dock (scroll-chrome.css), and dots painted under that fade would show through them. So the shell
+   * paints dots only behind the header and the rounded top corners; the scroller's own dots fade out with the cards. */
+  :root:not(#_) .phone-shell { background: var(--gl-canvas) var(--gl-dots-head) 0 var(--safe-top, 0px) repeat-x; }
+  :root:not(#_) .phone-shell .mike-refresh-surface > .scroll-viewport { background: var(--gl-canvas) var(--gl-dots) 0 0; }
+  /* Flat bands that would cover the dots. */
+  :root:not(#_) .phone-shell :is(.app-header, .tr-hub, .mike-pager-neighbor) { background: transparent; }
+  :root:not(#_) .chart-bento-glow { display: none; }
+
+  /* ---------- 2 · cards ---------- */
+  /* Cards that already draw a 1 px border keep it as the ring, so nothing changes size. */
+  :root:not(#_) .phone-shell :is(.mike-get-started, .mike-meal, .mike-meal--empty, .tw-card, .ring-meter, .chart-bento-card, .tr-focus) {
+    background: var(--gl-list); border-color: var(--gl-ring);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  :root:not(#_) .phone-shell .tr-card:not(.tr-focus, .tr-add-ex) {
+    background: var(--gl-list);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  /* A food row lies in its meal's glass. */
+  :root:not(#_) .phone-shell .mike-meal .mike-food-swipe-fg { background: transparent; border: 0; box-shadow: none; }
+
+  /* What each tab leads with: the day's score, the Trends tiles, the workout to start. */
+  :root:not(#_) .phone-shell :is(.mike-bento-card, .tt-tile, .tr-card.tr-start) {
+    background: var(--gl-card-hero);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+
+  /* Grey text on cards needs a little more contrast than on a flat card. */
+  :root:not(#_) .phone-shell :is(.mike-today, .tab-panel, .tr, .mike-bento-score) {
+    --mike-ink-2: var(--gl-quiet); --mike-ink-3: var(--gl-quiet); --tr-muted: var(--gl-quiet); --tr-faint: var(--gl-faint); --glance-grey: var(--gl-quiet);
+  }
+  :root:not(#_) .phone-shell :is(.mike-food-energy-unit, .halo-kcal-unit) { color: var(--gl-quiet); }
+
+  /* ---------- 3 · the tab bar ---------- */
+  :root:not(#_) .phone-bottom {
+    --mike-surface: var(--gl-dock); --dock-solid: var(--gl-dock);
+    --v7-glass-edge: var(--gl-ring); --v7-soft-shadow: var(--gl-drop-dock);
+  }
+
+  :root:not(#_) .phone-shell :is(
+    .mike-get-started, .mike-meal, .mike-meal--empty, .tw-card, .ring-meter, .chart-bento-card, .tr-focus,
+    .tr-card:not(.tr-focus, .tr-add-ex), .mike-bento-card, .tt-tile) {
+    --e: 0px; --o: 0px; --ground: var(--gl-ground); border-color: var(--gl-line);
+    box-shadow: inset 0 0 0 var(--e) var(--gl-line), inset 0 calc(var(--e) + 1px) 0 var(--gl-catch), inset 0 calc(-1px - var(--e)) 0 var(--gl-under),
+      inset 0 0 0 calc(var(--e) + 1px) var(--gl-rim-side), inset 0 0 0 calc(var(--e) + 2px) var(--gl-groove), 0 0 0 var(--o) var(--gl-line), var(--ground);
+  }
+  /* Match the specificity of the card group, which includes .tr-card:not(…). */
+  :root:not(#_) .phone-shell.phone-shell :is(.tr-card:not(.tr-focus, .tr-add-ex), .mike-bento-card, .tt-tile) { --e: var(--gl-line-in); --o: var(--gl-line-out); }
+  :root:not(#_) .phone-shell.phone-shell :is(.mike-bento-card, .tt-tile, .tr-card.tr-start) { --ground: var(--gl-ground-hero); }
+
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    :root:not(#_) { --gl-dots: none; --gl-dots-head: none; }
+  }
+  @media (prefers-contrast: more) {
+    :root:not(#_) { --gl-line: var(--mike-ink-3); }
+  }
+}
