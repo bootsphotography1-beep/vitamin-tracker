@@ -52,6 +52,9 @@ const USE: Record<string, (page: Page) => Promise<void>> = {
   "f-today": async page => { await page.locator(".bd-hero").click(); },
   "f-trends": async page => { await page.locator(".bd-picks button").nth(2).click(); await drag(page, ".bd-grid", .9, .55); },
   "f-train": async page => { await page.locator(".bd-lifts section").nth(0).locator("button").nth(4).click(); await page.locator(".bd-lifts section").nth(2).locator("button").nth(1).click(); },
+  "g-today": async page => { await scrollTo(page, 1200); await page.locator('[aria-label="Higher"]').click(); },
+  "g-trends": async page => { await page.locator(".pl-list button").nth(1).click(); await drag(page, ".pl-plot", .9, .45); },
+  "g-train": async page => { await page.locator(".pl-list button").first().click(); await page.waitForTimeout(500); await page.locator('.pl-list [aria-label^="More sets"]').first().click(); },
   "c-train": async page => { await page.locator(".tl-rail--steps .tl-lift").nth(1).click(); },
 };
 

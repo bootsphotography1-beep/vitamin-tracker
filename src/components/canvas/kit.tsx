@@ -161,13 +161,13 @@ export function useDial({ count, value, onChange, step }: { count: number; value
 }
 
 /** A playhead over something wide: the finger's place is the value, 0 to `count` - 1. Up and down still scrolls the page. */
-export function useScrub({ count, value, onChange }: { count: number; value: number; onChange: (index: number) => void }) {
+export function useScrub({ count, value, onChange, slots }: { count: number; value: number; onChange: (index: number) => void; /** Bars side by side, not points on a line: the finger is in one of them. */ slots?: boolean }) {
   const ticker = useRef(createHapticTicker());
   const [held, setHeld] = useState(false);
   const pick = (e: PointerEvent<HTMLElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     if (!box.width) return;
-    const next = clamp(Math.round((e.clientX - box.left) / box.width * (count - 1)), 0, count - 1);
+    const x = (e.clientX - box.left) / box.width, next = clamp(slots ? Math.floor(x * count) : Math.round(x * (count - 1)), 0, count - 1);
     if (next !== value) { ticker.current.tick(); onChange(next); }
   };
   const drop = () => setHeld(false);
