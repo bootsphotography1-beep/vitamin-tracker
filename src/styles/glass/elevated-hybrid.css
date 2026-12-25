@@ -1,6 +1,6 @@
 /* Elevated Hybrid. The phone shell and scroller share a 16px dot grid.
  * Opaque cards carry the outline, top highlight and contact shadows. */
-@media (max-width: 767.98px) {
+@media (max-width: 767.98px), (pointer: coarse) and (max-height: 549px) {
   :root {
     --gl-canvas: #FBFBFA;
     --gl-dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Ccircle cx='8' cy='8' r='.9' fill='%23100F0E' fill-opacity='.12'/%3E%3C/svg%3E");
@@ -77,6 +77,35 @@
   /* Flat bands that would cover the dots. */
   :root:not(#_) .phone-shell :is(.app-header, .tr-hub, .mike-pager-neighbor) { background: transparent; }
   :root:not(#_) .chart-bento-glow { display: none; }
+
+  /* Ring uses one dot layer behind both the header and the feed. Its mask
+   * stays put as the oversized texture moves, including at the safe areas. */
+  .dashboard-ground { display: none; }
+  :root[data-canvas="ring"]:not(#_) .phone-shell:has(> .dashboard-ground) { background: var(--gl-canvas); }
+  :root[data-canvas="ring"] .dashboard-ground {
+    display: block; position: absolute; inset: var(--safe-top, 0px) 0 0;
+    overflow: hidden; pointer-events: none;
+    mask-image: linear-gradient(#000 calc(100% - 100px - var(--safe-bottom, 0px)), transparent calc(100% - 56px - var(--safe-bottom, 0px)));
+  }
+  .dashboard-dots { position: absolute; inset: -16px 0; background: var(--gl-dots) repeat; }
+  :root[data-canvas="ring"]:not(#_) .dashboard-ground + .mike-refresh-surface > .scroll-viewport { background: transparent; }
+  @media (prefers-reduced-motion: reduce) { .dashboard-dots { transform: none !important; } }
+
+  /* The date, Edit and profile controls live outside the scrolling content.
+   * Let the last 16px of travel fade underneath them instead of cutting a
+   * moving polygon out of the words. Equal padding preserves card positions. */
+  :root[data-canvas="ring"]:not(#_) .phone-shell .app-header:has(.dc) {
+    flex-shrink: 0; overflow: visible; border-bottom: 0; box-shadow: none; background: transparent;
+  }
+  :root[data-canvas="ring"]:not(#_) .phone-shell .app-header:has(.dc) + .scroll-viewport {
+    -webkit-clip-path: none; clip-path: none;
+    margin-top: -8px; padding-top: 8px; scroll-padding-top: 16px;
+    --dashboard-fade: linear-gradient(transparent, #000 16px);
+    -webkit-mask-image: var(--dashboard-fade), var(--page-mask);
+    -webkit-mask-composite: source-in;
+    mask-image: var(--dashboard-fade), var(--page-mask);
+    mask-composite: intersect;
+  }
 
   /* ---------- 2 · cards ---------- */
   /* Cards that already draw a 1 px border keep it as the ring, so nothing changes size. */

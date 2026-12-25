@@ -644,8 +644,8 @@
     "Account": {
       "part": "core",
       "refs": [
-        "App.tsx:1380",
-        "App.tsx:1404",
+        "App.tsx:1383",
+        "App.tsx:1407",
         "components/AccountScreen.tsx:109"
       ],
       "more": 1
@@ -896,7 +896,7 @@
     "Add food": {
       "part": "core",
       "refs": [
-        "App.tsx:1363",
+        "App.tsx:1366",
         "components/AddFoodSheet.tsx:779",
         "components/PackageScan.tsx:180"
       ],
@@ -5979,7 +5979,7 @@
     "Custom food": {
       "part": "core",
       "refs": [
-        "App.tsx:1365",
+        "App.tsx:1368",
         "components/AppShell.tsx:743",
         "components/CustomFoodScreen.tsx:278"
       ],
@@ -9954,8 +9954,8 @@
     "Help": {
       "part": "core",
       "refs": [
-        "App.tsx:1386",
-        "App.tsx:1410",
+        "App.tsx:1389",
+        "App.tsx:1413",
         "components/PreferencesScreen.tsx:562"
       ],
       "more": 1
@@ -13690,8 +13690,8 @@
     "Meal idea": {
       "part": "core",
       "refs": [
-        "App.tsx:1384",
-        "App.tsx:1408"
+        "App.tsx:1387",
+        "App.tsx:1411"
       ]
     },
     "Meal ideas are paused. You can still tell me what you ate to add it to your diary.": {
@@ -14589,7 +14589,7 @@
     "More": {
       "part": "core",
       "refs": [
-        "App.tsx:1400",
+        "App.tsx:1403",
         "components/PortionScreen.tsx:1057",
         "components/train/MealReviewScreen.tsx:87"
       ]
@@ -17454,7 +17454,7 @@
     "Portion": {
       "part": "core",
       "refs": [
-        "App.tsx:1364"
+        "App.tsx:1367"
       ]
     },
     "Portion for {name}": {
@@ -21356,8 +21356,8 @@
     "Sign in": {
       "part": "core",
       "refs": [
-        "App.tsx:1378",
-        "App.tsx:1406",
+        "App.tsx:1381",
+        "App.tsx:1409",
         "components/SigninScreen.tsx:378"
       ],
       "more": 4
@@ -22987,9 +22987,9 @@
     "Stats": {
       "part": "core",
       "refs": [
-        "App.tsx:1368",
-        "App.tsx:1372",
-        "App.tsx:1396"
+        "App.tsx:1371",
+        "App.tsx:1375",
+        "App.tsx:1399"
       ]
     },
     "Steady": {
@@ -25066,8 +25066,8 @@
     "Today": {
       "part": "core",
       "refs": [
-        "App.tsx:1388",
-        "App.tsx:1412",
+        "App.tsx:1391",
+        "App.tsx:1415",
         "components/DiaryScreen.tsx:544"
       ],
       "more": 7
@@ -25323,8 +25323,8 @@
     "Train": {
       "part": "core",
       "refs": [
-        "App.tsx:1374",
-        "App.tsx:1398",
+        "App.tsx:1377",
+        "App.tsx:1401",
         "components/navItems.ts:19"
       ],
       "more": 8
@@ -26475,8 +26475,8 @@
     "Vitamin guide": {
       "part": "core",
       "refs": [
-        "App.tsx:1382",
-        "App.tsx:1402",
+        "App.tsx:1385",
+        "App.tsx:1405",
         "components/EducationScreen.tsx:21"
       ],
       "more": 1
