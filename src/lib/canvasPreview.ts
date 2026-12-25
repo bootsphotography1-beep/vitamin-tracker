@@ -9,6 +9,7 @@ import { PlainToday, PlainTrain, PlainTrends } from "../components/canvas/Plain"
 import { NumbersToday, NumbersTrends } from "../components/canvas/Numbers";
 import { NextToday, NextTrends } from "../components/canvas/Next";
 import { WeekToday, WeekTrends } from "../components/canvas/Week";
+import { BarCard, RingCard } from "../components/canvas/cards";
 import "../styles/canvas/base.css";
 import "../styles/canvas/ledger.css";
 import "../styles/canvas/dial.css";
@@ -18,25 +19,28 @@ import "../styles/canvas/mosaic.css";
 import "../styles/canvas/board.css";
 import "../styles/canvas/plain.css";
 import "../styles/canvas/easy.css";
+import "../styles/canvas/cards.css";
 import "../styles/canvas/switcher.css";
 
 /** Preview only: directions for Today, Trends and Train on the real data, for Fin to pick from. main.tsx loads this in
  *  development and in `vite build --mode canvas-preview`, never in a normal build.
  *
- *  The switch at the top left offers the easy-to-read ones: Plain (G), Numbers (H), Next (J) and Week (K); there is no I, it
- *  reads as an L. H, J and K draw Today and Trends and leave Train as it ships. A to F, the earlier rounds, open from the
- *  address only: Fin passed on the dial (A to C) and found D to F "doing too much".
+ *  The switch at the top left offers the two that came out of the design argument (docs/design/today-card-debate-2026-12-24.md):
+ *  Bar and Ring. Each changes only the top card on Today; everything else is the shipped app. The earlier rounds, whole screens,
+ *  open from the address only: A to C (the dial), D to F ("doing too much"), G Plain, H Numbers, J Next and K Week.
  *
- *  `?canvas=g`, `h`, `j`, `k`, or `off` picks one. In development nothing shows until the address has `?canvas`. Phones
+ *  `?canvas=bar`, `ring`, `g`, or `off` picks one. In development nothing shows until the address has `?canvas`. Phones
  *  only: a wide window keeps the normal screens.
  *  Once one is picked: keep base.css, that direction's css and component file, put its screens straight into the slots, and
  *  delete this file with the others. */
 const KEY = "mike:canvas-preview";
-const CHOICES = [["off", "Now"], ["g", "Plain"], ["h", "Numbers"], ["j", "Next"], ["k", "Week"]] as const;
-const EARLIER = ["a", "b", "c", "d", "e", "f"] as const;
+const CHOICES = [["off", "Now"], ["bar", "Bar"], ["ring", "Ring"]] as const;
+const EARLIER = ["a", "b", "c", "d", "e", "f", "g", "h", "j", "k"] as const;
 type Canvas = (typeof CHOICES)[number][0] | (typeof EARLIER)[number];
 const SCREENS: Record<Canvas, Partial<CanvasScreens>> = {
   off: {},
+  bar: { todayCard: BarCard },
+  ring: { todayCard: RingCard },
   a: { today: LedgerToday, trends: LedgerTrends, train: LedgerTrain },
   b: { today: DialToday, trends: DialTrends, train: DialTrain },
   c: { today: TimelineToday, trends: TimelineTrends, train: TimelineTrain },

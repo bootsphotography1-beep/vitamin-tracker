@@ -26,17 +26,26 @@ test("without the preview, Today and Trends are the shipped ones", async ({ page
   await expect(page.locator(".cv")).toHaveCount(0);
 });
 
-test("the switch offers the easy-to-read designs and goes back to Now", async ({ page }) => {
+test("the switch offers Bar and Ring and goes back to Now", async ({ page }) => {
   await pick(page, "off");
   await openMike(page);
   const choices = page.getByRole("radiogroup", { name: "Canvas preview" });
-  await expect(choices.getByRole("radio")).toHaveText(["Now", "Plain", "Numbers", "Next", "Week"]);
-  for (const name of ["Plain", "Numbers", "Next", "Week"]) {
+  await expect(choices.getByRole("radio")).toHaveText(["Now", "Bar", "Ring"]);
+  for (const name of ["Bar", "Ring"]) {
     await choices.getByRole("radio", { name }).click();
     await expect(page.getByTestId("canvas-today")).toBeVisible();
   }
   await choices.getByRole("radio", { name: "Now" }).click();
   await expect(page.locator(".mike-bento-score")).toBeVisible();
+});
+
+test("the earlier rounds still open from the address", async ({ page }) => {
+  await openMike(page);
+  for (const design of ["g", "h", "j", "k"]) {
+    await page.goto(`/?canvas=${design}`);
+    await expect(page.getByTestId("canvas-today")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".cv-card")).toHaveCount(0);
+  }
 });
 
 test("Numbers: eaten and left add up to the goal on every row", async ({ page }) => {

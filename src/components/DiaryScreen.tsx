@@ -577,7 +577,7 @@ export function DiaryScreen() {
         switch (id) {
           case "week": return <WeekStrip />;
           case "summary": return (
-            <>
+            <CanvasSlot screen="todayCard" data={{ date, eaten: totals.totals.energy.sum, goal: calories.trackOnly || proteinFocus ? null : targets.energy, macros, micros: score, openMicros }}>
               <DiaryNutrientPreview
                 score={score}
                 deltaText={deltaText}
@@ -600,7 +600,7 @@ export function DiaryScreen() {
                 showCalories
                 showBanner={false}
               />
-            </>
+            </CanvasSlot>
           );
           case "meals": return (
             <>

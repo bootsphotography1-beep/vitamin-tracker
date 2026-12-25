@@ -33,6 +33,18 @@ export interface TodayCanvas {
   openMicros: () => void;
 }
 
+/** The top card on Today by itself; everything around it stays the shipped screen. */
+export interface TodayCardCanvas {
+  date: string;
+  /** Calories eaten; null when no food said. */
+  eaten: number | null;
+  /** Null when the person tracks without a calorie goal. */
+  goal: number | null;
+  macros: readonly MacroColumnModel[];
+  micros: { covered: number; total: number };
+  openMicros: () => void;
+}
+
 export interface TrendsCanvas {
   /** The last day shown. */
   date: string;
@@ -50,6 +62,7 @@ export interface TrendsCanvas {
 
 export interface CanvasScreens {
   today: ComponentType<TodayCanvas>;
+  todayCard: ComponentType<TodayCardCanvas>;
   trends: ComponentType<TrendsCanvas>;
   train: ComponentType<object>;
 }

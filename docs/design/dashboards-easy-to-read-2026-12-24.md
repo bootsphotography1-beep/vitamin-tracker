@@ -13,13 +13,13 @@ The rule for this round: easy to read comes before new. Large clear numbers, obv
 | **J Next** | Calories left, one sentence, then one button for the next meal. "Same as last time" logs it in one tap | One sentence per card, with its chart | Deciding what to eat next | Foods inside a meal are one tap away |
 | **K Week** | One number over seven day bars; a bar opens its day. Eaten or Left, remembered. The shipped meal cards below | Seven bars per metric, against the seven before | Seeing the week | Meals start further down; they keep their smaller shipped text |
 
-G Plain, from the round before, is still in the switch. A to F open by address only. Train is unchanged in H, J and K.
+Update, same day: the switch now offers Bar and Ring, from the next round ([today-card-debate-2026-12-24.md](today-card-debate-2026-12-24.md)). G, H, J and K open by address only, like A to F. Train is unchanged in H, J and K.
 
 ## See them
 
     npm run dev                      # then open http://localhost:5173/?canvas=j at phone width (under 768 px)
 
-`h`, `j`, `k` or `g` picks a design and `off` shows what ships. The switch at the top left changes between them. The dashboards show
+`h`, `j`, `k` or `g` picks a design and `off` shows what ships. The dashboards show
 the data in that browser, so a fresh browser starts at onboarding with an empty diary. For a built copy:
 
     npx vite build --mode canvas-preview --outDir <folder>

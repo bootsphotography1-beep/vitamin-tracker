@@ -1,0 +1,70 @@
+/* The two top cards for Today from the design argument: Bar (.cvb) and Ring (.cvr), in components/canvas/cards.tsx. Each takes the shipped card's
+ * place and its raised recipe (styles/glass/elevated-hybrid.css). Nothing under 15 px, in rem so the text can grow, every gap on the 4 px grid. */
+.cv-card { --cv-track: #DEDEDE; --e: var(--gl-line-in, 1px); --o: var(--gl-line-out, 0px); box-sizing: border-box; container-type: inline-size; margin: 0 6px; padding: 16px; border-radius: 24px; background: var(--gl-card-hero);
+  /* The macro colors people already know from the shipped card, the same in both themes. */
+  --mike-protein: #5DBB3F; --mike-carbs: #4C7DF0; --mike-fat: #F0604D;
+  font-size: 0.9375rem; line-height: 1.34; letter-spacing: -0.01em;
+  box-shadow: inset 0 0 0 var(--e) var(--gl-line), inset 0 calc(var(--e) + 1px) 0 var(--gl-catch), inset 0 calc(-1px - var(--e)) 0 var(--gl-under), inset 0 0 0 calc(var(--e) + 1px) var(--gl-rim-side),
+    inset 0 0 0 calc(var(--e) + 2px) var(--gl-groove), 0 0 0 var(--o) var(--gl-line), var(--gl-ground-hero); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cv-card { --cv-track: #36332E; } }
+:root[data-theme="dark"] .cv-card { --cv-track: #36332E; }
+/* The meals below keep the gutter and macro dots they have under the shipped card (styles/today-summary.css ties both to that card). */
+:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today:has(.cv-card) .mike-today-meals { margin-inline: 6px; }
+:root:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today:has(.cv-card) :is(.diary-meals, .diary-drag-ghost) .mike-macro-key { width: 6px; height: 6px; }
+:root:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today:has(.cv-card) .mike-macro-key.is-protein { background: #5DBB3F; }
+:root:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today:has(.cv-card) .mike-macro-key:is(.is-carbohydrates, .is-carbs) { background: #4C7DF0; }
+:root:root:root[data-skin="bone-mono"][data-surface="today-v7"] .mike-today:has(.cv-card) .mike-macro-key:is(.is-total-fat, .is-fat, .is-totalFat) { background: #F0604D; }
+.mike-today .tw-cell[data-frameless] .tw-body > .cv-card { margin-top: 6px; }
+.cv-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cv :is(.cvb-say, .cvb-micros, .cvr-micros):where(button) { appearance: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+.cv.cvb { position: relative; padding-top: 18px; }
+.cvb-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; }
+.cv .cvb-say { font-size: 1.1875rem; line-height: 2rem; font-weight: 600; }
+.cvb-say b { margin-right: 2px; font-size: 2.125rem; line-height: 0; font-weight: 700; letter-spacing: -0.03em; }
+/* The whole card takes the tap; Nutrients lies above it. */
+.cvb-say:is(button)::after { content: ""; position: absolute; inset: 0; border-radius: 24px; }
+.cvb-goal { font-weight: 500; color: var(--cv-dim); white-space: nowrap; }
+.cvb-bar { display: flex; gap: 4px; height: 36px; margin-top: 14px; }
+.cvb-food { display: flex; flex-basis: 0; min-width: 0; overflow: hidden; border-radius: 18px 6px 6px 18px; background: var(--cv-track); }
+.cvb-food[data-all] { border-radius: 18px; }
+.cvb-past { min-width: 8px; border-radius: 6px 18px 18px 6px; }
+.cvb-food > i { flex: none; box-sizing: border-box; transition: width 420ms var(--cv-ease); }
+.cvb-food > i:not(:last-child) { border-right: 2px solid var(--gl-card-hero); }
+.cvb-mike { flex: none; width: 36px; height: 48px; margin-top: -12px; fill: var(--cv-ink); }
+.cvb-eyes { fill: none; stroke: var(--gl-card-hero); stroke-width: 2.5; stroke-linecap: round; }
+.cvb-smile { fill: var(--gl-card-hero); }
+.cvb-facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 12px; white-space: nowrap; }
+.cvb-facts span { display: flex; align-items: center; font-weight: 500; color: var(--cv-dim); }
+.cvb-facts span > i { flex: none; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; }
+.cvb-facts b { display: block; font-weight: 650; letter-spacing: -0.02em; }
+.cv .cvb-micros { position: relative; }
+/* 44 pt to touch without making the card taller. */
+.cvb-micros::before { content: ""; position: absolute; inset: -4px -8px -12px; }
+/* Too narrow for four in a row: two and two. */
+@container (max-width: 18.5rem) { .cvb-facts { display: grid; grid-template-columns: 1fr 1fr; } }
+
+.cv.cvr { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; padding: 12px 14px; }
+/* In rem, so the ring grows with the words inside it. */
+.cvr-ring { position: relative; flex: none; width: 7.75rem; }
+.cvr-ring svg { display: block; width: 100%; height: auto; }
+.cvr-ring circle { fill: none; stroke-width: 11; transition: stroke-dasharray 420ms var(--cv-ease), stroke-dashoffset 420ms var(--cv-ease); }
+.cvr-ring[data-mix] circle { stroke-width: 6; }
+.cvr-leaves { fill: var(--cv-ink); }
+.cvr-ring p { position: absolute; inset: 0.875rem 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.cvr-ring b { font-size: 2rem; line-height: 1; font-weight: 700; letter-spacing: -0.04em; }
+.cvr-ring span { font-weight: 600; line-height: 1.2; letter-spacing: -0.03em; }
+/* Narrow phone or large text: the words go under the ring. */
+.cvr-side { flex: 1 1 9rem; min-width: 0; }
+.cv .cvr-quiet { color: var(--cv-dim); }
+.cvr-quiet b { font-weight: 700; color: var(--cv-ink); }
+.cv .cvr-side ul { display: grid; gap: 2px; margin: 4px 0 8px; padding: 0; list-style: none; }
+.cvr-side li { display: flex; flex-wrap: wrap; align-items: center; }
+.cvr-side li > i { flex: none; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; }
+.cvr-side li > .cvr-quiet { margin-left: auto; white-space: nowrap; }
+.cv .cvr-micros { position: relative; display: block; width: 100%; padding-top: 7px; border-top: 1px solid var(--cv-line); line-height: 1.2; }
+.cvr-micros::before { content: ""; position: absolute; inset: 0 -8px -8px; }
+
+.cv-card :is(.cvb-micros, .cvr-micros):active { opacity: 0.55; }
+@media (prefers-reduced-motion: reduce) { .cv-card :is(i, circle) { transition: none; } }
