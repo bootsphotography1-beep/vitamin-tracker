@@ -2,15 +2,22 @@
  *    npx vite-node qa/widgets/render.mts <out folder> [--kinds MikeToday,MikeWeek] [--states usual,past] [--png]
  *  Writes sheet.png (every widget and state side by side), results.json, and with --png one picture per widget at 3x. */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, resolve } from "node:path";
 import { chromium } from "@playwright/test";
 
 export interface Drawing { state: string; kind: string; order: number; name: string; about: string; family: string; choice: string; look: "light" | "dark" | "tinted"; width: number; height: number; svg: string; url: string; links: string[]; problems: string[]; spoken: string[]; words: string[]; smallest: number }
 const args = process.argv.slice(2), option = (n: string) => { const i = args.indexOf(n); return i < 0 ? "" : args[i + 1] ?? ""; };
 const out = resolve(args[0]!), repo = process.cwd(), wsl = (p: string) => p.replaceAll("\\", "/").replace(/^([A-Z]):/i, (_, d) => `/mnt/${d.toLowerCase()}`);
 mkdirSync(out, { recursive: true });
-execFileSync(process.execPath, ["node_modules/vite-node/vite-node.mjs", "qa/widgets/states.mts", `${out}/states.json`], { stdio: ["ignore", "ignore", "inherit"] });
+// The states take ten seconds to work out, so they are kept for the day unless the builders changed.
+const kept = `${tmpdir()}/mike-widget-states-${new Date().toDateString().replaceAll(" ", "-")}.json`, time = (p: string) => statSync(p, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+if (time(kept) < Math.max(...["qa/widgets/states.mts", "src/lib/todayWidgetSnapshot.ts", "src/lib/trainingWidgetSnapshot.ts", "src/lib/eatenRing.ts"].map(time))) {
+  mkdirSync(dirname(kept), { recursive: true });
+  execFileSync(process.execPath, ["node_modules/vite-node/vite-node.mjs", "qa/widgets/states.mts", kept], { stdio: ["ignore", "ignore", "inherit"] });
+}
+copyFileSync(kept, `${out}/states.json`);
 if (option("--states")) writeFileSync(`${out}/states.json`, JSON.stringify(JSON.parse(readFileSync(`${out}/states.json`, "utf8")).filter((s: { id: string }) => option("--states").split(",").includes(s.id))));
 const script = `sed 's/\\r$//' '${wsl(repo)}/qa/widgets/build.sh' > /tmp/mike-widgets-$$.sh; bash /tmp/mike-widgets-$$.sh '${wsl(repo)}' '${wsl(out)}/states.json' '${wsl(out)}/results.json' '${option("--kinds")}'; r=$?; rm -f /tmp/mike-widgets-$$.sh; exit $r`;
 try { process.stdout.write(execFileSync("wsl", ["-d", "Ubuntu", "--", "bash", "-c", script], { maxBuffer: 1 << 28 })); }
