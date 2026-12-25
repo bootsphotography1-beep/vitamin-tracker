@@ -59,7 +59,7 @@ export function PlainToday(p: TodayCanvas) {
 
 const unitOf = (m: Metric) => m.unit ? ` ${m.unit}` : "";
 /** The change as a sentence, or that there was none worth saying. */
-function story(m: Metric, range: string) {
+export function story(m: Metric, range: string) {
   const lead = m.id === "weight" ? "" : m.id === "training" ? `in ${range}` : m.id === "sleep" ? "a night on average" : "a day on average";
   if (m.change == null || m.headline == null) return lead || "latest";
   const flat = Math.abs(m.change) < Math.abs(m.headline) * (m.id === "weight" ? .001 : .02), size = m.id === "sleep" ? `${Math.round(Math.abs(m.change))} min` : `${m.format(Math.abs(m.change))}${unitOf(m)}`;
@@ -85,18 +85,31 @@ function Chart({ metric, days, weekly, picked, onPick }: { metric: Metric; days:
   </div>;
 }
 
+/** The same word for energy as on Today. */
+export const plainMetrics = (metrics: Metric[]) => metrics.map(m => m.unit === "kcal" ? { ...m, unit: "cal" } : m);
+export const metricPage = (id: MetricId) => PAGES[id];
+
+/** Twelve weeks of days is too many bars to read, so each week becomes one: its average, or all of its lifting. */
+function byWeek(metric: Metric, days: readonly string[]): readonly [Metric, readonly string[]] {
+  const values = Array.from({ length: 12 }, (_, w) => { const own = metric.values.slice(w * 7, w * 7 + 7).filter((_, i) => !(metric.partial && w === 11 && i === 6)); return metric.id === "training" ? own.reduce<number>((a, b) => a + (b ?? 0), 0) : mean(own); });
+  return [{ ...metric, values }, days.filter((_, i) => i % 7 === 0)];
+}
+
+/** The chart on its own. The line above it says `idle` until a finger is on a day, then that day's reading. */
+export function MetricChart({ metric, days, range, idle }: { metric: Metric; days: string[]; range: RangeId; idle: string }) {
+  const [picked, setPicked] = useState<number | null>(null), weekly = range === "84" && metric.kind === "bars";
+  const [shown, dates] = useMemo(() => weekly ? byWeek(metric, days) : [metric, days] as const, [metric, days, weekly]);
+  const at = picked != null && picked < shown.values.length ? picked : null, value = at == null ? null : shown.values[at];
+  return <div className="pl-read"><p aria-live="polite" data-hint={at == null || undefined}>{at == null ? idle : <><b>{value == null ? "Nothing" : metric.format(value) + unitOf(metric)}</b> {weekly ? "week of " : ""}{dayName(dates[at]!)}</>}</p>
+    <Chart metric={shown} days={[...dates]} weekly={weekly} picked={at} onPick={setPicked}/></div>;
+}
+
 export function PlainTrends(p: TrendsCanvas) {
   const [range, setRange] = useState<RangeId>("30"), [id, setId] = useState<MetricId>("weight"), [picked, setPicked] = useState<number | null>(null);
   const { days, metrics: raw } = useMetrics(p, range);
-  // The same word as on Today.
-  const metrics = useMemo(() => raw.map(m => m.unit === "kcal" ? { ...m, unit: "cal" } : m), [raw]), metric = metrics.find(m => m.id === id) ?? metrics[0]!, page = PAGES[metric.id];
+  const metrics = useMemo(() => plainMetrics(raw), [raw]), metric = metrics.find(m => m.id === id) ?? metrics[0]!, page = PAGES[metric.id];
   const long = range === "84", span = RANGES.find(([r]) => r === range)![1], weekly = long && metric.kind === "bars";
-  // Twelve weeks of days is too many bars to read, so each week becomes one: its average, or all of its lifting.
-  const [shown, dates] = useMemo(() => {
-    if (!weekly) return [metric, days] as const;
-    const values = Array.from({ length: 12 }, (_, w) => { const own = metric.values.slice(w * 7, w * 7 + 7).filter((_, i) => !(metric.partial && w === 11 && i === 6)); return metric.id === "training" ? own.reduce<number>((a, b) => a + (b ?? 0), 0) : mean(own); });
-    return [{ ...metric, values }, days.filter((_, i) => i % 7 === 0)] as const;
-  }, [metric, days, weekly]);
+  const [shown, dates] = useMemo(() => weekly ? byWeek(metric, days) : [metric, days] as const, [metric, days, weekly]);
   const value = picked == null ? metric.headline : shown.values[picked] ?? null;
   return <div className="cv pl" data-testid="canvas-trends">
     <Chips label="Range" options={RANGES} value={range} onChange={r => { haptic("selection"); setPicked(null); setRange(r); }}/>

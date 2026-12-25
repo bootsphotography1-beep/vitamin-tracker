@@ -8,7 +8,7 @@ import { chromium } from "@playwright/test";
 const [dir = "test-results/canvas", outArg, variantArg = "now,a,b,c", screenArg = "today,today-more,trends,trends-more,train,train-more,today-used,trends-used,train-used", themeArg = "dark,light", prefix = "board_"] = process.argv.slice(2);
 const out = resolve(outArg ?? dir);
 mkdirSync(out, { recursive: true });
-const NAMES: Record<string, [string, string]> = { now: ["Now", "What ships today"], a: ["A", "Ledger"], b: ["B", "Instrument"], c: ["C", "Timeline"], d: ["D", "Headline"], e: ["E", "Mosaic"], f: ["F", "Dot Board"], g: ["G", "Plain"] };
+const NAMES: Record<string, [string, string]> = { now: ["Now", "What ships today"], a: ["A", "Ledger"], b: ["B", "Instrument"], c: ["C", "Timeline"], d: ["D", "Headline"], e: ["E", "Mosaic"], f: ["F", "Dot Board"], g: ["G", "Plain"], h: ["H", "Numbers"], j: ["J", "Next"], k: ["K", "Week"] };
 const SCREENS: Record<string, string> = { today: "Today", "today-more": "Today, scrolled", trends: "Trends", "trends-more": "Trends, scrolled", train: "Train", "train-more": "Train, scrolled",
   "today-used": "Today, in use", "trends-used": "Trends, in use", "train-used": "Train, in use" };
 

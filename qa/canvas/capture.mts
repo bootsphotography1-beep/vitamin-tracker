@@ -55,6 +55,12 @@ const USE: Record<string, (page: Page) => Promise<void>> = {
   "g-today": async page => { await scrollTo(page, 1200); await page.locator('[aria-label="Higher"]').click(); },
   "g-trends": async page => { await page.locator(".pl-list button").nth(1).click(); await drag(page, ".pl-plot", .9, .45); },
   "g-train": async page => { await page.locator(".pl-list button").first().click(); await page.waitForTimeout(500); await page.locator('.pl-list [aria-label^="More sets"]').first().click(); },
+  "h-today": async page => { await scrollTo(page, 1100); await page.locator('[aria-label="Higher"]').click(); },
+  "h-trends": async page => { await page.locator('[aria-controls="nb-calories"]').click(); await page.waitForTimeout(500); await drag(page, "#nb-calories .pl-plot", .9, .45); },
+  "j-today": async page => { await scrollTo(page, 760); await page.locator('[aria-controls="nx-breakfast"]').click(); },
+  "j-trends": page => drag(page, ".pl-plot", .9, .45),
+  "k-today": async page => { await page.locator(".ez-week button").nth(3).click(); await page.waitForTimeout(400); await page.getByRole("radio", { name: "Left" }).click(); },
+  "k-trends": async page => { await page.getByRole("radio", { name: "Protein" }).click(); await page.locator(".ez-week button").nth(2).click(); },
   "c-train": async page => { await page.locator(".tl-rail--steps .tl-lift").nth(1).click(); },
 };
 
@@ -84,7 +90,7 @@ async function run({ variant, theme, screen }: (typeof jobs)[number]) {
     }, !process.env.CANVAS_NO_GOALS);
     await page.reload();
     await page.locator(".cold-start-splash").waitFor({ state: "detached", timeout: 20_000 });
-    await page.locator(variant === "now" ? ".mike-bento-score" : "[data-testid=canvas-today]").waitFor();
+    await page.locator(variant === "now" ? ".mike-bento-score" : "[data-testid=canvas-today]").first().waitFor();
     if (screen !== "today") await openTab(page, screen === "trends" ? "Trends" : "Train");
     await page.waitForTimeout(900);
     await settle(page);

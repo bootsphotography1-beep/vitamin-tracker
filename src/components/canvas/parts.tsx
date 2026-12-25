@@ -67,10 +67,10 @@ export function useLiftDays(weeks: number) {
   return { days, unit, open: (id: string) => { haptic("selection"); push({ name: "session", id }); } };
 }
 
-/** Lifts, consistency and muscle focus: the app's own squares, on the canvas instead of in cards. */
-export function MoreTrends({ weight }: { weight: TrendsCanvas["weight"] }) {
+/** Lifts, consistency and muscle focus: the app's own squares, on the canvas, or in their cards as they ship. */
+export function MoreTrends({ weight, cards }: { weight: TrendsCanvas["weight"]; cards?: boolean }) {
   const training = useTrainingOptional();
-  return training ? <div className="cv-squares tr trends-focus"><TrendGrid columns={3}>
+  return training ? <div className={`${cards ? "ez-rest" : "cv-squares"} tr trends-focus`}><TrendGrid columns={3}>
     <LiftsCard weight={weight as never}/><ConsistencyCard/><MuscleFocusCard sessions={training.data.sessions} today={training.today}/>
   </TrendGrid></div> : null;
 }

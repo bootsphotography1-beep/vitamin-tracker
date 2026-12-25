@@ -6,6 +6,9 @@ import { HeadlineToday, HeadlineTrain, HeadlineTrends } from "../components/canv
 import { MosaicToday, MosaicTrain, MosaicTrends } from "../components/canvas/Mosaic";
 import { BoardToday, BoardTrain, BoardTrends } from "../components/canvas/Board";
 import { PlainToday, PlainTrain, PlainTrends } from "../components/canvas/Plain";
+import { NumbersToday, NumbersTrends } from "../components/canvas/Numbers";
+import { NextToday, NextTrends } from "../components/canvas/Next";
+import { WeekToday, WeekTrends } from "../components/canvas/Week";
 import "../styles/canvas/base.css";
 import "../styles/canvas/ledger.css";
 import "../styles/canvas/dial.css";
@@ -14,18 +17,24 @@ import "../styles/canvas/headline.css";
 import "../styles/canvas/mosaic.css";
 import "../styles/canvas/board.css";
 import "../styles/canvas/plain.css";
+import "../styles/canvas/easy.css";
 import "../styles/canvas/switcher.css";
 
-/** Preview only: seven "less cards, more features" directions (round 1: A, B, C; round 2: D, E, F; round 3, easy to read: G) for Today, Trends and Train, running on the real data, for
- *  Fin to pick from. main.tsx loads this in development and in `vite build --mode canvas-preview`, never in a normal build.
+/** Preview only: directions for Today, Trends and Train on the real data, for Fin to pick from. main.tsx loads this in
+ *  development and in `vite build --mode canvas-preview`, never in a normal build.
  *
- *  `?canvas=a` to `g`, or `off`, picks one; the small switch at the top left changes it live. In development nothing shows
- *  until the address has `?canvas`. Phones only: a wide window keeps the normal screens.
- *  Once one is picked: keep base.css, that direction's css and component file, put its screens straight into the three
- *  slots, and delete this file with the others. */
+ *  The switch at the top left offers the easy-to-read ones: Plain (G), Numbers (H), Next (J) and Week (K); there is no I, it
+ *  reads as an L. H, J and K draw Today and Trends and leave Train as it ships. A to F, the earlier rounds, open from the
+ *  address only: Fin passed on the dial (A to C) and found D to F "doing too much".
+ *
+ *  `?canvas=g`, `h`, `j`, `k`, or `off` picks one. In development nothing shows until the address has `?canvas`. Phones
+ *  only: a wide window keeps the normal screens.
+ *  Once one is picked: keep base.css, that direction's css and component file, put its screens straight into the slots, and
+ *  delete this file with the others. */
 const KEY = "mike:canvas-preview";
-const CHOICES = [["off", "Now"], ["a", "A"], ["b", "B"], ["c", "C"], ["d", "D"], ["e", "E"], ["f", "F"], ["g", "G"]] as const;
-type Canvas = (typeof CHOICES)[number][0];
+const CHOICES = [["off", "Now"], ["g", "Plain"], ["h", "Numbers"], ["j", "Next"], ["k", "Week"]] as const;
+const EARLIER = ["a", "b", "c", "d", "e", "f"] as const;
+type Canvas = (typeof CHOICES)[number][0] | (typeof EARLIER)[number];
 const SCREENS: Record<Canvas, Partial<CanvasScreens>> = {
   off: {},
   a: { today: LedgerToday, trends: LedgerTrends, train: LedgerTrain },
@@ -35,8 +44,11 @@ const SCREENS: Record<Canvas, Partial<CanvasScreens>> = {
   e: { today: MosaicToday, trends: MosaicTrends, train: MosaicTrain },
   f: { today: BoardToday, trends: BoardTrends, train: BoardTrain },
   g: { today: PlainToday, trends: PlainTrends, train: PlainTrain },
+  h: { today: NumbersToday, trends: NumbersTrends },
+  j: { today: NextToday, trends: NextTrends },
+  k: { today: WeekToday, trends: WeekTrends },
 };
-const isCanvas = (value: string | null): value is Canvas => CHOICES.some(([id]) => id === value);
+const isCanvas = (value: string | null): value is Canvas => value !== null && Object.hasOwn(SCREENS, value);
 
 export function startCanvasPreview() {
   const asked = new URLSearchParams(window.location.search).get("canvas");
