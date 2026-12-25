@@ -7469,7 +7469,7 @@
       "refs": [
         "components/DiaryScreen.tsx:562",
         "components/MikeChatPage.tsx:182",
-        "components/canvas/DateCapsule.tsx:178"
+        "components/canvas/DateCapsule.tsx:213"
       ],
       "more": 4
     },
@@ -14921,7 +14921,7 @@
       "refs": [
         "components/DateNav.tsx:106",
         "components/GlucoseCharts.tsx:559",
-        "components/canvas/DateCapsule.tsx:160"
+        "components/canvas/DateCapsule.tsx:197"
       ],
       "more": 2
     },
@@ -14941,7 +14941,7 @@
       "part": "core",
       "refs": [
         "components/DateNav.tsx:22",
-        "components/canvas/DateCapsule.tsx:187",
+        "components/canvas/DateCapsule.tsx:221",
         "components/train/WeeklyStats.tsx:176"
       ]
     },
@@ -17941,7 +17941,7 @@
       "refs": [
         "components/DateNav.tsx:95",
         "components/GlucoseCharts.tsx:552",
-        "components/canvas/DateCapsule.tsx:138"
+        "components/canvas/DateCapsule.tsx:196"
       ],
       "more": 2
     },
@@ -17962,7 +17962,7 @@
       "part": "core",
       "refs": [
         "components/DateNav.tsx:22",
-        "components/canvas/DateCapsule.tsx:184",
+        "components/canvas/DateCapsule.tsx:218",
         "components/train/WeeklyStats.tsx:169"
       ]
     },
@@ -25426,7 +25426,7 @@
     "Trends": {
       "part": "core",
       "refs": [
-        "components/NutrientsScreen.tsx:262",
+        "components/NutrientsScreen.tsx:267",
         "components/navItems.ts:18",
         "components/train/TrendsTraining.tsx:390"
       ],
@@ -26839,7 +26839,7 @@
       "part": "core",
       "refs": [
         "components/DateNav.tsx:55",
-        "components/canvas/DateCapsule.tsx:191",
+        "components/canvas/DateCapsule.tsx:225",
         "lib/todayWidgets.ts:72"
       ]
     },

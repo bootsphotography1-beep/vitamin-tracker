@@ -1,19 +1,28 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { formatDate, weekdayNames } from "../../i18n";
-import { addDays, todayKey } from "../../lib/dates";
+import { addDays, formatShort, relativeDay, relativeLabel, todayKey } from "../../lib/dates";
+import { formatGlucose, summarizeGlucose } from "../../lib/glucose";
 import { haptic } from "../../lib/haptics";
-import { useAppState } from "../../state/AppStateContext";
+import { TileSkinContext, TrendTile } from "../trends/TrendTile";
 import { Icon } from "../ui/Icon";
 import { dayName, mean, useMetrics, whole, type Metric, type RangeId } from "./data";
 import { TrendsCapsule } from "./DateCapsule";
 import { Chips, useScrub } from "./kit";
 import { MoreTrends } from "./parts";
-import { Behind, Macros, paint, Ring, type Had } from "./ring";
+import { Macros, paint, Ring, type Had } from "./ring";
 import { eatenSlices } from "./stack";
 import type { TrendsCanvas } from "./slot";
 
 /** Trends in the Ring language: the same card as Today, but for the average day, with the days it is made of under it. Slide over the days and the
- *  ring shows that one. Below it weight, sleep and lifting in one grid, then the shipped Lifts, Consistency and Muscle focus. */
+ *  ring shows that one. Below it weight, sleep and lifting in one grid, then the shipped Lifts, Consistency and Muscle focus. A tap opens the card
+ *  the shipped squares open: they are those squares, drawn as a row or a button. */
+
+/** A shipped square that looks like part of this page. */
+function As({ card, kind, label, face, above }: { card: ReactNode; kind: "cvg-line" | "cvg-more" | "cvg-text"; label?: string; face?: ReactNode; above?: ReactNode }) {
+  return <TileSkinContext.Provider value={{ className: `${kind} cvg-tap`, label, face, above, ghost: inside => <span className="cv cvg-ghost"><span className={kind}>{inside}</span></span> }}>{card}</TileSkinContext.Provider>;
+}
+/** The food cards are about the day in the date bar, not the average behind them. */
+const When = ({ date, score }: { date: string; score?: number | null }) => <p className="cv cvg-when"><b>{relativeLabel(date)}</b>{relativeDay(date) ? <span> {formatShort(date)}</span> : null}{score == null ? null : <em>Score <b>{score}</b> of 100</em>}</p>;
 
 const SPANS = [["7", "7 days"], ["30", "30 days"], ["84", "12 weeks"]] as const satisfies readonly (readonly [RangeId, string])[];
 type Span = (typeof SPANS)[number][0];
@@ -61,16 +70,16 @@ function Food(p: TrendsCanvas & { span: Span }) {
   return <section className="cv-card cvg-card" aria-label={one ? one.said : "Average day"}>
     <header><h2>{one ? one.title : "Average day"}</h2>{note ? <span>{note}</span> : null}
       {one ? <button type="button" className="cvg-text" onClick={() => { haptic("selection"); setPicked(null); }}>Show average</button>
-        : <button type="button" className="cvg-text" onClick={e => p.open("macros", e.currentTarget)}>Macros<Icon name="chevronRight" size={16}/></button>}</header>
+        : p.cards.macros ? <As card={p.cards.macros} kind="cvg-text" label="Macros" face={<>Macros<Icon name="chevronRight" size={16}/></>} above={<When date={p.date}/>}/> : null}</header>
     <div className="cvg-row"><Ring kcal={show.energy} goal={goals?.energy ?? null} macros={macros} eaten={one && p.span !== "84" ? "eaten" : "a day"} said={one && p.span !== "84" ? "calories eaten" : "calories on an average day"}/>
-      <div className="cvg-side"><Macros of={macros}/><Behind onOpen={from => p.open("micros", from)}/></div></div>
+      <div className="cvg-side"><Macros of={macros}/>{p.cards.micros ? <As card={p.cards.micros} kind="cvg-more" label="Score & vitamins" face={<>Score &amp; vitamins<Icon name="chevronRight" size={16}/></>} above={<When date={p.date} score={p.score.score}/>}/> : null}</div></div>
     <Bars bins={bins} goal={goals?.energy ?? null} picked={picked} onPick={i => setPicked(i)}/>
   </section>;
 }
 
 /** The shape of a metric, small: a line for weight, bars for the rest. */
-function Spark({ m }: { m: Metric }) {
-  const W = 88, H = 32, all = m.values.length > 30 ? Array.from({ length: 12 }, (_, i) => mean(m.values.slice(i * 7, i * 7 + 7))) : m.values, known = all.filter((v): v is number => v != null);
+function Spark({ m }: { m: Pick<Metric, "values" | "kind"> }) {
+  const W = 72, H = 32, all = m.values.length > 30 ? Array.from({ length: 12 }, (_, i) => mean(m.values.slice(i * 7, i * 7 + 7))) : m.values, known = all.filter((v): v is number => v != null);
   if (!known.length) return <span/>;
   const low = m.kind === "line" ? Math.min(...known) : 0, high = Math.max(...known), y = (v: number) => H - 4 - (high === low ? .5 : (v - low) / (high - low)) * (H - 8);
   if (m.kind === "line") { const x = (i: number) => 4 + i / Math.max(1, all.length - 1) * (W - 8), at = all.flatMap((v, i) => v == null ? [] : [`${x(i).toFixed(1)} ${y(v).toFixed(1)}`]), last = at.at(-1)!.split(" ");
@@ -79,18 +88,34 @@ function Spark({ m }: { m: Metric }) {
   return <svg className="cvg-spark" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">{all.map((v, i) => v ? <rect key={i} x={i * step + (step - wide) / 2} width={wide} height={Math.max(2, v / high * H)} y={H - Math.max(2, v / high * H)} rx={Math.min(2, wide / 2)}/> : null)}</svg>;
 }
 
+/** What a row says is also its name out loud, in the same order, so Voice Control finds it by the words on it. */
+function Line({ name, card, note, value, unit, spark }: { name: string; card: ReactNode; note: string; value: string; unit?: string; spark?: Pick<Metric, "values" | "kind"> }) {
+  return <li><As card={card} kind="cvg-line" label={[name, note, `${value} ${unit ?? ""}`.trim()].filter(Boolean).join(" ")} face={<>
+    <span>{name} <small>{note}</small></span>{" "}{spark ? <Spark m={spark}/> : <span/>}<b>{value}{unit ? <> <small>{unit}</small></> : null}</b><Icon name="chevronRight" size={16}/></>}/></li>;
+}
+const GLUCOSE: Partial<Record<TrendsCanvas["glucose"]["status"], string>> = { disconnected: "Connect Apple Health", loading: "", unavailable: "In the iPhone app", denied: "No access" };
+
 function Body(p: TrendsCanvas & { span: Span }) {
-  const { metrics } = useMetrics(p, p.span), { dispatch } = useAppState();
-  const go: Partial<Record<Metric["id"], (from: HTMLButtonElement) => void>> = { weight: from => p.open("weight", from), sleep: from => p.open("sleep", from), training: () => dispatch({ type: "navigate", view: "recommendations" }) };
+  const { metrics } = useMetrics(p, p.span);
   const unit = (m: Metric) => m.id === "weight" ? p.imperial ? "lb" : "kg" : m.unit;
   const moved = (m: Metric) => { const by = m.change ?? 0, before = (m.headline ?? 0) - by, size = m.id === "training" ? before ? `${whole(Math.abs(by) / before * 100)}%` : "" : m.id === "sleep" ? `${Math.round(Math.abs(by))} min` : `${m.format(Math.abs(by))} ${unit(m)}`;
     return m.headline == null || m.change == null || !size ? "No change yet" : /^0(%| )/.test(size) ? "No change" : `${by < 0 ? "Down" : "Up"} ${size}`; };
+  const row = (id: Metric["id"], name: string, card: ReactNode) => {
+    const m = metrics.find(x => x.id === id), none = !m || m.headline == null || id === "training" && !m.headline, off = id === "sleep" && !p.healthOn;
+    const note = off ? "Connect Apple Health" : m ? moved(m) : "", value = none ? "–" : m.format(m.headline!), of = none || id === "sleep" ? "" : unit(m!);
+    return card ? <Line name={name} card={card} note={note} value={off ? "" : value} unit={of} spark={m}/> : null;
+  };
+  const sugar = () => {
+    const { status, readings, daily } = p.glucose, by = new Map(daily.map(d => [d.date, d.avgMgDl])), average = status === "ok" ? summarizeGlucose(readings).averageMgDl : null, today = todayKey();
+    return average == null ? <Line name="Glucose" card={p.cards.glucose} note={GLUCOSE[status] ?? "No readings yet"} value=""/>
+      // An average, never a "current" number: readings arrive late. The card says when the newest was taken.
+      : <Line name="Glucose" card={p.cards.glucose} note="14-day avg" value={formatGlucose(average, p.glucoseUnit)} unit={p.glucoseUnit} spark={{ kind: "line", values: Array.from({ length: 14 }, (_, i) => by.get(addDays(today, i - 13)) ?? null) }}/>;
+  };
   return <section className="cv-card cvg-card" aria-label="Body and training">
     <header><h2>Body and training</h2><button type="button" className="cvg-text" onClick={e => p.logWeight(e.currentTarget)}><Icon name="plus" size={16}/>Log weight</button></header>
-    <ul className="cvg-rows">{metrics.filter(m => go[m.id]).map(m => <li key={m.id}><button type="button" onClick={e => go[m.id]!(e.currentTarget)}>
-        <span>{m.id === "training" ? "Lifted" : m.name}<small>{moved(m)}</small></span><Spark m={m}/>
-        <b>{m.headline == null || m.id === "training" && !m.headline ? "–" : m.id === "sleep" ? m.format(m.headline) : <>{m.format(m.headline)} <small>{unit(m)}</small></>}</b><Icon name="chevronRight" size={16}/></button></li>)}
-      {p.healthOn ? null : <li><button type="button" onClick={p.connectHealth}><span>Sleep<small>Connect Apple Health</small></span><span/><b/><Icon name="chevronRight" size={16}/></button></li>}</ul>
+    <ul className="cvg-rows">{row("weight", "Weight", p.cards.weight)}{row("sleep", "Sleep", p.cards.sleep)}
+      {p.cards.glucose ? sugar() : null}
+      {p.cards.training ? row("training", "Lifted", <TrendTile id="training" testId="trends-lifted" title="Training and your body" label="" scope="tr trends-focus cvg-overlay" expanded={() => p.cards.training}>{null}</TrendTile>) : null}</ul>
   </section>;
 }
 

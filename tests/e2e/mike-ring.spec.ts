@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addGlucose } from "./glucoseSeed";
 import { openMike, openTab, TODAY } from "./trainTrendsSeed";
 
 /* Ring, the design Fin picked: what is behind "Score & vitamins", and Trends in the same style. Preview only (src/lib/canvasPreview.ts).
@@ -94,23 +95,103 @@ test("Trends: 30 days and 12 weeks, arrow keys, and the date bar", async ({ page
   await expect(trends).toContainText("Average day");
 });
 
-test("Trends: every page behind the shipped cards is still one tap away", async ({ page }) => {
+/** What an open card says, without the day and score Ring adds above it. */
+const said = (page: Page, id: string) => page.getByTestId(`${id}-expanded`).evaluate(el => { const copy = el.cloneNode(true) as HTMLElement; copy.querySelectorAll(".tt-grid--ghost, .cvg-when").forEach(x => x.remove()); return copy.textContent; });
+const TILES = [
+  ["charts-card-macros", "See macros over time", "macros-detail-page"], ["charts-card-micros", "See every nutrient", "micros-detail-page"], ["charts-card-weight", "See weight history", "weight-detail-page"],
+  ["charts-card-sleep", "See sleep details", "sleep-analysis-screen"], ["charts-card-glucose", "See glucose details", "glucose-detail-page"],
+] as const;
+
+test("Trends: each tile opens the same full card as the shipped app, and the page behind it", async ({ page, browser, baseURL }) => {
   test.slow();
-  const trends = await openTrends(page);
-  for (const [name, id] of [[/^Macros/, "macros-detail-page"], ["Score & vitamins", "micros-detail-page"], [/^Weight/, "weight-detail-page"]] as const) {
-    await trends.getByRole("button", { name }).click();
-    await expect(page.getByTestId(id)).toBeVisible();
-    await page.getByRole("button", { name: "Back" }).last().click();
-    await expect(page.getByTestId(id)).toHaveCount(0);
+  const shipped = await (await browser.newContext({ baseURL, isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } })).newPage();
+  for (const [p, canvas] of [[shipped, "off"], [page, "ring"]] as const) {
+    await p.addInitScript(canvas => { sessionStorage.setItem("mike:canvas-preview", canvas); sessionStorage.setItem("mike:canvas-preview:bare", "1"); }, canvas);
+    await openMike(p, { reduced: true });
+    await addGlucose(p);
+    await p.reload();
+    await expect(p.locator(".cold-start-splash")).toHaveCount(0, { timeout: 20_000 });
+    await openTab(p, "Trends");
   }
-  await trends.getByRole("button", { name: /^Sleep/ }).click();
-  await expect(page.getByTestId("sleep-analysis-screen")).toBeVisible();
-  await page.getByTestId("sa-back").click();
-  await trends.getByRole("button", { name: "Log weight" }).click();
+  await expect(page.getByTestId("canvas-trends")).toBeVisible();
+  // Every row is called by the words on it, and its words stay clear of its small chart.
+  const rows = await page.locator(".cvg-trends .cvg-line").evaluateAll(all => all.map(row => { const words = document.createRange(); words.selectNodeContents(row.firstElementChild!); const parts = [...row.querySelectorAll("span, b")].map(p => p.innerHTML.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+    return { name: row.getAttribute("aria-label"), words: parts.join(" "), gap: row.querySelector(".cvg-spark")!.getBoundingClientRect().left - words.getBoundingClientRect().right }; }));
+  expect(rows).toHaveLength(4);
+  for (const row of rows) { expect(row.name).toBe(row.words); expect(row.gap, row.words).toBeGreaterThanOrEqual(0); }
+  for (const [id, link, detail] of TILES) {
+    for (const p of [shipped, page]) { await p.getByTestId(id).click(); await expect(p.getByTestId(`${id}-expanded`)).toBeVisible(); }
+    await expect.poll(async () => await said(page, id) === await said(shipped, id), id).toBe(true);
+    if (id === "charts-card-micros") await expect(page.getByTestId(`${id}-expanded`)).toContainText(/Score \d+ of 100/);
+    await page.getByRole("button", { name: link }).click();
+    await expect(page.getByTestId(detail)).toBeVisible();
+    // Back to the open card, then to the row it grew from.
+    await page.getByRole("button", { name: "Back" }).last().click();
+    await expect(page.getByTestId(detail)).toHaveCount(0);
+    for (const p of [shipped, page]) { await p.getByTestId(`${id}-expanded`).getByRole("button", { name: "Close" }).click(); await expect(p.getByTestId(`${id}-expanded`)).toHaveCount(0); }
+    await expect(page.getByTestId(id)).toBeVisible();
+    await expect(page.getByTestId(id)).toBeFocused();
+  }
+  // The eight weeks of training, on the shipped page itself, are behind Lifted.
+  const chart = (p: Page) => p.getByTestId("trends-training-overlay");
+  await page.getByTestId("trends-lifted").click();
+  await expect(chart(page)).toBeVisible();
+  await chart(shipped).scrollIntoViewIfNeeded();
+  for (const tab of ["Sleep", "Protein", "Calories", "Weight"]) {
+    for (const p of [shipped, page]) await chart(p).getByRole("radio", { name: tab }).or(chart(p).getByRole("tab", { name: tab })).or(chart(p).getByRole("button", { name: tab, exact: true })).first().click();
+    await expect.poll(async () => await chart(page).textContent() === await chart(shipped).textContent(), tab).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(chart(page)).toHaveCount(0);
+  await shipped.context().close();
+});
+
+test("Trends: the small squares, Log weight and a tile without Apple Health", async ({ page }) => {
+  test.slow();
+  await openTrends(page, { health: false });
+  await page.getByRole("button", { name: "Log weight" }).click();
   await expect(page.getByTestId("weight-log-screen")).toBeVisible();
   await page.getByTestId("weight-log-back").click();
   await expect(page.getByTestId("weight-log-screen")).toHaveCount(0);
-  for (const tile of ["trends-lifts", "trends-consistency"]) await expect(page.getByTestId(tile)).toBeAttached();
+  for (const id of ["trends-lifts", "trends-consistency", "trends-muscle-focus"]) {
+    await page.getByTestId(id).click();
+    await expect(page.getByTestId(`${id}-expanded`)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId(`${id}-expanded`)).toHaveCount(0);
+  }
+  await page.getByTestId("charts-card-sleep").click();
+  await expect(page.getByTestId("charts-card-sleep-expanded").getByRole("button", { name: "Connect Apple Health" })).toBeVisible();
+});
+
+test("Trends: a card grows out of its row and lands on it again", async ({ page }) => {
+  await openTrends(page, { reduced: false });
+  await page.waitForTimeout(400);
+  const row = page.getByTestId("charts-card-weight"), at = (await row.boundingBox())!;
+  await row.click();
+  await expect(row).toBeHidden();
+  // Closing mid-way, too: the row is back before the card has gone.
+  await page.getByTestId("charts-card-weight-expanded").getByRole("button", { name: "Close" }).click();
+  await expect(row).toBeVisible();
+  await expect(page.getByTestId("charts-card-weight-overlay")).toHaveCount(0);
+  expect(await row.boundingBox()).toEqual(at);
+});
+
+test("Today: the whole card opens what the shipped card opens, and the rest of the page still answers", async ({ page }) => {
+  test.slow();
+  await openRing(page);
+  // On the ring itself, far from the button that answers for the card.
+  const ring = (await page.locator(".cvg-ring").first().boundingBox())!;
+  await page.mouse.click(ring.x + 60, ring.y + 60);
+  await expect(page.getByTestId("micros-detail-page")).toBeVisible();
+  await page.getByRole("button", { name: "Back" }).last().click();
+  await expect(page.getByTestId("micros-detail-page")).toHaveCount(0);
+  await page.locator(".ms-dock .nav-item, nav.bottom-nav .nav-item").first().click();
+  await expect(page.getByTestId("canvas-today")).toBeVisible();
+  await page.getByRole("button", { name: /^Oatmeal, cooked with water, logged/ }).click();
+  await expect(page.getByRole("dialog").last()).toContainText("Oatmeal");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("canvas-today")).toBeVisible();
 });
 
 for (const day of ["empty", "nogoals"] as const) test(`Trends: ${day === "empty" ? "nothing logged and no Apple Health" : "no goals"}, small phone, large text`, async ({ page }) => {

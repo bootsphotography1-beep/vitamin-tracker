@@ -13,6 +13,7 @@ import { BarCard, RingCard } from "../components/canvas/cards";
 import { EatenBar, EatenLanes, EatenRider } from "../components/canvas/eaten";
 import { EatenRing, ScoreTop } from "../components/canvas/ring";
 import { RingTrends } from "../components/canvas/RingTrends";
+import { RingTrain, RingTrainStart } from "../components/canvas/RingTrain";
 import { DateCapsule, NoWeek } from "../components/canvas/DateCapsule";
 import "../styles/canvas/base.css";
 import "../styles/canvas/ledger.css";
@@ -33,7 +34,7 @@ import "../styles/canvas/switcher.css";
  *  development and in `vite build --mode canvas-preview`, never in a normal build.
  *
  *  The switch above the tab bar offers the four that came out of the second design argument (docs/design/today-card-debate-2026-12-24.md):
- *  Ring, which Fin picked and which also has its own Trends and the score on top of the Micros page, then Bar, Rider and Lanes, which change only
+ *  Ring, which Fin picked and which also has its own Trends and Train and the score on top of the Micros page (`ring-start` puts the workout above the week on Train), then Bar, Rider and Lanes, which change only
  *  the top card on Today. All show what you have had today and stand under the date capsule. Everything else is the shipped app. Earlier rounds open from the address only: `top` (the capsule with the shipped card), `bar-left` and
  *  `ring-left` (what is left), A to C (the dial), D to F ("doing too much"), G Plain, H Numbers, J Next and K Week.
  *
@@ -43,7 +44,7 @@ import "../styles/canvas/switcher.css";
  *  delete this file with the others. */
 const KEY = "mike:canvas-preview";
 const CHOICES = [["off", "Now"], ["ring", "Ring"], ["bar", "Bar"], ["rider", "Rider"], ["lanes", "Lanes"]] as const;
-const EARLIER = ["top", "bar-left", "ring-left", "a", "b", "c", "d", "e", "f", "g", "h", "j", "k"] as const;
+const EARLIER = ["ring-start", "top", "bar-left", "ring-left", "a", "b", "c", "d", "e", "f", "g", "h", "j", "k"] as const;
 type Canvas = (typeof CHOICES)[number][0] | (typeof EARLIER)[number];
 /** The date capsule in the top bar, without the title and week strip it replaces. */
 const TOP: Partial<CanvasScreens> = { todayTop: DateCapsule, todayWeek: NoWeek };
@@ -51,7 +52,8 @@ const SCREENS: Record<Canvas, Partial<CanvasScreens>> = {
   off: {},
   top: TOP,
   bar: { todayCard: EatenBar, ...TOP },
-  ring: { todayCard: EatenRing, trends: RingTrends, microsTop: ScoreTop, ...TOP },
+  ring: { todayCard: EatenRing, trends: RingTrends, microsTop: ScoreTop, train: RingTrain, ...TOP },
+  "ring-start": { todayCard: EatenRing, trends: RingTrends, microsTop: ScoreTop, train: RingTrainStart, ...TOP },
   rider: { todayCard: EatenRider, ...TOP },
   lanes: { todayCard: EatenLanes, ...TOP },
   "bar-left": { todayCard: BarCard },

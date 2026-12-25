@@ -25,10 +25,10 @@ vitamins, minerals and electrolytes with a segment for each nutrient. The page's
   week's average day. Today is still going, so it stays out of the average.
 - **Body and training**: weight, sleep and lifting in one grid: what changed, a small chart, the number. Macro colors stay food only.
 - Lifts, Consistency and Muscle focus are the shipped tiles.
-- Macros, Micros, Weight, Sleep and Log weight are one tap away as before.
+- Macros, Score & vitamins, Weight, Sleep and Glucose open the same card as the shipped squares, and from there the same page (since 2026-12-25, see
+  [ring-train-2026-12-25.md](ring-train-2026-12-25.md)).
 
-Not carried over from the shipped Trends: the large "Training and your body" chart, which laid weight, sleep, protein or calories over training volume. The glucose card, for people who turned it on, is
-not in the preview either.
+The large "Training and your body" chart is no longer open on the page. Since 2026-12-25 it opens from the Lifted row. Whether that is enough is Fin's call. The glucose row shows for people who turned glucose on.
 
 ## Checks
 
@@ -50,8 +50,8 @@ Open http://localhost:5394 at phone width. It opens on Ring; the switch above th
 
 ## Before it could ship
 
-1. Fin approves this Trends, and says whether the large "Training and your body" chart may go.
+1. Fin approves this Trends, and says whether the large "Training and your body" chart may live behind Lifted.
 2. The date bar ships from its own branch (MTG-173), with its Trends version added there.
-3. Bring back the glucose card for people who use it, and decide what the protein focus setting shows.
+3. Decide what the protein focus setting shows.
 4. Translate it and check the longest languages.
 5. Move it out of the preview behind the normal review, then try it on an iPhone, with VoiceOver and with large text.

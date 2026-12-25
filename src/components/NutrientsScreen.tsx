@@ -256,6 +256,11 @@ export function NutrientsScreen() {
     ) : null,
   ];
 
+  const overlay = training ? (
+    <TrainingOverlayCard weight={weightSeries} history={history} healthOn={healthOn && !preview} end={date}
+      targets={{ protein: targets?.protein, energy: diaryTargets.energy }} imperial={units === "imperial"} />
+  ) : null;
+
   return (
     <div className="mike-stats-stack charts-unified-page mike-trends-v91">
       <h1 className="mike-page-title mike-nutrients-title mike-charts-title" data-testid="charts-title" tabIndex={-1}>
@@ -266,6 +271,7 @@ export function NutrientsScreen() {
         data={{
           preview, date, history, targetKcal: diaryTargets.energy, targetProtein: targets?.protein ?? null, goals: profile.goal === "track-only" ? null : diaryTargets, weight: weightSeries, imperial: units === "imperial",
           score: microScore, healthOn: healthOn && !preview, connectHealth, open: openDetail, logWeight: openWeightLog,
+          cards: { macros: rings[0], micros: rings[1], weight: body[0], sleep: body[1], glucose: body[2], training: overlay }, glucose, glucoseUnit,
         }}
       >
       <DateNav />
@@ -277,8 +283,7 @@ export function NutrientsScreen() {
       </div>
       {training ? (
         <div className="tr trends-focus">
-          <TrainingOverlayCard weight={weightSeries} history={history} healthOn={healthOn && !preview} end={date}
-            targets={{ protein: targets?.protein, energy: diaryTargets.energy }} imperial={units === "imperial"} />
+          {overlay}
           <TrendGrid columns={3}>
             <LiftsCard weight={weightSeries} />
             <ConsistencyCard />

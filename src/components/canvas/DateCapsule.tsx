@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { formatDate, useT, weekdayNames } from "../../i18n";
 import { addDays, formatLong, formatShort, relativeDay, relativeLabel, todayKey } from "../../lib/dates";
@@ -9,7 +9,7 @@ import { Icon } from "../ui/Icon";
 import type { TodayTopCanvas } from "./slot";
 
 /** The new top bar for Today and Trends, from the glass, spacing and date work (commit d0718374 on feat/mike-glassmorphism-depth-2026-12-24, held). The capsule is
- *  that component as it was built. Two things around it differ, so the shipped files stay as they are: the week's arithmetic is copied here instead of
+ *  that component as it was built, with its frame apart so Train can fill it with weeks (RingTrain.tsx). Two things around it differ, so the shipped files stay as they are: the week's arithmetic is copied here instead of
  *  being shared with the date strip, and it makes its own room in the top bar instead of asking AppShell for it. If the capsule ships, take that commit. */
 
 /** The room in the phone's top bar, left of the profile button. It stays while other tabs show, so the bar keeps its height. */
@@ -62,15 +62,21 @@ const asDate = (key: string) => {
   return new Date(y, m - 1, d);
 };
 
-/** Today's top bar: one capsule with the day and an arrow either side, and Edit beside it. The arrows step a day. The day
- *  itself unfolds the week underneath, which has arrows of its own that step a week. */
-function Capsule({ editing, onEdit }: { editing?: boolean; onEdit?: () => void }) {
-  const t = useT();
-  const { state, dispatch } = useAppState();
+interface Step { label: string; go: () => void; disabled?: boolean }
+/** One capsule with a title and an arrow either side, and room beside it. The title unfolds a panel underneath. */
+export function Frame({ title, detail, name, testId, prev, next, more, folded, beside, panel }: {
+  title: string; detail: string;
+  /** Read aloud for the title, and what makes a new one fade in. */
+  name: string; testId: string; prev: Step; next: Step;
+  /** A small arrow says there is more under the title. */
+  more?: boolean;
+  /** Closes the panel. */
+  folded?: boolean;
+  beside?: ReactNode;
+  /** `done` closes it once the choice has been seen. */
+  panel: (done: () => void) => ReactNode;
+}) {
   const slot = useTopBar();
-  const date = state.selectedDate;
-  const today = todayKey();
-  const { days, selectedIndex, weekHasToday, stepWeek } = useWeek();
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -81,15 +87,16 @@ function Capsule({ editing, onEdit }: { editing?: boolean; onEdit?: () => void }
     window.clearTimeout(closing.current);
     setOpen(false);
   };
-  const go = (key: string) => {
-    haptic("selection");
-    dispatch({ type: "setDate", date: key > today ? today : key });
+  const done = () => {
+    // Long enough to see the choice arrive.
+    window.clearTimeout(closing.current);
+    closing.current = window.setTimeout(close, 320);
   };
 
   useEffect(() => () => window.clearTimeout(closing.current), []);
   useEffect(() => {
-    if (editing) setOpen(false);
-  }, [editing]);
+    if (folded) setOpen(false);
+  }, [folded]);
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {
@@ -108,7 +115,7 @@ function Capsule({ editing, onEdit }: { editing?: boolean; onEdit?: () => void }
     };
   }, [open]);
 
-  // Leaving Today takes the capsule out at once; a copy fades in its place, so the bar never blinks.
+  // Leaving the tab takes the capsule out at once; a copy fades in its place, so the bar never blinks.
   useLayoutEffect(() => {
     const node = root.current;
     if (!node || !slot) return;
@@ -128,22 +135,21 @@ function Capsule({ editing, onEdit }: { editing?: boolean; onEdit?: () => void }
     };
   }, [slot]);
 
-  const title = relativeLabel(date);
-  // "Friday" already says the weekday, so the line under it is the date alone.
-  const detail = relativeDay(date) ? formatShort(date) : formatDate(asDate(date), { month: "long", day: "numeric" });
-
+  const arrow = (step: Step, icon: "chevronLeft" | "chevronRight") => (
+    <button type="button" className="dc-arrow" aria-label={step.label} disabled={step.disabled} onClick={step.go}>
+      <Icon name={icon} size={20} />
+    </button>
+  );
   const bar = (
     <div className="dc" ref={root} data-open={open ? "true" : undefined}>
       <div className="dc-bar">
-        <button type="button" className="dc-arrow" aria-label={t("Previous day")} onClick={() => go(addDays(date, -1))}>
-          <Icon name="chevronLeft" size={20} />
-        </button>
+        {arrow(prev, "chevronLeft")}
         <button
           type="button"
           ref={toggle}
           className="dc-date"
-          data-testid="today-date"
-          aria-label={`${title}, ${formatLong(date)}`}
+          data-testid={testId}
+          aria-label={name}
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => {
@@ -152,17 +158,46 @@ function Capsule({ editing, onEdit }: { editing?: boolean; onEdit?: () => void }
             setOpen(!open);
           }}
         >
-          <span className="dc-label" key={date}>
-            <span className="dc-title">{title}</span>
+          <span className="dc-label" key={name}>
+            <span className="dc-title">{title}{more ? <Icon name="chevronDown" size={16} /> : null}</span>
             <span className="dc-detail">{detail}</span>
           </span>
         </button>
-        <button type="button" className="dc-arrow" aria-label={t("Next day")} disabled={date >= today} onClick={() => go(addDays(date, 1))}>
-          <Icon name="chevronRight" size={20} />
-        </button>
+        {arrow(next, "chevronRight")}
       </div>
-      {/* While editing, the bottom bar's Done is the only way out, so Edit steps aside but keeps its place and its focus. */}
-      {onEdit ? <button
+      {beside}
+
+      <div id={panelId} className="dc-panel" {...(open ? {} : { inert: "" })}>{panel(done)}</div>
+    </div>
+  );
+  return slot ? createPortal(bar, slot) : null;
+}
+
+/** Today's top bar: the day, with arrows that step a day, and Edit beside it. The week underneath has arrows of its own that step a week. */
+function Capsule({ editing, onEdit }: { editing?: boolean; onEdit?: () => void }) {
+  const t = useT();
+  const { state, dispatch } = useAppState();
+  const date = state.selectedDate;
+  const today = todayKey();
+  const { days, selectedIndex, weekHasToday, stepWeek } = useWeek();
+  const go = (key: string) => {
+    haptic("selection");
+    dispatch({ type: "setDate", date: key > today ? today : key });
+  };
+  const title = relativeLabel(date);
+
+  return (
+    <Frame
+      title={title}
+      // "Friday" already says the weekday, so the line under it is the date alone.
+      detail={relativeDay(date) ? formatShort(date) : formatDate(asDate(date), { month: "long", day: "numeric" })}
+      name={`${title}, ${formatLong(date)}`}
+      testId="today-date"
+      prev={{ label: t("Previous day"), go: () => go(addDays(date, -1)) }}
+      next={{ label: t("Next day"), go: () => go(addDays(date, 1)), disabled: date >= today }}
+      folded={editing}
+      beside={/* While editing, the bottom bar's Done is the only way out, so Edit steps aside but keeps its place and its focus. */
+        onEdit ? <button
         type="button"
         className="tw-head-edit dc-edit"
         data-testid="today-edit-toggle"
@@ -177,8 +212,7 @@ function Capsule({ editing, onEdit }: { editing?: boolean; onEdit?: () => void }
         </svg>
         <span className="sr-only">{t("Edit")}</span>
       </button> : null}
-
-      <div id={panelId} className="dc-panel" {...(open ? {} : { inert: "" })}>
+      panel={(done) => <>
         <div className="dc-month">
           <span>{formatDate(asDate(date), { month: "long", year: "numeric" })}</span>
           <button type="button" className="dc-arrow" aria-label={t("Previous week")} onClick={() => stepWeek(-1)}>
@@ -202,9 +236,7 @@ function Capsule({ editing, onEdit }: { editing?: boolean; onEdit?: () => void }
               aria-label={day.name}
               onClick={() => {
                 go(day.key);
-                // Long enough to see the pill arrive.
-                window.clearTimeout(closing.current);
-                closing.current = window.setTimeout(close, 320);
+                done();
               }}
             >
               <small aria-hidden="true">{day.weekday}</small>
@@ -212,10 +244,9 @@ function Capsule({ editing, onEdit }: { editing?: boolean; onEdit?: () => void }
             </button>
           ))}
         </div>
-      </div>
-    </div>
+      </>}
+    />
   );
-  return slot ? createPortal(bar, slot) : null;
 }
 
 /** While a finger pulls a neighbouring tab into view, only the page itself is drawn. */

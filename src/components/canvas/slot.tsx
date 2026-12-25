@@ -3,8 +3,10 @@ import type { Food } from "../../data/foodTypes";
 import type { NutrientId } from "../../data/nutrients";
 import type { MergedWeightPoint } from "../../lib/bodyMetrics";
 import type { computeTotals } from "../../lib/nutrition";
+import type { GlucoseUnit } from "../../lib/glucose";
 import type { DiaryEntry } from "../../lib/storage";
 import type { CaloriesLeftModel, MacroColumnModel, MicronutrientScore } from "../diaryNutrientPreviewModel";
+import type { GlucoseOverview } from "../GlucoseCharts";
 
 /** Where the canvas preview (lib/canvasPreview.ts) draws its Today, Trends, Micros and Train. Each real screen hands over what it
  *  already worked out and passes its normal layout as children. Nothing registers a screen in a normal build, where
@@ -70,6 +72,10 @@ export interface TrendsCanvas {
   connectHealth: () => void;
   open: (page: "macros" | "micros" | "weight" | "sleep", from: HTMLButtonElement) => void;
   logWeight: (from: HTMLButtonElement) => void;
+  /** The shipped squares, each with the card it grows into, and the eight weeks of training against the body. Null when the person removed that part of the app. */
+  cards: Readonly<Record<"macros" | "micros" | "weight" | "sleep" | "glucose" | "training", ReactNode>>;
+  glucose: GlucoseOverview;
+  glucoseUnit: GlucoseUnit;
 }
 
 /** The top of the page behind "Score & vitamins". */

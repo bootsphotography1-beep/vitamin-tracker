@@ -36,6 +36,19 @@ export function useTrendTileClose(): (() => void) | null {
   return useContext(CloseContext);
 }
 
+/** Draws the square another way, for a layout that is not made of squares. What opens stays the same card. */
+export interface TileSkin {
+  className: string;
+  label?: string;
+  /** In place of the square's own drawing. */
+  face?: ReactNode;
+  /** The face again, dressed for outside the page, while the card opens and closes. */
+  ghost: (face: ReactNode) => ReactNode;
+  /** Above what the card says. */
+  above?: ReactNode;
+}
+export const TileSkinContext = createContext<TileSkin | null>(null);
+
 export interface TrendTileProps {
   /** Analytics screen while it is open: `charts_<id>`. */
   id: string;
@@ -63,19 +76,21 @@ export function TrendTile({ id, testId, title, label, scope, children, expanded,
   const present = phase !== "closed";
   /** Tapped again on the way back: the square then leaves only as the card becomes solid over it. */
   const again = useRef(false);
+  const skin = useContext(TileSkinContext);
+  const face = skin?.face ?? <TileFace title={title}>{children}</TileFace>;
   return <>
-    <button ref={tile} type="button" className="tt-tile" data-testid={testId} data-away={present && phase !== "closing" ? (again.current ? "late" : "now") : undefined}
-      aria-haspopup="dialog" aria-expanded={present && phase !== "closing"} aria-label={label}
+    <button ref={tile} type="button" className={skin?.className ?? "tt-tile"} data-testid={testId} data-away={present && phase !== "closing" ? (again.current ? "late" : "now") : undefined}
+      aria-haspopup="dialog" aria-expanded={present && phase !== "closing"} aria-label={skin?.label ?? label}
       onClick={() => {
         haptic("light");
         if (!present) onOpen?.();
         again.current = present;
         setPhase(present ? "open" : "start");
       }}>
-      <TileFace title={title}>{children}</TileFace>
+      {face}
     </button>
     {present && <Expanded id={id} testId={testId} title={title} scope={scope} tile={tile} phase={phase} setPhase={setPhase}
-      face={<TileFace title={title}>{children}</TileFace>}>{expanded}</Expanded>}
+      face={skin ? skin.ghost(face) : face}>{() => <>{skin?.above}{expanded()}</>}</Expanded>}
   </>;
 }
 

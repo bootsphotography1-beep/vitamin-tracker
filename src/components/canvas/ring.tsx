@@ -42,14 +42,14 @@ export function Ring({ kcal, goal: asked, macros, eaten = "eaten", said }: { kca
 export const Macros = ({ of }: { of: readonly Had[] }) => <ul className="cvg-grid">{of.map(m => <li key={m.id}>
   <span><i style={{ background: paint(m.id) }}/>{m.name}</span> <b>{m.grams == null ? "–" : whole(m.grams)}</b> <small>{m.goal ? `of ${whole(m.goal)} g` : "g"}</small></li>)}</ul>;
 
-/** The way to the score out of 100 and every vitamin, mineral and electrolyte. It looks like a button because it is the only way there. */
+/** The way to the score out of 100 and every vitamin, mineral and electrolyte. It looks like a button, and on Today it answers for the whole card, as the shipped card does. */
 export const Behind = ({ onOpen, children = "Score & vitamins" }: { onOpen: (from: HTMLButtonElement) => void; children?: ReactNode }) =>
   <button type="button" className="cvg-more" onClick={e => onOpen(e.currentTarget)}>{children}<Icon name="chevronRight" size={16}/></button>;
 
 export function EatenRing(p: TodayCardCanvas) {
   const logged = (p.eaten ?? 0) > 0, macros: Had[] = p.macros.map(m => ({ id: m.id, name: m.label, grams: m.grams ?? (logged ? null : 0), goal: m.targetGrams && m.targetGrams > 0 ? m.targetGrams : null }));
   const later = isFuture(p.date);
-  return <section className="cv cv-card cvg" data-testid="canvas-today" aria-label="Today so far">
+  return <section className="cv cv-card cvg cvg-today" data-testid="canvas-today" aria-label="Today so far">
     <Ring kcal={p.eaten} goal={p.goal} macros={macros} eaten={later ? "planned" : "eaten"} said={later ? "calories" : "calories eaten"}/>
     <div className="cvg-side"><Macros of={macros}/><Behind onOpen={p.openMicros}/></div>
   </section>;
