@@ -12,6 +12,7 @@ import type { FetchLike } from "./auth";
 import {
   COACH_SYSTEM_PROMPT,
   MAX_COACH_LIFTS,
+  coachLabel, sensitiveCoachText, macroLimits, mealSlots, microKeys, weeklyContext, type Macros,
   type CoachSnapshot,
   type CoachDay,
   COACH_TOOLS,
@@ -50,21 +51,45 @@ function validDate(value: unknown): value is string {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
 }
 
-/** Strict request validation: a short message, a date, and a numeric snapshot. Nothing else survives. */
+function readMacros(row: Record<string, unknown>): Macros {
+  const values: Macros = {};
+  for (const key of Object.keys(macroLimits) as (keyof Macros)[]) {
+    const value = num(row[key], macroLimits[key]);
+    if (value != null) values[key] = value;
+  }
+  return values;
+}
+
+/** Rebuild each nested object. Never forward arbitrary profile or diary fields. */
 export function normalizeCoachRequest(body: Record<string, unknown>): CoachRequest | null {
-  const message = typeof body.message === "string" ? body.message.replace(/\s+/g, " ").trim().slice(0, MAX_MESSAGE_CHARS) : "";
+  const message = typeof body.message === "string" ? body.message.replace(/\s+/g, " ").trim() : "";
   const date = body.date;
-  if (!message || !validDate(date)) return null;
+  if (!message || message.length > MAX_MESSAGE_CHARS || !validDate(date)) return null;
   const start = new Date(Date.parse(date) - 13 * 86_400_000).toISOString().slice(0, 10);
   const recent = (day: unknown): day is string => validDate(day) && day >= start && day <= date;
   const raw = (body.snapshot ?? {}) as Record<string, unknown>;
   const snapshot: CoachSnapshot = {};
+  if (raw.targets && typeof raw.targets === "object") {
+    snapshot.targets = readMacros(raw.targets as Record<string, unknown>);
+  }
+  if (Array.isArray(raw.meals_today)) {
+    snapshot.meals_today = raw.meals_today.slice(0, 6).flatMap(row => {
+      if (!mealSlots.includes(row?.slot) || !Array.isArray(row.foods)) return [];
+      const foods = row.foods.slice(0, 5).map(coachLabel).filter(Boolean);
+      return [{ slot: row.slot, foods, ...readMacros(row) }];
+    });
+  }
+  const micros = raw.today_pct_dv as Record<string, unknown> | undefined;
+  for (const key of microKeys) {
+    const pct = num(micros?.[key], 10000);
+    if (pct != null) (snapshot.today_pct_dv ??= {})[key] = pct;
+  }
   if (Array.isArray(raw.days)) {
     const days = new Map<string, CoachDay>();
     for (const row of raw.days.slice(0, 14)) {
       if (!recent(row?.date)) continue;
       const day: CoachDay = { date: row.date };
-      const limits = { kcal: 30000, protein_g: 1500, weight_kg: 450, working_sets: 500, hard_sets: 500, volume_kg: 1_000_000 };
+      const limits = { ...macroLimits, sessions: 50, weight_kg: 450, working_sets: 500, hard_sets: 500, volume_kg: 1_000_000 };
       for (const key of Object.keys(limits) as Array<keyof typeof limits>) {
         const value = num(row[key], limits[key], key === "weight_kg" ? 15 : 0);
         if (value != null) day[key] = value;
@@ -73,6 +98,7 @@ export function normalizeCoachRequest(body: Record<string, unknown>): CoachReque
     }
     if (days.size) snapshot.days = [...days.values()];
   }
+  Object.assign(snapshot, weeklyContext(date, snapshot.days ?? [], snapshot.targets));
   const change = num(raw.weight_change_kg, 435, -435);
   if (change != null) snapshot.weight_change_kg = change;
   const rest = num(raw.recovery_days_since_lift, 13);
@@ -80,14 +106,15 @@ export function normalizeCoachRequest(body: Record<string, unknown>): CoachReque
   if (Array.isArray(raw.workouts)) {
     snapshot.workouts = raw.workouts.slice(0, MAX_COACH_LIFTS).flatMap((entry) => {
       const w = (entry ?? {}) as Record<string, unknown>;
-      const name = typeof w.name === "string" ? w.name.replace(/[^\p{L}\p{N} ,'()-]/gu, "").slice(0, 40) : "";
+      const name = coachLabel(w.name);
+      const pr = w.pr === "load" || w.pr === "set" || w.pr === "session" ? w.pr : undefined;
       const sets = num(w.sets, 200, 1);
       if (!name || !recent(w.date) || sets == null) return [];
       const reps = num(w.reps, 1000, 1);
       const rir = num(w.avg_rir, 10);
       const best = num(w.e1rm_kg, 1000, 0.1);
       return [{ date: w.date, name, sets, top_weight_kg: num(w.top_weight_kg, 600) ?? 0,
-        ...(reps != null ? { reps } : {}), ...(rir != null ? { avg_rir: rir } : {}), ...(best != null ? { e1rm_kg: best } : {}) }];
+        ...(pr ? { pr } : {}), ...(reps != null ? { reps } : {}), ...(rir != null ? { avg_rir: rir } : {}), ...(best != null ? { e1rm_kg: best } : {}) }];
     });
   }
   const profile = (raw.profile ?? {}) as Record<string, unknown>;
@@ -138,7 +165,7 @@ export function supabaseMemory(fetcher: FetchLike, supabaseUrl: string, anonKey:
         if (!response.ok) return { summary: "", turns: [], profile: {} };
         const row = ((await response.json()) as CoachMemory[])[0];
         return {
-          summary: typeof row?.summary === "string" ? row.summary.slice(0, 1200) : "",
+          summary: typeof row?.summary === "string" && !sensitiveCoachText(row.summary) ? row.summary.slice(0, 1200) : "",
           turns: Array.isArray(row?.turns) ? row.turns.slice(-MAX_MEMORY_TURNS) : [],
           profile: row?.profile && typeof row.profile === "object" ? row.profile : {},
         };
@@ -229,7 +256,16 @@ export async function runCoach(request: CoachRequest, deps: CoachDeps, emit: (ev
     emit({ type: "done", model: "guardrail" });
     return { usage, blocked: true, model: deps.route.model, provider: deps.provider };
   }
-  const memory = await deps.memory.load();
+  // Old rows predate today's schema. Project before both chat and summarization.
+  const stored = await deps.memory.load();
+  const units = stored.profile.units;
+  const memory: CoachMemory = {
+    profile: units === "kg" || units === "lb" ? { units } : {},
+    summary: sensitiveCoachText(stored.summary) ? "" : stored.summary,
+    turns: stored.turns.flatMap(turn =>
+      (turn?.role === "user" || turn?.role === "model") && typeof turn.text === "string" && !sensitiveCoachText(turn.text)
+        ? [{ role: turn.role, text: turn.text.slice(0, 600) }] : []),
+  };
   const turns: ChatTurn[] = [
     ...contextTurns(memory, request),
     ...memory.turns.map((turn) => ({ role: turn.role, parts: [{ text: turn.text }] }) as ChatTurn),
@@ -286,7 +322,7 @@ export async function runCoach(request: CoachRequest, deps: CoachDeps, emit: (ev
       active = deps.fallback;
       await consume();
     }
-    if (!calls.length) break;
+    if (!calls.length || sensitiveCoachText(roundText) || sensitiveCoachText(JSON.stringify(calls.map(({ name, args }) => ({ name, args }))))) break;
     turns.push({ role: "model", parts: [...(roundText ? [{ text: roundText }] : []), ...calls.map(({ thoughtSignature, ...functionCall }) =>
       ({ functionCall, ...(thoughtSignature ? { thoughtSignature } : {}) }))] });
     const responses: ChatTurn["parts"] = [];
@@ -311,7 +347,7 @@ export async function runCoach(request: CoachRequest, deps: CoachDeps, emit: (ev
     emit({ type: "delta", text: reply });
   }
   emit({ type: "done", model: active.route.model });
-  deps.defer(rollMemory(memory, [{ role: "user", text: request.message }, { role: "model", text: reply }], deps.summarize)
+  if (!sensitiveCoachText(reply)) deps.defer(rollMemory(memory, [{ role: "user", text: request.message }, { role: "model", text: reply }], deps.summarize)
     .then((next) => deps.memory.save({ ...next, profile: { ...next.profile, ...(request.snapshot.profile ?? {}) } })));
   return { usage, blocked: false, model: active.route.model, provider: active.provider };
 }

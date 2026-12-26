@@ -163,6 +163,11 @@ describe("type-log and coach contracts", () => {
     expect(guardUserMessage("How much protein should I eat during a cut?").kind).toBe("ok");
     expect(guardUserMessage("What is my daily protein target?").kind).toBe("ok");
     expect(guardUserMessage("Log my post-workout meal").kind).toBe("food");
+    expect(guardUserMessage("How can I get more protein in breakfast?").kind).toBe("ok");
+    expect(guardUserMessage("How were my meals today?").kind).toBe("ok");
+    expect(guardUserMessage("How many calories in my lunch?").kind).toBe("ok");
+    expect(guardUserMessage("I take orforglipron").kind).toBe("clinical");
+    expect(guardUserMessage("Apple Health says my heart rate is high").kind).toBe("clinical");
     expect(guardUserMessage("Two scrambled eggs").kind).toBe("food");
     expect(guardUserMessage("Can I squat after lunch?").kind).toBe("ok");
     expect(guardModelReply("Sounds like you have insulin resistance.")).not.toContain("insulin resistance");
