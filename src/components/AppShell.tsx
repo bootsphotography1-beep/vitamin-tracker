@@ -505,7 +505,7 @@ export function BottomNav({ onNavigate, onAdd, pager }: {
     (id: NavItemId, animate: boolean) => {
       const item = NAV_ITEMS.find((i) => i.id === id);
       if (!item) return;
-      // Tab switches carry no haptic (motion spec: "Never: tab switches").
+      // The global press handler ticks on a tap. Scrubbing across tabs stays quiet.
       // The scroll position of the view we leave is kept, exactly as it is
       // for a tap.
       rememberTabScroll(state.view);
@@ -782,6 +782,7 @@ export function BottomNav({ onNavigate, onAdd, pager }: {
     <nav
       ref={navRef}
       className="bottom-nav ms-dock"
+      data-haptic="release"
       aria-label={t("Main")}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

@@ -31,6 +31,7 @@ interface HapticsPlugin {
 }
 
 interface CapacitorGlobal {
+  getPlatform?: () => string;
   Plugins?: Record<string, unknown>;
 }
 
@@ -38,11 +39,16 @@ function hapticsPlugin(): HapticsPlugin | null {
   if (typeof window === 'undefined') return null;
   try {
     const cap = (window as unknown as { Capacitor?: CapacitorGlobal }).Capacitor;
+    if (cap?.getPlatform?.() === 'web') return null;
     const candidate = cap?.Plugins?.Haptics;
     return candidate && typeof candidate === 'object' ? (candidate as HapticsPlugin) : null;
   } catch {
     return null;
   }
+}
+
+export function hasNativeHaptics(): boolean {
+  return hapticsPlugin() !== null;
 }
 
 function prefersReducedMotion(): boolean {
@@ -91,6 +97,7 @@ function webVibrate(): void {
  * use `navigator.vibrate` when the native plugin is absent.
  */
 export function haptic(kind: HapticKind, options: HapticOptions = {}): void {
+  if (Date.now() < pressFeedbackUntil) return;
   if (!options.allowWithReducedMotion && prefersReducedMotion()) return;
   const plugin = hapticsPlugin();
   if (!plugin) {
@@ -138,30 +145,33 @@ function playNative(plugin: HapticsPlugin, kind: HapticKind): void {
 
 /**
  * Record that a haptic is going out for the tap in progress, now, without
- * firing one. Call it synchronously when a haptic is scheduled for later (a
- * sound cue's transient), so the global tap buzz stays silent even though the
- * scheduled haptic lands after the global check.
+ * firing one. Call it synchronously before scheduling a sound cue's transient.
+ * False means the press already buzzed, so skip the scheduled feedback.
  */
-export function markHapticFired(): void {
+export function markHapticFired(): boolean {
+  if (Date.now() < pressFeedbackUntil) return false;
   lastFiredAt = Date.now();
+  return true;
 }
 
 /** The global buzz for a tap (light, or selection for a choice). Unlike `haptic()`
  *  it leaves `lastFiredAt` alone, so it never makes the next tap look already buzzed. */
-function tapBuzz(kind: HapticKind = 'light'): void {
-  if (prefersReducedMotion()) return;
+function tapBuzz(kind: HapticKind = 'light'): boolean {
+  if (prefersReducedMotion()) return false;
   const plugin = hapticsPlugin();
-  if (plugin) playNative(plugin, kind);
+  if (!plugin) return false;
+  playNative(plugin, kind);
+  return true;
 }
 
 /** Taps that get the global light buzz. */
-export const TAP_HAPTIC_SELECTOR = 'button, [role="button"], a, [role="tab"]';
+export const TAP_HAPTIC_SELECTOR = 'button, [role="button"], a[href], [role="tab"], [role="menuitem"], input[type="button"], input[type="submit"], input[type="reset"]';
 /** Choices that get the global selection tick instead of the light buzz: dropdown
  *  options (MikeSelect and MikeMultiSelect, even when they are buttons), menu and
  *  segmented radios, switches, and native checkbox and radio inputs. A label tap
  *  reaches its input as a second click, which the same check covers. */
 export const CHOICE_HAPTIC_SELECTOR =
-  '[role="option"], [role="menuitemradio"], [role="radio"], [role="switch"], input[type="checkbox"], input[type="radio"]';
+  '[role="option"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="radio"], [role="checkbox"], [role="switch"], input[type="checkbox"], input[type="radio"]';
 /** Put this attribute on a tap target, or on any ancestor, to keep its taps silent. */
 export const TAP_HAPTIC_OPT_OUT_SELECTOR = '[data-haptic="off"]';
 
@@ -214,38 +224,106 @@ const POINTER_TAP_MAX_MS = 1500;
  *  just after the click (its transient) still counts as this tap's. */
 const TAP_SETTLE_MS = 40;
 
-let tapStartedAt: number | null = null;
+const PRESS_GUARD_MS = 48;
+const BLOCKED = TAP_HAPTIC_OPT_OUT_SELECTOR + ', :disabled, [disabled], [aria-disabled="true"], [inert]';
+let pressFeedbackUntil = -Infinity;
 let activeUninstall: (() => void) | null = null;
 
-function onTapPointerDown(): void {
-  tapStartedAt = Date.now();
+function controlFor(target: EventTarget | null): Element | null {
+  if (!(target instanceof Element) || target.closest(BLOCKED)) return null;
+  if (target.closest('textarea, select, [contenteditable="true"]')) return null;
+  const control = target.closest(TAP_HAPTIC_SELECTOR + ', ' + CHOICE_HAPTIC_SELECTOR);
+  return target.closest('input') && control !== target ? null : control;
+}
+
+// A stationary finger over a scrollable list may still start a pan. In those
+// areas wait for release; on fixed controls the press can fire while held.
+function canDrag(control: Element): boolean {
+  if (control.closest('[data-haptic="release"], [draggable="true"], [aria-grabbed], [role="slider"]')) return true;
+  for (let el = control.parentElement; el; el = el.parentElement) {
+    if (el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth) continue;
+    const style = getComputedStyle(el);
+    if (el === document.scrollingElement || /auto|scroll/.test(style.overflowX + style.overflowY)) return true;
+  }
+  return false;
+}
+
+interface Press {
+  control: Element;
+  id: number;
+  x: number;
+  y: number;
+  start: number;
+  cancelled: boolean;
+  buzzed: boolean;
+  released: boolean;
+}
+let press: Press | undefined;
+let guardTimer: number | undefined;
+
+function buzzPress(p: Press): void {
+  if (p.buzzed || p.cancelled || lastFiredAt >= p.start || !p.control.isConnected || p.control.closest(BLOCKED)) return;
+  p.buzzed = tapBuzz(p.control.matches(CHOICE_HAPTIC_SELECTOR) ? 'selection' : 'light');
+  if (p.buzzed && p.released) pressFeedbackUntil = Date.now() + TAP_SETTLE_MS;
+}
+
+function cancelPress(): void {
+  window.clearTimeout(guardTimer);
+  if (press) press.cancelled = true;
+}
+
+function onTapPointerDown(event: PointerEvent): void {
+  cancelPress();
+  pressFeedbackUntil = -Infinity;
+  if (event.isPrimary === false || event.button > 0 || !hasNativeHaptics()) return;
+  const control = controlFor(event.target);
+  if (!control) { press = undefined; return; }
+  const p: Press = { control, id: event.pointerId, x: event.clientX, y: event.clientY,
+    start: Date.now(), cancelled: false, buzzed: false, released: false };
+  press = p;
+  guardTimer = window.setTimeout(() => {
+    if (!canDrag(control)) buzzPress(p);
+  }, PRESS_GUARD_MS);
+}
+
+function onPointerMove(event: PointerEvent): void {
+  if (!press || press.cancelled || press.released || event.pointerId !== press.id) return;
+  if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 8) cancelPress();
+}
+
+function onPointerUp(event: PointerEvent): void {
+  const p = press;
+  if (!p || event.pointerId !== p.id) return;
+  onPointerMove(event);
+  p.released = true;
+  window.clearTimeout(guardTimer);
+  if (p.cancelled) return;
+  if (p.buzzed) pressFeedbackUntil = Date.now() + TAP_SETTLE_MS;
+  // Let synchronous release handlers claim the press, even without a click.
+  else guardTimer = window.setTimeout(() => buzzPress(p), 0);
 }
 
 function onTapClick(event: Event): void {
-  const clickAt = Date.now();
-  const pointerDownAt = tapStartedAt;
-  tapStartedAt = null;
-  const tapStart =
-    pointerDownAt !== null && clickAt - pointerDownAt <= POINTER_TAP_MAX_MS
-      ? pointerDownAt
-      : clickAt - KEYBOARD_TAP_WINDOW_MS;
-
-  const target = event.target as Element | null;
-  if (!target || typeof target.closest !== 'function') return;
-  // The target's closest opt-out covers the control's own ancestors too, and
-  // also an opt-out between the tapped element and the control.
-  if (target.closest(TAP_HAPTIC_OPT_OUT_SELECTOR)) return;
-  // A choice wins over a plain control, so a choice that is also a button
-  // (a MikeSelect option) gets one selection tick, not a light buzz too.
-  const choice = target.closest(CHOICE_HAPTIC_SELECTOR) !== null;
-  if (!choice && !target.closest(TAP_HAPTIC_SELECTOR)) return;
-
+  const control = controlFor(event.target);
+  if (!control) return;
+  const now = Date.now();
+  const p = press?.control === control && now - press.start <= POINTER_TAP_MAX_MS ? press : undefined;
+  if (p) {
+    window.clearTimeout(guardTimer);
+    press = undefined;
+    if (p.cancelled) return;
+    if (p.buzzed) {
+      pressFeedbackUntil = now + TAP_SETTLE_MS;
+      return;
+    }
+  }
+  const start = p?.start ?? now - KEYBOARD_TAP_WINDOW_MS;
+  const choice = control.matches(CHOICE_HAPTIC_SELECTOR);
   setTimeout(() => {
-    // A haptic already went out during this tap (a component's own, or one a
-    // sound cue placed just after the click): one haptic per tap.
-    if (lastFiredAt >= tapStart) return;
-    tapBuzz(choice ? 'selection' : 'light');
-  }, TAP_SETTLE_MS);
+    if (lastFiredAt >= start) return;
+    // A quick release can beat an async component confirmation by one frame.
+    if (tapBuzz(choice ? 'selection' : 'light') && p?.released) pressFeedbackUntil = Date.now() + TAP_SETTLE_MS;
+  }, p?.released ? 0 : TAP_SETTLE_MS);
 }
 
 /**
@@ -258,7 +336,7 @@ function onNativeSelectChange(event: Event): void {
   const changeAt = Date.now();
   const target = event.target as Element | null;
   if (!target || target.tagName !== 'SELECT') return;
-  if (typeof target.closest === 'function' && target.closest(TAP_HAPTIC_OPT_OUT_SELECTOR)) return;
+  if (target.closest(BLOCKED)) return;
 
   setTimeout(() => {
     if (lastFiredAt >= changeAt) return;
@@ -267,26 +345,33 @@ function onNativeSelectChange(event: Event): void {
 }
 
 /**
- * Give every button, [role=button], link and [role=tab] a light haptic on tap.
- * Capture-phase listeners on the window, so they run before any component
- * handler and see the pointer-down that opens each tap. Components that already
- * fire a haptic in the same tap keep theirs and the global one stays silent.
- * Choices (`CHOICE_HAPTIC_SELECTOR`) get a selection tick on the same rule, and a
- * native <select> change does too.
- * Reduced motion and `data-haptic="off"` are honoured. Idempotent; returns the
- * uninstall function.
+ * Arm feedback on pointer-down. Scrollable and data-haptic="release" regions
+ * wait for a stationary release. Keyboard and VoiceOver clicks work on their
+ * own. Bespoke handlers and sound cues share the press's single impact.
  */
 export function installGlobalTapHaptics(): () => void {
   if (typeof window === 'undefined') return () => undefined;
   if (activeUninstall) return activeUninstall;
   window.addEventListener('pointerdown', onTapPointerDown, true);
+  window.addEventListener('pointermove', onPointerMove, true);
+  window.addEventListener('pointerup', onPointerUp, true);
+  window.addEventListener('pointercancel', cancelPress, true);
+  window.addEventListener('scroll', cancelPress, true);
+  window.addEventListener('blur', cancelPress);
   window.addEventListener('click', onTapClick, true);
   window.addEventListener('change', onNativeSelectChange, true);
   const uninstall = () => {
     window.removeEventListener('pointerdown', onTapPointerDown, true);
+    window.removeEventListener('pointermove', onPointerMove, true);
+    window.removeEventListener('pointerup', onPointerUp, true);
+    window.removeEventListener('pointercancel', cancelPress, true);
+    window.removeEventListener('scroll', cancelPress, true);
+    window.removeEventListener('blur', cancelPress);
     window.removeEventListener('click', onTapClick, true);
     window.removeEventListener('change', onNativeSelectChange, true);
-    tapStartedAt = null;
+    cancelPress();
+    press = undefined;
+    pressFeedbackUntil = -Infinity;
     activeUninstall = null;
   };
   activeUninstall = uninstall;

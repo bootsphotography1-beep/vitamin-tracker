@@ -174,6 +174,8 @@ describe("installGlobalTapHaptics()", () => {
 
   it.each([
     ["button", "<button>Go</button>"],
+    ["input button", '<input id="t" type="button" value="Go">'],
+    ["menu item", '<div role="menuitem">Go</div>'],
     ["role=button element", '<div role="button">Go</div>'],
     ["link", '<a href="#x">Go</a>'],
     ["role=tab", '<div role="tab">Go</div>'],
@@ -189,7 +191,7 @@ describe("installGlobalTapHaptics()", () => {
   it.each([
     ["plain div", "<div>Go</div>"],
     ["role=link span", '<span role="link">Go</span>'],
-    ["input type=button", '<input type="button" value="Go">'],
+    ["text field", '<input type="text">'],
   ])("does not buzz for a tap on a %s", (_name, html) => {
     document.body.innerHTML = html;
     tap(document.querySelector("div, span, input")!);
@@ -204,6 +206,111 @@ describe("installGlobalTapHaptics()", () => {
     vi.advanceTimersByTime(40);
     expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
     expect(plugin.impact).not.toHaveBeenCalled();
+  });
+
+  function pointer(target: Element, type: string, x = 10) {
+    target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "touch", pointerId: 1, isPrimary: true, clientX: x }));
+  }
+
+  it("responds during a stationary press and does not repeat on release, click or a delayed sound cue", () => {
+    document.body.innerHTML = "<button>Next</button>";
+    const button = document.querySelector("button")!;
+    button.onclick = () => { haptic("medium"); cue("advance"); };
+    pointer(button, "pointerdown");
+    vi.advanceTimersByTime(60);
+    expect(plugin.impact).toHaveBeenCalledTimes(1);
+    pointer(button, "pointerup");
+    button.click();
+    vi.advanceTimersByTime(250);
+    expect(plugin.impact).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for a clean tab release and ignores a late scrub across the dock", () => {
+    document.body.innerHTML = '<nav data-haptic="release"><button>Today</button></nav>';
+    const button = document.querySelector("button")!;
+    pointer(button, "pointerdown");
+    vi.advanceTimersByTime(150);
+    pointer(button, "pointermove", 60);
+    pointer(button, "pointerup", 60);
+    vi.advanceTimersByTime(50);
+    expect(plugin.impact).not.toHaveBeenCalled();
+    pointer(button, "pointerdown");
+    vi.advanceTimersByTime(150);
+    expect(plugin.impact).not.toHaveBeenCalled();
+    pointer(button, "pointerup");
+    button.click();
+    vi.advanceTimersByTime(1);
+    expect(plugin.impact).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not repeat a quick press when a component responds one frame later", () => {
+    document.body.innerHTML = "<button>Go</button>";
+    const button = document.querySelector("button")!;
+    button.onclick = () => { setTimeout(() => haptic("medium"), 16); };
+    pointer(button, "pointerdown");
+    pointer(button, "pointerup");
+    button.click();
+    vi.advanceTimersByTime(60);
+    expect(plugin.impact).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays silent on Capacitor web even when a Haptics proxy is registered", () => {
+    Object.assign(window, { Capacitor: { getPlatform: () => "web", Plugins: { Haptics: plugin } } });
+    document.body.innerHTML = "<button>Go</button>";
+    const button = document.querySelector("button")!;
+    pointer(button, "pointerdown");
+    vi.advanceTimersByTime(100);
+    button.click();
+    vi.advanceTimersByTime(50);
+    expect(plugin.impact).not.toHaveBeenCalled();
+  });
+
+  it("gives a release-only switch one selection, and preserves a bespoke pointer-down impact", () => {
+    document.body.innerHTML = '<button role="switch">Switch</button>';
+    const button = document.querySelector("button")!;
+    pointer(button, "pointerdown");
+    pointer(button, "pointerup");
+    vi.advanceTimersByTime(10);
+    expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
+    button.addEventListener("pointerdown", () => haptic("medium"));
+    pointer(button, "pointerdown");
+    vi.advanceTimersByTime(80);
+    pointer(button, "pointerup");
+    button.click();
+    vi.advanceTimersByTime(50);
+    expect(plugin.selectionChanged).toHaveBeenCalledTimes(1);
+    expect(plugin.impact).toHaveBeenCalledTimes(1);
+    expect(plugin.impact).toHaveBeenCalledWith({ style: "MEDIUM" });
+  });
+
+  it.each(["pointermove", "pointercancel", "scroll"])("cancels a press on %s, including a stray click", type => {
+    document.body.innerHTML = "<button>Go</button>";
+    const button = document.querySelector("button")!;
+    pointer(button, "pointerdown");
+    pointer(button, type, 40);
+    vi.advanceTimersByTime(100);
+    pointer(button, "pointerup", 40);
+    button.click();
+    vi.advanceTimersByTime(60);
+    expect(plugin.impact).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    '<button disabled><span>Go</span></button>',
+    '<button aria-disabled="true"><span>Go</span></button>',
+    '<div inert><button><span>Go</span></button></div>',
+    '<div role="button"><input type="text"></div>',
+    '<div role="switch" aria-disabled="true"><span>Off</span></div>',
+  ])("ignores disabled and editing targets in %s", html => {
+    document.body.innerHTML = html;
+    const target = document.querySelector("span,input")!;
+    pointer(target, "pointerdown");
+    vi.advanceTimersByTime(60);
+    pointer(target, "pointerup");
+    target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    vi.advanceTimersByTime(60);
+    expect(plugin.impact).not.toHaveBeenCalled();
+    expect(plugin.selectionChanged).not.toHaveBeenCalled();
   });
 
   it("counts a component haptic fired on pointer-down as part of the same tap", () => {

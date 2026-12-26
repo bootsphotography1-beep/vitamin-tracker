@@ -224,6 +224,58 @@ describe("Welcome ring, dark appearance", () => {
 describe("cold-start splash under the native launch veil", () => {
   let post: ReturnType<typeof vi.fn>;
 
+  describe("mascot impacts", () => {
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, "getAnimations");
+    let progress: number;
+    const impact = vi.fn();
+    beforeEach(() => {
+      progress = 0;
+      impact.mockClear();
+      vi.stubGlobal("Capacitor", { getPlatform: () => "ios", Plugins: { Haptics: { impact } } });
+      Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [{
+        animationName: "splash-mark-pop",
+        effect: {
+          getKeyframes: () => [0, .22, .55, 1].map(computedOffset => ({ computedOffset })),
+          getComputedTiming: () => ({ progress }),
+        },
+      }] });
+    });
+    afterEach(() => {
+      if (original) Object.defineProperty(Element.prototype, "getAnimations", original);
+      else Reflect.deleteProperty(Element.prototype, "getAnimations");
+    });
+    const reveal = () => act(() => { window.dispatchEvent(new Event(LAUNCH_REVEAL_EVENT)); });
+
+    it("follows the squat and jump keyframes once each, from reveal rather than mount", () => {
+      render(true);
+      advance(350);
+      expect(impact).not.toHaveBeenCalled();
+      reveal();
+      progress = .21;
+      advance(32);
+      expect(impact).not.toHaveBeenCalled();
+      progress = .22;
+      advance(48);
+      expect(impact.mock.calls).toEqual([[{ style: "LIGHT" }]]);
+      progress = .55;
+      advance(80);
+      expect(impact.mock.calls).toEqual([[{ style: "LIGHT" }], [{ style: "MEDIUM" }]]);
+    });
+
+    it.each(["skip", "unmount", "reduced"])("cancels the jump on %s", mode => {
+      mockReducedMotion(mode === "reduced");
+      render(true);
+      reveal();
+      progress = .25;
+      advance(32);
+      if (mode === "skip") act(() => { splash()!.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+      if (mode === "unmount") act(() => root.render(null));
+      progress = .6;
+      advance(64);
+      expect(impact.mock.calls).toEqual(mode === "reduced" ? [] : [[{ style: "LIGHT" }]]);
+    });
+  });
+
   beforeEach(() => {
     post = vi.fn();
     vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => window.setTimeout(() => frame(0), 16));
