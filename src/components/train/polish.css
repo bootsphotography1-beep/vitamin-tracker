@@ -138,7 +138,7 @@ body:has(.phone-shell[data-route=recommendations] .tr-hub-dock) .tr.tr-bubble {
   opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 160ms ease, visibility 0s 160ms;
 }
 /* An Undo toast clears the docked card the same way it clears the bubble. */
-:root:has(.tr-hub-dock[data-docked="true"]) .mike-undo-toast.mike-undo-toast--train,
+:root:has(.tr-hub-dock[data-docked="true"]):not(:has(.tr-logger[data-open=true])) .mike-undo-toast.mike-undo-toast--train,
 :root:has(.tr-hub-dock[data-docked="true"]) .mike-undo-toast--compact {
   bottom: calc(var(--safe-bottom, 0px) + 172px);
 }

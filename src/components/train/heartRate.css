@@ -7,10 +7,6 @@
 .tr-hr-status { display: block; }
 .tr-hr-msg[data-error="true"] { color: var(--tr-red); }
 
-/* Keep the rest timer reachable while Undo is visible. */
-body:has(.tr-logger[data-open=true] .tr-glassbar) .mike-undo-toast.mike-undo-toast--train {
-  bottom: calc(var(--safe-bottom, 0px) + 84px);
-}
 .tr .tr-hr-target {
   width: 44px; min-height: 44px; flex: none; color: var(--tr-muted);
   transition: color 180ms ease, opacity 180ms ease;

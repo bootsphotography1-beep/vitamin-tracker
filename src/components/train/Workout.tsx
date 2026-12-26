@@ -2,7 +2,7 @@ import { useT } from "../../i18n";
 import { startTransition, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Icon } from "../ui/Icon";
 import { InlineReveal } from "../motion/InlineReveal";
-import { useUndoToast } from "../motion/UndoToast";
+import { useUndoToast, type UndoToastHandle } from "../motion/UndoToast";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { usePresence } from "../motion/usePresence";
 import { useTodayEditing } from "../../lib/todayEditing";
@@ -266,6 +266,11 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const { showUndoToast, dismissUndoToast } = useUndoToast();
   const [now, tick] = useState(Date.now);
   const [panel, present] = useState<Panel>();
+  const workoutToast = useRef<UndoToastHandle>();
+  // Dismiss only this logger's Undo, before the first frame of any incoming sheet.
+  useLayoutEffect(() => {
+    if (panel) workoutToast.current?.dismiss();
+  }, [panel]);
   const [invalid, mark] = useState("");
   const [accepted, setAccepted] = useState("");
   const [restEndedFor, setRestEndedFor] = useState("");
@@ -493,7 +498,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
       setLeaving({ lift: currentLift, row: whole ? undefined : currentRow, liftIndex, rowIndex: whole ? -1 : rowIndex });
       leaveTimer.current = window.setTimeout(() => { leaveTimer.current = undefined; setLeaving(null); }, 230);
     }
-    showUndoToast({ variant: "train", message: whole ? t("Exercise removed") : t("Set removed"), durationMs: 6000, onUndo: () => {
+    workoutToast.current = showUndoToast({ variant: "train", message: whole ? t("Exercise removed") : t("Set removed"), durationMs: 6000, onUndo: () => {
       haptic("light");
       // Undo can land inside the exit window: drop the ghost and disarm its
       // timer at once so the restored row is interactive immediately.
@@ -560,7 +565,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
     const replacement = withHints(newLift(id, l.slot), data.sessions, d.unit, { sourceSessionId: d.sourceSessionId });
     const unitThen = d.unit;
     save(draft => swapLift(draft, l.id, replacement));
-    showUndoToast({ variant: "train", message: t("Swapped to {exercise}", { exercise: exerciseLabel(id) }), durationMs: 6000, onUndo: () => {
+    workoutToast.current = showUndoToast({ variant: "train", message: t("Swapped to {exercise}", { exercise: exerciseLabel(id) }), durationMs: 6000, onUndo: () => {
       haptic("light");
       save(draft => unswapLift(draft, unitThen === draft.unit ? l : liftInUnit(l, unitThen, draft.unit), replacement.id));
     } });
@@ -570,7 +575,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
     const before = data.quickSwapBySlot;
     setData(old => setQuickSwap(old, slot, id));
     haptic("success");
-    showUndoToast({ variant: "train", message: t("Quick swap saved"), durationMs: 5000,
+    workoutToast.current = showUndoToast({ variant: "train", message: t("Quick swap saved"), durationMs: 5000,
       onUndo: () => { haptic("light"); setData(old => ({ ...old, quickSwapBySlot: before })); } });
   };
   const menuLift = menu ? d.lifts.find(l => l.id === menu.liftId) : undefined;

@@ -185,6 +185,36 @@ for (const [theme, dark] of THEMES) test.describe(theme, () => {
 });
 
 test.describe("4 quick swap", () => {
+  for (const rest of [false, true]) test(`toast clears Add exercise and dismisses on swap (rest=${rest})`, async ({ page }) => {
+    await openLogger(page, { lifts: [{ ...PUSH[0], planned: [{ weight: "60", reps: "8" }] }, ...PUSH.slice(1)] });
+    await page.addStyleTag({ content: ":root { --safe-bottom: 34px !important; }" });
+    if (rest) {
+      await page.locator(".tr-check-btn").first().click();
+      await expect(page.getByTestId("workout-rest-bar")).toHaveAttribute("data-state", "open");
+    }
+    const list = page.locator(".tr-logger .tr-scroll");
+    await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    const add = page.getByTestId("workout-add-exercise");
+    const before = await add.boundingBox();
+    const more = page.locator(".tr-lift").last().getByRole("button", { name: /^Options for/ });
+    await more.click();
+    await page.getByTestId("exercise-menu-quick-swap").click();
+    await page.locator(".tr-qs-idea").first().click();
+    const toast = page.getByTestId("undo-toast");
+    await expect(toast).toContainText("Quick swap saved");
+    await expect(toast).toHaveCSS("opacity", "1");
+    expect(await add.boundingBox()).toEqual(before);
+    const box = (await toast.boundingBox())!;
+    expect(before!.y + before!.height).toBeLessThan(box.y);
+    const floor = rest ? (await page.getByTestId("workout-rest-bar").boundingBox())!.y : page.viewportSize()!.height - 34;
+    expect(box.y + box.height).toBeLessThan(floor);
+    await more.click();
+    await expect(toast).toHaveAttribute("data-state", "open");
+    await page.getByTestId("exercise-menu-swap").click();
+    await expect(page.locator(".tr-picker")).toBeVisible();
+    await expect(toast).toHaveCount(0, { timeout: 1000 });
+  });
+
   for (const [theme, dark] of THEMES) test(`fold-out in ${theme}`, async ({ page }) => {
     await openLogger(page, { dark });
     const bench = card(page, "Barbell bench press");
