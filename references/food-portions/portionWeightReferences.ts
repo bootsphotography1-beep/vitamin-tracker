@@ -2,7 +2,7 @@
 export const portionSources = [
   { name: "USDA FoodData Central", url: "https://fdc.nal.usda.gov/", license: "Public domain, household measures by FDC ID" },
   { name: "Nutrition5k", url: "https://github.com/google-research-datasets/Nutrition5k",
-    license: "Thames et al., CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ (medians calculated from metadata)" },
+    license: "Thames et al., CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ (calculated medians, resized and tiled overhead photos)" },
   { name: "NCI ASA24", url: "https://epi.grants.cancer.gov/asa24/resources/portionsize.html",
     specifications: "https://epi.grants.cancer.gov/asa24/resources/bcm-photography.html",
     license: "Portion images freely available per NCI. Only photography dimensions used here." },

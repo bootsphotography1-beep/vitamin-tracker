@@ -2,7 +2,7 @@
  * What an agent is told when it connects to Mike (sent at MCP initialize as the server's `instructions`).
  * Keep it short, imperative and plain. The same rules are in docs/agent-instructions.md and the README.
  */
-const photoGuidance = "Use get_portion_references once for scale cues and household weights. Ask before logging if food type, preparation or scale is unclear.";
+const photoGuidance = "Call get_portion_references once before estimating. Compare the weighed photo grid and macros for scale only. Never log the examples. Ask before logging if food type, preparation or scale is unclear.";
 
 export const SERVER_INSTRUCTIONS = `Mike is the person's own food diary (28 vitamins and minerals per entry, from a USDA-backed catalogue) and workout log. You can log their meals, read their nutrition and workouts, and coach them from those numbers.
 

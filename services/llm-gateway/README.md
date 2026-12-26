@@ -86,6 +86,12 @@ npm run build:dry        # wrangler deploy --dry-run (no deploy)
 
 ## Accuracy stress test
 
+Gemini photo requests include a 384 ? 384 grid of four Nutrition5k overhead images (Thames et al., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), resized and tiled). The meal is always the first image. The grid uses single-ingredient weights and nutrition from Cafe 1. Fiber comes from USDA preparation proxies for roasted chicken breast, cooked long-grain rice, scrambled egg and boiled broccoli. Only the meal goes through diary grounding.
+
+From the repository root, run `python3 references/food-portions/verify_images.py` with Pillow 13.0.0 to download the public metadata and original PNGs, decode them, check the source hashes and reproduce the JPEG. Use `--write` only for intentional updates and review the grid and pinned test hash. Neither Worker downloads references at runtime.
+
+For a paired live evaluation, use identical held-out weighed photos and `--models gemini-2.5-flash-lite --suite photos` in both runs. Use `--name baseline --text-only-references` for the control and `--name grid` for the visual run. Compare model-only calorie and macro error, valid responses, p95 latency and cost on matching meal IDs. Exclude the four reference dishes from evaluation. Synthetic runs exercise the pipeline only.
+
 ```sh
 npm run bench:mock                                   # reproducible; synthetic model profiles
 GEMINI_API_KEY=… GEMINI_BILLING_TIER=paid npm run bench:live -- --photos ./weighed-photos

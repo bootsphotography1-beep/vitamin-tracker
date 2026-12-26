@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { referenceImage, referenceLegend, weighedPortions } from "../../../references/food-portions/visualReferences";
 import { portionGuidance, portionSources, portionWeightReferences } from "../../../references/food-portions/portionWeightReferences";
 import { FOUNDATION_BLOB, SR_LEGACY_BLOB } from "../src/app";
 import { decodeUsdaRecord } from "../src/catalog/decode";
@@ -23,7 +24,7 @@ describe("static portion references", () => {
     }
   });
 
-  it("exposes the shared text and citations without images or diary lookups", async () => {
+  it("exposes the shared text and citations with one calibration sheet and no diary lookups", async () => {
     const h = await harness();
     const name = "get_portion_references";
     const prompt = await h.client.getPrompt({ name: "log_food_photo" });
@@ -32,15 +33,19 @@ describe("static portion references", () => {
       expect(text).toContain("Ask before logging");
     }
     const result = await h.client.callTool({ name, arguments: {} });
-    expect(result.content).toEqual([expect.objectContaining({ type: "text" })]);
-    expect(JSON.parse((result.content as { text: string }[])[0].text)).toEqual({ guidance: portionGuidance, sources: portionSources });
+    expect(result.content).toEqual([
+      expect.objectContaining({ type: "text" }),
+      { type: "image", mimeType: "image/jpeg", data: referenceImage.base64 },
+    ]);
+    expect(JSON.parse((result.content as { text: string }[])[0].text)).toEqual({ guidance: portionGuidance, legend: referenceLegend, weighed_portions: weighedPortions, sources: portionSources });
     expect(portionSources.filter(s => "citationOnly" in s)).toHaveLength(5);
     expect(h.mock.requests).toHaveLength(0);
   });
 
-  it("requires diary read scope and honors the read limit", async () => {
-    const denied = await harness({ scopes: ["diary:write"] });
-    expect((await denied.call("get_portion_references")).isError).toBe(true);
+  it("shares public examples with write-only agents and honors the read limit", async () => {
+    const writer = await harness({ scopes: ["diary:write"] });
+    expect((await writer.call("get_portion_references")).data.weighed_portions).toEqual(weighedPortions);
+    expect(writer.mock.requests).toHaveLength(0);
     const limited = await harness({ readLimit: 0 });
     expect((await limited.call("get_portion_references")).data.error).toBe("rate_limited");
   });

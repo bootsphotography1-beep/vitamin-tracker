@@ -92,6 +92,12 @@ describe("/photo-log", () => {
 
     expect(geminiBodies.map((call) => call.model)).toEqual(["gemini-2.5-flash-lite"]);
     expect(geminiBodies[0].body.generationConfig).toMatchObject({ mediaResolution: "MEDIA_RESOLUTION_MEDIUM", responseMimeType: "application/json" });
+    const { referenceImage, referenceLegend } = await import("../../../references/food-portions/visualReferences");
+    const { contents, systemInstruction } = geminiBodies[0].body;
+    expect(contents[0].parts).toHaveLength(3);
+    expect(contents[0].parts[2]).toEqual({ inline_data: { mime_type: "image/jpeg", data: referenceImage.base64 } });
+    expect(systemInstruction.parts[0].text).toContain("Analyze only image 1");
+    expect(systemInstruction.parts[0].text).toContain(referenceLegend);
     const sent = Buffer.from(geminiBodies[0].body.contents[0].parts[1].inline_data.data, "base64").toString("latin1");
     expect(sent).not.toMatch(/Exif|GPS|iPhone/);
     expect(geminiBodies[0].body.contents[0].parts[0].text).toContain(`Person's note: "cooked in 1 tbsp olive oil"`);

@@ -27,6 +27,7 @@ export interface LiveHooks {
 }
 
 export interface BenchOptions {
+  textOnlyReferences?: boolean;
   mode: Mode;
   models: string[];
   suites: Array<"photos" | "typed">;
@@ -171,6 +172,7 @@ async function photoSuite(model: string, options: BenchOptions): Promise<PhotoMo
         { primary },
         {
           callModel,
+          textOnlyReferences: options.textOnlyReferences,
           ground: options.live?.ground ?? ((query) => fixtureGround(query)),
           routeUsable: (route) => route.provider !== "none" && (options.mode === "mock"
             || checkProviderPolicy(route, { geminiBillingTier: options.geminiBillingTier }).ok),
@@ -329,6 +331,9 @@ export async function runBench(options: BenchOptions): Promise<BenchReport> {
     ? ["Mocked mode: model behaviour comes from synthetic profiles in bench/mock.ts. These numbers verify the pipeline and metrics, not real model accuracy. Run --mode live for real results."]
     : ["Live mode: real model calls over weighed fixtures."];
   if ([...photos, ...typed].some((r) => !r.pricingVerified)) notes.push("Some prices are unverified placeholders (src/shared/pricing.ts). Check current provider pricing or pass --pricing.");
+  if (photos.length && options.models.some(model => routeFor(model).provider === "gemini")) {
+    notes.push(options.textOnlyReferences ? "Gemini portion references: text only." : "Gemini portion references: text plus weighed photo grid.");
+  }
   return { mode: options.mode, seed: options.seed, generatedAt: new Date().toISOString(), photos, typed, notes };
 }
 
