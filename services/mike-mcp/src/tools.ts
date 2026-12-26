@@ -23,6 +23,7 @@ import {
 import { catalogueSize, getFoodById, matchByName, per100gOf, searchFoods, type MatchConfidence } from "./catalogue";
 import { LOG_FOOD_PHOTO_PROMPT } from "./instructions";
 import { resolveAccountMeal } from "./meals";
+import { portionGuidance, portionSources } from "../../../references/food-portions/portionWeightReferences";
 import { registerCoachTools } from "./coachTools";
 import { biggestGaps, coverageOf, knownMacrosOf, macrosOf, microsOf, sumPortions, targetsFor, type Totals } from "./nutrition";
 import { DbError } from "./supabase/rest";
@@ -145,6 +146,16 @@ const whenFields = {
 /* ------------------------------------------------------------------ registration */
 
 export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
+  server.registerTool("get_portion_references", {
+    title: "Estimate food portions",
+    description: "Get static household weights, visual scale cues and sources for the whole photo. Takes no image or food data.",
+    inputSchema: {},
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  }, async () => {
+    const denied = needScope(ctx, "diary:read") ?? await needReadBudget(ctx);
+    return denied ?? ok({ guidance: portionGuidance, sources: portionSources });
+  });
+
   /* ---------------------------------------------------------- search_foods */
   server.registerTool(
     "search_foods",

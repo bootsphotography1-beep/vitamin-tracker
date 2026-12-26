@@ -2,6 +2,8 @@
  * What an agent is told when it connects to Mike (sent at MCP initialize as the server's `instructions`).
  * Keep it short, imperative and plain. The same rules are in docs/agent-instructions.md and the README.
  */
+const photoGuidance = "Use get_portion_references once for scale cues and household weights. Ask before logging if food type, preparation or scale is unclear.";
+
 export const SERVER_INSTRUCTIONS = `Mike is the person's own food diary (28 vitamins and minerals per entry, from a USDA-backed catalogue) and workout log. You can log their meals, read their nutrition and workouts, and coach them from those numbers.
 
 Rules for agents:
@@ -11,7 +13,7 @@ Rules for agents:
 4. Tell the person what was logged, from the names and numbers log_meal returns. Its day_totals are the day's totals. Do not call get_day after a log.
 5. Call get_targets at most once per conversation. Call get_day only when the person asks about that day, and get_nutrition_history once for a week, a month or a trend.
 6. Ask which meal only if the message and the time of day leave it unclear. Otherwise leave meal out and Mike chooses from the local time.
-7. For a photo, identify the foods and estimate their portions yourself, and set source to photo. Send names and grams only. Never send the image. Add an estimate only for foods Mike may not have.
+7. For photos, identify the foods yourself. ${photoGuidance} Estimate grams and set source to photo. Send names and grams only. Never send the image. Add an estimate only for foods Mike may not have.
 8. Use at most about 5 tool calls per user message. No polling and no loops.
 9. If a result has error "rate_limited", stop calling Mike, tell the person, and wait retry_after seconds before any further call.
 10. Log only food the person ate. Use quick_log only when they give you calories or macros without the foods. To remove one food, use delete_entry. To remove the whole last meal, use undo_last.
@@ -22,7 +24,7 @@ Rules for agents:
 export const LOG_FOOD_PHOTO_PROMPT = (opts: { meal?: string; note?: string }) =>
   `Log the meal in the photo I sent into my Mike food diary.
 
-Look carefully and list each food you can see. Estimate its weight in grams, or count servings and give the grams of one. Then call log_meal once, with every food as an item and source set to photo, and always pass a request_id: a unique id you make up for this meal. If you have to retry, reuse the same request_id. Do not search for each food first; log_meal matches names itself. Only if log_meal returns unresolved_items, call search_foods for those foods and retry once.${
+Look carefully and list each food you can see. ${photoGuidance} Estimate its weight in grams, or count servings and give the grams of one. Then call log_meal once, with every food as an item and source set to photo, and always pass a request_id: a unique id you make up for this meal. If you have to retry, reuse the same request_id. Do not search for each food first; log_meal matches names itself. Only if log_meal returns unresolved_items, call search_foods for those foods and retry once.${
     opts.meal ? ` This was ${opts.meal}.` : " If you cannot tell whether this was breakfast, lunch, dinner or a snack, ask me before logging."
   }${opts.note ? ` Extra context from me: ${opts.note}` : ""}
 
