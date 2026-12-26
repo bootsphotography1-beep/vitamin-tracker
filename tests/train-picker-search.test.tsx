@@ -117,6 +117,18 @@ describe("Exercise picker search + custom exercise", () => {
     } finally { view.unmount(); }
   });
 
+  it("does not scan workout history again on each keystroke", () => {
+    const view = renderPicker({ confirmAdd: vi.fn() });
+    try {
+      const sessions = view.data().sessions;
+      const scan = vi.spyOn(sessions, "filter");
+      for (const q of ["l", "le", "leg", "leg p"]) setInputValue(searchInput(view.host)!, q);
+      expect(rowByName(view.host, "Leg press")).toBeTruthy();
+      expect(scan).not.toHaveBeenCalled();
+      scan.mockRestore();
+    } finally { view.unmount(); }
+  });
+
   it("adds a custom exercise from the empty state into the multi-select selection", async () => {
     const confirmAdd = vi.fn();
     const view = renderPicker({ confirmAdd });

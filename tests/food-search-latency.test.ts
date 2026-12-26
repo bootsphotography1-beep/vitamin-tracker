@@ -24,15 +24,21 @@ it("an online merge and a repeated text no longer cost a pass over the whole cat
     // The cheaper pass keeps exactly what the full search keeps.
     expect(filterFoods(matches, query, "all")).toEqual(filterFoods(CATALOG_FOODS, query, "all"));
     cache.set(query, matches);
+    const scores = new WeakMap<(typeof matches)[number], number | null>();
+    const hot = filterFoods(matches, query, "all", { scores });
+    expect(hot).toEqual(filterFoods(matches, query, "all"));
+    const merged = mergeSearchFoods(matches, online);
+    expect(filterFoods(merged, query, "all", { scores })).toEqual(filterFoods(merged, query, "all"));
     totals.keyBefore += time(() => filterFoods(CATALOG_FOODS, query, "all"));
     totals.keyAfter += time(() => filterFoods(mergeSearchFoods(matchFoods(CATALOG_FOODS, query), []), query, "all"));
     totals.mergeBefore += time(() => filterFoods(mergeSearchFoods(CATALOG_FOODS, online), query, "all"));
-    totals.mergeAfter += time(() => filterFoods(mergeSearchFoods(matches, online), query, "all"));
+    totals.mergeAfter += time(() => filterFoods(mergeSearchFoods(matches, online), query, "all", { scores }));
     totals.backBefore += time(() => filterFoods(CATALOG_FOODS, query, "all"));
-    totals.backAfter += time(() => filterFoods(cache.get(query)!, query, "all"));
+    totals.backAfter += time(() => filterFoods(cache.get(query)!, query, "all", { scores }));
   }
   const mean = Object.fromEntries(Object.entries(totals).map(([key, total]) => [key, Number((total / KEYSTROKES.length).toFixed(1))]));
   console.log(`food search, ${CATALOG_FOODS.length} foods, mean ms per text:`, JSON.stringify(mean));
+  expect(mean.keyAfter!).toBeLessThan(mean.keyBefore!);
   expect(mean.mergeAfter!).toBeLessThan(mean.mergeBefore!);
   expect(mean.backAfter!).toBeLessThan(mean.backBefore!);
 }, 120_000);

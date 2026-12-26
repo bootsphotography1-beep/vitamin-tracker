@@ -51,6 +51,9 @@ export const OrbitResultRow = memo(function OrbitResultRow({
   const { energy, protein, carbohydrates: carbs, totalFat: fat } = scaleFood(food, start.grams);
   const name = foodNameParts(food);
   const amountText = formatLoggedAmount(start);
+  const source = shortSource(food);
+  const brand = food.brand?.trim();
+  const showBrand = brand && !food.name.toLowerCase().includes(brand.toLowerCase()) && source !== brand;
 
   const macroSummary = [
     `${t("Protein")} ${protein != null ? `${Math.round(protein)}\u00A0g` : "—"}`,
@@ -96,9 +99,9 @@ export const OrbitResultRow = memo(function OrbitResultRow({
           ) : null}
           {food.custom && !food.customMeal ? <CustomFoodRowChip foodId={food.id} /> : null}
           <span className="orb-result-sub">
-            {amountText}
+            {amountText}{showBrand ? ` \u00b7 ${brand}` : null}
             {/* On the Custom tab the heading already says it. */}
-            <span className={onDelete ? "sr-only" : undefined}> · {shortSource(food)}</span>
+            <span className={onDelete ? "sr-only" : undefined}> · {source}</span>
           </span>
           {food.custom ? null : (
             <span className="sr-only" data-testid="search-result-source">{searchSourceLabel(food)}</span>

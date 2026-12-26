@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { msg, t, useT } from "../../i18n";
 import { useTraining } from "./TrainingContext";
 import { addCustomExercise, allExercises, byId, customExercise, equipment } from "../../lib/train/workout";
@@ -277,13 +277,6 @@ const rowEquipmentLabel = (g: string) => {
 
 /** Case- and diacritic-insensitive text for picker search ("cafe" finds "Café"). */
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-function matchesSearch(e: Exercise, query: string) {
-  const needle = fold(query.trim());
-  if (!needle) return true;
-  const haystack = fold([e.name, ...e.primary.map(muscleLabel), ...e.primary,
-    ...e.equipment.map(equipmentLabel), ...e.equipment].join(" "));
-  return needle.split(/\s+/).every(token => haystack.includes(token));
-}
 
 export function ExercisePicker({ original, choose, confirmAdd, pain, onClose, title }:
   { original?: string; title?: string; choose?: (id: string) => void; confirmAdd?: (ids: string[]) => void;
@@ -302,27 +295,46 @@ export function ExercisePicker({ original, choose, confirmAdd, pain, onClose, ti
   const [customMenu, setCustomMenu] = useState<"muscle" | "gear" | null>(null);
   const multiple = !!confirmAdd;
   const source = byId.get(original ?? "");
-  const painful = new Set(data.sessions.filter(s => !s.deletedAt && s.date >= addDays(today, -13)).flatMap(s => s.exercises.filter(l => l.sets.some(r => r.pain)).map(l => l.exerciseId)));
+  // Session history and the translated search text do not change as we type.
+  const { painful, recentIds } = useMemo(() => {
+    const cutoff = addDays(today, -13);
+    const painful = new Set<string>();
+    const recentIds = new Set<string>();
+    const sessions = data.sessions.filter(s => !s.deletedAt)
+      .sort((a, b) => (b.endedAt ?? b.date).localeCompare(a.endedAt ?? a.date));
+    for (const session of sessions) {
+      for (const ex of session.exercises) {
+        recentIds.add(ex.exerciseId);
+        if (session.date >= cutoff && ex.sets.some(set => set.pain)) painful.add(ex.exerciseId);
+      }
+    }
+    return { painful, recentIds };
+  }, [data.sessions, today]);
   const score = (e: Exercise) => source ? (e.pattern === source.pattern ? 40 : 0) + (e.primary.some(m => source.primary.includes(m)) ? 30 : 0) + (e.equipment[0] !== source.equipment[0] ? 10 : 0) : 0;
-  const catalog = allExercises(data);
+  const catalog = useMemo(() => allExercises({ customExercises: data.customExercises }), [data.customExercises]);
+  const searchText = useMemo(() => new Map(catalog.map(e => [e.id, fold([
+    e.name, e.id.startsWith("custom-") ? "" : t(e.name), ...e.primary.map(muscleLabel), ...e.primary,
+    ...e.equipment.map(equipmentLabel), ...e.equipment,
+  ].join(" "))])), [catalog, t]);
+  const tokens = fold(q.trim()).split(/\s+/);
   const list = catalog.filter(e => e !== source && !painful.has(e.id) && !data.settings.excludedExercises.includes(e.id)
     && e.equipment.every(g => data.settings.equipment.includes(g)) && (!gear || e.equipment.some(g => g === gear))
-    && (!muscle || e.primary.some(m => m === muscle)) && matchesSearch(e, q))
+    && (!muscle || e.primary.some(m => m === muscle)) && tokens.every(token => searchText.get(e.id)!.includes(token)))
     .sort((a, b) => score(b) - score(a));
   const subtitle = (e: Exercise) => `${e.primary.map(muscleLabel).join(", ")} · ${e.equipment.map(rowEquipmentLabel).join(", ")}`;
   const displayName = (e: Exercise) => e.id.startsWith("custom-") ? e.name : t(e.name);
   const toggleMenu = (which: "muscle" | "gear") => { haptic("medium"); setMenu(m => m === which ? null : which); };
   const toggleCustomMenu = (which: "muscle" | "gear") => { haptic("medium"); setCustomMenu(m => m === which ? null : which); };
 
-  // Recent exercise ids, newest finished session first.
-  const recentIds: string[] = [];
-  for (const s of [...data.sessions].filter(s => !s.deletedAt)
-    .sort((a, b) => (a.endedAt ?? a.date) < (b.endedAt ?? b.date) ? 1 : -1)) {
-    for (const ex of s.exercises) if (!recentIds.includes(ex.exerciseId)) recentIds.push(ex.exerciseId);
+  const available = new Map(list.map(e => [e.id, e]));
+  const recent: Exercise[] = [];
+  for (const id of recentIds) {
+    const exercise = available.get(id);
+    if (exercise) recent.push(exercise);
+    if (recent.length === 5) break;
   }
-  const recent = recentIds.map(id => list.find(e => e.id === id)).filter((e): e is Exercise => !!e).slice(0, 5);
   const recentSet = new Set(recent.map(e => e.id));
-  const popular = POPULAR_IDS.map(id => list.find(e => e.id === id && !recentSet.has(e.id))).filter((e): e is Exercise => !!e);
+  const popular = POPULAR_IDS.map(id => recentSet.has(id) ? undefined : available.get(id)).filter((e): e is Exercise => !!e);
   const popularSet = new Set([...recentSet, ...popular.map(e => e.id)]);
   const rest = list.filter(e => !popularSet.has(e.id));
 

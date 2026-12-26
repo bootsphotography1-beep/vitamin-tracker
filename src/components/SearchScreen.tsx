@@ -18,7 +18,7 @@ import { resolveLogMeal, type MealId } from "../lib/diaryMeals";
 import { useDiaryMeals } from "../state/useDiaryMeals";
 import { displayMealName } from "../lib/mealDisplay";
 import { databaseName } from "./FoodSourceLine";
-import { blankQueryPool, filterFoods, isExactNameMatch, matchFoods, MAX_SEARCH_RESULTS, warmSearchIndex, type FoodSearchTab } from "../lib/search";
+import { blankQueryPool, canSearchImmediately, filterFoods, searchHistory, isExactNameMatch, matchFoods, MAX_SEARCH_RESULTS, warmSearchIndex, type FoodSearchTab } from "../lib/search";
 import { haptic } from "../lib/haptics";
 import {
   learnedStandingsForQuery,
@@ -103,13 +103,15 @@ const NO_FAVOURITES: FavouriteFood[] = [];
 const REVEAL_EVENT = "mike:reveal-focused";
 const TOUCH_CLICK_TIMEOUT_MS = 500;
 /** How long typing must pause before the online databases are asked. Local results do not wait for it. */
-export const ONLINE_SEARCH_DEBOUNCE_MS = 150;
+export const ONLINE_SEARCH_DEBOUNCE_MS = 120;
 /** Local match sets kept per sheet, so backspacing does not score the catalogue again. */
 const LOCAL_MATCH_CACHE_ENTRIES = 24;
 const NO_FOODS: Food[] = [];
 const NO_EXCLUSIONS: string[] = [];
-/** How long after the search sheet mounts the catalogue and its index are readied (after the open motion). */
-const SEARCH_PREWARM_DELAY_MS = 120;
+function readyCatalog() {
+  const foods = loadedCatalogFoods();
+  return foods && canSearchImmediately(foods) ? foods : undefined;
+}
 
 /** A result's subtitle line: its source, then "per 100 g". The spaces between
  *  a number and its unit are non-breaking, so "100 g" never splits across two
@@ -174,12 +176,26 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       setScannerOpen(true);
     }
   }, [autoScan, dispatch]);
-  const query = draft ? draft.query : state.search.query;
+  // Keep typing out of the app-wide provider. Commit on navigation so Back
+  // restores the query, and accept incoming searches from other screens.
+  const [typed, setTyped] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (state.search.open) setTyped(null);
+  }, [state.search.query, state.search.open]);
+  const query = draft ? draft.query : desktop ? state.search.query : typed ?? state.search.query;
+  const changeQuery = (value: string) => {
+    if (draft) draft.onQueryChange(value);
+    else if (desktop) dispatch({ type: "setSearchQuery", query: value });
+    else setTyped(value);
+  };
+  const saveQuery = () => {
+    if (!draft && query !== state.search.query) dispatch({ type: "setSearchQuery", query });
+  };
   const tab: FoodSearchTab = draft ? "all" : desktop ? (desktopTab === "mine" ? "my" : desktopTab === "meals" ? "meals" : "all") : state.search.tab;
   const isPhone = !draft && !desktop;
   const hasQuery = query.trim().length > 0;
   const needsCatalog = hasQuery && tab === "all";
-  const [catalogFoods, setCatalogFoods] = useState(loadedCatalogFoods);
+  const [catalogFoods, setCatalogFoods] = useState(readyCatalog);
   const [catalogError, setCatalogError] = useState(false);
   const [catalogRetry, setCatalogRetry] = useState(0);
   /* The latest online answer (partial or whole) and the query it answers. */
@@ -191,39 +207,19 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   const [onlineSettled, setOnlineSettled] = useState<{ query: string; failed: boolean } | null>(null);
   const [onlineRetry, setOnlineRetry] = useState(0);
   const [hideExcluded, setHideExcluded] = useState(false);
+  // Publish the large catalogue only once its index is ready. A keystroke
+  // during warmup can still search the diary, scans and curated foods.
   useEffect(() => {
-    if (!needsCatalog || catalogFoods) return;
-    let active = true;
-    loadCatalog().then(
-      (foods) => { if (active) setCatalogFoods(foods); },
-      () => { if (active) setCatalogError(true); },
-    );
-    return () => { active = false; };
-  }, [catalogFoods, catalogRetry, needsCatalog]);
-
-  // Ready the catalogue and its search index while the sheet opens, so the first
-  // keystroke only scores foods instead of downloading the catalogue and indexing
-  // ~8,300 foods. Runs once, a beat after mount (after the open motion), in short
-  // slices; a failure is ignored here and the load above still reports it.
-  useEffect(() => {
+    if (catalogFoods) return;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      loadCatalog().then(
-        (foods) => {
-          if (controller.signal.aborted) return;
-          setCatalogFoods((current) => current ?? foods);
-          void warmSearchIndex([...FOODS, ...foods], { signal: controller.signal });
-        },
-        () => undefined,
-      );
-    }, SEARCH_PREWARM_DELAY_MS);
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-    // Mount only: the warm index is module-wide and outlives this sheet.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const { signal } = controller;
+    loadCatalog().then(async foods => {
+      if (signal.aborted) return;
+      await warmSearchIndex(foods, { signal });
+      if (!signal.aborted) setCatalogFoods(foods);
+    }).catch(() => { if (!signal.aborted) setCatalogError(true); });
+    return () => controller.abort();
+  }, [catalogFoods, catalogRetry]);
 
   const resultsListRef = useRef<HTMLDivElement>(null);
   /* Asks the online databases now instead of when typing pauses. */
@@ -243,6 +239,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     return Math.max(HELD_ROWS, inView);
   }, []);
 
+  const trimmedQuery = query.trim().toLowerCase().replace(/\s+/g, " ");
   // Live search across USDA FoodData Central and Open Food Facts. Every
   // keystroke restarts it: the previous request is cancelled and its late
   // answer ignored, a short pause lets a burst of typing settle into one
@@ -250,7 +247,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   // until the next one lands. An answered query comes back from the cache at
   // once, and each source's results show as soon as they arrive.
   useEffect(() => {
-    const trimmed = query.trim();
+    const trimmed = trimmedQuery;
     if (tab !== "all" || trimmed.length < 2) {
       setOnline(null);
       setOnlineSettled(null);
@@ -262,6 +259,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       setOnlineSettled({ query: trimmed, failed: false });
       return;
     }
+    setOnlineSettled(null);
     const controller = new AbortController();
     let active = true;
     /* The last answer's foods that this text still matches stay alongside the
@@ -270,7 +268,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     const show = (foods: Food[]) => {
       heldCount.current = countRowsInView();
       setOnline((previous) => {
-        carried ??= previous ? filterFoods(previous.foods, trimmed, "all") : [];
+        carried ??= previous && (trimmed.startsWith(previous.query) || previous.query.startsWith(trimmed))
+          ? filterFoods(previous.foods, trimmed, "all") : [];
         return { query: trimmed, foods: mergeSearchFoods(foods, carried) };
       });
     };
@@ -300,8 +299,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, tab, onlineRetry, countRowsInView]);
-  const trimmedQuery = query.trim();
+  }, [trimmedQuery, tab, onlineRetry, countRowsInView]);
   const onlineWanted = tab === "all" && trimmedQuery.length >= 2;
   /* Read while rendering, so a cached answer (or the answer for a shorter start
    * of this text) is in the same paint as the keystroke. */
@@ -312,8 +310,10 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   const onlineFoods = useMemo<Food[]>(() => {
     if (!onlineWanted) return NO_FOODS;
     if (cachedOnline?.exact) return cachedOnline.foods;
-    return mergeSearchFoods(online?.foods ?? NO_FOODS, cachedOnline?.foods ?? NO_FOODS);
-  }, [onlineWanted, cachedOnline, online]);
+    const related = online && (trimmedQuery.startsWith(online.query) || online.query.startsWith(trimmedQuery));
+    if (!related) return cachedOnline?.foods ?? NO_FOODS;
+    return cachedOnline?.foods.length ? mergeSearchFoods(online.foods, cachedOnline.foods) : online.foods;
+  }, [onlineWanted, cachedOnline, online, trimmedQuery]);
   const onlinePending = onlineWanted && !cachedOnline?.exact && onlineSettled?.query !== trimmedQuery;
   const onlineFailed = onlineWanted && !onlinePending && !cachedOnline?.exact && onlineSettled?.failed === true;
   /* The day the chosen food will actually be logged to. A Quick Log preview
@@ -346,10 +346,6 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
    * each time a search starts, so a product scanned just now is included. */
   const forgottenRevision = useSyncExternalStore(subscribeRememberedFoods, rememberedFoodsRevision);
   const remembered = useMemo<Food[]>(() => (needsCatalog ? rememberedBarcodeFoods() : []), [needsCatalog, forgottenRevision]);
-  /** A blank query shows the curated picks. Custom foods join after them instead of being
-   *  pinned on top (build 158); a frequently logged food, custom or not, still leads. */
-  const curated = useMemo<Food[]>(() => blankQueryPool(custom, FOODS), [custom]);
-
   /* The keyboard is up AND there is text to search: compact the chrome to the
    * design's focused results state. An empty query and a dismissed keyboard
    * both restore the full scan / filter / custom-food controls. */
@@ -370,13 +366,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     document.dispatchEvent(new Event(REVEAL_EVENT));
   }, [onlineFoods]);
 
-  const diaryFrequency = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const entry of state.diary) {
-      counts.set(entry.foodId, (counts.get(entry.foodId) ?? 0) + 1);
-    }
-    return counts;
-  }, [state.diary]);
+  const diary = useMemo(() => searchHistory(state.diary), [state.diary]);
   /* Starred foods rise among equally good matches, within the same bounded
    * history boost as the diary frequency (see search.ts). */
   const favouriteFoods = useFavouriteFoods();
@@ -416,9 +406,9 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   const learnedStandings = useMemo(() => {
     if (!hasQuery || tab !== "all") return [];
     // Back from Food details: the list the person left, in the order they left it.
-    if (leftResults && leftResults.query === query && state.search.returned) return leftResults.standings;
+    if (typed === null && leftResults && leftResults.query === query && state.search.returned) return leftResults.standings;
     return learnedStandingsForQuery(query, Date.now(), { includeRelated: true });
-  }, [hasQuery, query, tab, state.search.returned]);
+  }, [hasQuery, query, tab, state.search.returned, typed]);
   const usualStandings = useMemo(() => learnedStandings.filter((standing) => standing.usual), [learnedStandings]);
   const learnedWeights = useMemo(
     () => new Map(learnedStandings.map((standing) => [standing.foodId, standing.weight])),
@@ -428,48 +418,50 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     () => new Map(usualStandings.map((standing) => [standing.foodId, standing.weight])),
     [usualStandings],
   );
-  /* Recent and starred foods are searchable straight away, before the catalogue
-   * has loaded and even when no source returns them. */
-  const recent = useMemo<Food[]>(() => {
-    if (!needsCatalog) return NO_FOODS;
-    const ids = new Set([...[...state.diary].sort((a, b) => b.addedAt - a.addedAt).map((e) => e.foodId), ...favouriteFoods.map((fav) => fav.foodId)]);
+  // Resolve each logged id once, including on an empty query. Re-resolve
+  // after catalogue load so a cold start can recover additional USDA ids.
+  const recent = useMemo(() => {
     const found: Food[] = [];
+    const own = new Map(custom.map(food => [food.id, food]));
+    const ids = [...diary.history.keys()].sort((a, b) => diary.history.get(b)! - diary.history.get(a)!);
     for (const id of ids) {
-      const food = getFood(id);
-      if (food && !food.custom && !food.customMeal && !isDeletedFood(id, state.customFoods)) found.push(food);
+      const food = own.get(id) ?? getFood(id);
+      if (food && (!food.custom || own.has(id)) && !food.customMeal && !isDeletedFood(id, state.customFoods)) found.push(food);
     }
     return found;
-  }, [needsCatalog, state.diary, state.customFoods, favouriteFoods, getFood, forgottenRevision]);
-  /** Everything on the device the search can reach: the person's own foods,
-   *  remembered barcode scans, recents, and the USDA catalogue (the curated
-   *  picks stand in for it until it has loaded). */
-  const localPool = useMemo<Food[]>(() => {
-    const own = new Map<string, Food>();
-    for (const food of [...custom, ...remembered, ...recent, ...(needsCatalog && !catalogFoods ? FOODS : [])]) {
-      if (!own.has(food.id)) own.set(food.id, food);
-    }
-    if (!needsCatalog || !catalogFoods) return [...own.values()];
-    return [...own.values(), ...catalogFoods.filter((food) => !own.has(food.id))];
-  }, [custom, remembered, recent, catalogFoods, needsCatalog]);
-  /* The catalogue (~8,300 foods) is matched once per text. Ranking and online
-   * merges then only work on the matches. */
-  const localCache = useMemo(() => new LruMap<Food[]>(LOCAL_MATCH_CACHE_ENTRIES), [localPool]);
-  const localMatches = useMemo<Food[]>(() => {
-    if (!needsCatalog) return localPool;
-    let matches = localCache.get(trimmedQuery);
-    if (!matches) {
-      matches = matchFoods(localPool, trimmedQuery);
-      localCache.set(trimmedQuery, matches);
-    }
-    return matches;
-  }, [needsCatalog, localCache, localPool, trimmedQuery]);
-  const all = useMemo<Food[]>(() => mergeSearchFoods(localMatches, onlineFoods), [localMatches, onlineFoods]);
+  }, [diary, custom, getFood, state.customFoods, catalogFoods, forgottenRevision]);
+  const curated = useMemo(() => mergeSearchFoods(recent, blankQueryPool(custom, FOODS)), [recent, custom]);
+  const personal = useMemo(() => {
+    const starred = favouriteFoods.flatMap(({ foodId }) => {
+      const food = getFood(foodId);
+      return food && !food.custom && !isDeletedFood(foodId, state.customFoods) ? [food] : [];
+    });
+    return mergeSearchFoods([...recent, ...custom], [...remembered, ...starred]);
+  }, [recent, custom, remembered, favouriteFoods, state.customFoods, getFood]);
+  // Cache matches and scores together, scoped to this diary and favourites.
+  // A streamed answer only needs to score the new products.
+  const localCache = useMemo(() => new LruMap<{ foods: Food[]; scores: WeakMap<Food, number | null> }>(
+    LOCAL_MATCH_CACHE_ENTRIES,
+  ), [personal, catalogFoods, favouriteIds, diary]);
+  const local = useMemo(() => {
+    if (!needsCatalog) return null;
+    const hit = localCache.get(trimmedQuery);
+    if (hit) return hit;
+    const foods = mergeSearchFoods(matchFoods(personal, trimmedQuery), matchFoods(catalogFoods ?? FOODS, trimmedQuery));
+    const entry = { foods, scores: new WeakMap<Food, number | null>() };
+    localCache.set(trimmedQuery, entry);
+    return entry;
+  }, [needsCatalog, localCache, personal, catalogFoods, trimmedQuery]);
+  const all = useMemo(() => {
+    if (!local) return NO_FOODS;
+    return onlineFoods.length ? mergeSearchFoods(local.foods, onlineFoods) : local.foods;
+  }, [local, onlineFoods]);
   const holdKey = hasQuery && tab === "all" ? `${tab}|${trimmedQuery}` : null;
   /* Online results for this very text are in (in part or whole). */
   const onlineAnswered = online?.query === trimmedQuery || cachedOnline?.exact === true;
 
   const results = useMemo(() => {
-    const ranking = { frequencyFirst: !desktop, frequency: diaryFrequency, usual: usualWeights, learned: learnedWeights, favourites: favouriteIds };
+    const ranking = { frequencyFirst: !desktop, ...diary, scores: local?.scores, usual: usualWeights, learned: learnedWeights, favourites: favouriteIds };
     // Phone Custom tab: BOTH custom foods and custom meals, foods first then meals.
     if (isPhone && (tab === "my" || tab === "meals")) {
       const foods = filterFoods(custom, query, "my", ranking);
@@ -492,7 +484,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         if (food) missing.push(food);
       }
       const restored = missing.length > 0 ? filterFoods(missing, query, tab) : [];
-      if (restored.length > 0) ranked = filterFoods([...pool, ...restored], query, tab, ranking);
+      if (restored.length > 0) ranked = filterFoods(mergeSearchFoods(pool, restored), query, tab, ranking);
     }
     const held = heldRows.current;
     if (held && held.key === holdKey && onlineAnswered) {
@@ -500,7 +492,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     }
     if (!hideExcluded || state.preferences.exclusions.length === 0) return ranked;
     return ranked.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
-  }, [isPhone, desktop, all, curated, custom, mealFoods, favouritePool, hasQuery, query, tab, diaryFrequency, favouriteIds, hideExcluded, state.preferences.exclusions, learnedStandings, usualWeights, learnedWeights, getFood, holdKey, onlineAnswered]);
+  }, [isPhone, desktop, all, curated, custom, mealFoods, favouritePool, hasQuery, query, tab, diary, local, favouriteIds, hideExcluded, state.preferences.exclusions, learnedStandings, usualWeights, learnedWeights, getFood, holdKey, onlineAnswered]);
   /* Enter puts the keyboard away and opens the whole list; the desktop page keeps its own keys. */
   const search = useSearchSubmit({
     query,
@@ -552,10 +544,10 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     return start;
   };
 
-  /* Phone All tab: up to 3 foods logged at least twice at the destination meal,
+  /* Blank phone All tab: up to 3 foods logged at least twice at the destination meal,
    * in their existing relative order, then the rest. Never reorders within a group. */
   const oftenGroups = useMemo(() => {
-    if (!isPhone || tab !== "all") return { often: [] as Food[], rest: shown };
+    if (!isPhone || hasQuery || tab !== "all") return { often: [] as Food[], rest: shown };
     const counts = new Map<string, number>();
     for (const entry of state.diary) {
       if (entry.meal !== destinationMeal) continue;
@@ -568,7 +560,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       else rest.push(food);
     }
     return { often, rest };
-  }, [isPhone, tab, shown, state.diary, destinationMeal]);
+  }, [isPhone, hasQuery, tab, shown, state.diary, destinationMeal]);
 
   /* Phone Custom tab: split the concatenated results back into foods and meals for the two groups. */
   const customGroups = useMemo(() => {
@@ -587,13 +579,14 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     [isPhone, desktop, hasQuery, tab, results, state.diary],
   );
   const desktopRecents = useMemo(() => {
+    if (!desktop) return [];
     const seen = new Set<string>();
     return [...state.diary].sort((a, b) => b.addedAt - a.addedAt).filter((entry) => {
       if (seen.has(entry.foodId)) return false;
       seen.add(entry.foodId);
       return Boolean(getFood(entry.foodId)) && !isDeletedFood(entry.foodId, state.customFoods);
     }).slice(0, 12);
-  }, [state.diary, state.customFoods, getFood, forgottenRevision]);
+  }, [desktop, state.diary, state.customFoods, getFood, forgottenRevision]);
   const hidden = results.length - shown.length;
   /* The badge marks the strongest usual food: the first result, or the first
    * after the exact name matches it never outranks (see search.ts). */
@@ -693,6 +686,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   const missToast = useRef<UndoToastHandle | null>(null);
   const [packageMiss, setPackageMiss] = useState<BarcodeMiss | null>(null);
   const createCustom = useCallback((custom: CustomFoodDraft) => {
+    saveQuery();
     if (draft) draft.onCreateCustom(custom);
     else dispatch({ type: "openCustom", draft: custom });
   }, [draft, dispatch]);
@@ -720,6 +714,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   const canDelete = (food: Food) => food.custom === true && (isPhone ? (tab === "my" || tab === "meals") : (tab === "my" || tab === "meals" || desktopTab === "mine" || desktopTab === "meals"));
 
   const selectFood = (food: Food, presetGrams?: number, presetAmount?: LoggedAmount) => {
+    saveQuery();
     // Remember what this query was resolved to: typing it again ranks this food first.
     leftResults = {
       query,
@@ -892,7 +887,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     );
   const orbitCreate = isPhone && tab !== "favorites" ? (
     <div className="orb-create-actions">
-      <button type="button" className="orb-create-btn" data-testid="search-create-food" onClick={() => dispatch({ type: "openCustom" })}>
+      <button type="button" className="orb-create-btn" data-testid="search-create-food" onClick={() => { saveQuery(); dispatch({ type: "openCustom" }); }}>
         {t("Create custom food")}
       </button>
       {tab === "all" ? null : (
@@ -964,12 +959,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             type="search"
             placeholder={t("Search foods")}
             value={query}
-            onChange={(e) => {
-              if (draft) draft.onQueryChange(e.target.value);
-              else {
-                dispatch({ type: "setSearchQuery", query: e.target.value });
-              }
-            }}
+            onChange={(e) => changeQuery(e.target.value)}
             autoComplete="off"
             enterKeyHint="search"
             onKeyDown={desktop ? desktopInputKeyDown : search.onKeyDown}
@@ -979,12 +969,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               type="button"
               className="search-clear"
               aria-label={t("Clear search")}
-              onClick={() => {
-                if (draft) draft.onQueryChange("");
-                else {
-                  dispatch({ type: "setSearchQuery", query: "" });
-                }
-              }}
+              onClick={() => changeQuery("")}
             >
               <Icon name="close" size={16} />
             </button>
@@ -1250,7 +1235,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             <button
               type="button"
               className="btn btn-primary btn-full search-secondary"
-              onClick={() => dispatch({ type: "openCustom" })}
+              onClick={() => { saveQuery(); dispatch({ type: "openCustom" }); }}
             >
               {t("Create custom food")}
             </button>
@@ -1300,7 +1285,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             <button
               type="button"
               className="btn btn-primary btn-full search-secondary"
-              onClick={() => dispatch({ type: "openCustom" })}
+              onClick={() => { saveQuery(); dispatch({ type: "openCustom" }); }}
             >
               {t("Create custom food")}
             </button>

@@ -6,7 +6,8 @@ import { registerCatalog } from "../src/data/catalogAccess";
 import type { Food } from "../src/data/foodTypes";
 import { clearOnlineSearchCache, peekOnlineSearch, searchOnlineFoods } from "../src/lib/onlineFoodSearch";
 import { holdShownRows, LruMap } from "../src/lib/searchCache";
-import { AppStateProvider } from "../src/state/AppStateContext";
+import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
+import { defaultState, STORAGE_KEY } from "../src/lib/storage";
 import { AuthProvider } from "../src/state/AuthContext";
 
 const food = (id: string, name: string): Food =>
@@ -28,11 +29,18 @@ const usdaItem = {
 };
 
 let mounted: { root: Root; host: HTMLElement } | undefined;
-function screen() {
+function ProviderProbe({ onRender }: { onRender: (query: string) => void }) {
+  onRender(useAppState().state.search.query);
+  return null;
+}
+
+function screen(onRender?: (query: string) => void) {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  act(() => { root.render(createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(SearchScreen)))); });
+  act(() => { root.render(createElement(AuthProvider, null,
+    createElement(AppStateProvider, null, createElement(SearchScreen),
+      onRender && createElement(ProviderProbe, { onRender })))); });
   mounted = { root, host };
   return host;
 }
@@ -191,4 +199,122 @@ describe("holding rows in place", () => {
     expect(ids(holdShownRows(items("xb"), ["a", "b"], () => false))).toBe("bx");
     expect(ids(holdShownRows(items("xy"), [], () => false))).toBe("xy");
   });
+});
+
+
+it("profiles the first letter and warm typing through the mounted sheet", async () => {
+  const { CATALOG_FOODS } = await import("../src/data/catalog");
+  const { isSearchIndexWarm } = await import("../src/lib/search");
+  registerCatalog(CATALOG_FOODS, Object.fromEntries(CATALOG_FOODS.map(f => [f.id, f])));
+  vi.stubGlobal("fetch", vi.fn(async () => json({ status: "ok", foods: [], hits: [] })));
+  const host = screen();
+  const measure = (query: string) => {
+    const start = performance.now();
+    typeInto(host, query);
+    return performance.now() - start;
+  };
+  const first = measure("c");
+  expect(rows(host).length).toBeGreaterThan(0);
+  // A cold keystroke must not finish 8k index builds synchronously.
+  expect(isSearchIndexWarm(CATALOG_FOODS)).toBe(false);
+  await flush(5000);
+  expect(isSearchIndexWarm(CATALOG_FOODS)).toBe(true);
+  const keys = ["ch", "chi", "chic", "chick", "chicke", "chicken", "chicken b", "chicken br", "chicken bre"];
+  const times = keys.map(measure);
+  const repeat = keys.slice(0, -1).reverse().map(measure);
+  const mean = (v: number[]) => Math.round(v.reduce((a, b) => a + b) / v.length * 10) / 10;
+  console.log("sheet ms", { first, warm: mean(times), back: mean(repeat) });
+}, 30000);
+
+it("shows a logged catalogue product at zero and one letter, with its brand and last serving", async () => {
+  const logged = { ...food("usda-777771", "Plantain crisps"), brand: "Fin Farms", dataset: "openfoodfacts" as const };
+  const catalog = [...LOCAL, logged];
+  registerCatalog(catalog, Object.fromEntries(catalog.map(f => [f.id, f])));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...defaultState(), diary: [{
+    id: "diary-1", foodId: logged.id, date: "2026-12-26", name: logged.name,
+    grams: 37, addedAt: Date.now(), meal: "breakfast",
+  }] }));
+  const fetchMock = vi.fn(async () => json({ hits: [] }));
+  vi.stubGlobal("fetch", fetchMock);
+  const host = screen();
+  await flush(0);
+  for (const query of ["", "p", "f", "pla"]) {
+    typeInto(host, query);
+    const top = host.querySelector("[data-result-row]")!;
+    expect(top.getAttribute("data-result-row")).toBe(logged.id);
+    expect(top.textContent).toContain("Fin Farms");
+    expect(top.textContent).toContain("37");
+    expect(fetchMock).not.toHaveBeenCalled();
+  }
+});
+
+it("coalesces a normalized query, streams the first hydrated hit and detaches only the cancelled listener", async () => {
+  const signals: AbortSignal[] = [];
+  const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+    signals.push(init.signal!);
+    if (url.includes(USDA)) return after(900, json({ status: "ok", foods: [] }));
+    if (url.includes("/product/")) return after(700, json({ product: offHit("223", "Plantain bars") }));
+    return after(100, json({ hits: [offHit("224", "Plantain flakes"), { code: "223" }, { code: "223" }] }));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const controller = new AbortController();
+  const cancelled = vi.fn();
+  const partial = vi.fn();
+  const first = searchOnlineFoods("  PLANTAIN ", { signal: controller.signal, onPartial: cancelled });
+  const second = searchOnlineFoods("plantain", { onPartial: partial });
+  controller.abort();
+  await expect(first).rejects.toMatchObject({ name: "AbortError" });
+  expect(signals.every(signal => !signal.aborted)).toBe(true);
+  await flush(100);
+  expect(cancelled).not.toHaveBeenCalled();
+  expect(partial.mock.calls[0][0][0].name).toContain("Plantain flakes");
+  const replay = vi.fn();
+  const third = searchOnlineFoods("plantain", { onPartial: replay });
+  expect(replay).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  const offUrl = fetchMock.mock.calls.find(([url]) => url.includes("search.openfoodfacts"))![0];
+  expect(new URL(offUrl).searchParams.get("fields")).toContain("nutriments");
+  await flush(800);
+  expect((await second).foods).toHaveLength(2);
+  expect(await third).toEqual(await second);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+});
+
+it("starts independent OFF fallbacks together and shares product lookups across pages", async () => {
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url.includes(USDA)) return json({ status: "ok", foods: [] });
+    if (url.includes("/product/")) return after(100, json({ product: offHit("777", "Acme Crisps") }));
+    const term = new URL(url).searchParams.get("q");
+    return after(100, json({ hits: term?.includes("signature") ? [] : [{ code: "777" }] }));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const result = searchOnlineFoods("acme signature crisps");
+  await flush(100);
+  expect(fetchMock.mock.calls.filter(([url]) => url.includes("search.openfoodfacts"))).toHaveLength(4);
+  await flush(200);
+  expect((await result).foods).toHaveLength(1);
+  expect(fetchMock.mock.calls.filter(([url]) => url.includes("/product/"))).toHaveLength(1);
+});
+
+it("keeps typing local, then saves the query for Back when leaving for a food", async () => {
+  const render = vi.fn();
+  const host = screen(render);
+  await flush(0);
+  render.mockClear();
+  for (const text of ["p", "pl", "pla", "plan"]) typeInto(host, text);
+  expect(render).not.toHaveBeenCalled();
+  act(() => host.querySelector<HTMLButtonElement>("[data-result-row]")!.click());
+  expect(render).toHaveBeenLastCalledWith("plan");
+});
+
+it("reuses the same USDA brand page for a longer query", async () => {
+  const queries: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    if (!url.includes(USDA)) return json({ hits: [] });
+    queries.push(JSON.parse(String(init.body)).query);
+    return json({ status: "ok", foods: [usdaItem] });
+  }));
+  await searchOnlineFoods("plantain chip");
+  await searchOnlineFoods("plantain chips");
+  expect(queries).toEqual(["plantain chip", "plantain", "plantain chips"]);
 });
