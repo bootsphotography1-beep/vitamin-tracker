@@ -4,6 +4,7 @@ import { getAccessCredentials, readSupabaseConfig } from "../../lib/supabaseAuth
 import { createSyncClient, isUuid } from "../../lib/sync";
 import type { Training } from "../../lib/train/workout";
 import { createWorkoutSync, type WorkoutSyncView } from "../../lib/train/workoutSync";
+import { useLiveWorkout } from "./useLiveWorkout";
 import { useAuthOptional } from "../../state/AuthContext";
 
 /** Saving a workout, a routine or an edit settles for this long before it is sent. */
@@ -63,6 +64,8 @@ export function useWorkoutSync(data: Training, setData: Dispatch<SetStateAction<
     document.addEventListener("visibilitychange", go);
     return () => { window.removeEventListener("online", go); document.removeEventListener("visibilitychange", go); };
   }, [sync, view.on]);
+
+  useLiveWorkout(sync.enabledFor(userId) ? userId : null, data, setData);
 
   const { sessions, plans, customExercises } = data;
   useEffect(() => {

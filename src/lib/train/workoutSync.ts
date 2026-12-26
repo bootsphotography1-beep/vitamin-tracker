@@ -337,6 +337,7 @@ export function createWorkoutSync(options: WorkoutSyncOptions) {
 
   return {
     view: () => view,
+    enabledFor: (owner: string | null) => active() && account?.id === owner,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
 
     /** Null when nobody is signed in to a cloud account. */

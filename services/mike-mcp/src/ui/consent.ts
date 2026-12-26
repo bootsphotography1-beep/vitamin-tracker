@@ -7,6 +7,7 @@ const SCOPE_COPY: Record<Scope, { title: string; sub: string }> = {
   "diary:read": { title: "Read your diary", sub: "See the food you’ve logged and your targets" },
   "profile:read": { title: "Read your profile", sub: "Age, height, weight, goal and diet, for coaching" },
   "workout:read": { title: "Read your workouts", sub: "Only what you save to your account or share in Mike" },
+  "workout:live": { title: "Read and edit your active workout", sub: "Changes appear immediately while workout saving is on" },
   "workout:write": { title: "Suggest workouts", sub: "You review each one before it is saved" },
 };
 

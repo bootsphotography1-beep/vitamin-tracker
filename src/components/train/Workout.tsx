@@ -1,3 +1,4 @@
+import { LiveWorkoutList } from "./LiveWorkoutList";
 import { useT } from "../../i18n";
 import { startTransition, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Icon } from "../ui/Icon";
@@ -40,7 +41,7 @@ import "./polish.css";
 import "./heartRate.css";
 
 type Panel = { type: "rest" | "set"; lift: Lift; row: Row } |
-  { type: "notes" | "detail" | "swap" | "pain" | "backup"; lift: Lift } | { type: "add" | "order" };
+  { type: "notes" | "detail" | "swap" | "pain" | "backup"; lift: Lift } | { type: "add" | "order" | "workoutNote" };
 
 /** Slot for an exercise added mid-workout: three planned sets at 90s rest. */
 function addedSlot(exerciseId: string): ExerciseSlot {
@@ -267,6 +268,15 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const [now, tick] = useState(Date.now);
   const [panel, present] = useState<Panel>();
   const [invalid, mark] = useState("");
+  const [agentVisible, setAgentVisible] = useState(false);
+  const agentAt = data.liveWorkout?.id === d.id ? data.liveWorkout.agentAt : undefined;
+  useEffect(() => {
+    const remaining = (agentAt ?? 0) + 2800 - Date.now();
+    if (remaining <= 0) { setAgentVisible(false); return; }
+    setAgentVisible(true);
+    const timeout = setTimeout(() => setAgentVisible(false), remaining);
+    return () => clearTimeout(timeout);
+  }, [agentAt]);
   const [accepted, setAccepted] = useState("");
   const [restEndedFor, setRestEndedFor] = useState("");
   // Visual-exit snapshot: the data is already updated when this is set; the
@@ -577,6 +587,12 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const menuExercise = menuLift && byId.get(menuLift.slot.exerciseId);
   const selected = panel && "lift" in panel ? d.lifts.find(l => l.id === panel.lift.id) : undefined;
 
+  useEffect(() => {
+    if (panel && "lift" in panel && (!selected || ("row" in panel && !selected.rows.some(r => r.id === panel.row.id)))) {
+      present(undefined);
+    }
+  }, [panel, selected]);
+
   const restRowId = timer?.id || restEndedFor;
   const openRestFor = (rowId: string) => {
     for (const l of d.lifts) {
@@ -661,7 +677,12 @@ export function Workout({ draft: d }: { draft: Draft }) {
       <div className="tr-header">
         <button className="tr-grab" aria-label={t("Minimize workout")} {...handle} onClick={e => { if (e.detail === 0 || !gestureMoved.current) minimize(); }}/>
         <button aria-label={t("Minimize")} onClick={minimize}><Icon name="chevronDown" size={24}/></button>
-        <div><strong>{d.name} · {tier}</strong><small>{sub}{restText}{heartRateMessage && <span className="tr-hr-status" role="status">{heartRateMessage}</span>}</small></div>
+        <div><strong className="tr-live-title" data-visible={agentVisible}>
+          <span>{d.name} · {tier}</span>
+          <span className="tr-live-update" role="status"><span aria-hidden="true">{t("Agent updated workout")}</span>
+            {agentVisible && <span className="sr-only">{t("Agent updated workout")}</span>}
+          </span>
+        </strong><small>{sub}{restText}{heartRateMessage && <span className="tr-hr-status" role="status">{heartRateMessage}</span>}</small></div>
         <button className="tr-primary" onClick={finish}>{t("Finish")}</button>
       </div>
       <div className="tr-logger-tools">
@@ -676,7 +697,10 @@ export function Workout({ draft: d }: { draft: Draft }) {
           </button>}
         </InlineReveal>
       </div>
-      <div className="tr-scroll" ref={scroll}>
+      <LiveWorkoutList scroll={scroll} agentAt={agentAt} reduced={reduce}>
+        <div className="tr-lift-note-slot"><InlineReveal>{d.note?.trim() &&
+          <button type="button" className="tr-lift-note" onClick={() => openPanel({ type: "workoutNote" })}>{d.note.trim()}</button>}
+        </InlineReveal></div>
         {displayLifts.map(l => {
           // Every handler, label and hint reads the latest real lift; the
           // display snapshot exists only for the exit visual and renders
@@ -784,7 +808,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
         <button type="button" className="tr-add-exercise" data-testid="workout-add-exercise"
           onClick={() => openPanel({ type: "add" })}>
           <Icon name="plus"/>{t("Add exercise")}</button>
-      </div>
+      </LiveWorkoutList>
       <SetKeypad/>
       <RestBar open={!!restRowId} ended={!!restEndedFor} left={left} onAdjust={adjust}
         onOpen={() => { haptic("light"); openRestFor(restRowId); }}/>
@@ -804,6 +828,8 @@ export function Workout({ draft: d }: { draft: Draft }) {
         { id: "remove", label: t("Remove exercise"), icon: "trash", danger: true, run: () => remove(menuLift) },
       ]}/>
     <Sheet open={!!panel} close={close} label={panel?.type === "set" ? t("Set type") : panel?.type === "order" ? t("Reorder exercises") : t("Workout options")}>
+      {panel?.type === "workoutNote" && <NotesForm title={t("Notes")} about={d.name} note={d.note}
+        onSave={note => save(draft => ({ ...draft, note }))} onDone={close}/>}
       {panel?.type === "order" && <WorkoutOrder groups={groups} close={close} onMove={(id, target) => {
         if (scroll.current) captureOrder(scroll.current.querySelectorAll<HTMLElement>(":scope > .tr-collapse"));
         save(draft => reorderWorkout(draft, id, target));

@@ -23,13 +23,13 @@ describe("workout consent scopes are explicit and opt-in", () => {
     expect(cleanScopes(["workout:write"])).toEqual(["workout:write"]);
     expect(cleanScopes(["profile:read"])).toEqual(["profile:read"]);
     expect(cleanScopes(["diary:read", "workout:write", "workout:write"])).toEqual(["diary:read", "workout:write"]);
-    expect(cleanScopes([...ALL_SCOPES])).toEqual(["diary:read", "diary:write", "profile:read", "workout:read", "workout:write"]);
+    expect(cleanScopes([...ALL_SCOPES])).toEqual(["diary:read", "diary:write", "profile:read", "workout:read", "workout:write", "workout:live"]);
   });
 
   it("the consent page names the profile and workout permissions, each switched off until the person turns it on", () => {
     const html = renderConsentPage({
       clientName: "Claude",
-      scopes: ["diary:read", "profile:read", "workout:read", "workout:write"],
+      scopes: ["diary:read", "profile:read", "workout:read", "workout:write", "workout:live"],
       csrf: "c".repeat(24),
       state: "s".repeat(24),
       providers: { apple: "/a", google: "/g" },
@@ -41,7 +41,7 @@ describe("workout consent scopes are explicit and opt-in", () => {
     expect(html).toContain("See the food you’ve logged and your targets");
     expect(html).toContain("Read your profile");
     expect(html).toContain("Only what you save to your account or share in Mike");
-    for (const scope of ["profile:read", "workout:read", "workout:write"]) {
+    for (const scope of ["profile:read", "workout:read", "workout:write", "workout:live"]) {
       const box = html.match(new RegExp(`<input[^>]*value="${scope}"[^>]*>`))?.[0];
       expect(box, scope).toContain('type="checkbox"');
       expect(box, scope).not.toContain("checked");

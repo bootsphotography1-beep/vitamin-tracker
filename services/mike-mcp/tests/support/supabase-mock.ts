@@ -12,7 +12,7 @@ export interface MockUser {
 type Row = Record<string, unknown>;
 
 export class SupabaseMock {
-  tables: Record<string, Row[]> = { diary_days: [], diary_entries: [], custom_foods: [], account_documents: [], workout_sync: [], workout_items: [] };
+  tables: Record<string, Row[]> = { diary_days: [], diary_entries: [], custom_foods: [], account_documents: [], workout_sync: [], workout_items: [], active_workouts: [] };
   users: MockUser[] = [];
   /** access token -> user id */
   accessTokens = new Map<string, string>();

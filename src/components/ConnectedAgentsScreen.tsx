@@ -69,6 +69,7 @@ function permissionsFor(grant: AgentGrant): Permission[] {
     { id: "read", title: t("Read your diary"), sub: t("See the food you’ve logged and your targets"), on: grant.scopes.includes("diary:read") },
     { id: "profile-read", title: t("Read your profile"), sub: t("Age, height, weight, goal and diet, for coaching"), on: grant.scopes.includes("profile:read") },
     { id: "workout-read", title: t("Read your workouts"), sub: t("Only what you save to your account or share below"), on: grant.scopes.includes("workout:read") },
+    { id: "workout-live", title: t("Read and edit your active workout"), sub: t("Changes appear immediately while workout saving is on"), on: grant.scopes.includes("workout:live") },
     { id: "workout-write", title: t("Suggest workouts"), sub: t("You review before saving to Train"), on: grant.scopes.includes("workout:write") },
   ];
 }

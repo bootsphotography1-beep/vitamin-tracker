@@ -1,6 +1,7 @@
 /** PostgREST as the signed-in person. The user's own JWT + the public anon key: Row Level Security enforces ownership.
  *  There is no service-role key anywhere in this service. */
 import type { CustomFoodRow, DayRow, EntryRow, WorkoutItemKind } from "../app";
+import type { ActiveBody, ActiveWorkoutRow } from "../../../../src/lib/train/activeWorkout";
 import type { SupabaseConfig } from "./auth";
 
 /** PostgREST `in.(...)` list of exact values. Keys are built by this service from validated parts (no quotes or commas). */
@@ -48,6 +49,9 @@ export interface DiaryDb {
   listDays(from: string, to: string): Promise<{ day: DayRow; entries: Pick<EntryRow, "per_100g_snapshot" | "grams">[] }[]>;
   /** The synced `diet_preferences` document body, or null when none is synced. */
   getDietDocument(): Promise<unknown | null>;
+  activeWorkout(): Promise<ActiveWorkoutRow | null>;
+  /** Null if the session or its version changed after the read. */
+  editActiveWorkout(row: ActiveWorkoutRow, body: ActiveBody): Promise<ActiveWorkoutRow | null>;
   /** Whether the person saves workouts to their account. Null when this Mike has no workout tables yet. */
   workoutSyncOn(): Promise<boolean | null>;
   /** Saved bodies of one kind, newest day first, at most `max`. `id` or a day range narrows it. */
@@ -230,6 +234,18 @@ export function createDiaryDb(cfg: SupabaseConfig, userId: string, session: Sess
       return days.map((day) => ({ day, entries: entries.get(day.id) ?? [] }));
     },
     getDietDocument: () => document("diet_preferences"),
+    async activeWorkout() {
+      const rows = await call("active_workouts", { method: "GET", query: { owner_id: owner, limit: "1" } });
+      return (rows as ActiveWorkoutRow[])[0] ?? null;
+    },
+    async editActiveWorkout(row, body) {
+      const rows = await call("active_workouts", {
+        method: "PATCH", prefer: "return=representation",
+        query: { owner_id: owner, session_id: `eq.${row.session_id}`, edit_version: `eq.${row.edit_version}` },
+        body: { body, source: "agent", edit_version: row.edit_version + 1 },
+      });
+      return (rows as ActiveWorkoutRow[])[0] ?? null;
+    },
     async workoutSyncOn() {
       try {
         const rows = (await call("workout_sync", { method: "GET", query: { select: "enabled", owner_id: owner, limit: "1" } })) as { enabled: boolean }[];
