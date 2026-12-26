@@ -157,7 +157,8 @@
     "+{seconds}s": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:57"
+        "components/train/Workout.tsx:57",
+        "lib/train/watchWorkout.ts:127"
       ]
     },
     "1 AM": {
@@ -810,6 +811,12 @@
         "components/CustomMealSheet.tsx:528"
       ]
     },
+    "Add an exercise on iPhone.": {
+      "part": "core",
+      "refs": [
+        "lib/train/watchWorkout.ts:124"
+      ]
+    },
     "Add and edit entries on your behalf": {
       "part": "core",
       "refs": [
@@ -1117,7 +1124,8 @@
     "Add {seconds} seconds": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:56"
+        "components/train/Workout.tsx:56",
+        "lib/train/watchWorkout.ts:128"
       ]
     },
     "Add “{name}”": {
@@ -1360,6 +1368,7 @@
     "All sets done": {
       "part": "core",
       "refs": [
+        "lib/train/watchWorkout.ts:130",
         "lib/train/workoutActivity.ts:38"
       ]
     },
@@ -6630,7 +6639,7 @@
     "Device storage is full. Your latest changes haven’t been saved.": {
       "part": "core",
       "refs": [
-        "components/train/TrainingContext.tsx:109"
+        "components/train/TrainingContext.tsx:111"
       ]
     },
     "Diary entries, custom foods, and recipes not in this backup will be removed from your account and from every device you’re signed in on.": {
@@ -7265,7 +7274,8 @@
     "Drop set": {
       "part": "core",
       "refs": [
-        "components/train/SetType.tsx:12"
+        "components/train/SetType.tsx:12",
+        "lib/train/watchWorkout.ts:72"
       ]
     },
     "Drop your heels slowly to a full bottom stretch to remove bounce from the Achilles tendon.": {
@@ -8315,7 +8325,8 @@
     "Failure": {
       "part": "core",
       "refs": [
-        "components/train/SetType.tsx:13"
+        "components/train/SetType.tsx:13",
+        "lib/train/watchWorkout.ts:72"
       ]
     },
     "Fan sliced avocado and egg over the toast, then finish with lemon, chili flakes, and flaky salt.": {
@@ -8578,6 +8589,12 @@
       "part": "content",
       "refs": [
         "lib/train/catalog.ts:188"
+      ]
+    },
+    "Finish the workout on iPhone.": {
+      "part": "core",
+      "refs": [
+        "lib/train/watchWorkout.ts:130"
       ]
     },
     "Finish with chopped almonds right before eating so they stay crisp.": {
@@ -12361,6 +12378,12 @@
         "components/train/LocalLog.tsx:416"
       ]
     },
+    "Log set": {
+      "part": "core",
+      "refs": [
+        "lib/train/watchWorkout.ts:125"
+      ]
+    },
     "Log successive Breakfast, Lunch and Dinner slots. A meal counts once, even if you add several foods. Snacks count toward days.": {
       "part": "core",
       "refs": [
@@ -14773,7 +14796,8 @@
       "part": "core",
       "refs": [
         "components/train/SetType.tsx:14",
-        "components/train/WorkoutPreview.tsx:9"
+        "components/train/WorkoutPreview.tsx:9",
+        "lib/train/watchWorkout.ts:72"
       ]
     },
     "NASEM {kind}": {
@@ -14913,7 +14937,8 @@
       "part": "core",
       "refs": [
         "components/firstmeal/InspicadoWelcome.tsx:53",
-        "components/train/SetKeypad.tsx:326"
+        "components/train/SetKeypad.tsx:326",
+        "lib/train/watchWorkout.ts:129"
       ]
     },
     "Next day": {
@@ -15559,6 +15584,12 @@
       "part": "core",
       "refs": [
         "components/today/AddWidgetSheet.tsx:139"
+      ]
+    },
+    "No workout running": {
+      "part": "core",
+      "refs": [
+        "lib/train/watchWorkout.ts:122"
       ]
     },
     "No workout waiting for review.": {
@@ -19259,7 +19290,7 @@
         "components/train/PastLifts.tsx:630",
         "components/train/Plans.tsx:557"
       ],
-      "more": 3
+      "more": 4
     },
     "Reps for {exercise} set {index}": {
       "part": "core",
@@ -19389,7 +19420,7 @@
         "components/train/Workout.tsx:656",
         "components/train/Workout.tsx:75"
       ],
-      "more": 2
+      "more": 3
     },
     "Rest length": {
       "part": "core",
@@ -19462,7 +19493,8 @@
       "part": "core",
       "refs": [
         "components/train/SetType.tsx:15",
-        "components/train/WorkoutPreview.tsx:10"
+        "components/train/WorkoutPreview.tsx:10",
+        "lib/train/watchWorkout.ts:72"
       ]
     },
     "Resting (Apple Health)": {
@@ -21084,6 +21116,7 @@
     "Set {index} of {total}": {
       "part": "core",
       "refs": [
+        "lib/train/watchWorkout.ts:90",
         "lib/train/workoutActivity.ts:37"
       ]
     },
@@ -21831,7 +21864,7 @@
         "components/nutrition-setup/NutritionSetup.tsx:1526",
         "components/nutrition-setup/NutritionSetup.tsx:1623"
       ],
-      "more": 2
+      "more": 3
     },
     "Skip for now": {
       "part": "core",
@@ -22898,6 +22931,12 @@
         "lib/train/catalog.ts:1506"
       ]
     },
+    "Start one in Mike on iPhone and it shows up here.": {
+      "part": "core",
+      "refs": [
+        "lib/train/watchWorkout.ts:123"
+      ]
+    },
     "Start rest": {
       "part": "core",
       "refs": [
@@ -23858,7 +23897,8 @@
     "Take off {seconds} seconds": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:56"
+        "components/train/Workout.tsx:56",
+        "lib/train/watchWorkout.ts:128"
       ]
     },
     "Take photo": {
@@ -24770,6 +24810,12 @@
       "part": "core",
       "refs": [
         "lib/planCopy.ts:213"
+      ]
+    },
+    "This is the last set.": {
+      "part": "core",
+      "refs": [
+        "lib/train/watchWorkout.ts:129"
       ]
     },
     "This is where your calories come from. There's no single right split; a pattern you can keep matters more than exact numbers.": {
@@ -26709,7 +26755,8 @@
     "Warmup": {
       "part": "core",
       "refs": [
-        "components/train/SetType.tsx:11"
+        "components/train/SetType.tsx:11",
+        "lib/train/watchWorkout.ts:72"
       ]
     },
     "Water": {
@@ -26910,7 +26957,7 @@
         "components/ChartsBodyCards.tsx:191",
         "components/ChartsBodyCards.tsx:192"
       ],
-      "more": 19
+      "more": 20
     },
     "Weight (kg)": {
       "part": "core",
@@ -29769,8 +29816,9 @@
       "refs": [
         "components/train/Workout.tsx:146",
         "components/train/Workout.tsx:731",
-        "lib/train/workoutActivity.ts:39"
+        "lib/train/watchWorkout.ts:126"
       ],
+      "more": 1,
       "context": "workout"
     },
     "workout\u0004Set": {
@@ -30747,7 +30795,8 @@
       "part": "core",
       "refs": [
         "components/train/HubDock.tsx:108",
-        "components/train/TrainHome.tsx:44"
+        "components/train/TrainHome.tsx:44",
+        "lib/train/watchWorkout.ts:132"
       ]
     },
     "{dose} · supplement": {
@@ -32578,7 +32627,8 @@
     "−{seconds}s": {
       "part": "core",
       "refs": [
-        "components/train/Workout.tsx:57"
+        "components/train/Workout.tsx:57",
+        "lib/train/watchWorkout.ts:127"
       ]
     },
     "≈ {amount}": {

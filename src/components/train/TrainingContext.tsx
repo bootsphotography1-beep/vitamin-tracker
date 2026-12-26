@@ -12,6 +12,7 @@ import { TrainOverlays } from "./TrainOverlays";
 import { useWorkoutHeartRate } from "./useHeartRate";
 import { useRestCues } from "./useRestCues";
 import { useTrainingWidget } from "./useTrainingWidget";
+import { useWatchWorkout } from "./useWatchWorkout";
 import { useHealthWorkouts } from "./useHealthWorkouts";
 import { useWorkoutSync, type WorkoutSyncApi } from "./useWorkoutSync";
 import { navItem, type NavItemId } from "../navItems";
@@ -103,6 +104,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
   const activity = useMemo(() => data.draft ? JSON.stringify(workoutActivity(data.draft)) : "", [data.draft, t]);
   useEffect(() => { void syncWorkoutActivity(activity ? JSON.parse(activity) : null); }, [activity]);
   useTrainingWidget(data);
+  useWatchWorkout(data, setData);
   return <Context.Provider value={{ data, setData, health, sync, heartRateMessage, saveSession, today, premium, coaching, page, backLabel, show }}>
     {children}
     {!suspended && <TrainOverlays />}

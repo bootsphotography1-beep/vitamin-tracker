@@ -1,10 +1,9 @@
 import Foundation
 import HealthKit
-import WatchConnectivity
 
-/// One live channel per workout. Only control messages use application context.
+/// One live channel per workout, over WatchLink. Only control messages use application context.
 /// Heart rate is never queued for later delivery.
-final class WatchHeartRate: NSObject, WCSessionDelegate {
+final class WatchHeartRate {
     private let store: HKHealthStore
     private var token: String?
     private var pendingLaunch = false
@@ -14,11 +13,10 @@ final class WatchHeartRate: NSObject, WCSessionDelegate {
 
     init(store: HKHealthStore) {
         self.store = store
-        super.init()
     }
 
     func start(receive: @escaping (Double, Double) -> Void, failed: @escaping () -> Void) {
-        guard WCSession.isSupported() else { failed(); return }
+        guard WatchLink.shared.isSupported else { failed(); return }
         self.receive = receive
         self.failed = failed
         token = UUID().uuidString
@@ -26,10 +24,9 @@ final class WatchHeartRate: NSObject, WCSessionDelegate {
         // Armed from the start so a stalled activation, watch launch or
         // handshake fails instead of waiting forever.
         armTimeout()
-        let session = WCSession.default
-        session.delegate = self
-        if session.activationState == .activated { launch(session) }
-        else { session.activate() }
+        WatchLink.shared.heartRate = self
+        if WatchLink.shared.isActivated { launch() }
+        else { WatchLink.shared.activate() }
     }
 
     /// Fail the session when activation, the launch, the handshake or the
@@ -46,10 +43,15 @@ final class WatchHeartRate: NSObject, WCSessionDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: work)
     }
 
-    private func launch(_ session: WCSession) {
+    /// The link came up, failed to, or went away with the watch it was for.
+    func activated(_ success: Bool) {
+        if success { launch() } else { fail() }
+    }
+
+    private func launch() {
         guard let token, pendingLaunch else { return }
         pendingLaunch = false
-        guard session.isPaired, session.isWatchAppInstalled else { fail(); return }
+        guard WatchLink.shared.hasWatchApp else { fail(); return }
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .traditionalStrengthTraining
         configuration.locationType = .indoor
@@ -74,42 +76,22 @@ final class WatchHeartRate: NSObject, WCSessionDelegate {
         pendingLaunch = false
         receive = nil
         failed = nil
-        let session = WCSession.default
-        guard session.activationState == .activated else { return }
-        // A delayed stop must never terminate a later session.
-        let stop = ["stop": token]
-        try? session.updateApplicationContext(stop)
-        if session.isReachable { session.sendMessage(stop, replyHandler: nil) }
+        WatchLink.shared.stopHeartRate(token: token)
     }
 
-    func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
-        DispatchQueue.main.async { [weak self] in
-            if state == .activated { self?.launch(session) }
-            else { self?.fail() }
+    func handle(_ message: [String: Any], reply: @escaping ([String: Any]) -> Void) {
+        guard let token else { reply([:]); return }
+        if message["ready"] as? Bool == true {
+            reply(["token": token])
+            armTimeout()
+            return
         }
-    }
-
-    func sessionDidBecomeInactive(_ session: WCSession) {}
-    func sessionDidDeactivate(_ session: WCSession) {
-        DispatchQueue.main.async { [weak self] in self?.fail(); session.activate() }
-    }
-
-    func session(_ session: WCSession, didReceiveMessage message: [String: Any],
-                 replyHandler: @escaping ([String: Any]) -> Void) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let token = self.token else { replyHandler([:]); return }
-            if message["ready"] as? Bool == true {
-                replyHandler(["token": token])
-                self.armTimeout()
-                return
-            }
-            guard message["token"] as? String == token else { replyHandler([:]); return }
-            replyHandler(["token": token])
-            if message["ended"] as? Bool == true { self.fail(); return }
-            self.armTimeout()
-            guard let t = message["t"] as? Double, let bpm = message["bpm"] as? Double,
-                  t.isFinite, bpm.isFinite, (30...220).contains(bpm) else { return }
-            self.receive?(t, bpm)
-        }
+        guard message["token"] as? String == token else { reply([:]); return }
+        reply(["token": token])
+        if message["ended"] as? Bool == true { fail(); return }
+        armTimeout()
+        guard let t = message["t"] as? Double, let bpm = message["bpm"] as? Double,
+              t.isFinite, bpm.isFinite, (30...220).contains(bpm) else { return }
+        receive?(t, bpm)
     }
 }
