@@ -25,6 +25,7 @@ export type NotificationAccessStatus =
 export interface MikeNotificationAccessResult {
   supported: boolean;
   status: NotificationAccessStatus;
+  soundEnabled?: boolean;
   widgetKitAvailable: boolean;
 }
 
@@ -96,7 +97,8 @@ export async function setRestEnd(alert: RestAlert) {
 export async function askForRestAlerts(): Promise<boolean> {
   if (!nativePlugin() || document.hidden) return false;
   const access = await getNotificationAccessStatus();
-  if (!access.supported || access.status !== "not_determined") return false;
+  // Provisional authorization only delivers quietly. Ask for full alerts.
+  if (!access.supported || (access.status !== "not_determined" && access.status !== "provisional")) return false;
   return (await requestNotificationAccess()).status === "authorized";
 }
 

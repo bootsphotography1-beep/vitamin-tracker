@@ -148,7 +148,7 @@ interface CapacitorMock {
 }
 
 function installCapacitor(opts: {
-  accessStatus?: "not_determined" | "authorized" | "denied";
+  accessStatus?: "not_determined" | "authorized" | "denied" | "provisional";
   accessSupported?: boolean;
 } = {}): CapacitorMock {
   const mock: CapacitorMock = {
@@ -371,6 +371,9 @@ describe("native live activity sync", () => {
       expect(restCall.title).toBe("Rest is up");
       expect(restCall.body).toBe("1:45 of rest done. Time for your next set.");
       expect(restCall.template).toBe("{time} of rest done. Time for your next set.");
+      click(byLabel("Take off 15 seconds"));
+      await flush();
+      expect(cap.setRestEnd.mock.calls.at(-1)![0].endAt).toBe(newEndAt - 15_000);
     } finally { view.unmount(); }
   });
 
@@ -401,6 +404,7 @@ describe("native live activity sync", () => {
       const lastCall = cap.syncActivity.mock.calls.at(-1)![0];
       expect(lastCall.workout).toBeTruthy();
       expect(lastCall.workout.restEnd).toBe(0);
+      expect(cap.setRestEnd.mock.calls.at(-1)![0].endAt).toBe(0);
     } finally { view.unmount(); }
   });
 
@@ -445,7 +449,56 @@ describe("native live activity sync", () => {
     } finally { view.unmount(); }
   });
 
-  it("permission is requested only when status is 'not_determined'", async () => {
+  it("upgrades quiet provisional permission and reschedules the same deadline", async () => {
+    const cap = installCapacitor({ accessStatus: "provisional" });
+    seed(makeDraft(2, 90));
+    const view = renderLogger();
+    try {
+      await flush();
+      openLogger();
+      cap.setRestEnd.mockClear();
+      completeSet1();
+      await flush();
+      expect(cap.requestNotificationAccess).toHaveBeenCalledTimes(1);
+      const endAt = readDraft()!.timer!.endAt;
+      expect(cap.setRestEnd.mock.calls.map(([alert]) => alert.endAt)).toEqual([endAt, endAt]);
+    } finally { view.unmount(); }
+  });
+
+  it("rearms on return from Settings only while the original deadline is in the future", async () => {
+    vi.useFakeTimers();
+    const cap = installCapacitor({ accessStatus: "authorized" });
+    seed(makeDraft(2, 90));
+    const view = renderLogger();
+    try {
+      await flush();
+      openLogger();
+      completeSet1();
+      await flush();
+      const endAt = readDraft()!.timer!.endAt;
+      const visibility = (hidden: boolean) => {
+        Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
+        act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+      };
+      cap.setRestEnd.mockClear();
+      visibility(true);
+      expect(cap.setRestEnd).not.toHaveBeenCalled();
+      visibility(false);
+      expect(cap.setRestEnd).toHaveBeenCalledWith(expect.objectContaining({ endAt }));
+      visibility(true);
+      cap.setRestEnd.mockClear();
+      // WebKit slept across zero. Do not submit a second notification on return.
+      vi.setSystemTime(endAt + 200);
+      visibility(false);
+      await flush();
+      expect(cap.setRestEnd.mock.calls.some(([alert]) => alert.endAt > 0)).toBe(false);
+    } finally {
+      view.unmount();
+      Reflect.deleteProperty(document, "hidden");
+    }
+  });
+
+  it("asks for undetermined permission and leaves authorized users alone", async () => {
     // Case 1: not_determined → requestNotificationAccess IS called.
     {
       const cap = installCapacitor({ accessStatus: "not_determined" });
@@ -511,6 +564,7 @@ describe("rest chime", () => {
       }
 
       expect(cap.playRestChime).toHaveBeenCalledTimes(1);
+      expect(cap.playRestChime).toHaveBeenCalledWith(expect.objectContaining({ endAt: T0 + 300 }));
     } finally { view.unmount(); }
   });
 

@@ -19,6 +19,19 @@ afterEach(() => {
 });
 
 describe("rest timer sound routing", () => {
+  it("leaves a hidden iOS deadline to the notification without a web fallback", () => {
+    const play = installNative();
+    const cue = vi.spyOn(sfx, "cue").mockImplementation(() => {});
+    Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    try {
+      playRestCue("bell", true, "warm-gong", 100, Date.now());
+      expect(play).not.toHaveBeenCalled();
+      expect(cue).toHaveBeenCalledWith("restBell", expect.objectContaining({ sound: false }));
+    } finally {
+      Reflect.deleteProperty(document, "hidden");
+    }
+  });
+
   it("rings the ding through the native player on iOS, keeping only the web haptics", () => {
     const play = installNative();
     const cue = vi.spyOn(sfx, "cue").mockImplementation(() => {});

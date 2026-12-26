@@ -852,7 +852,13 @@ private final class MikeMealDeepLinkHandler: NSObject, NotificationHandlerProtoc
 
     /// Meal check-ins show while Mike is open. A nutrient nudge does not: the person is already in the app.
     func willPresent(notification: UNNotification) -> UNNotificationPresentationOptions {
-        notification.request.content.categoryIdentifier == MikeNotificationsPlugin.categoryIdentifier
+        let request = notification.request
+        if request.identifier == MikeRestAlert.identifier,
+           let endAt = request.content.userInfo["endAt"] as? Double {
+            // Delivery can cross the resume boundary. Only one player owns this deadline.
+            return MikeRestAlert.systemOwnsBell(endAt: endAt) ? [.sound] : []
+        }
+        return notification.request.content.categoryIdentifier == MikeNotificationsPlugin.categoryIdentifier
             ? [.banner, .list, .sound]
             : []
     }
@@ -908,10 +914,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {
+        MikeRestAlert.setForeground(true)
         (window?.rootViewController as? MikeBridgeViewController)?.publishAppLifecycle(state: "foreground")
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
+        MikeRestAlert.setForeground(false)
         let controller = window?.rootViewController as? MikeBridgeViewController
         controller?.publishAppLifecycle(state: "background")
         controller?.resetKeyboardState(notifyWeb: true)

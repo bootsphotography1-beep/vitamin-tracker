@@ -29,11 +29,11 @@ export function preloadRestSounds(sound: boolean, tone?: RestToneId): void {
   preloadSfxFile(mp3(tone));
 }
 
-export function playRestCue(kind: RestCue, sound: boolean, tone?: RestToneId, volume?: number): void {
+export function playRestCue(kind: RestCue, sound: boolean, tone?: RestToneId, volume?: number, endAt?: number): void {
   const gain = gainOf(volume);
   const audible = sound && gain > 0;
   if (kind === "tick") return cue("restTick", { force: true, sound: audible, gain });
-  const native = audible && playNativeRestChime(restTone(tone).id, gain);
+  const native = audible && playNativeRestChime(restTone(tone).id, gain, endAt);
   cue("restBell", { force: true, sound: audible && !native, gain, file: mp3(tone) });
 }
 

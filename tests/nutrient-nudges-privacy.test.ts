@@ -144,8 +144,9 @@ describe("native code", () => {
     expect(plugin).toContain('nutrientThreadIdentifier = "mike-nutrients"');
     expect(plugin).toMatch(/content\.sound = nil/);
     expect(plugin).toMatch(/content\.badge = nil/);
-    expect(plugin).toMatch(/interruptionLevel = \.active/);
-    expect(plugin).not.toMatch(/timeSensitive/);
+    const nutrient = plugin.slice(plugin.indexOf("private static func nutrientContent"), plugin.indexOf("private static func waterContent"));
+    expect(nutrient).toMatch(/interruptionLevel = \.active/);
+    expect(nutrient).not.toMatch(/timeSensitive/);
     expect(plugin).toContain('"mike://gaps?note=\\(id)"');
   });
 

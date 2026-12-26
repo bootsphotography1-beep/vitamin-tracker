@@ -4,7 +4,7 @@ import type { CoachSettings } from "../../lib/coach/types";
 import { buildWorkoutExport } from "../../lib/dataExport";
 import { createHapticTicker, haptic } from "../../lib/haptics";
 import { coachEnabled } from "../../lib/mikeFeatures";
-import { requestNotificationAccess } from "../../lib/nativeNotifications";
+import { openNotificationSettings, requestNotificationAccess } from "../../lib/nativeNotifications";
 import { exportTextFile } from "../../lib/nativeShare";
 import type { Equipment, WeightUnit } from "../../lib/train/types";
 import { deviceDefaultUnit, unitLabel } from "../../lib/train/units";
@@ -191,7 +191,9 @@ export function TrainSettingsPage() {
 
   async function allowAlerts() {
     const result = await requestNotificationAccess();
-    setNotice(result.status === "authorized" ? msg("Rest alerts are on.") : msg("Allow notifications in Settings for rest alerts."));
+    const enabled = result.status === "authorized" && (!s.restTimerSound || result.soundEnabled !== false);
+    setNotice(enabled ? msg("Rest alerts are on.") : msg("Allow notifications in Settings for rest alerts."));
+    if (result.supported && !enabled) await openNotificationSettings();
   }
 
   return <div className="tr tr-page tr-detail-page tr-tset-page">

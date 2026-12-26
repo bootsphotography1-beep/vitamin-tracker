@@ -566,7 +566,8 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
         } else {
             widgetKitAvailable = false
         }
-        call.resolve(["supported": true, "status": status, "widgetKitAvailable": widgetKitAvailable])
+        call.resolve(["supported": true, "status": status, "widgetKitAvailable": widgetKitAvailable,
+                      "soundEnabled": settings.soundSetting == .enabled])
     }
 
     private static func hasAccess(_ center: UNUserNotificationCenter) async -> Bool {
@@ -627,7 +628,21 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
 /// Serialised: the last call wins, in call order. No lift information in the
 /// payload.
 enum MikeRestAlert {
+    static let identifier = "mike-rest"
     private static let queue = DispatchQueue(label: "com.bootsphotography.Mike.rest-alert")
+    private static let pendingEndKey = "mike.restAlert.pendingEnd"
+    // A deadline crossed off screen belongs to iOS, even if WebKit resumes
+    // inside the foreground bell's 1.5 second grace period.
+    private static var foregroundSince: Double = 0
+
+    static func setForeground(_ visible: Bool) {
+        queue.sync { foregroundSince = visible ? Date().timeIntervalSince1970 * 1000 : .infinity }
+    }
+
+    static func systemOwnsBell(endAt: Double) -> Bool {
+        queue.sync { endAt < foregroundSince }
+    }
+
     private static var lastTask: Task<Void, Never>?
     private static let titleKey = "mike.restAlert.title"
     private static let templateKey = "mike.restAlert.template"
@@ -661,12 +676,13 @@ enum MikeRestAlert {
             DispatchQueue.main.async { set(endAt: endAt, sound: sound, body: body, completion: completion) }
             return
         }
+        let requestedAt = Date().timeIntervalSince1970 * 1000
         let taskID = MainActor.assumeIsolated { UIApplication.shared.beginBackgroundTask(expirationHandler: nil) }
         queue.async {
             let previous = lastTask
             lastTask = Task {
                 await previous?.value
-                await apply(endAt: endAt, sound: sound, body: body)
+                await apply(endAt: endAt, sound: sound, body: body, requestedAt: requestedAt)
                 if taskID != .invalid {
                     await MainActor.run { UIApplication.shared.endBackgroundTask(taskID) }
                 }
@@ -675,22 +691,41 @@ enum MikeRestAlert {
         }
     }
 
-    private static func apply(endAt: Double, sound: Bool, body: String?) async {
+    private static func apply(endAt: Double, sound: Bool, body: String?, requestedAt: Double) async {
         let center = UNUserNotificationCenter.current()
-        let id = "mike-rest"
-        center.removePendingNotificationRequests(withIdentifiers: [id])
-        let access = await center.notificationSettings().authorizationStatus
-        let interval = endAt / 1000 - Date().timeIntervalSince1970
-        if interval >= 1 && interval <= 3600 && (access == .authorized || access == .provisional) {
-            let content = UNMutableNotificationContent()
-            content.title = UserDefaults.standard.string(forKey: titleKey) ?? "Rest is up"
-            content.body = body ?? Self.body(seconds: Int(interval.rounded(.up)))
-            if sound {
-                let file = MikeRestChime.fileName(for: UserDefaults.standard.string(forKey: toneKey))
-                content.sound = UNNotificationSound(named: UNNotificationSoundName(file))
+        let defaults = UserDefaults.standard
+        let pendingEnd = defaults.double(forKey: pendingEndKey)
+        if endAt <= requestedAt {
+            // Expiry updates the UI at zero, sometimes before iOS delivers the
+            // notification. Only an early skip/finish cancels a future request.
+            if pendingEnd == 0 || pendingEnd > requestedAt {
+                center.removePendingNotificationRequests(withIdentifiers: [identifier])
+                defaults.removeObject(forKey: pendingEndKey)
             }
-            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
-            try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+            return
+        }
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+                || settings.authorizationStatus == .ephemeral else { return }
+        let interval = endAt / 1000 - Date().timeIntervalSince1970
+        guard interval <= 3600 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = defaults.string(forKey: titleKey) ?? "Rest is up"
+        content.body = body ?? Self.body(seconds: Int(interval.rounded(.up)))
+        content.userInfo = ["endAt": endAt]
+        if sound {
+            let file = MikeRestChime.fileName(for: UserDefaults.standard.string(forKey: toneKey))
+            content.sound = UNNotificationSound(named: UNNotificationSoundName(file))
+            content.interruptionLevel = .timeSensitive
+        }
+        // A nonrepeating trigger accepts subsecond intervals. Reuse the identifier
+        // to replace atomically, without a remove/add gap during +/-15 adjustments.
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(0.01, interval), repeats: false)
+        do {
+            try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+            defaults.set(endAt, forKey: pendingEndKey)
+        } catch {
+            NSLog("Mike rest notification scheduling failed: %@", error.localizedDescription)
         }
     }
 }

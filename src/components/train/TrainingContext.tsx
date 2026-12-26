@@ -96,7 +96,12 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     if (!next.endAt) return;
     let current = true;
     void askForRestAlerts().then(allowed => { if (allowed && current) void setRestEnd(next); });
-    return () => { current = false; };
+    // A trip to iOS Settings can enable alerts during a running rest.
+    const resume = () => {
+      if (!document.hidden && next.endAt > Date.now()) void setRestEnd(next);
+    };
+    document.addEventListener("visibilitychange", resume);
+    return () => { current = false; document.removeEventListener("visibilitychange", resume); };
   }, [alert]);
   useRestCues(draft?.timer, restSound, restTone, restVolume);
   // The Live Activity hears about a change only when something it shows changed.
