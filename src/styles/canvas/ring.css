@@ -177,6 +177,8 @@
 .tr .cvg-muscles .tr-week-top small { font-size: 0.9375rem; line-height: 1.25rem; font-weight: 700; color: var(--cv-ink); }
 .tr .cvg-muscles .tr-week-top > small { font-weight: 500; color: var(--cv-dim); }
 .cv .cvg-past { grid-template-columns: minmax(0, 1fr) auto 16px; margin-top: 16px; margin-bottom: -8px; border-top: 1px solid var(--cv-line); }
+.cvg-past > span { min-width: 0; }
+.cvg-past > span > small { overflow: hidden; text-overflow: ellipsis; }
 
 /* The month under the bar. A row is a week. */
 .cv.cvg-month { gap: 0; padding: 0 0 4px; font-size: 0.9375rem; line-height: 1.25rem; font-weight: 500; }
