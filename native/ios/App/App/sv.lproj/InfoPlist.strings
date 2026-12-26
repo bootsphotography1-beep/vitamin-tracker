@@ -1,0 +1,17 @@
+/* Permission prompts, translated from Info.plist (English is the development
+   language and reads straight from Info.plist). Keep in step with Info.plist:
+   a key changed there in English keeps showing this older text until updated. */
+
+"NSBluetoothAlwaysUsageDescription" = "Mike använder livepuls från din wearable för att upptäcka set under ett träningspass, även när din iPhone är låst.";
+
+"NSCameraUsageDescription" = "Mike använder kameran för att skanna streckkoder och fotografera måltider och näringsdeklarationer. Måltidsfoton läses på din iPhone av Apple Vision och laddas inte upp. Om du tillåter Mikes moln-AI skickas ett foto av en näringsdeklaration via Mikes server till Google Gemini för att läsa av värdena.";
+
+"NSPhotoLibraryUsageDescription" = "Med Mike kan du välja ett foto av en måltid eller näringsdeklaration från ditt bibliotek. Måltidsfoton läses på din iPhone och laddas inte upp. Om du tillåter Mikes moln-AI skickas ett foto av en näringsdeklaration via Mikes server till Google Gemini för att läsa av värdena.";
+
+"NSHealthShareUsageDescription" = "Mike läser din aktiva energi, vilande energi, träningspass, kroppsvikt, sömnanalys, puls och blodsocker från Apple Health för att visa dagliga förbrända kalorier, vikttrender, sömnlängd och puls under sömnen, dina glukosavläsningar bredvid måltiderna du loggar och aktivitetsöversikter. Under träningspass kan Mike använda pulsen för att automatiskt logga set under återhämtningen. Dina hälsouppgifter stannar på din iPhone och används aldrig för annonsering.";
+
+"NSHealthUpdateUsageDescription" = "Mike sparar valfritt dina loggade måltider (kalorier, protein, kolhydrater och fett) och vattnet du loggar i Apple Health. Du kan stänga av båda när som helst.";
+
+"NSMicrophoneUsageDescription" = "Mike lyssnar via mikrofonen när du trycker på \"Prata\" så att du kan logga måltider med rösten.";
+
+"NSSpeechRecognitionUsageDescription" = "Mike omvandlar dina talade måltider till text med Apples taligenkänning så att du kan kontrollera portionerna innan du loggar.";

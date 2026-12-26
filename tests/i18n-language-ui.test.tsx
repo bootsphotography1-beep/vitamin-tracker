@@ -62,7 +62,7 @@ describe("language list", () => {
   it("lists every language by its own name, checks the current one", () => {
     render(createElement(LanguageList));
     const rows = host.querySelectorAll('[role="radio"]');
-    expect(rows).toHaveLength(10);
+    expect(rows).toHaveLength(14);
     expect(host.querySelector('[data-testid="language-option-es"]')?.textContent).toContain("Español");
     expect(host.querySelector('[data-testid="language-option-ja"]')?.textContent).toContain("日本語");
     expect(host.querySelector('[data-testid="language-option-en"]')?.getAttribute("aria-checked")).toBe("true");
@@ -98,7 +98,7 @@ describe("Settings › Language", () => {
     render(createElement(LanguageSettings, { onBack: () => undefined }));
     const device = host.querySelector('[data-testid="language-option-device"]');
     expect(device?.getAttribute("aria-checked")).toBe("true");
-    expect(host.querySelectorAll('[role="radio"]')).toHaveLength(11);
+    expect(host.querySelectorAll('[role="radio"]')).toHaveLength(15);
   });
 
   it("forgets a saved language when the device language is picked", async () => {
@@ -145,7 +145,7 @@ describe("onboarding pill", () => {
       });
     }
     expect(document.querySelector('[data-testid="language-sheet"]')).not.toBeNull();
-    expect(document.querySelectorAll('[data-testid="language-sheet"] [role="radio"]')).toHaveLength(10);
+    expect(document.querySelectorAll('[data-testid="language-sheet"] [role="radio"]')).toHaveLength(14);
   });
 
   it("shows the calorie target when a translation puts the word before the number", async () => {

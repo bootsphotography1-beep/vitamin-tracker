@@ -89,9 +89,9 @@ describe("device language resolution", () => {
   });
 
   it("walks the device list in order and falls back to English", () => {
-    expect(resolveDeviceLocale(["nl-NL", "de-DE", "en-US"])).toBe("de");
+    expect(resolveDeviceLocale(["ru-RU", "de-DE", "en-US"])).toBe("de");
     expect(resolveDeviceLocale(["zh-Hant-TW", "ja-JP"])).toBe("ja");
-    expect(resolveDeviceLocale(["nl-NL", "sv-SE"])).toBe("en");
+    expect(resolveDeviceLocale(["ru-RU", "ar-SA"])).toBe("en");
     expect(resolveDeviceLocale([])).toBe("en");
   });
 
@@ -113,7 +113,7 @@ describe("app language state", () => {
   });
 
   it("defaults to English when the device language is not shipped", async () => {
-    setDeviceLanguageTagsForTests(["nl-NL"]);
+    setDeviceLanguageTagsForTests(["ru-RU"]);
     await initLocale();
     expect(getLocale()).toBe("en");
     expect(document.documentElement.lang).toBe("en");
