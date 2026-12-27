@@ -12,7 +12,8 @@ import { setVisibleInterval } from "../../lib/visibleInterval";
 import { byId, canComplete, clock, completeSet, finishDraft, heartRateTarget, needsSetDetails, withRowHint, jump, liftTarget, rowHint, newLift, newRow, plans, restInput, type Draft, type Lift, type Row } from "../../lib/train/workout";
 import { nextTarget } from "../../lib/train/progress";
 import { reorderWorkout, workoutGroups } from "../../lib/train/workoutOrder";
-import { useOrderMotion, WorkoutOrder } from "./WorkoutOrder";
+import { useExerciseDrag, useOrderMotion } from "./useExerciseDrag";
+import { WorkoutOrder } from "./WorkoutOrder";
 import type { Exercise, ExerciseSlot, WorkoutSession } from "../../lib/train/types";
 import { acceptHint, countedSets, hintForNewRow, withHints } from "../../lib/train/suggestions";
 import { isStepUp } from "../../lib/train/nextHint";
@@ -317,6 +318,10 @@ export function Workout({ draft: d }: { draft: Draft }) {
     const draft = old.draft;
     if (!draft || draft.id !== d.id) return old;
     return { ...old, draft: update(draft) };
+  });
+  useExerciseDrag(scroll, (id, target) => {
+    setSwiped("");
+    save(draft => reorderWorkout(draft, id, target));
   });
   const patch = (lift: Lift, update: (latest: Lift) => Partial<Lift>) =>
     save(draft => draft.lifts.some(l => l.id === lift.id)
@@ -734,9 +739,10 @@ export function Workout({ draft: d }: { draft: Draft }) {
           const ghostRow = real && leaving && leavingRow && leaving.lift.id === l.id && !real.rows.some(x => x.id === leavingRow.id)
             ? leavingRow : undefined;
           return <div key={l.id} className="tr-collapse" data-open={!liftLeaving}
+            data-order-id={groups.find(group => group.includes(live))?.[0].id}
             data-leaving={liftLeaving || undefined} {...(liftLeaving ? { inert: "", "aria-hidden": true } : {})}><div>
           <section className="tr-card tr-lift">
-            <div className="tr-lift-head">
+            <div className="tr-lift-head" data-order-hold>
               <ExerciseThumb exerciseId={exercise.id} size={38}/>
               <div className="tr-lift-head-text">
                 <button className="tr-title" onClick={() => openPanel({ type: "detail", lift: live })}>{exerciseName}</button>

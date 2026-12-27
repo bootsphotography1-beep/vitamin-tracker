@@ -1,5 +1,6 @@
+import { useExerciseDrag } from "./useExerciseDrag";
 import { SetNumber, useSetTypeMenu } from "./SetType";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { t, useT } from "../../i18n";
 import { PillTabs } from "./PillTabs";
 import { haptic } from "../../lib/haptics";
@@ -243,9 +244,6 @@ export function PlansPage() {
   </div>;
 }
 
-interface DragState { id: string; from: number; dy: number; target: number; step: number; settling: boolean }
-interface DragInfo { from: number; startY: number; step: number; midpoints: number[] }
-
 function clonePlan(plan: CustomPlan): CustomPlan {
   return JSON.parse(JSON.stringify(plan)) as CustomPlan;
 }
@@ -299,17 +297,11 @@ export function PlanEditorPage() {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [openNotes, setOpenNotes] = useState<Record<string, boolean>>({});
   const [restDraft, setRestDraft] = useState<Record<string, string>>({});
-  const [drag, setDrag] = useState<DragState | null>(null);
-  const [settleId, setSettleId] = useState<string | null>(null);
   // Exercise cards start collapsed; only the last one added in this edit
   // session opens expanded (see addExercises). Manual toggles are kept here.
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [pendingScrollId, setPendingScrollId] = useState<string | null>(null);
-  const dragRef = useRef<DragState | null>(null);
-  const dragInfoRef = useRef<DragInfo | null>(null);
   const cardRefs = useRef(new Map<string, HTMLElement>());
-
-  const applyDrag = (next: DragState | null) => { dragRef.current = next; setDrag(next); };
 
   const updateExercise = useCallback((exerciseId: string, fn: (e: PlanExercise) => PlanExercise) => {
     setPlan(p => ({ ...p, exercises: p.exercises.map(e => e.id === exerciseId ? fn(e) : e) }));
@@ -400,59 +392,14 @@ export function PlanEditorPage() {
     });
   };
 
-  /* Drag reorder: pointer on the handle lifts the card, it follows 1:1
-   * (transform only), siblings shift across midpoints, release settles. */
-  const onHandleDown = (event: ReactPointerEvent<HTMLButtonElement>, index: number, exercise: PlanExercise) => {
-    if (event.button > 0) return;
-    const rects = plan.exercises.map(e => cardRefs.current.get(e.id)?.getBoundingClientRect());
-    const mine = rects[index];
-    if (!mine || rects.some(r => !r)) return;
-    const gap = plan.exercises.length > 1 && rects[1] && rects[0]
-      ? Math.max(0, rects[1].top - rects[0].bottom) : 12;
-    const step = mine.height > 0 ? mine.height + gap : 0;
-    dragInfoRef.current = {
-      from: index, startY: event.clientY, step,
-      midpoints: rects.map(r => r!.top + r!.height / 2),
-    };
-    haptic("medium");
-    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* pointer capture is best effort */ }
-    applyDrag({ id: exercise.id, from: index, dy: 0, target: index, step, settling: false });
-  };
-
-  const onHandleMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const info = dragInfoRef.current;
-    const currentDrag = dragRef.current;
-    if (!info || !currentDrag || currentDrag.settling) return;
-    const dy = event.clientY - info.startY;
-    const center = info.midpoints[info.from]! + dy;
-    let target = info.from;
-    info.midpoints.forEach((mid, j) => {
-      if (j === info.from) return;
-      if (dy > 0 && center > mid) target = Math.max(target, j);
-      if (dy < 0 && center < mid) target = Math.min(target, j);
+  const exerciseList = useRef<HTMLDivElement>(null);
+  useExerciseDrag(exerciseList, (id, target) => {
+    setPlan(p => {
+      const from = p.exercises.findIndex(e => e.id === id);
+      const to = p.exercises.findIndex(e => e.id === target);
+      return from < 0 || to < 0 ? p : { ...p, exercises: move(p.exercises, from, to) };
     });
-    if (target !== currentDrag.target) haptic("selection");
-    applyDrag({ ...currentDrag, dy, target });
-  };
-
-  const finishDrag = () => {
-    const info = dragInfoRef.current;
-    const currentDrag = dragRef.current;
-    dragInfoRef.current = null;
-    if (!info || !currentDrag || currentDrag.settling) return;
-    const { from, target, dy, step, id: dragId } = currentDrag;
-    if (target !== from) {
-      setPlan(p => ({ ...p, exercises: move(p.exercises, from, target) }));
-    }
-    if (reduced) { applyDrag(null); return; }
-    const settleDy = dy - (target - from) * step;
-    setSettleId(dragId);
-    applyDrag({ ...currentDrag, from: target, dy: settleDy, settling: true });
-    window.setTimeout(() => {
-      if (dragRef.current?.id === dragId && dragRef.current.settling) applyDrag(null);
-    }, 48);
-    window.setTimeout(() => setSettleId(cur => cur === dragId ? null : cur), 470);
-  };
+  });
 
   const onHandleKey = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -474,15 +421,13 @@ export function PlanEditorPage() {
     </div>;
   }
 
-  const dragging = drag && !drag.settling ? drag : null;
-
   return <div className="tr tr-page tr-plan-editor">
     <header className="tr-plan-edit-head">
       <button type="button" className="tr-plan-x" aria-label={t("Close")} onClick={() => back()}><Icon name="close" size={20} /></button>
       <h2>{existing ? t("Edit plan") : t("New plan")}</h2>
       <button type="button" className="tr-plan-save" disabled={!canSavePlan(plan)} onClick={save}>{t("Save")}</button>
     </header>
-    <div className="tr-scroll">
+    <div className="tr-scroll" ref={exerciseList}>
       <input className="tr-plan-name-input" aria-label={t("Plan name")} placeholder={t("Plan name (e.g. Upper push)")}
         value={plan.name} onChange={e => setPlan(p => ({ ...p, name: e.target.value }))} />
       <input className="tr-plan-name-input" aria-label={t("Plan notes")} placeholder={t("Notes (optional)")}
@@ -499,34 +444,18 @@ export function PlanEditorPage() {
         {plan.exercises.map((exercise, index) => {
           const ex = byId.get(exercise.exerciseId);
           const name = ex ? (exercise.exerciseId.startsWith("custom-") ? ex.name : t(ex.name)) : t("Exercise");
-          const isDragged = drag?.id === exercise.id;
-          const settled = settleId === exercise.id;
-          let style: CSSProperties | undefined;
-          if (isDragged && drag) {
-            style = { transform: "translateY(" + drag.dy + "px)" + (drag.settling || reduced ? "" : " scale(1.02)"), zIndex: 3 };
-          } else if (dragging && exercise.id !== dragging.id) {
-            let shift = 0;
-            if (dragging.from < dragging.target && index > dragging.from && index <= dragging.target) shift = -dragging.step;
-            if (dragging.from > dragging.target && index < dragging.from && index >= dragging.target) shift = dragging.step;
-            if (shift) style = { transform: "translateY(" + shift + "px)" };
-          }
           const notesShown = !!openNotes[exercise.id] || !!exercise.note;
           const isOpen = !!expandedIds[exercise.id];
           return (
             <article key={exercise.id}
               ref={el => { if (el) cardRefs.current.set(exercise.id, el); else cardRefs.current.delete(exercise.id); }}
-              className={"tr-card tr-plan-ex" + (isDragged && dragging ? " tr-plan-ex-drag" : "") + (isDragged && drag?.settling || settled ? " tr-plan-ex-settle" : "") + (style && !isDragged ? " tr-plan-ex-shift" : "")}
-              style={style}>
+              className="tr-card tr-plan-ex" data-order-id={exercise.id}>
               <div className="tr-plan-ex-head">
-                <button type="button" className="tr-plan-handle" aria-label={t("Reorder {name}", { name })}
-                  onPointerDown={e => onHandleDown(e, index, exercise)}
-                  onPointerMove={onHandleMove}
-                  onPointerUp={finishDrag}
-                  onPointerCancel={finishDrag}
+                <button type="button" className="tr-plan-handle" data-order-grip aria-label={t("Reorder {name}", { name })}
                   onKeyDown={e => onHandleKey(e, index)}>
                   <span className="tr-plan-grip" aria-hidden="true"><i /><i /><i /><i /><i /><i /></span>
                 </button>
-                <button type="button" className="tr-plan-ex-toggle" aria-expanded={isOpen}
+                <button type="button" className="tr-plan-ex-toggle" data-order-hold aria-expanded={isOpen}
                   onClick={() => toggleExercise(exercise.id)}>
                   <ExerciseThumb exerciseId={exercise.exerciseId} size={36} />
                   <span className="tr-plan-ex-headtext">

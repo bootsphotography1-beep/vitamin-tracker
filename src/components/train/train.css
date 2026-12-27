@@ -306,3 +306,20 @@ body:has(.tr-bubble) .phone-shell[data-dock-away=true] .page-content {padding-bo
 
 /* Tabular figures only where numbers tick or line up (Inter's tnum also widens hyphens in names). */
 .tr :is(input[inputmode=decimal], input[inputmode=numeric], input[data-set-keypad], .tr-rest-chip, .tr-bubble-rest, .tr-rest-digits, .tr-header small, .tr-bubble-main small) { font-variant-numeric: tabular-nums; }
+
+/* Headers scroll normally until the hold wins. The grip is always a drag target. */
+.tr [data-order-hold], .tr [data-order-grip], .tr [data-order-hold] .tr-title {
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+}
+.tr [data-order-hold] img { -webkit-user-drag: none; pointer-events: none; }
+.tr [data-order-grip] { touch-action: none; }
+.tr [data-dragging] { overflow-anchor: none; }
+.tr [data-lifted] { position: relative; z-index: 3; }
+.tr [data-lifted] .tr-lift, .tr .tr-plan-ex[data-lifted] {
+  background: var(--tr-tint); box-shadow: 0 8px 24px rgba(0,0,0,.16);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr [data-dragging] > [data-order-id]:not([data-lifted]) {
+    transition: transform 240ms cubic-bezier(0.65, 0, 0.35, 1);
+  }
+}

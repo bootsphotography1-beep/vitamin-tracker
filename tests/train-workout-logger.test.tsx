@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
@@ -210,6 +210,49 @@ describe("workout logger", () => {
     } finally { view.unmount(); }
   });
 
+  it("lets a swipe scroll, cancels interrupted holds and persists a drop directly from a workout title", () => {
+    vi.useFakeTimers();
+    const draft = seed(90);
+    const other = newLift("push-up");
+    draft.lifts.push(other);
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      const list = document.querySelector<HTMLElement>(".tr-logger .tr-scroll")!;
+      const title = list.querySelector<HTMLElement>(".tr-title")!;
+      const cards = list.querySelectorAll<HTMLElement>("[data-order-id]");
+      cards.forEach((card, i) => { card.getBoundingClientRect = () => new DOMRect(0, i * 180, 300, i ? 240 : 180); });
+      const touch = (type: string, clientY: number) => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "touches", { value: /end|cancel/.test(type) ? [] : [{ clientX: 30, clientY, identifier: 2 }] });
+        act(() => { title.dispatchEvent(event); });
+        return event.defaultPrevented;
+      };
+      const stored = () => JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft as Draft;
+      touch("touchstart", 30);
+      expect(touch("touchmove", 60)).toBe(false);
+      act(() => vi.advanceTimersByTime(350));
+      expect(list.dataset.dragging).toBeUndefined();
+      touch("touchend", 60);
+      for (const end of ["touchcancel", "touchend"]) {
+        touch("touchstart", 30);
+        act(() => vi.advanceTimersByTime(319));
+        expect(list.dataset.dragging).toBeUndefined();
+        act(() => vi.advanceTimersByTime(1));
+        expect(cards[0].dataset.lifted).toBe("true");
+        expect(touch("touchmove", 190)).toBe(true);
+        expect(cards[1].style.transform).toBe("translateY(-180px)");
+        expect(stored().lifts[0].id).toBe(draft.lifts[0].id);
+        touch(end, 190);
+        expect(list.dataset.dragging).toBeUndefined();
+        expect(cards[0].style.transform).toBe("");
+      }
+      expect(stored().lifts.map(l => l.id)).toEqual([other.id, draft.lifts[0].id]);
+      expect(stored().timer).toEqual(draft.timer);
+    } finally { view.unmount(); vi.useRealTimers(); }
+  });
+
   it("previews touch drags without saving a cancelled move, then commits a drop", () => {
     const draft = seed(90);
     const other = newLift("push-up");
@@ -223,7 +266,7 @@ describe("workout logger", () => {
       // happy-dom has no layout or native pointer capture.
       Object.defineProperty(list, "scrollHeight", { value: 140 });
       list.querySelectorAll("li").forEach((li, i) => {
-        Object.defineProperties(li, { offsetTop: { value: i * 70 }, offsetHeight: { value: 70 } });
+        li.getBoundingClientRect = () => new DOMRect(0, i * 70, 300, 70);
       });
       const grip = list.querySelector<HTMLElement>(".tr-order-grip")!;
       grip.setPointerCapture = () => {};

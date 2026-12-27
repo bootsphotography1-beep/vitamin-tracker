@@ -242,6 +242,34 @@ describe("Plans & programs", () => {
     } finally { view.unmount(); }
   });
 
+  it("holds a plan header, cancels without saving and saves the next drop in the new order", () => {
+    vi.useFakeTimers();
+    const plan = newPlan("kg");
+    plan.name = "Order me";
+    plan.exercises = [newPlanExercise("leg-press"), newPlanExercise("plank")];
+    const view = renderApp(dataWith({ plans: [plan] }), PlanEditorPage, { name: "plan", id: plan.id });
+    try {
+      const rows = view.host.querySelectorAll<HTMLElement>(".tr-plan-ex");
+      rows.forEach((row, i) => { row.getBoundingClientRect = () => new DOMRect(0, i * 112, 300, 100); });
+      const header = rows[1].querySelector(".tr-plan-ex-toggle")!;
+      const send = (type: string, clientY: number) => act(() => {
+        header.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "pen", isPrimary: true,
+          pointerId: 8, button: 0, clientY }));
+      });
+      for (const end of ["pointercancel", "pointerup"]) {
+        send("pointerdown", 130);
+        act(() => { vi.advanceTimersByTime(330); });
+        send("pointermove", 18);
+        expect(rows[0].style.transform).toBe("translateY(112px)");
+        send(end, 18);
+        expect(header.getAttribute("aria-expanded")).toBe("false");
+        expect(view.data().plans[0].exercises[0].exerciseId).toBe("leg-press");
+      }
+      act(() => { buttonByText(view.host, "Save").click(); });
+      expect(view.data().plans[0].exercises.map(e => e.exerciseId)).toEqual(["plank", "leg-press"]);
+    } finally { view.unmount(); vi.useRealTimers(); }
+  });
+
   it("keyboard reorder on the drag handle changes exercise order", async () => {
     const plan = newPlan("kg");
     plan.name = "Order me";

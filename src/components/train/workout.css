@@ -57,9 +57,6 @@
 .tr-order-names > div + div { margin-top: 6px; }
 .tr-order-row button { flex: 0 0 44px; border-radius: 12px; color: var(--tr-green); }
 .tr-order-row button[aria-disabled=true] { color: var(--tr-muted); opacity: .4; cursor: default; }
-@media (prefers-reduced-motion: no-preference) {
-  .tr-order-list[data-dragging] li:not([data-lifted]) { transition: transform 240ms cubic-bezier(.65,0,.35,1); }
-}
 
 /* Set rows: Set · Weight · Reps · Rest · ✓ (no "Last time" column). */
 .tr.tr-logger .tr-set {

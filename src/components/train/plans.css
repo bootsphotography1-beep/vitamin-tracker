@@ -73,11 +73,8 @@
 .tr-plan-missing { padding-top: 16px; }
 
 .tr-plan-ex { position: relative; padding: 14px 16px 10px; margin-top: 12px; animation: tr-in 240ms var(--tr-ease); }
-.tr-plan-ex-drag { transition: box-shadow 160ms ease-out; box-shadow: 0 18px 42px rgba(0,0,0,.20), 0 4px 12px rgba(0,0,0,.10); }
-.tr-plan-ex-shift { transition: transform 200ms cubic-bezier(.23,1,.32,1); }
-.tr-plan-ex-settle { transition: transform 350ms cubic-bezier(.34,1.4,.64,1), box-shadow 160ms ease-out; }
 .tr-plan-ex-head { display: flex; align-items: center; gap: 8px; min-height: 40px; }
-.tr-plan-handle { width: 30px; min-height: 44px; flex: none; margin-left: -6px; touch-action: none; color: var(--tr-faint); cursor: grab; }
+.tr-plan-handle { width: 44px; min-height: 44px; flex: none; margin-left: -6px; touch-action: none; color: var(--tr-faint); cursor: grab; }
 .tr-plan-handle:active { scale: .94; cursor: grabbing; }
 .tr-plan-grip { display: grid; grid-template-columns: repeat(2, 4px); gap: 3.5px; justify-content: center; }
 .tr-plan-grip i { display: block; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
@@ -121,7 +118,6 @@
 @media (prefers-reduced-motion: reduce) {
   .tr-plan-menu, .tr-plan-menu-out { animation: tr-fade 160ms linear both; transform: none; }
   .tr-plans-page, .tr-plan-editor, .tr-plan-card, .tr-plan-emptycard, .tr-plan-first, .tr-plan-ex, .tr-plan-ex-note { animation: tr-fade 160ms linear both; }
-  .tr-plan-ex-drag, .tr-plan-ex-shift, .tr-plan-ex-settle { transition: opacity 160ms linear; }
   .tr .tr-plan-groups .tr-collapse > div { transform: none; }
   .tr .tr-plan-ex-collapse > div { transform: none; }
   .tr-plan-ex-chev { transition: none; }
