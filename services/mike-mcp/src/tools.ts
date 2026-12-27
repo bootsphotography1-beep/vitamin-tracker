@@ -24,6 +24,8 @@ import { catalogueSize, getFoodById, matchByName, per100gOf, searchFoods, type M
 import { LOG_FOOD_PHOTO_PROMPT } from "./instructions";
 import { resolveAccountMeal } from "./meals";
 import { registerActiveWorkoutTools } from "./activeWorkoutTools";
+import { referenceImage, referenceLegend, weighedPortions } from "../../../references/food-portions/visualReferences";
+import { portionGuidance, portionSources } from "../../../references/food-portions/portionWeightReferences";
 import { registerCoachTools } from "./coachTools";
 import { biggestGaps, coverageOf, knownMacrosOf, macrosOf, microsOf, sumPortions, targetsFor, type Totals } from "./nutrition";
 import { DbError } from "./supabase/rest";
@@ -146,6 +148,20 @@ const whenFields = {
 /* ------------------------------------------------------------------ registration */
 
 export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
+  server.registerTool("get_portion_references", {
+    title: "Estimate food portions",
+    description: "Get one weighed photo sheet with macros, household weights and scale cues for the whole meal. Takes no image or food data.",
+    inputSchema: {},
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  }, async () => {
+    // Public, static examples require no personal data or diary permission.
+    const denied = await needReadBudget(ctx);
+    if (denied) return denied;
+    const result = ok({ guidance: portionGuidance, legend: referenceLegend, weighed_portions: weighedPortions, sources: portionSources });
+    result.content.push({ type: "image", mimeType: referenceImage.mime, data: referenceImage.base64 });
+    return result;
+  });
+
   /* ---------------------------------------------------------- search_foods */
   server.registerTool(
     "search_foods",

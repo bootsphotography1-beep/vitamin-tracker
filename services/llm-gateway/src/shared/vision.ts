@@ -1,3 +1,5 @@
+import { portionGuidance } from "../../../../references/food-portions/portionWeightReferences";
+
 /** Photo-log contract shared by the Worker, the app and the stress-test harness.
  *
  *  The vision model names foods and estimates grams. It never supplies
@@ -217,8 +219,9 @@ export const VISION_SYSTEM_PROMPT = [
   "- preparation: how it was cooked (raw, grilled, fried, roasted, steamed, boiled, sauteed, baked, seared) or \"\".",
   "- count: how many pieces, when the food comes in pieces (nigiri, roll pieces, dumplings, wings, shrimp, rolls,",
   "  slices of bread, cookies). Count each piece, including ones partly hidden. 0 when it isn't served in pieces.",
-  "- estimated_grams: edible grams, all pieces together. Judge the plate or bowl first (dinner plate about 27 cm,",
-  "  side plate 19 cm, soup bowl 18 to 22 cm), then how much of it the food covers, how high it is piled and how",
+  "- estimated_grams: edible grams, all pieces together.",
+  portionGuidance,
+  "  Judge the plate or bowl first, then how much of it the food covers, how high it is piled and how",
   "  full the bowl is. A large bowl of soup filled near the rim holds 700 to 900 g; half full, half that.",
   "  Typical weights:",
   "  sushi, rice included: nigiri 40 to 50 g each, seared or pressed nigiri 50 to 60 g, thin roll (maki) piece 20 to",

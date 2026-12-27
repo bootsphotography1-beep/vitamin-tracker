@@ -70,6 +70,26 @@ describe("mocked head-to-head harness", () => {
       .rejects.toThrow(/free_model/);
   });
 
+  it.each([true, false])("isolates the text-only control (%s) on identical meal input", async (textOnlyReferences) => {
+    const requests: import("../src/providers").JsonRequest[] = [];
+    const report = await runBench({
+      mode: "live", models: [MODELS[0]], suites: ["photos"], seed: "x", geminiBillingTier: "paid",
+      meals: MEALS.slice(0, 1), textOnlyReferences,
+      live: {
+        photo: async () => ({ mime: "image/jpeg", base64: "AAAA" }),
+        callModel: async (route, request) => {
+          requests.push(request);
+          return { text: "[]", usage: { inputTokens: 1, outputTokens: 1 }, model: route.model, provider: "gemini", ms: 1 };
+        },
+      },
+    });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].image?.base64).toBe("AAAA");
+    expect(requests[0].images?.length ?? 0).toBe(textOnlyReferences ? 0 : 1);
+    expect(requests[0].system.includes("Image 2")).toBe(!textOnlyReferences);
+    expect(report.notes.join(" ")).toContain(textOnlyReferences ? "text only" : "weighed photo grid");
+  });
+
   it("runs live mode through injected hooks and skips missing photos", async () => {
     const report = await runBench({
       mode: "live", models: ["gemini-2.5-flash-lite"], suites: ["photos", "typed"], seed: "x", geminiBillingTier: "paid",

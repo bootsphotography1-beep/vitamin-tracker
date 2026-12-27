@@ -5,6 +5,7 @@
  *  2. Deterministic macro grounding for every item, the person's stated fats
  *     and the hidden-ingredient prompts. */
 
+import { referenceImage, referenceLegend } from "../../../references/food-portions/visualReferences";
 import { HIDDEN_LIBRARY, parseCaptionIngredients, suggestHiddenIngredients, type CaptionIngredient, type HiddenSuggestion } from "./shared/hidden";
 import { scaleMacros, sumMacros, type GroundedFood, type Macros } from "./shared/macros";
 import type { ModelRoute } from "./shared/policy";
@@ -60,6 +61,8 @@ export interface PhotoLogResult {
 }
 
 export interface PhotoPipelineDeps {
+  /** Internal benchmark control. Never taken from the HTTP request. */
+  textOnlyReferences?: boolean;
   callModel: (route: ModelRoute, request: JsonRequest) => Promise<JsonResult>;
   ground: (query: string, options: { packaged?: boolean }) => Promise<GroundedFood | null>;
   /** False when policy or configuration rules the route out. */
@@ -112,7 +115,13 @@ export async function runPhotoPipeline(
   const framed = input.framed === true;
   const attempts: Attempt[] = [];
   if (!deps.routeUsable(routes.primary)) throw new NoUsableRouteError();
-  const first = await deps.callModel(routes.primary, request(caption, mealSlot, input.image, "medium", framed));
+  const vision = request(caption, mealSlot, input.image, "medium", framed);
+  // Single-image providers must never receive a legend for an absent sheet.
+  if (routes.primary.provider === "gemini" && !deps.textOnlyReferences) {
+    vision.images = [referenceImage];
+    vision.system += "\nAnalyze only image 1. Image 2 is a calibration sheet. Exclude every tile from the JSON, even as side dishes. Never output nutrients.\n" + referenceLegend;
+  }
+  const first = await deps.callModel(routes.primary, vision);
   const validation = validateVisionJson(first.text);
   attempts.push({ model: first.model, provider: first.provider, ms: first.ms, usage: first.usage, valid: validation.ok, resolution: "medium" });
   if (!validation.ok) throw new UnreadablePhotoError(attempts);

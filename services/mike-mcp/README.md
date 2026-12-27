@@ -10,6 +10,7 @@ The photo is read by the agent, not by Mike. Mike only receives food names and g
 
 | Tool | What it does |
 | --- | --- |
+| `get_portion_references` | Read a bundled grid of four weighed Nutrition5k photos, macros, scale cues and sources. Available to all connections within the read budget. |
 | `search_foods` | Find USDA catalogue entries that match a food name, and return their ids. |
 | `log_meal` | Write one or more foods, with grams or servings, to the person's diary in one call. Takes the agent's own calorie, macro and micro estimate for foods Mike does not have, plus a `source` (photo, label, text, voice) and a short `note`. Pass a `request_id`, and reuse it when retrying the same call: a replay returns the original result with `already_logged: true` and logs nothing twice. |
 | `quick_log` | Write one entry with calories and any macros or micros exactly as given, with no catalogue match. Missing nutrients stay unknown. |
