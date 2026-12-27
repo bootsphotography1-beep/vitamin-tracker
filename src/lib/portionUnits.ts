@@ -1,3 +1,4 @@
+import { servingDisplayLabel, servingQuantity } from "./servingQuantity";
 import type { Serving } from "../data/foodTypes";
 import { msg } from "../i18n";
 
@@ -108,48 +109,13 @@ const UNIVERSAL_BY_LABEL = new Map<string, UniversalUnit>(
   UNIVERSAL_UNITS.map((u) => [u.label, u]),
 );
 
-const UNICODE_FRACTIONS: Record<string, number> = {
-  "¼": 0.25,
-  "½": 0.5,
-  "¾": 0.75,
-  "⅓": 1 / 3,
-  "⅔": 2 / 3,
-  "⅛": 0.125,
-  "⅜": 0.375,
-  "⅝": 0.625,
-  "⅞": 0.875,
-};
-
-function parseLeadingQuantity(raw: string): number | null {
-  const s = raw.trim();
-  if (!s) return 1;
-  // Mixed unicode fraction e.g. "1 ½" or "1½"
-  const mixedUni = /^(\d+)\s*([¼½¾⅓⅔⅛⅜⅝⅞])$/.exec(s);
-  if (mixedUni) return Number(mixedUni[1]) + (UNICODE_FRACTIONS[mixedUni[2]] ?? 0);
-  if (UNICODE_FRACTIONS[s] !== undefined) return UNICODE_FRACTIONS[s];
-  // Mixed ASCII fraction e.g. "1 1/2"
-  const mixedFrac = /^(\d+)\s+(\d+)\s*\/\s*(\d+)$/.exec(s);
-  if (mixedFrac) {
-    const den = Number(mixedFrac[3]);
-    return den > 0 ? Number(mixedFrac[1]) + Number(mixedFrac[2]) / den : null;
-  }
-  // Simple ASCII fraction e.g. "1/2"
-  const frac = /^(\d+)\s*\/\s*(\d+)$/.exec(s);
-  if (frac) {
-    const den = Number(frac[2]);
-    return den > 0 ? Number(frac[1]) / den : null;
-  }
-  const num = Number(s);
-  return Number.isFinite(num) && num > 0 ? num : null;
-}
-
 const VOLUME_UNIT_ML: ReadonlyArray<[RegExp, number]> = [
-  [/^((?:\d+\s+)?(?:\d+\s*\/\s*\d+|[¼½¾⅓⅔⅛⅜⅝⅞]|\d+(?:\.\d+)?))?\s*(?:cups?|c\.)\b/i, 236.588],
-  [/^((?:\d+\s+)?(?:\d+\s*\/\s*\d+|[¼½¾⅓⅔⅛⅜⅝⅞]|\d+(?:\.\d+)?))?\s*(?:tbsp|tbs|tablespoons?)\b/i, 14.7868],
-  [/^((?:\d+\s+)?(?:\d+\s*\/\s*\d+|[¼½¾⅓⅔⅛⅜⅝⅞]|\d+(?:\.\d+)?))?\s*(?:tsp|teaspoons?)\b/i, 4.9289],
-  [/^((?:\d+\s+)?(?:\d+\s*\/\s*\d+|[¼½¾⅓⅔⅛⅜⅝⅞]|\d+(?:\.\d+)?))?\s*(?:fl\.?\s*oz|fluid\s*ounces?)\b/i, 29.5735],
-  [/^((?:\d+\s+)?(?:\d+\s*\/\s*\d+|[¼½¾⅓⅔⅛⅜⅝⅞]|\d+(?:\.\d+)?))?\s*(?:ml|milliliters?|millilitres?)\b/i, 1],
-  [/^((?:\d+\s+)?(?:\d+\s*\/\s*\d+|[¼½¾⅓⅔⅛⅜⅝⅞]|\d+(?:\.\d+)?))?\s*(?:l|liters?|litres?)\b/i, 1000],
+  [/^((?:\d+\s+)?(?:\d+\/\d+|\d+(?:[.,]\d+)?))?\s*(?:cups?|c\.)\b/i, 236.588],
+  [/^((?:\d+\s+)?(?:\d+\/\d+|\d+(?:[.,]\d+)?))?\s*(?:tbsp|tbs|tablespoons?)\b/i, 14.7868],
+  [/^((?:\d+\s+)?(?:\d+\/\d+|\d+(?:[.,]\d+)?))?\s*(?:tsp|teaspoons?)\b/i, 4.9289],
+  [/^((?:\d+\s+)?(?:\d+\/\d+|\d+(?:[.,]\d+)?))?\s*(?:fl\.?\s*oz|fluid\s*ounces?)\b/i, 29.5735],
+  [/^((?:\d+\s+)?(?:\d+\/\d+|\d+(?:[.,]\d+)?))?\s*(?:ml|milliliters?|millilitres?)\b/i, 1],
+  [/^((?:\d+\s+)?(?:\d+\/\d+|\d+(?:[.,]\d+)?))?\s*(?:l|liters?|litres?)\b/i, 1000],
 ];
 
 /**
@@ -163,11 +129,11 @@ export function inferFoodVolumeDensity(foodServings: readonly Serving[]): number
     if (!Number.isFinite(serving.grams) || serving.grams <= 0) continue;
     // Skip any synthetic universal label that might live in a draft.
     if (UNIVERSAL_BY_LABEL.has(serving.label)) continue;
-    const clean = serving.label.replace(/\([^)]*\)/g, " ").trim();
+    const clean = servingDisplayLabel(serving.label).replace(/\([^)]*\)/g, " ").trim();
     for (const [pattern, mlPerUnit] of VOLUME_UNIT_ML) {
       const match = pattern.exec(clean);
       if (!match) continue;
-      const qty = parseLeadingQuantity(match[1] ?? "");
+      const qty = servingQuantity(match[1] ?? "1");
       if (qty == null || qty <= 0) continue;
       const totalMl = qty * mlPerUnit;
       // Ignore corrupt tiny weights attached to large volume servings (e.g. 1 L -> 1 g).

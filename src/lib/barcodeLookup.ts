@@ -97,7 +97,7 @@ export function sanitizeBarcodeFood(value: unknown): Food | null {
       rawServings.push({ label: serving.label, grams: serving.grams });
     }
   }
-  const servings = sanitizeServingsForFood(rawServings, raw.name);
+  const servings = sanitizeServingsForFood(rawServings, raw.name, typeof raw.gtinUpc === "string" ? raw.gtinUpc : raw.id.replace(/^off-/, ""));
 
   const food: Food = {
     id: raw.id,

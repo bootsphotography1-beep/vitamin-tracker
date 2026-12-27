@@ -1,3 +1,4 @@
+import { cupLabel, normalizeFractions, servingQuantity } from "./servingQuantity";
 import type { Serving } from "../data/foodTypes";
 
 /** Maximum plausible single serving weight in grams/ml (covers 1 US gallon ≈ 3,785 ml and large bottles). */
@@ -69,7 +70,7 @@ const UNIT_FACTORS: Readonly<Record<string, { factor: number; isVolume: boolean 
 };
 
 const MEASURE_RE =
-  /(\d+(?:[.,]\d+)?)\s*(fl\.?\s*oz\.?|fl_oz|floz|fluid\s+ounces?|foz|oza|mlt|ml|milliliters?|millilitres?|cl|dl|liters?|litres?|ltr|lt|l|kg|kilograms?|grm|grams?|gms|gm|g|mg|onz|ounces?|oz|lbs?|pounds?|cups?|pints?|pt|quarts?|qt|gallons?|gal|tablespoons?|tbsp|tbs|teaspoons?|tsp)\b/gi;
+  /((?:\d+\s+)?\d+\/\d+|\d+(?:[.,]\d+)?)\s*(fl\.?\s*oz\.?|fl_oz|floz|fluid\s+ounces?|foz|oza|mlt|ml|milliliters?|millilitres?|cl|dl|liters?|litres?|ltr|lt|l|kg|kilograms?|grm|grams?|gms|gm|g|mg|onz|ounces?|oz|lbs?|pounds?|cups?|pints?|pt|quarts?|qt|gallons?|gal|tablespoons?|tbsp|tbs|teaspoons?|tsp)\b/gi;
 
 const LIQUID_PRODUCT_RE =
   /\b(water|sparkling|seltzer|mineral|spring|alkaline|distilled|purified|hydration|electrolyte|juice|milk|drink|beverage|soda|cola|tea|coffee|latte|espresso|smoothie|kombucha|cider|broth|stock|lemonade|nectar|shake|kefir|coconut\s+water)\b/i;
@@ -103,13 +104,13 @@ function parseFirstMeasureIn(text: string): { grams: number; isVolume: boolean; 
   let best: { grams: number; isVolume: boolean; unit: string } | null = null;
   let match: RegExpExecArray | null;
   while ((match = MEASURE_RE.exec(text)) !== null) {
-    const rawNum = Number(match[1].replace(",", "."));
+    const rawNum = servingQuantity(match[1]);
     const unitInfo = unitToGramsFactor(match[2]);
     if (!Number.isFinite(rawNum) || rawNum <= 0 || !unitInfo) continue;
     const grams = roundServing(rawNum * unitInfo.factor);
     if (!Number.isFinite(grams) || grams <= 0 || grams > MAX_SERVING_GRAMS) continue;
     // Prefer an explicit g/ml/l/fl oz reading over smaller secondary units when multiple appear.
-    if (!best || (grams >= 5 && best.grams < 5)) {
+    if (!best || (grams >= 5 && best.grams < 5) || (/^cups?$/.test(best.unit) && !unitInfo.isVolume)) {
       best = { grams, isVolume: unitInfo.isVolume, unit: normalizeUnitKey(match[2]) };
     }
   }
@@ -119,7 +120,12 @@ function parseFirstMeasureIn(text: string): { grams: number; isVolume: boolean; 
 /** Extract a serving weight (g or ml-equivalent) from text such as "1 bottle (500 ml)", "1 L", or "16.9 fl oz". */
 export function parseMeasureFromText(text?: string | null): { grams: number; isVolume: boolean } | null {
   if (!text || !text.trim()) return null;
-  const trimmed = text.trim();
+  const trimmed = normalizeFractions(text.trim());
+  // A printed weight wins over the water-equivalent volume, in either order.
+  if (/cups?\b/i.test(trimmed)) {
+    const mass = parseFirstMeasureIn(trimmed);
+    if (mass && !mass.isVolume) return { grams: mass.grams, isVolume: false };
+  }
   // Prefer parenthesized explicit measures first, e.g. "1 bottle (1 L)" or "1 portion (8 fl oz)".
   const parenMatches = trimmed.match(/\(([^)]+)\)/g);
   if (parenMatches) {
@@ -132,7 +138,15 @@ export function parseMeasureFromText(text?: string | null): { grams: number; isV
   return direct ? { grams: direct.grams, isVolume: direct.isVolume } : null;
 }
 
+// OFF 0850054726827 has "2 | (85 g)". The package photo shows 2/3 cup:
+// https://images.openfoodfacts.org/images/products/085/005/472/6827/2.jpg
+export function repairOffServing(text: string, gtin?: string): string {
+  return gtin?.replace(/^0+/, "") === "850054726827" && /^2\s*\|\s*\(85\s*g\)$/i.test(text)
+    ? "2/3 cup (85 g)" : text;
+}
+
 export interface OnlineServingInput {
+  gtin?: string;
   quantity?: number | string | null;
   unit?: string | null;
   servingText?: string | null;
@@ -146,7 +160,7 @@ export interface OnlineServingInput {
 function parsePositiveNum(v: number | string | null | undefined): number | null {
   if (typeof v === "number") return Number.isFinite(v) && v > 0 ? v : null;
   if (typeof v === "string" && v.trim() !== "") {
-    const n = Number(v.replace(",", "."));
+    const n = servingQuantity(v);
     return Number.isFinite(n) && n > 0 ? n : null;
   }
   return null;
@@ -162,14 +176,24 @@ function parsePositiveNum(v: number | string | null | undefined): number | null 
 export function resolveOnlineServing(input: OnlineServingInput): Serving | null {
   const rawQty = parsePositiveNum(input.quantity);
   const unitInfo = unitToGramsFactor(input.unit);
-  const text = input.servingText?.trim() ?? "";
+  const cupUnit = /^cups?$/.test(normalizeUnitKey(input.unit));
+  const text = repairOffServing(input.servingText?.trim() ?? "", input.gtin)
+    || (cupUnit && rawQty ? cupLabel(String(input.quantity)) : "");
   const textMeasure = parseMeasureFromText(text);
   const liquid = isLikelyLiquid(input.productName, text);
 
   let grams: number | null = null;
   let isVolume = unitInfo?.isVolume ?? textMeasure?.isVolume ?? false;
 
-  if (rawQty !== null && unitInfo) {
+  const cupText = /cups?\b/i.test(text);
+  if (cupText && textMeasure && (!textMeasure.isVolume || cupUnit)) {
+    grams = textMeasure.grams;
+    isVolume = textMeasure.isVolume;
+  } else if (rawQty !== null && !input.unit?.trim() && cupText && rawQty > 5) {
+    // OFF's unitless quantity is normally the metric serving weight.
+    grams = rawQty;
+    isVolume = false;
+  } else if (rawQty !== null && unitInfo) {
     const converted = roundServing(rawQty * unitInfo.factor);
     if (converted > 0 && converted <= MAX_SERVING_GRAMS) {
       grams = converted;
@@ -237,9 +261,11 @@ export function resolveOnlineServing(input: OnlineServingInput): Serving | null 
  * (for example `{ label: "1 L", grams: 1 }` -> `{ label: "1 L", grams: 1000 }`,
  * or `{ label: "1 bottle", grams: 1 }` on water -> dropped).
  */
-export function sanitizeServingsForFood(servings: readonly Serving[], productName?: string): Serving[] {
+export function sanitizeServingsForFood(servings: readonly Serving[], productName?: string, gtin?: string): Serving[] {
   const out: Serving[] = [];
-  for (const serving of servings) {
+  for (const original of servings) {
+    const label = repairOffServing(original.label, gtin);
+    const serving = label === original.label ? original : { ...original, label };
     if (!Number.isFinite(serving.grams) || serving.grams <= 0 || serving.grams > MAX_SERVING_GRAMS) continue;
     const textMeasure = parseMeasureFromText(serving.label);
     const liquid = isLikelyLiquid(productName, serving.label);

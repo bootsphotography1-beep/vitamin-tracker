@@ -155,6 +155,6 @@ export function mapOffProduct(raw: unknown, gtin14: string): OffItem | null {
     dataset: "openfoodfacts", sourceLicense: "ODbL-1.0", gtinUpc: code.original, name, per100g,
     brand: text(raw.brands)?.split(",")[0].trim(), ingredients: text(raw.ingredients_text, 2000),
     labelRegion: region, dose, ...(supplement ? { supplement: true } : {}),
-    ...(size ? { servingSize: size, servingSizeUnit: unit.endsWith("l") ? "ml" : "g", servingText } : {}),
+    ...(size ? { servingSize: size, servingSizeUnit: unit.endsWith("l") ? "ml" : "g", servingText } : !supplement && servingText && /cups?\b/i.test(servingText) ? { servingText } : {}),
   };
 }

@@ -15,10 +15,10 @@ const FOOD = {
   per100g: { energy: 200, protein: 5, totalFat: 3, carbohydrates: 40 }, servings: [{ label: "2 tortillas (40 g)", grams: 40 }, { label: "100 g", grams: 100 }],
 };
 
-async function open(page: Page, dark: boolean, logged = false) {
+async function open(page: Page, dark: boolean, logged = false, hits = HITS) {
   await page.emulateMedia({ colorScheme: dark ? "dark" : "light" });
   await page.route(url => url.hostname !== "localhost", route => route.request().url().startsWith("https://search.openfoodfacts.org/")
-    ? route.fulfill({ json: { hits: HITS }, headers: { "access-control-allow-origin": "*" } }) : route.abort());
+    ? route.fulfill({ json: { hits }, headers: { "access-control-allow-origin": "*" } }) : route.abort());
   await page.addInitScript(({ food, logged }) => {
     if (localStorage.getItem("seeded")) return;
     localStorage.setItem("seeded", "1");
@@ -103,3 +103,21 @@ for (const dark of [true, false]) {
     await shot(page, `edit-${look}`);
   });
 }
+
+test("Smart Harvest opens at 2/3 cup and entering that fraction in Cups preserves 85 g", async ({ page }) => {
+  await open(page, false, false, [{ code: "0850054726827", product_name: "Smart Harvest Organic Mediterranean Grilled Mix",
+    serving_size: "2 | (85 g)", serving_quantity: 85, serving_quantity_unit: "g", nutriments }]);
+  await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).tap();
+  await page.locator("#food-search").fill("smart harvest");
+  await page.locator('[data-result-row="off-0850054726827"]').tap();
+  const serving = page.getByTestId("portion-unit-select");
+  await expect(serving).toContainText("2/3 cup · 85 g");
+  await expect(page.getByTestId("portion-summary-kcal")).toContainText("170");
+  await serving.tap();
+  await page.getByRole("menuitemradio", { name: /^Cups/ }).tap();
+  await page.getByTestId("portion-amount-input").fill("2/3");
+  await expect(page.getByTestId("portion-summary-kcal")).toContainText("170");
+  await serving.tap();
+  await page.getByRole("menuitemradio", { name: "Grams" }).tap();
+  await expect(page.getByTestId("portion-amount-input")).toHaveValue("85");
+});

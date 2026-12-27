@@ -1,3 +1,4 @@
+import { servingQuantity } from "./servingQuantity";
 import { NUTRIENTS, NUTRIENT_MAP, type NutrientId } from "../data/nutrients";
 import { CUSTOM_FOOD_UNITS } from "./portionUnits";
 import { cookedWeightInvalid, isCookedUnit, parseCookedWeight, type CookedUnit } from "./cookedWeight";
@@ -145,7 +146,7 @@ export function cookedWeightOf(draft: Pick<FormInput, "cookedWeight" | "cookedUn
 
 /** Serving amount in grams (rounded to 2 places), 0 when the amount is unusable. */
 export function servingGramsOf(draft: Pick<FormInput, "servingGrams" | "servingUnitId">): number {
-  const input = Number(draft.servingGrams);
+  const input = servingQuantity(draft.servingGrams);
   if (!Number.isFinite(input) || input <= 0) return 0;
   return Math.round(input * servingUnitOf(draft.servingUnitId).gramsPerUnit * 100) / 100;
 }
@@ -153,7 +154,7 @@ export function servingGramsOf(draft: Pick<FormInput, "servingGrams" | "servingU
 export function validateForm(draft: FormInput): FormErrors {
   const errs: FormErrors = {};
   if (!draft.name.trim()) errs.name = t(ERR_NAME);
-  const servingInput = Number(draft.servingGrams);
+  const servingInput = servingQuantity(draft.servingGrams);
   if (!draft.servingGrams.trim() || !Number.isFinite(servingInput) || servingInput <= 0) errs.serving = t(ERR_SERVING);
   else if (servingGramsOf(draft) <= 0) errs.serving = t(ERR_SERVING_MIN);
   if (cookedWeightInvalid(draft.cookedWeight, cookedUnitOfDraft(draft))) errs.cookedWeight = t(ERR_COOKED);

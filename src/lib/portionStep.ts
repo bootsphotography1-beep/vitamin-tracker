@@ -1,3 +1,4 @@
+import { servingQuantity } from "./servingQuantity";
 import { GRAMS_UNIT_VALUE } from "./portionUnits";
 
 /** How far one tap of − or + moves the amount: 10 g or 10 ml (1 at a time up to 10), a quarter pound or cup, half of
@@ -12,7 +13,7 @@ function stepOf(unitId: string, amount: number, direction: 1 | -1): number {
 
 /** The amount after one tap, as the field shows it, or null when there is nowhere to go (zero, or past the limit). */
 export function nudgeAmount(raw: string, unitId: string, direction: 1 | -1, max: number): string | null {
-  const typed = Number(raw);
+  const typed = servingQuantity(raw);
   const amount = raw.trim() === "" || !Number.isFinite(typed) || typed < 0 ? 0 : typed;
   const step = stepOf(unitId, amount, direction);
   // A hair of tolerance keeps 0.1 + 0.2 style remainders from counting as a step of their own.

@@ -1,3 +1,4 @@
+import { cupAmount, servingQuantity } from "../../lib/servingQuantity";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { msg, t as translate, useT } from "../../i18n";
@@ -130,7 +131,7 @@ function Detail({ target, food, entry, getFood }: {
   });
   const servings = useMemo(() => servingsWithLoggedUnit(food.servings, start.row), [food, start]);
   const startUnit = pickerValueForUnit(start.unit);
-  const startAmount = String(start.amount);
+  const startAmount = startUnit === "__unit:cup__" ? cupAmount(start.amount) : String(start.amount);
 
   const [amount, setAmount] = useState(startAmount);
   const [unit, setUnit] = useState(startUnit);
@@ -153,7 +154,7 @@ function Detail({ target, food, entry, getFood }: {
   }, [time]);
 
   const perUnit = unit === GRAMS_UNIT_VALUE ? 1 : resolveServingUnit(unit, servings)?.grams ?? NaN;
-  const typed = Number(amount);
+  const typed = servingQuantity(amount);
   const unchanged = Boolean(entry) && unit === startUnit && typed === start.amount;
   // An untouched entry keeps the exact grams it was logged with, even when the food's serving weight has changed since.
   const grams = unchanged ? start.grams : amount.trim() === "" ? NaN : typed * perUnit;
@@ -200,7 +201,7 @@ function Detail({ target, food, entry, getFood }: {
     else setAmount(formatConvertedAmount(grams / weight, Boolean(findUniversalUnit(next))));
   };
   const typeAmount = (raw: string) => {
-    const clean = raw.replace(/,/g, ".").replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 8);
+    const clean = unit === "__unit:cup__" ? raw.slice(0, 16) : raw.replace(/,/g, ".").replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 8);
     setOwnAmount(true);
     setAmount(clean);
   };
@@ -339,7 +340,7 @@ function Detail({ target, food, entry, getFood }: {
                 className="orbd-input"
                 data-testid="portion-amount-input"
                 type="text"
-                inputMode="decimal"
+                inputMode={unit === "__unit:cup__" ? "text" : "decimal"}
                 enterKeyHint="done"
                 autoComplete="off"
                 value={amount}

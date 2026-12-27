@@ -1,3 +1,4 @@
+import { cupAmount, servingDisplayLabel, servingQuantity } from "../lib/servingQuantity";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t, useT, lowerInSentence } from "../i18n";
 import { displayMealName } from "../lib/mealDisplay";
@@ -289,7 +290,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const initialServingLabel = startingUnit?.label
     ?? (startingBasis?.kind === "serving" ? startingBasis.label : food?.servings[0]?.label ?? "");
   const initialAmount = startingLogged && startingUnit
-    ? String(startingLogged.amount)
+    ? startingLogged.unit === "cup" ? cupAmount(startingLogged.amount) : String(startingLogged.amount)
     : String(draft?.portion?.amount ?? startingGrams);
   const initialGrams = draft?.portion
       ? rowGrams(draft.portion.amount, draft.portion.basis)
@@ -397,7 +398,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
   const backToSearch = Boolean(target.fromSearch) && !existing;
 
   const recomputeGrams = (raw: string, m: "grams" | "servings", sv: { grams: number } | undefined) => {
-    const n = Number(raw);
+    const n = servingQuantity(raw);
     if (raw.trim() === "" || !Number.isFinite(n) || n <= 0) return NaN;
     if (m === "servings") return n * (sv?.grams ?? 0);
     return n;
@@ -452,7 +453,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     if (mode === "grams") return { amount: Math.round(grams * 100) / 100, unit: "g" };
     const universal = selectedServing?.universal ? findUniversalUnit(selectedServing.label) : undefined;
     const unit = unitForPickerValue(universal ? universal.id : (selectedServing?.label ?? GRAMS_UNIT_VALUE));
-    const typed = Number(amount);
+    const typed = servingQuantity(amount);
     return unit === "g" || !Number.isFinite(typed) || typed <= 0
       ? { amount: Math.round(grams * 100) / 100, unit: "g" }
       : { amount: typed, unit };
@@ -488,7 +489,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
       const basis: ServingBasis = mode === "servings" && selectedServing
         ? { kind: "serving", label: selectedServing.label, grams: selectedServing.grams }
         : { kind: "grams" };
-      const enteredAmount = Number(amount);
+      const enteredAmount = servingQuantity(amount);
       draft.onDone({
         amount: basis.kind === "serving"
           ? (rowGrams(enteredAmount, basis) === grams ? enteredAmount : grams / basis.grams)
@@ -541,7 +542,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     ? "—"
     : mode === "servings" && activeUniversal
       ? `${amount} ${activeUniversal.shortLabel} (${portionGrams})`
-      : mode === "servings" && Number(amount) !== 1
+      : mode === "servings" && servingQuantity(amount) !== 1
         ? `${amount} × ${selectedServing?.grams ?? 0} g = ${portionGrams}`
         : portionGrams;
 
@@ -600,7 +601,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     ? "—"
     : mode === "grams"
       ? formatLoggedAmount({ amount: Math.round(grams * 10) / 10, unit: "g" })
-      : formatLoggedAmount({ amount: Number(amount), unit: unitForPickerValue(unitValue) });
+      : formatLoggedAmount({ amount: servingQuantity(amount), unit: unitForPickerValue(unitValue) });
   const macroGrams = [
     { slug: "protein", label: t("Protein"), grams: error ? null : scaled.protein },
     { slug: "carbohydrates", label: t("Carbs"), grams: error ? null : scaled.carbohydrates },
@@ -636,7 +637,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     })),
     ...foodSpecificServings.map(({ label, grams: servingGrams }) => ({
       value: label,
-      label,
+      label: servingDisplayLabel(label) || t("1 serving"),
       detail: /\bg\b/i.test(label) ? undefined : `${Math.round(servingGrams * 10) / 10} g`,
     })),
   ];
@@ -844,7 +845,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
           ) : (
             <InputField
               label={amountFieldLabel}
-              inputMode="decimal"
+              inputMode={activeUniversal?.shortLabel === "cup" ? "text" : "decimal"}
               value={amount}
               error={error}
               onChange={(e) => onAmount(e.target.value)}

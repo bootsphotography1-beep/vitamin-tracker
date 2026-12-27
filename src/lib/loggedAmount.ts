@@ -1,3 +1,4 @@
+import { repairOffServing } from "./servingParsing";
 import { t } from "../i18n";
 import type { Serving } from "../data/foodTypes";
 import { findUniversalUnit, GRAMS_UNIT_VALUE, resolveServingUnit, UNIVERSAL_UNITS } from "./portionUnits";
@@ -37,8 +38,8 @@ export function isLoggedAmount(value: { amount?: unknown; unit?: unknown } | nul
 
 /** The logged amount of a stored row. A row written before units were stored (only `grams`) was logged in
  *  grams, so its amount IS its grams: nothing is lost or invented. */
-export function loggedAmountOf(row: { grams: number; amount?: unknown; unit?: unknown }): LoggedAmount {
-  if (isLoggedAmount(row)) return { amount: row.amount, unit: row.unit.trim() };
+export function loggedAmountOf(row: { foodId?: string; grams: number; amount?: unknown; unit?: unknown }): LoggedAmount {
+  if (isLoggedAmount(row)) return { amount: row.amount, unit: repairOffServing(row.unit.trim(), row.foodId?.replace(/^off-/, "")) };
   return { amount: roundTo(row.grams, 2), unit: GRAMS_UNIT };
 }
 

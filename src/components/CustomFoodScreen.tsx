@@ -1,3 +1,4 @@
+import { servingQuantity } from "../lib/servingQuantity";
 import { useEffect, useRef, useState } from "react";
 import { formatNumber, isEnglish, useT } from "../i18n";
 import { useAppState } from "../state/AppStateContext";
@@ -159,7 +160,7 @@ export function CustomFoodScreen({
   // Half the cooked weight is half of the serving: the plainest way to say what the field does. The last line is kept
   // while it folds away, so it fades with its words still in it.
   const cookedHelp = useRef("");
-  const rawAmount = Number(draft.servingGrams);
+  const rawAmount = servingQuantity(draft.servingGrams);
   if (cooked && raw && rawAmount > 0) {
     const shown = (value: number, digits = 2) =>
       isEnglish() ? String(Number(value.toFixed(digits))) : formatNumber(value, { useGrouping: false, maximumFractionDigits: digits });
@@ -421,7 +422,7 @@ export function CustomFoodScreen({
               <input
                 id="custom-serving"
                 className="cf-value"
-                inputMode="decimal"
+                inputMode={servingUnitId === "cup" ? "text" : "decimal"}
                 placeholder="—"
                 value={draft.servingGrams}
                 onChange={(e) => {

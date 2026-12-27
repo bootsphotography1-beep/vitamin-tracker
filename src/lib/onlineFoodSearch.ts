@@ -561,7 +561,7 @@ export function mapOpenFoodFactsItem(raw: OffProduct): Food | null {
   const primaryServing = resolveOnlineServing({
     quantity: raw.serving_quantity,
     unit: raw.serving_quantity_unit,
-    servingText: raw.serving_size,
+    gtin: code, servingText: raw.serving_size,
     productQuantity: raw.product_quantity ?? productMeasure?.grams,
     productQuantityUnit: raw.product_quantity_unit ?? (productMeasure ? (productMeasure.isVolume ? "ml" : "g") : undefined),
     productName: displayName,
@@ -1228,7 +1228,7 @@ export function mapMobileProduct(item: OffItem, scan: ProductBarcode): Food | nu
   const serving = item.supplement && item.servingSize && item.servingSize > 0
     ? { grams: item.servingSize, label: item.servingText || `${item.servingSize} ${item.servingSizeUnit}` }
     : resolveOnlineServing({ quantity: item.servingSize, unit: item.servingSizeUnit,
-        servingText: item.servingText, productName: name });
+        gtin: item.gtinUpc, servingText: item.servingText, productName: name });
   return {
     id: `off-${item.gtinUpc}`, name, brand, gtinUpc: item.gtinUpc, source: "label", dataset: "openfoodfacts",
     ...(isLabelRegion(item.labelRegion) ? { labelRegion: item.labelRegion } : {}),

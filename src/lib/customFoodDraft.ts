@@ -1,3 +1,4 @@
+import { cupLabel, servingQuantity } from "./servingQuantity";
 import { t } from "../i18n";
 import { effectiveServingGrams } from "./cookedWeight";
 import { customToFood } from "./foods";
@@ -59,7 +60,7 @@ export function draftErrors(draft: CustomFoodDraft): FormErrors {
 /** The stored record for a draft that passed draftErrors. Blank values stay unknown, never zero. */
 export function customFoodFromDraft(draft: CustomFoodDraft, now = Date.now()): CustomFood {
   const servingUnitId = draft.servingUnitId ?? "g";
-  const servingInput = Number(draft.servingGrams);
+  const servingInput = servingQuantity(draft.servingGrams);
   // With a cooked weight the serving fields describe the cooked amount, and the typed serving is kept beside them.
   const cooked = cookedWeightOf(draft);
   // Calculated from a raw food: not a label, so it takes no barcode and never goes to the public database.
@@ -83,7 +84,7 @@ export function customFoodFromDraft(draft: CustomFoodDraft, now = Date.now()): C
     // Typed foods only: the barcode flow has no opt-out (barcode foods are always checked).
     ...(raw || (!draft.gtinUpc && draft.shareOptOut === true) ? { shareOptOut: true } : {}),
     servingGrams: effectiveServingGrams(servingGramsOf(draft), cooked),
-    servingLabel: cooked ? `${cooked.amount} ${cooked.unit}` : `${servingInput} ${servingUnitOf(servingUnitId).shortLabel}`,
+    servingLabel: cooked ? `${cooked.amount} ${cooked.unit}` : servingUnitId === "cup" ? cupLabel(draft.servingGrams.trim()) : `${servingInput} ${servingUnitOf(servingUnitId).shortLabel}`,
     servingAmount: cooked ? cooked.amount : servingInput,
     servingUnitId: cooked ? cooked.unit : servingUnitId,
     ...(cooked ? { uncookedServing: { amount: servingInput, unitId: servingUnitId, grams: servingGramsOf(draft) } } : {}),

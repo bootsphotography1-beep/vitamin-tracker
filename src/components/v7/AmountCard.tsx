@@ -145,7 +145,7 @@ export function AmountCard({
         {rowLabel && !dock ? <span className="v7-amount-row-label" aria-hidden="true">{rowLabel}</span> : null}
         <input
           className="v7-amount-value"
-          inputMode="decimal"
+          inputMode={unitId === "__unit:cup__" ? "text" : "decimal"}
           aria-label={effectiveAmountLabel}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}

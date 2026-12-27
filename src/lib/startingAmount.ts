@@ -1,3 +1,4 @@
+import { servingDisplayLabel } from "./servingQuantity";
 import type { Food, Serving } from "../data/foodTypes";
 import { iconForFood, type FoodIconId } from "./foodIconMap";
 import { GRAMS_UNIT, gramsForLoggedAmount, gramsPerUnitOf, isLoggedAmount, loggedAmountOf, UNIVERSAL_SHORT_LABELS, type LoggedAmount } from "./loggedAmount";
@@ -66,9 +67,11 @@ export function lastLoggedRow<T extends LoggedRow>(foodId: string, diary: readon
 
 /** The food's servings plus the unit a row was logged in when the food no longer lists it ("serving" from chat, a renamed
  *  package size), weighed by the row itself. The unit then stays pickable and is never swapped for grams. */
-export function servingsWithLoggedUnit(servings: readonly Serving[], row: Omit<LoggedRow, "foodId" | "addedAt"> | undefined): Serving[] {
-  if (!row || !isLoggedAmount(row) || gramsForLoggedAmount({ amount: row.amount, unit: row.unit }, servings) != null) return [...servings];
-  return [...servings, { label: row.unit, grams: gramsPerUnitOf(row) }];
+export function servingsWithLoggedUnit(servings: readonly Serving[], row: Omit<LoggedRow, "foodId" | "addedAt"> & { foodId?: string } | undefined): Serving[] {
+  if (!row || !isLoggedAmount(row)) return [...servings];
+  const logged = loggedAmountOf(row);
+  if (gramsForLoggedAmount(logged, servings) != null) return [...servings];
+  return [...servings, { label: logged.unit, grams: gramsPerUnitOf(row) }];
 }
 
 const BARE_WEIGHT = /^\d+(?:[.,]\d+)?\s*(?:g|gr|gms?|grams?|ml|millilit(?:er|re)s?)\.?$/i;
@@ -77,6 +80,7 @@ const WEIGHT_NOTE = /\s*\(\s*\d+(?:[.,]\d+)?\s*(g|gr|gms?|grams?|ml|millilit(?:e
 /** A serving label without its weight: "2 tortillas (40 g)" is "2 tortillas", and "40 g" on its own is "". `volume` says
  *  the weight was written in millilitres. */
 export function servingLabelParts(label: string): { name: string; volume: boolean } {
+  label = servingDisplayLabel(label);
   const notes = [...label.matchAll(WEIGHT_NOTE)].map((match) => match[1]!);
   const name = label.replace(WEIGHT_NOTE, "").replace(/\s+/g, " ").trim();
   const bare = !name || BARE_WEIGHT.test(name);
