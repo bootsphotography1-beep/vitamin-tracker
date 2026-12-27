@@ -27,7 +27,7 @@ describe("the rest notification", () => {
 
   it("keeps {time} in every language, so the native side can fill it in", () => {
     const files = readdirSync("src/i18n/locales").filter(name => !name.includes("content"));
-    expect(files.length).toBe(9);
+    expect(files.length).toBe(13);
     for (const file of files) {
       const catalog = JSON.parse(readFileSync(`src/i18n/locales/${file}`, "utf8"));
       expect(catalog["{time} of rest done. Time for your next set."], file).toContain("{time}");

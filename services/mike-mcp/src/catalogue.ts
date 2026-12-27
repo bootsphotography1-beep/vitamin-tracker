@@ -121,7 +121,10 @@ function rankedFoods(query: string, limit: number): Food[] {
     const needle = parsed.normalized;
     if (!needle) return firstRows(() => true);
     const nameText = namesColumn();
-    return firstRows((i) => nameText[i].includes(needle));
+    // Match the app's short-query rule: a word prefix in the name or brand, not a substring anywhere.
+    const prefix = (text: string) => text.startsWith(needle) || text.includes(' ' + needle);
+    const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return firstRows((i) => prefix(nameText[i]) || prefix(fold(foodAt(i).brand ?? '')));
   }
 
   const candidates = parsed.tokens.length > 0 ? rowsWithTokens(parsed) : rowsWithRatio(parsed.ratio.lean as number);
