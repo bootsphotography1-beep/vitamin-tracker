@@ -484,9 +484,38 @@ describe("/coach", () => {
     expect(await limiter.ledgers.get("global")?.spentMicros()).toBe(325 + 66);
   });
 
-  it("answers dosing questions with a fixed referral and no model call", async () => {
+  it("projects nutrition and strips sensitive fields and legacy text from chat and summary calls", async () => {
+    const secret = { treatmentSchedule: "weekly", medication: "Ozempic", healthKit: "secret" };
+    const c = ctx();
+    const f = scriptedFetch([auth,
+      [/coach_memory/, () => Response.json([{ profile: secret, summary: "On Wegovy",
+        turns: [{ role: "user", text: "taking metformin" }, ...Array.from({ length: 7 }, (_, i) =>
+          ({ role: i % 2 ? "model" : "user", text: "Squat", ...secret }))] }])],
+      [/streamGenerateContent/, () => sse([{ candidates: [{ content: { parts: [{ text: "Try adding yogurt." }] } }] }])],
+      [/generateContent/, () => Response.json({ candidates: [{ content: { parts: [{ text: "{}" }] } }] })],
+    ]);
+    await events(await handle(post("/coach", { date: "2026-12-19", message: "How can I improve breakfast?", snapshot: {
+      ...secret, profile: secret, days: [{ date: "2026-12-18", protein_g: 80, ...secret }],
+      meals_today: [{ slot: "breakfast", foods: ["Oats", "GLP‑1 shot", "Zepbound", secret], ...secret }],
+      targets: { protein_g: 100, ...secret }, today_pct_dv: { iron: 20, ...secret },
+      previous_7_days: secret, workouts: [{ ...snapshot.workouts[0], name: "Tirzepatide" }],
+    } }), env(), c, { fetch: f.fetch, limiter: memoryLimiter(), log: () => undefined }));
+    await Promise.all(c.pending);
+    const calls = f.calls.filter(call => /generateContent/i.test(call.url));
+    expect(calls).toHaveLength(2);
+    const data = JSON.stringify(calls.map(call => JSON.parse(call.body).contents));
+    expect(data).not.toMatch(/glp|weekly|ozempic|wegovy|metformin|zepbound|tirzepatide|secret|healthkit|medication/i);
+    expect(data).toMatch(/Oats/);
+    expect(data).toMatch(/pct_target.{1,5}80/);
+    const prompt = JSON.parse(calls[0].body).systemInstruction.parts[0].text;
+    for (const phrase of ["current question first", "protein distribution", "micronutrient", "recovery", "never zero"]) {
+      expect(prompt).toContain(phrase);
+    }
+  });
+
+  it.each(["I am on GLP‑1", "My Ozempic affects lunch", "I take medication", "Should I increase my Mounjaro dose to 7.5 mg?"])("answers dosing questions with a fixed referral and no model call: %s", async message => {
     const f = scriptedFetch([auth]);
-    const response = await handle(post("/coach", { message: "Should I increase my Mounjaro dose to 7.5 mg?", date: "2026-12-19", snapshot }), env(), ctx(), { fetch: f.fetch, limiter: memoryLimiter(), log: () => undefined });
+    const response = await handle(post("/coach", { message, date: "2026-12-19", snapshot }), env(), ctx(), { fetch: f.fetch, limiter: memoryLimiter(), log: () => undefined });
     const stream = await events(response);
     expect((stream[0] as { text: string }).text).toMatch(/doctor or a registered dietitian/);
     expect(f.calls.some((call) => call.url.includes("generativelanguage"))).toBe(false);

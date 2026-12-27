@@ -7,7 +7,7 @@ One Cloudflare Worker that serves Mike's four AI routes, plus the accuracy stres
 | `POST /photo-log` | Plate photo and optional caption, grounded in USDA or Open Food Facts | Gemini 2.5 Flash-Lite, medium resolution → Llama 4 Scout |
 | `POST /label-scan` | Nutrition panel and optional package front, converted to Mike’s units | Gemini 2.5 Flash-Lite, high resolution → Llama 4 Scout |
 | `POST /type-log` | Typed foods and exercises, with direct barcode lookup | Gemini 3.1 Flash-Lite → Gemma 4 26B-A4B |
-| `POST /coach` | Streaming SBL advice, recent lifting context and rolling memory | Gemini 3.5 Flash-Lite → Gemma 4 26B-A4B |
+| `POST /coach` | Streaming lifting and nutrition advice, diary and training context and rolling memory | Gemini 3.5 Flash-Lite → Gemma 4 26B-A4B |
 | `GET /health` | Liveness only | — |
 
 The iPhone handles Tier 0 for free first (barcode scan, label OCR, recent foods, templates, Apple Foundation Models). The app only calls this Worker when Tier 0 can't answer.
@@ -34,7 +34,8 @@ The reply also marks each food `main`: true for the plate the photo is framed on
 - EXIF, XMP, comments and text chunks are stripped from JPEG, PNG and WebP before any upload (`src/image.ts`).
 - Logs carry only route, provider, model, token counts, latency and status (`logUsage` whitelist). Images, captions, food text and chat text are never logged.
 - Coach is wellness-only. Clinical, dosing and crisis messages get fixed replies without a model call, and model output that strays into diagnosis or dosing is withheld (`guardUserMessage` / `guardModelReply`).
-- With gateway consent, Coach receives up to 14 local days of logged calories, protein, manual weigh-ins, weight change, working sets, hard sets at known 0–3 RIR, lifting volume and days since lifting. Volume and rest are indirect clues to strain and recovery. The snapshot excludes Apple Health samples, diary text and workout notes. It never enters analytics or the memory profile.
+- With gateway consent, Coach receives up to 14 local dates of nutrition totals, manual weigh-ins and lifting data. Today's meals include up to five food names per meal, six meals, and general Daily Value percentages for five micronutrients. The previous seven calendar dates exclude today for nutrition. Averages include only days with complete data for each nutrient, with coverage counts and percentages of known targets. Training totals include today's completed sessions.
+- The app builds a narrow snapshot and the gateway reconstructs it from allowed fields. Neither needs Apple Health samples, medication preferences, free-form notes or custom meal names. Supplements and per-dose entries are excluded. Text checks screen labels, chat and saved memory for recognized clinical and medication terms. The snapshot never enters analytics or the memory profile.
 - Coach receives the six most recent lift summaries immediately. Its read-only workout tool can retrieve up to 40 over the same window, with top load and reps, average logged RIR and Epley e1RM for eligible sets. Unlogged values stay absent.
 
 ## Limits

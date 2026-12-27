@@ -8,6 +8,8 @@ import { FOOD_HANDOFF, guardUserMessage } from "../../../services/llm-gateway/sr
 import { useAppState } from "../../state/AppStateContext";
 import { useFoodResolver } from "../../lib/foods";
 import { loadManualWeightLog } from "../../lib/bodyMetrics";
+import { loadProfile } from "../../lib/nutrientReference";
+import { estimateNutritionTargets } from "../../lib/nutritionTargets";
 import { buildCoachSnapshot } from "../../lib/coach/snapshot";
 import { useExitGhost } from "../motion/exitGhost";
 import { msg, useT } from "../../i18n";
@@ -109,7 +111,8 @@ export function CoachChat() {
     const dropFailedTurns = () =>
       setTurns(list => list.filter(turn => turn.id !== reply.id && turn.id !== userTurnId));
     try {
-      const snapshot = buildCoachSnapshot(today, data, state.diary, getFood, loadManualWeightLog());
+      const snapshot = buildCoachSnapshot(today, data, state.diary, getFood, loadManualWeightLog(),
+        estimateNutritionTargets(loadProfile().profile));
       const stream = await coachStream(message, today, snapshot, controller.signal);
       if (!stream) {
         if (!mounted.current) return;
