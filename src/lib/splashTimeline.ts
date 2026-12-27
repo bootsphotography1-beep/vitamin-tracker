@@ -8,7 +8,7 @@
  *
  * All beat timestamps count from t = 0 (`mike:launch-reveal` on iOS, or first
  * paint on standalone web). Only transform, opacity and the iris mask radius
- * animate; no haptics, no analytics.
+ * animate. SplashMark follows its CSS keyframes for native impacts.
  */
 
 export const NATIVE_VEIL_DISSOLVE_MS = 240;

@@ -34,7 +34,7 @@ export type {
  *   strings, booleans) so LoadingPreferences can be persisted as JSON.
  *
  * Assumptions:
- * - Unlimited supply of each plate denomination (a normal gym rack).
+ * - Unlimited supply of each denomination unless a barbell inventory is given.
  * - `plates` denominations are always expressed in the target's unit.
  * - A machine target is the combined load across both arms or the sled.
  *   for dumbbells the target is per hand and `pairTotal` is reported.
@@ -94,10 +94,31 @@ interface SideSolution {
   sum: number;
 }
 
-/** Minimize distance first (lighter on ties), then plate count. Integer
+/** A finite rack lists each owned pair once. Work light to heavy so a new
+ * combination for the same sum always favors the heaviest available plate. */
+function solveInventory(target: number, inventory: readonly number[]): SideSolution {
+  const wanted = target * 1000;
+  const pairs = inventory.filter(p => Number.isFinite(p) && p >= 0.001 && p <= 1000)
+    .map(p => Math.round(p * 1000)).sort((a, b) => a - b);
+  const reachable = new Map<number, number[]>([[0, []]]);
+  let best = 0;
+  for (const plate of pairs) {
+    // Snapshot before adding this pair so it cannot be used twice.
+    for (const [sum, taken] of [...reachable]) {
+      if (sum >= wanted) continue;
+      const next = sum + plate;
+      reachable.set(next, [plate / 1000, ...taken]);
+      const diff = Math.abs(next - wanted) - Math.abs(best - wanted);
+      if (diff < -EPS || (Math.abs(diff) <= EPS && next < best)) best = next;
+    }
+  }
+  return { plates: reachable.get(best)!, sum: best / 1000 };
+}
+
+/** Minimize distance first (lighter on ties), then apply the rack preference. Integer
  * thousandths support fractional plates. Reduce by their common divisor
  * so ordinary racks only need a few hundred entries. */
-function solveSide(target: number, plates: readonly number[]): SideSolution {
+function solveSide(target: number, plates: readonly number[], prefer: "heaviest" | "fewest" = "fewest"): SideSolution {
   const denoms = [...new Set(plates.filter(p => Number.isFinite(p) && p >= 0.001 && p <= 1000)
     .map(p => Math.round(p * 1000)))].sort((a, b) => b - a);
   if (target <= EPS || !denoms.length) return { plates: [], sum: 0 };
@@ -116,6 +137,8 @@ function solveSide(target: number, plates: readonly number[]): SideSolution {
       if (sum >= plate && count[sum - plate] + 1 < count[sum]) {
         count[sum] = count[sum - plate] + 1;
         last[sum] = plate;
+        // Descending order makes the first reachable remainder the greedy choice.
+        if (prefer === "heaviest") break;
       }
     }
     if (last[sum] && Math.abs(sum - wanted) + EPS < Math.abs(best - wanted)) best = sum;
@@ -153,7 +176,7 @@ export function barbellBreakdown(
   target: TypedLoad,
   bar: TypedLoad,
   plates?: readonly number[],
-  opts?: { barEstimated?: boolean },
+  opts?: { barEstimated?: boolean; plateInventory?: readonly number[] | null },
 ): PlateBreakdown {
   const unit = target.unit;
   const barAmount = convertAmount(bar.amount, bar.unit, unit);
@@ -177,7 +200,10 @@ export function barbellBreakdown(
     };
   }
 
-  const side = solveSide((target.amount - barAmount) / 2, denoms);
+  const perSide = (target.amount - barAmount) / 2;
+  const side = opts?.plateInventory != null
+    ? solveInventory(perSide, opts.plateInventory)
+    : solveSide(perSide, denoms, plates === undefined ? "heaviest" : "fewest");
   const achieved = clean(barAmount + 2 * side.sum);
   return {
     unit,
@@ -411,6 +437,8 @@ export interface LoadingPreferences {
   customBar?: TypedLoad | null;
   /** Per-side plate denominations in `unit`; defaults to STANDARD_PLATES. */
   plates?: number[] | null;
+  /** Barbell/smith only. One weight per owned pair in `unit`, overriding unlimited denominations. */
+  plateInventory?: number[] | null;
   /** Machine preset id from MACHINE_PRESETS, or "custom". */
   machinePresetId?: string | null;
   /** Custom machine definition when machinePresetId is "custom". */
@@ -530,6 +558,7 @@ export function planLoad(equipment: EquipmentClass, target: TypedLoad, prefs: Lo
       const resolved = resolveBarbell(prefs, { smith: equipment === "smith" });
       const breakdown = barbellBreakdown(t, resolved.bar, prefs.plates ?? undefined, {
         barEstimated: resolved.estimated,
+        plateInventory: prefs.plateInventory,
       });
       return { kind: "barbell", equipment, breakdown };
     }

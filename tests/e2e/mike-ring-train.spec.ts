@@ -169,6 +169,45 @@ test("a workout already running: resume it, or throw it away and get it back", a
   await expect(page.locator(".tr-logger")).toContainText("Push day");
 });
 
+test("All workouts keeps a long emoji subtitle clear of the monthly count", async ({ page }) => {
+  test.slow();
+  const name = "Morning workout ☀️ Long strength and conditioning session 🏋️";
+  const sessions = Array.from({ length: 102 }, (_, i) => ({
+    id: `dec-${i}`, name, date: "2026-12-19", startedAt: "2026-12-19T09:00:00Z",
+    endedAt: "2026-12-19T10:00:00Z", exercises: [],
+  }));
+  await openTrain(page, { health: false, storage: { "mike:coach:v1": {
+    v: 1, sessions, settings: { enabled: true, unit: "kg", equipment: [], excludedExercises: [] },
+  } } });
+  const row = page.getByTestId("train-history-card");
+  await expect(row).toContainText(name);
+  await expect(row.locator("b")).toHaveText("102 in Dec");
+  for (const width of [375, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    const layout = await row.evaluate(button => {
+      const subtitle = button.querySelector("span > small")!;
+      const count = button.querySelector("b")!;
+      const chevron = button.querySelector("svg")!.getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      return {
+        height: box.height,
+        gap: count.getBoundingClientRect().left - subtitle.getBoundingClientRect().right,
+        clipped: subtitle.scrollWidth > subtitle.clientWidth && getComputedStyle(subtitle).overflowX === "hidden",
+        ellipsis: getComputedStyle(subtitle).textOverflow,
+        countFits: getComputedStyle(count).whiteSpace === "nowrap" && count.scrollWidth <= count.clientWidth &&
+          count.getBoundingClientRect().right <= chevron.left,
+        chevronFits: chevron.right <= box.right,
+      };
+    });
+    expect.soft(layout, `${width}px`).toMatchObject({
+      gap: 8, clipped: true, ellipsis: "ellipsis", countFits: true, chevronFits: true,
+    });
+    expect(layout.height).toBeGreaterThanOrEqual(60);
+  }
+  await row.click();
+  await expect(page.locator(".tr-history").first()).toBeVisible();
+});
+
 test("brand new, small phones and large text", async ({ page }) => {
   test.slow();
   const errors: string[] = [];

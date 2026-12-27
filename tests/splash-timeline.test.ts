@@ -88,7 +88,7 @@ describe("the schedule and motion rules", () => {
     expect(computeIrisEndRadiusPx(402, 874)).toBeLessThan(560);
   });
 
-  it("uses a transform-only iris, no filter: blur, no haptic and no analytics", () => {
+  it("keeps the iris transform-only, with no blur, direct plugin calls or analytics", () => {
     const css = readFileSync("src/styles/cold-start-splash.css", "utf8");
     const tsx = readFileSync("src/components/ColdStartSplash.tsx", "utf8");
     const timeline = readFileSync("src/lib/splashTimeline.ts", "utf8");
@@ -97,7 +97,7 @@ describe("the schedule and motion rules", () => {
     expect(css).not.toMatch(/filter:\s*blur\(/);
     expect(markCss).not.toMatch(/filter:\s*blur\(/);
     for (const src of [tsx, timeline]) {
-      expect(src).not.toMatch(/\bhaptic\b|@capacitor\/haptics/);
+      expect(src).not.toContain("@capacitor/haptics");
       expect(src).not.toMatch(/trackEvent|posthog/);
     }
   });

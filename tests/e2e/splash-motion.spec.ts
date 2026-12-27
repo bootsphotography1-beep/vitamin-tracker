@@ -139,10 +139,19 @@ test("the mark waits at rest under the native veil, then holds, opens the iris a
     expect(rest).toMatchObject({ state: "paused", opacity: "1" });
     await page.waitForSelector('[data-testid="today-screen"]', { state: "attached", timeout: 15_000 });
     await page.evaluate(() => {
+      // Run the real WebKit animation clock with just the impact bridge stubbed.
+      const impacts: string[] = [];
+      Object.assign(window, {
+        __impacts: impacts,
+        Capacitor: { getPlatform: () => "ios", Plugins: { Haptics: {
+          impact: async ({ style }: { style: string }) => { impacts.push(style); },
+        } } },
+      });
       (window as unknown as { __mikeLaunchReveal: boolean }).__mikeLaunchReveal = true;
       window.dispatchEvent(new Event("mike:launch-reveal"));
     });
     await expect(splash).toHaveCount(0, { timeout: 5_000 });
+    expect(await page.evaluate(() => (window as unknown as { __impacts: string[] }).__impacts)).toEqual(["LIGHT", "MEDIUM"]);
     const phases = await page.evaluate(() => (window as unknown as { __phases: string[] }).__phases);
     expect(phases).toEqual(expect.arrayContaining(["veiled", "hold", "iris"]));
     await expect(page.getByTestId("today-screen")).toBeVisible();

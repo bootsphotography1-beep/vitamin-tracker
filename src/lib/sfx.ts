@@ -233,8 +233,7 @@ export function cue(name: SfxCue, options: CueOptions = {}): void {
     } else {
       // Mark the tap now: the global tap buzz checks right after the click and
       // must see this haptic as already sent, or the tap buzzes twice.
-      markHapticFired();
-      window.setTimeout(() => haptic(kind), wait);
+      if (markHapticFired()) window.setTimeout(() => haptic(kind), wait);
     }
   }
 }

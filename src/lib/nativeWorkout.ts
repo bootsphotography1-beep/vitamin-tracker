@@ -9,7 +9,7 @@ import type { WorkoutActivity } from "./train/workoutActivity";
 interface MikeWorkoutPlugin {
   /** Starts, updates or (with null) ends the Live Activity. */
   syncActivity(options: { workout: WorkoutActivity | null }): Promise<void>;
-  playRestChime(options: { tone: RestToneId; volume: number }): Promise<void>;
+  playRestChime(options: { tone: RestToneId; volume: number; endAt?: number }): Promise<void>;
 }
 
 function nativePlugin(): MikeWorkoutPlugin | null {
@@ -33,9 +33,11 @@ export async function syncWorkoutActivity(workout: WorkoutActivity | null): Prom
 /** Plays the chime through the app's own audio session, which lowers music instead of
  *  stopping it. False when the web player should ring instead. Behind the lock screen
  *  the scheduled notification rings, so this stays quiet there. `volume` is a gain, 0 to 1. */
-export function playNativeRestChime(tone: RestToneId, volume: number): boolean {
+export function playNativeRestChime(tone: RestToneId, volume: number, endAt?: number): boolean {
   const plugin = nativePlugin();
-  if (!plugin || document.hidden) return false;
-  void plugin.playRestChime({ tone, volume }).catch(() => { /* The haptic still marks the end. */ });
+  if (!plugin) return false;
+  // The scheduled notification owns hidden playback. Do not fall back to Web Audio.
+  if (document.hidden) return true;
+  void plugin.playRestChime({ tone, volume, endAt }).catch(() => { /* The haptic still marks the end. */ });
   return true;
 }

@@ -13,6 +13,21 @@ const reload = (data: Training) => {
 };
 
 describe("local Train preferences", () => {
+  it("loads the Romanian deadlift with 45s first unless the saved rack runs out", () => {
+    const rdl = byId.get("barbell-rdl")!;
+    const target = { amount: 345, unit: "lb" } as const;
+    const data = initialTraining();
+    expect(exerciseLoadPlan(data, rdl, target)).toMatchObject({
+      breakdown: { bar: 45, perSide: [45, 45, 45, 10, 5], exact: true },
+    });
+    const saved = reload(setExerciseLoading(data, rdl.id, {
+      unit: "lb", plateInventory: [45, 45, 35, 25, 10, 5],
+    }));
+    expect(exerciseLoadPlan(saved, rdl, target)).toMatchObject({
+      breakdown: { perSide: [45, 45, 35, 25], exact: true },
+    });
+  });
+
   it("retains a different loading profile for each exercise, outside workout sync", () => {
     const bar: LoadingPreferences = { unit: "lb", barbellPresetId: "custom", customBar: { amount: 30, unit: "lb" } };
     const sled: LoadingPreferences = { unit: "kg", machinePresetId: "hs-iso-leg-press",

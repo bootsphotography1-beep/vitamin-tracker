@@ -17,7 +17,7 @@ export function useRestCues(timer: RestTimer | undefined, sound: boolean, tone?:
       // The logger clears a finished timer on its own clock, which can land just
       // before this one reads zero. A skipped rest still has time left: no chime.
       const left = before ? before.endAt - Date.now() : 1;
-      if (before && left <= 0 && restCue(before.left, left)) playRestCue("bell", sound, tone, volume);
+      if (before && left <= 0 && restCue(before.left, left)) playRestCue("bell", sound, tone, volume, before.endAt);
       return;
     }
     preloadRestSounds(sound, tone);
@@ -26,7 +26,7 @@ export function useRestCues(timer: RestTimer | undefined, sound: boolean, tone?:
       const left = timer.endAt - Date.now();
       last.current = { id: timer.id, endAt: timer.endAt, left };
       const cue = previous?.id === timer.id ? restCue(previous.left, left) : null;
-      if (cue) playRestCue(cue, sound, tone, volume);
+      if (cue) playRestCue(cue, sound, tone, volume, timer.endAt);
     };
     read();
     return setVisibleInterval(read, 200, { hiddenMs: 1000 });

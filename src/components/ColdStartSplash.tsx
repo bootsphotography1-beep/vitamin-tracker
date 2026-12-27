@@ -1127,7 +1127,7 @@ export function ColdStartSplash({
 
       <div className="cold-start-splash__stack" aria-hidden="true">
         <div className="cold-start-splash__figure">
-          <SplashMark />
+          <SplashMark playing={revealed && !reduced && !isFading} />
         </div>
       </div>
     </div>

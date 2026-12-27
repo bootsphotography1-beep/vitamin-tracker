@@ -113,7 +113,19 @@
 
 /* Glass rest bar (change 6): a compact frosted capsule that floats only while a rest runs.
    The scroll keeps enough room below the last row for it, so Add exercise is never covered. */
-.tr.tr-logger .tr-scroll { padding-bottom: calc(96px + var(--safe-bottom, 0px)); }
+/* The body portal and list share the same clearance even while Undo is absent.
+   The hub dock can stay mounted behind the logger and must not lift this toast. */
+:root:has(.tr-logger[data-open=true] .tr-glassbar) { --tr-rest-clearance: 72px; }
+.tr.tr-logger .tr-scroll {
+  padding-bottom: calc(var(--safe-bottom, 0px) + var(--tr-rest-clearance, 0px) + 96px);
+}
+:root:has(.tr-logger[data-open=true]) .mike-undo-toast-viewport:has(.mike-undo-toast--train) {
+  z-index: 180; /* Above the logger (150), below incoming sheets (200). */
+}
+:root:has(.tr-logger[data-open=true]) .mike-undo-toast-viewport > .mike-undo-toast--train {
+  position: absolute;
+  bottom: calc(var(--safe-bottom, 0px) + var(--tr-rest-clearance, 0px) + 12px);
+}
 .tr-glassbar {
   position: absolute; right: calc(var(--tr-gutter) + 2px);
   bottom: calc(var(--safe-bottom, 0px) + 10px); z-index: 5;

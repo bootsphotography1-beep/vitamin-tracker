@@ -33,6 +33,11 @@ public final class MikeWorkoutPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func playRestChime(_ call: CAPPluginCall) {
+        // Previews and manual completion have no scheduled deadline.
+        if let endAt = call.getDouble("endAt"), MikeRestAlert.systemOwnsBell(endAt: endAt) {
+            call.resolve()
+            return
+        }
         MikeRestChime.play(tone: call.getString("tone"), volume: call.getDouble("volume") ?? 1) { played in
             if played {
                 call.resolve()

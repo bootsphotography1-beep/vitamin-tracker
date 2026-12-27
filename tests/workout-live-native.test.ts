@@ -263,6 +263,25 @@ describe("the alert at the end of a rest", () => {
   const notifications = lf(readApp("MikeNotificationsPlugin.swift"));
   const alert = notifications.slice(notifications.indexOf("enum MikeRestAlert"));
 
+  it("replaces a single time-sensitive request and only cancels it before expiry", () => {
+    expect(readApp("App.entitlements")).toMatch(/com\.apple\.developer\.usernotifications\.time-sensitive<\/key>\s*<true\/>/);
+    expect(alert).toContain('static let identifier = "mike-rest"');
+    expect(alert).toMatch(/if sound \{[^}]*content\.interruptionLevel = \.timeSensitive/);
+    expect(alert).toMatch(/pendingEnd > requestedAt\s*\{\s*center\.removePendingNotificationRequests/);
+    expect(alert.match(/removePendingNotificationRequests/g)).toHaveLength(1);
+    expect(alert).toContain("UNTimeIntervalNotificationTrigger(timeInterval: max(0.01, interval), repeats: false)");
+    expect(alert).toContain("try await center.add(UNNotificationRequest(identifier: identifier");
+  });
+
+  it("keeps a deadline crossed in the background with iOS on immediate resume", () => {
+    expect(sceneDelegate).toMatch(/sceneDidEnterBackground[^{}]+\{\s*MikeRestAlert.setForeground\(false\)/);
+    expect(sceneDelegate).toMatch(/sceneWillEnterForeground[^{}]+\{\s*MikeRestAlert.setForeground\(true\)/);
+    expect(alert).toContain('content.userInfo = ["endAt": endAt]');
+    expect(alert).toContain("endAt < foregroundSince");
+    expect(sceneDelegate).toContain("MikeRestAlert.systemOwnsBell(endAt: endAt) ? [.sound] : []");
+    expect(plugin).toMatch(/call\.getDouble\("endAt"\), MikeRestAlert\.systemOwnsBell[^{}]+\{\s*call\.resolve\(\)\s*return/);
+  });
+
   it("reads every field the bridge sends", () => {
     const bridge = notifications.slice(notifications.indexOf("@objc func setRestEnd"), notifications.indexOf("static let categoryIdentifier"));
     const fields = Object.keys(restAlert(undefined, true));

@@ -68,6 +68,37 @@ describe("convertAmount", () => {
 });
 
 describe("barbellBreakdown", () => {
+  it.each([
+    [315, [45, 45, 45]],
+    [345, [45, 45, 45, 10, 5]],
+    [355, [45, 45, 45, 10, 10]],
+    [405, [45, 45, 45, 45]],
+    [615, [45, 45, 45, 45, 45, 45, 10, 5]],
+  ] as const)("loads 45s first for %i lb, even when that takes more plates", (total, perSide) => {
+    expect(barbellBreakdown(lb(total), lb(45))).toMatchObject({ perSide, achievedTotal: total, exact: true });
+  });
+
+  it("loads 25 kg plates before 20s and smaller plates", () => {
+    expect(barbellBreakdown(kg(160), kg(20)).perSide).toEqual([25, 25, 20]);
+    expect(barbellBreakdown(kg(200), kg(20)).perSide).toEqual([25, 25, 25, 15]);
+  });
+
+  it("uses only owned pairs from the exercise inventory, even for an unreachable load", () => {
+    const rack = prefs("lb", { plateInventory: [25, 45, 35, 45] });
+    expect(planLoad("barbell", lb(345), rack)).toMatchObject({
+      breakdown: { perSide: [45, 45, 35, 25], exact: true },
+    });
+    expect(planLoad("barbell", lb(405), rack)).toMatchObject({
+      breakdown: { perSide: [45, 45, 35, 25], achievedTotal: 345, exact: false },
+    });
+  });
+
+  it("skips an owned heavy plate when only a lighter combination hits the target", () => {
+    expect(planLoad("barbell", lb(165), prefs("lb", { plateInventory: [45, 35, 25] }))).toMatchObject({
+      breakdown: { perSide: [35, 25], exact: true },
+    });
+  });
+
   it("loads 135 lb on a 45 lb bar exactly, one 45 per side", () => {
     const b = barbellBreakdown(lb(135), lb(45));
     expect(b.perSide).toEqual([45]);
