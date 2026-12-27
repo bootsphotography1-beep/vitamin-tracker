@@ -3,6 +3,9 @@ import { COACH_STORAGE_KEY, type CoachSettings, type CoachDismissal } from "../c
 import { DEFAULT_INCREMENTS } from "../coach/rules";
 import { localDateKey, todayKey } from "../dates";
 import { exercises, programs } from "./catalog";
+import { canComplete } from "./activeWorkout";
+export { canComplete };
+import type { LiveCheckpoint } from "./liveWorkoutSync";
 import { SET_KINDS } from "./types";
 import type { Equipment, Exercise, ExerciseSlot, LoadKind, MovementPattern, MuscleGroup, Program, SetKind, WeightUnit, WorkoutSession } from "./types";
 import { deviceDefaultUnit } from "./units";
@@ -82,6 +85,8 @@ export interface Draft {
 }
 export interface Training {
   v: 1; settings: CoachSettings; planId: string; day: number; sessions: WorkoutSession[];
+  /** Saved atomically with the draft, including a pending close while offline. */
+  liveWorkout?: LiveCheckpoint;
   draft?: Draft; earnedOn?: string; rewardPending?: boolean; dismissed: CoachDismissal[];
   resets: Record<string, number>; quick?: string; chat?: string;
   /** Custom plans the person built. Stored with the rest of Train; leave the device only through workoutSync (opt-in). */
@@ -226,13 +231,6 @@ export function startDraft(unit: WeightUnit, plan?: Program, index = 0): Draft {
 export function startHintedDraft(unit: WeightUnit, sessions: readonly WorkoutSession[], plan?: Program, index = 0): Draft {
   const draft = startDraft(unit, plan, index);
   return { ...draft, lifts: draft.lifts.map(l => withHints(l, sessions, unit)) };
-}
-export function canComplete(row: Row, exercise: Exercise, unit: WeightUnit) {
-  if (!/^\d+$/.test(row.reps) || +row.reps < 1 || +row.reps > 999) return false;
-  if (exercise.loadKind === "bodyweight") return true;
-  const kg = +row.weight * (unit === "kg" ? 1 : 0.45359237);
-  const limit = exercise.loadKind.startsWith("dumbbell") ? 200 : exercise.loadKind === "machine-stack" ? 1000 : 600;
-  return (kg > 0 || (exercise.loadKind === "bodyweight-plus" && !row.weight)) && kg <= limit;
 }
 /** The selected exercise stays active until its working rows are exhausted. */
 export function heartRateTarget(d: Draft) {

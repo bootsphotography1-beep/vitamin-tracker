@@ -24,6 +24,9 @@ The photo is read by the agent, not by Mike. Mike only receives food names and g
 | `get_exercise_history` | Read one exercise workout by workout, with estimated one-rep max. |
 | `get_personal_records` | Read the best sets for every exercise. |
 | `list_routines` | Read the routines (plans) the person built. |
+| `get_active_workout` | Read an in-progress session and its version. Optional `exercise_search` looks up catalogue IDs. |
+| `edit_active_set` | Add, change, complete, reopen or remove a set. |
+| `edit_active_exercise` | Add, swap, remove or reorder lifts and change exercise or session notes. |
 | `get_workout` | Read the one workout summary the person explicitly shared with this connection. |
 | `log_workout` | Queue one short strength workout for today for the person to review in the Mike app. Pass a `request_id`; a replay with the same `request_id` and text returns `already_queued: true` and never overwrites a pending workout. |
 
@@ -41,7 +44,7 @@ Mike sends these rules to every agent when it connects. They are short on purpos
 4. **Keep calls few.** About 5 tool calls per message at most. No polling and no loops.
 5. **Respect limits.** On a `rate_limited` result, stop, tell the person, and wait `retry_after` seconds.
 6. **Photos stay with the agent.** The agent names the foods and estimates grams. Send names and grams only, never the image.
-7. **Workouts are explicit and reviewed.** The history tools work only while the person saves workouts to their account. `get_workout` reads only the one summary the person chose to share. `log_workout` queues one short, typed workout for today (for example "Bench press 3x8 60kg") for the person to review in the Mike app; nothing is saved to their training until they approve it. Always send a `request_id`, retry once with the same one, and never queue another while one is waiting.
+7. **Proposed workouts require review.** The history tools work only while the person saves workouts to their account. `get_workout` reads only the one summary the person chose to share. `log_workout` queues one short, typed workout for today (for example "Bench press 3x8 60kg") for the person to review in the Mike app; nothing is saved to their training until they approve it. Always send a `request_id`, retry once with the same one, and never queue another while one is waiting.
 
 ## Authentication
 
@@ -53,6 +56,7 @@ Mike sends these rules to every agent when it connects. They are short on purpos
   - `diary:read`: see the logged food and the person's targets.
   - `profile:read`: see age, height, weight, goal and diet.
   - `workout:read`: see workouts the person saves to their account, and the one summary they explicitly share with the connection.
+  - `workout:live` allows reading and immediately editing the current session while workout saving is enabled. Reconnect to opt in. Only act on explicit requests. Use the session ID and version returned by the last read or edit. After a conflict or uncertain response, read again before deciding whether a change is still needed.
   - `workout:write`: suggest one workout at a time for the person to review in Mike.
 - **The profile and workout scopes are opt-in.** A client that omits `scope` gets the diary scopes only (`diary:read`, `diary:write`). The others are granted only when the client requests them and the person checks each requested permission, and existing grants are never widened when new scopes are added.
 - People can see and revoke connected agents in **Mike → Profile → Connect an agent** (in app builds that set `VITE_AGENT_MCP_URL`), or remove the connector in their AI app.

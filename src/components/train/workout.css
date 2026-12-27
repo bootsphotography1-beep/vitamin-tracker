@@ -1,7 +1,20 @@
 /* Workout logger (frames 12/13/14/21/23 + Fin's changes 3-6, 8). Loaded after
    train.css via Workout.tsx; scoped under .tr / .tr-logger so it wins there. */
 
-/* Unit switch row under the logger header. */
+/* The live status occupies the title’s existing space so the controls stay put. */
+.tr-live-title { display: block; position: relative; }
+.tr-live-title > span:first-child { transition: opacity 200ms cubic-bezier(0.65, 0, 0.35, 1); }
+.tr-live-title[data-visible="true"] > span:first-child { opacity: 0; }
+.tr-live-update {
+  position: absolute; inset: 0; pointer-events: none; color: var(--tr-green);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .8125rem;
+  opacity: 0; transform: translateY(3px);
+  transition: opacity 200ms cubic-bezier(0.65, 0, 0.35, 1), transform 200ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+.tr-live-title[data-visible="true"] .tr-live-update { opacity: 1; transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) {
+  .tr-live-title[data-visible] .tr-live-update { transform: none; transition-property: opacity; }
+}
 .tr-logger-tools { display: flex; align-items: center; gap: 8px; padding: 4px 0 12px; }
 .tr-logger-tools .mike-inline-reveal { min-width: 0; }
 .tr .tr-order-open { font-size: 15px; text-align: left; overflow-wrap: anywhere; padding: 0 3px; }
@@ -17,7 +30,7 @@
 }
 .tr .tr-lift-note:active { background: var(--tr-tint); }
 @media (prefers-reduced-motion: reduce) {
-  .tr-lift-note-slot > .mike-inline-reveal { transition: opacity 100ms linear; }
+  .tr-lift-note-slot > .mike-inline-reveal { transition: opacity 100ms cubic-bezier(0.65, 0, 0.35, 1); }
 }
 .tr-order-head { margin-bottom: 12px; }
 .tr-order-head button { flex: none; }

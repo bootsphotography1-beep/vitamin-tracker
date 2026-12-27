@@ -29,8 +29,8 @@ export interface Env {
   DEV_FAKE_USER_EMAIL?: string;
 }
 
-export type Scope = "diary:read" | "diary:write" | "profile:read" | "workout:read" | "workout:write";
-export const ALL_SCOPES: readonly Scope[] = ["diary:read", "diary:write", "profile:read", "workout:read", "workout:write"];
+export type Scope = "diary:read" | "diary:write" | "profile:read" | "workout:read" | "workout:write" | "workout:live";
+export const ALL_SCOPES: readonly Scope[] = ["diary:read", "diary:write", "profile:read", "workout:read", "workout:write", "workout:live"];
 /** What a connection gets when its client does not ask for any scope: the diary only, never the body profile or workouts. */
 export const DEFAULT_SCOPES: readonly Scope[] = ["diary:read", "diary:write"];
 

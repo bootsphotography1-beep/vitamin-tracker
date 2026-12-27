@@ -248,7 +248,7 @@ describe("no tool asks whether the person pays", () => {
     const h = await trained({ scopes: [...ALL, "workout:write"] });
     const { tools } = await h.client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
-      "delete_entry", "get_day", "get_exercise_history", "get_nutrition_history", "get_personal_records", "get_profile", "get_targets", "get_workout", "get_workout_details",
+      "delete_entry", "edit_active_exercise", "edit_active_set", "get_active_workout", "get_day", "get_exercise_history", "get_nutrition_history", "get_personal_records", "get_profile", "get_targets", "get_workout", "get_workout_details",
       "list_routines", "list_workouts", "log_meal", "log_workout", "quick_log", "search_foods", "undo_last",
     ]);
     expect(JSON.stringify(tools)).not.toMatch(/\bpro\b|premium|subscri|paywall|upgrade/i);

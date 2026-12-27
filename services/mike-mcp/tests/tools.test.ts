@@ -8,7 +8,7 @@ describe("tool listing and agent instructions", () => {
     const h = await harness();
     const tools = (await h.client.listTools()).tools.map((t) => t.name).sort();
     expect(tools).toEqual([
-      "delete_entry", "get_day", "get_exercise_history", "get_nutrition_history", "get_personal_records", "get_profile", "get_targets", "get_workout",
+      "delete_entry", "edit_active_exercise", "edit_active_set", "get_active_workout", "get_day", "get_exercise_history", "get_nutrition_history", "get_personal_records", "get_profile", "get_targets", "get_workout",
       "get_workout_details", "list_routines", "list_workouts", "log_meal", "log_workout", "quick_log", "search_foods", "undo_last",
     ]);
     const prompts = (await h.client.listPrompts()).prompts.map((p) => p.name);

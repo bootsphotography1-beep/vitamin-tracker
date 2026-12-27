@@ -23,6 +23,7 @@ import {
 import { catalogueSize, getFoodById, matchByName, per100gOf, searchFoods, type MatchConfidence } from "./catalogue";
 import { LOG_FOOD_PHOTO_PROMPT } from "./instructions";
 import { resolveAccountMeal } from "./meals";
+import { registerActiveWorkoutTools } from "./activeWorkoutTools";
 import { registerCoachTools } from "./coachTools";
 import { biggestGaps, coverageOf, knownMacrosOf, macrosOf, microsOf, sumPortions, targetsFor, type Totals } from "./nutrition";
 import { DbError } from "./supabase/rest";
@@ -473,6 +474,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
   );
 
   registerCoachTools(server, ctx);
+  registerActiveWorkoutTools(server, ctx);
 
   /* ---------------------------------------------------------- prompt */
   server.registerPrompt(
