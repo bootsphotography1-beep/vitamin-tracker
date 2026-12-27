@@ -1,0 +1,17 @@
+/* Permission prompts, translated from Info.plist (English is the development
+   language and reads straight from Info.plist). Keep in step with Info.plist:
+   a key changed there in English keeps showing this older text until updated. */
+
+"NSBluetoothAlwaysUsageDescription" = "Mike, bir antrenman sırasında setleri algılamaya yardımcı olmak için wearable cihazınızdan canlı kalp atış hızını kullanır; iPhone'unuz kilitliyken de çalışır.";
+
+"NSCameraUsageDescription" = "Mike, barkodları taramak ve öğünlerle besin değeri etiketlerini fotoğraflamak için kamerayı kullanır. Öğün fotoğrafları iPhone'unuzda Apple Vision tarafından okunur ve yüklenmez. Mike'ın bulut AI'sına izin verirseniz, besin değeri etiketi fotoğrafı değerleri okumak için Mike'ın sunucusu üzerinden Google Gemini'ye gönderilir.";
+
+"NSPhotoLibraryUsageDescription" = "Mike, kütüphanenizden bir öğün veya besin değeri etiketi fotoğrafı seçmenizi sağlar. Öğün fotoğrafları iPhone'unuzda okunur ve yüklenmez. Mike'ın bulut AI'sına izin verirseniz, besin değeri etiketi fotoğrafı değerleri okumak için Mike'ın sunucusu üzerinden Google Gemini'ye gönderilir.";
+
+"NSHealthShareUsageDescription" = "Mike; günlük yakılan kalorileri, kilo trendlerini, uyku süresini ve uyku sırasında kalp atış hızını, kaydettiğiniz öğünlerin yanındaki glikoz ölçümlerinizi ve aktivite özetlerini göstermek için Apple Health'ten aktif enerjinizi, dinlenme enerjinizi, antrenmanlarınızı, vücut ağırlığınızı, uyku analizinizi, kalp atış hızınızı ve kan glikozunuzu okur. Antrenmanlar sırasında Mike, toparlanma sırasında setleri otomatik olarak kaydetmek için kalp atış hızını kullanabilir. Sağlık kayıtlarınız iPhone'unuzda kalır ve asla reklam için kullanılmaz.";
+
+"NSHealthUpdateUsageDescription" = "Mike, kaydettiğiniz öğünleri (besin kalorileri, protein, karbonhidrat ve yağ) ve kaydettiğiniz suyu isteğe bağlı olarak Apple Health'e kaydeder. Bunların her birini istediğiniz zaman kapatabilirsiniz.";
+
+"NSMicrophoneUsageDescription" = "Öğünleri sesinizle kaydetmeniz için \"Konuş\"a dokunduğunuzda Mike mikrofon aracılığıyla dinler.";
+
+"NSSpeechRecognitionUsageDescription" = "Mike, kaydetmeden önce porsiyonları kontrol edebilmeniz için konuştuğunuz öğünleri Apple konuşma tanıma ile metne dönüştürür.";

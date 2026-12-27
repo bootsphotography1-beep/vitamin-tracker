@@ -1,0 +1,17 @@
+/* Permission prompts, translated from Info.plist (English is the development
+   language and reads straight from Info.plist). Keep in step with Info.plist:
+   a key changed there in English keeps showing this older text until updated. */
+
+"NSBluetoothAlwaysUsageDescription" = "Mike gebruikt de live hartslag van je wearable om sets tijdens een training te detecteren, ook wanneer je iPhone vergrendeld is.";
+
+"NSCameraUsageDescription" = "Mike gebruikt de camera om barcodes te scannen en maaltijden en voedingswaardetabellen te fotograferen. Maaltijdfoto's worden op je iPhone door Apple Vision gelezen en niet geüpload. Als je Mike's cloud-AI toestaat, wordt een foto van een voedingswaardetabel via Mike's server naar Google Gemini gestuurd om de waarden af te lezen.";
+
+"NSPhotoLibraryUsageDescription" = "Met Mike kun je een foto van een maaltijd of voedingswaardetabel uit je bibliotheek kiezen. Maaltijdfoto's worden op je iPhone gelezen en niet geüpload. Als je Mike's cloud-AI toestaat, wordt een foto van een voedingswaardetabel via Mike's server naar Google Gemini gestuurd om de waarden af te lezen.";
+
+"NSHealthShareUsageDescription" = "Mike leest je actieve energieverbruik, rustenergieverbruik, trainingen, lichaamsgewicht, slaapanalyse, hartslag en bloedglucose uit Apple Health om je dagelijkse calorieënverbruik, gewichtstrends, slaapduur en hartslag tijdens de slaap, je glucosemetingen naast de maaltijden die je registreert, en aktivitetsoverzichten te tonen. Tijdens trainingen kan Mike de hartslag gebruiken om sets tijdens het herstel automatisch te registreren. Je Gezondheidsgegevens blijven op je iPhone en worden nooit voor advertenties gebruikt.";
+
+"NSHealthUpdateUsageDescription" = "Mike bewaart je geregistreerde maaltijden (voedingsenergie, eiwitten, koolhydraten en vetten) en het water dat je registreert optioneel in Apple Health. Je kunt beide op elk moment weer uitschakelen.";
+
+"NSMicrophoneUsageDescription" = "Mike luistert via de microfoon wanneer je op \"Spreken\" tikt, zodat je maaltijden met je stem kunt registreren.";
+
+"NSSpeechRecognitionUsageDescription" = "Mike zet je gesproken maaltijden met Apple's spraakherkenning om in tekst, zodat je de porties kunt controleren voordat je registreert.";

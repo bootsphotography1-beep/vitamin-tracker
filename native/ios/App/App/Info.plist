@@ -18,6 +18,10 @@
 		<string>ko</string>
 		<string>zh-Hans</string>
 		<string>hi</string>
+		<string>nl</string>
+		<string>pl</string>
+		<string>tr</string>
+		<string>sv</string>
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>

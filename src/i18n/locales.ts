@@ -5,7 +5,7 @@
  * no catalogue at all. Every other language is a lazily loaded JSON bundle in
  * ./locales, so none of them adds a byte to the launch chunk. */
 
-export const LOCALE_CODES = ["en", "es", "fr", "de", "pt-BR", "it", "ja", "ko", "zh-Hans", "hi"] as const;
+export const LOCALE_CODES = ["en", "es", "fr", "de", "pt-BR", "it", "ja", "ko", "zh-Hans", "hi", "nl", "pl", "tr", "sv"] as const;
 
 export type LocaleCode = (typeof LOCALE_CODES)[number];
 
@@ -32,6 +32,10 @@ export const LOCALES: readonly LocaleInfo[] = [
   { code: "ko", nativeName: "한국어", englishName: "Korean", intl: "ko", greeting: "안녕하세요" },
   { code: "zh-Hans", nativeName: "简体中文", englishName: "Chinese (Simplified)", intl: "zh-Hans", greeting: "你好" },
   { code: "hi", nativeName: "हिन्दी", englishName: "Hindi", intl: "hi", greeting: "नमस्ते" },
+  { code: "nl", nativeName: "Nederlands", englishName: "Dutch", intl: "nl", greeting: "Hallo" },
+  { code: "pl", nativeName: "Polski", englishName: "Polish", intl: "pl", greeting: "Cześć" },
+  { code: "tr", nativeName: "Türkçe", englishName: "Turkish", intl: "tr", greeting: "Merhaba" },
+  { code: "sv", nativeName: "Svenska", englishName: "Swedish", intl: "sv", greeting: "Hej" },
 ];
 
 export const DEFAULT_LOCALE: LocaleCode = "en";
