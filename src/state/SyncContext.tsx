@@ -367,6 +367,7 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
           custom_recipes: source.customRecipes ?? [],
           saved_portions: source.savedPortions ?? [],
           diary_meals: getMealConfig().meals,
+          diary_food_order: source.foodOrders ?? [],
         };
       },
       write(key: DocKey, value: unknown) {
@@ -388,13 +389,16 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
             ? { preferences: cleanPreferences(value) }
             : key === "custom_recipes"
               ? { customRecipes: sanitizeCustomRecipes(value) }
-              : { savedPortions: Array.isArray(value) ? (value as typeof disk.savedPortions) : [] };
+              : key === "diary_food_order"
+                ? { foodOrders: value }
+                : { savedPortions: Array.isArray(value) ? (value as typeof disk.savedPortions) : [] };
         const checked = sanitizePersistedState({ ...disk, ...patch });
         if (!checked) throw new Error(t("Couldn’t read the saved data."));
         const saved = commitState({
           ...disk,
           preferences: checked.preferences,
           savedPortions: checked.savedPortions,
+          foodOrders: checked.foodOrders,
           ...(key === "custom_recipes" ? { customRecipes: checked.customRecipes ?? [] } : {}),
           rev: revOfStamp(stateRef.current.diskRev),
         });
@@ -406,6 +410,7 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
           preferences: clean?.preferences ?? checked.preferences,
           customRecipes: clean?.customRecipes ?? checked.customRecipes ?? [],
           savedPortions: clean?.savedPortions ?? checked.savedPortions,
+          foodOrders: (clean ?? checked).foodOrders,
           diskRev: saved.stamp,
         });
       },
@@ -506,7 +511,7 @@ export function SyncProvider({ children, ...props }: SyncProviderProps) {
   /* ---- documents (preferences, recipes, saved portions) → account: this tab's edits go out soon ---- */
   useEffect(() => {
     controllerRef.current?.documentsChanged();
-  }, [state.preferences, state.customRecipes, state.savedPortions]);
+  }, [state.preferences, state.customRecipes, state.savedPortions, state.foodOrders]);
 
   /* ---- the read API ---- */
   const subscribe = useCallback((listener: () => void) => {

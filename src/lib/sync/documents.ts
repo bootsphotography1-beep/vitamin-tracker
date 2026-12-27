@@ -5,6 +5,7 @@
  *    diet_preferences   diet + exclusions
  *    custom_recipes     the person's own recipes
  *    saved_portions     pinned food + portion shortcuts
+ *    diary_food_order   food display order per day and meal
  *    diary_meals        the person's meals (names, order, hidden / removed): a list merged per meal id, the NEWER
  *                       `updatedAt` winning a clash (not "this device wins"), then the order normalised. A meal is never
  *                       deleted (hide / remove is an `archivedAt` stamp), so no meal is ever dropped by a merge. It is a
@@ -68,7 +69,7 @@ import type { KeyValueStore } from "./outbox";
 import type { GuestSummary } from "./adoption";
 import { SyncError, toIso, toSyncError } from "./types";
 
-export const DOC_KEYS = ["nutrition_profile", "diet_preferences", "custom_recipes", "saved_portions", "diary_meals"] as const;
+export const DOC_KEYS = ["nutrition_profile", "diet_preferences", "custom_recipes", "saved_portions", "diary_meals", "diary_food_order"] as const;
 export type DocKey = (typeof DOC_KEYS)[number];
 export type DocValues = Record<DocKey, unknown>;
 
@@ -99,6 +100,7 @@ const SPEC: Record<DocKey, DocSpec> = {
   diet_preferences: { kind: "object", empty: { diet: "none", exclusions: [] } },
   custom_recipes: { kind: "list", empty: [] },
   saved_portions: { kind: "list", empty: [] },
+  diary_food_order: { kind: "list", empty: [] },
   // The untouched four defaults say nothing: they are never pushed on their own.
   diary_meals: { kind: "list", empty: defaultMealConfig().meals },
 };
@@ -108,10 +110,10 @@ function isDeviceDoc(key: DocKey): boolean {
   return key === "diary_meals";
 }
 
-/** Who wins when both sides changed the same item. diary_meals: the newer `updatedAt` (ties: the lexicographically larger
+/** Who wins when both sides changed the same item. Meals and food orders use the newer `updatedAt` (ties: the lexicographically larger
  *  JSON, so every device picks the same one); everything else: `clash` says. */
 function clashPick(key: DocKey, l: unknown, r: unknown, clash: "local" | "remote"): "l" | "r" {
-  if (key === "diary_meals") {
+  if (key === "diary_meals" || key === "diary_food_order") {
     const at = (v: unknown) => (isObject(v) && typeof v.updatedAt === "string" ? Date.parse(v.updatedAt) || 0 : 0);
     const dl = at(l);
     const dr = at(r);
@@ -1037,7 +1039,7 @@ export function createDocumentsSync(options: DocumentsSyncOptions): DocumentsSyn
           if (key === "custom_recipes") out.recipes = n;
           else if (key === "saved_portions") out.savedPortions = n;
           else if (key === "nutrition_profile") out.goals = n > 0;
-          else out.preferences = n > 0;
+          else if (key === "diet_preferences") out.preferences = n > 0;
         }
       } catch {
         // unreadable: nothing is offered

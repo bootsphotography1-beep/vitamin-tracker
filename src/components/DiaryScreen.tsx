@@ -70,6 +70,7 @@ import { Icon } from "./ui/Icon";
 import { HaloFoodRow, MealTotalsLine } from "./today/HaloFoodRow";
 import { ShadowFoodRows, ShadowFoodsUnassigned } from "./ShadowFoods";
 import { ROW_MOTION_MS, SwipeableFoodRow } from "./SwipeableFoodRow";
+import { moveFood, orderedFoods, type FoodOrder } from "../lib/diaryFoodOrder";
 import { DiaryMealDrag, DiaryMoveActions, diaryMoveActionIds, displayMealName, useDiaryMealDrag } from "./DiaryMealDrag";
 import { useReducedMotion } from "./motion/useReducedMotion";
 import { EM_DASH } from "./macroTotalsModel";
@@ -142,15 +143,15 @@ function useStableList<T>(next: T[]): T[] {
 /** One list per meal, each keeping its identity until one of its own rows
  *  changes: restoring or removing a lunch row leaves the other meals' lists
  *  (and their subtotal memos) untouched. */
-function useStableMealLists(entries: DiaryEntry[], groups: DayMealGroup[]): Record<string, DiaryEntry[]> {
+function useStableMealLists(entries: DiaryEntry[], groups: DayMealGroup[], orders?: FoodOrder[]): Record<string, DiaryEntry[]> {
   const ref = useRef<Record<string, DiaryEntry[]>>({});
   const next: Record<string, DiaryEntry[]> = {};
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   for (const group of groups) {
-    const list = group.entryIds
+    const members = group.entryIds
       .map((id) => byId.get(id))
-      .filter((entry): entry is DiaryEntry => entry != null)
-      .sort((a, b) => a.addedAt - b.addedAt);
+      .filter((entry): entry is DiaryEntry => entry != null);
+    const list = orderedFoods(members, group.id === OTHER_MEAL_ID ? undefined : orders);
     const prior = ref.current[group.id];
     next[group.id] = prior && sameItems(prior, list) ? prior : list;
   }
@@ -280,7 +281,7 @@ export function DiaryScreen() {
   const supplementEntries = useMemo(() => entries.filter(isSupplementEntry), [entries]);
   const diaryMeals = useDiaryMeals();
   const mealGroups = useMemo(() => diaryMeals.groupsFor(mealEntries), [diaryMeals, mealEntries]);
-  const mealLists = useStableMealLists(mealEntries, mealGroups);
+  const mealLists = useStableMealLists(mealEntries, mealGroups, state.foodOrders);
   const summaryEntries = useMemo(() => summaryDiary.filter((entry) => entry.date === date), [summaryDiary, date]);
   const totals = useMemo(() => computeTotals(summaryEntries, getFood), [summaryEntries, getFood]);
   const hasEntries = summaryEntries.length > 0;
@@ -1188,12 +1189,16 @@ function FoodList({
       micros: food ? countMicrosAtTarget(computeTotals([entry], getFood).totals, rowProfile) : 0,
     };
   }), [entries, getFood, state.customFoods, rowProfile]);
+  const preview = drag?.preview;
+  const displayRows = preview && !preview.target
+    ? moveFood(rows, rows.findIndex(({ entry }) => entry.id === preview.entry.id), preview.slot)
+    : rows;
   const targetGap = gap ? (
     <div className="diary-drop-gap" style={{ height: gap.height }} aria-hidden="true" />
   ) : null;
   return (
     <div className={`mike-meal-rows${clearing ? " is-clearing" : ""}`}>
-      {rows.map(({ entry: e, food, rawCustom, kcal, micros }, i) => {
+      {displayRows.map(({ entry: e, food, rawCustom, kcal, micros }, i) => {
         const isQuick = Boolean(rawCustom?.quickMacro);
         const actionsId = `${rowPrefix}-${e.id}-move`;
         const timeLabel = formatLogTime(e.addedAt);
@@ -1217,7 +1222,7 @@ function FoodList({
         return (
           <Fragment key={e.id}>
           {gap?.slot === i ? targetGap : null}
-          {typeof e.mealTitle === "string" && e.mealTitle && rows[i - 1]?.entry.mealTitle !== e.mealTitle
+          {typeof e.mealTitle === "string" && e.mealTitle && displayRows[i - 1]?.entry.mealTitle !== e.mealTitle
             ? <h4 className="review-diary-title">{e.mealTitle}</h4> : null}
           <div
             data-entry-id={e.id}

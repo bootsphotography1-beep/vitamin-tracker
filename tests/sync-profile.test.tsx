@@ -235,7 +235,7 @@ describe("account documents · the sync", () => {
   });
 
   it("covers every document the ticket names", () => {
-    expect([...DOC_KEYS].sort()).toEqual(["custom_recipes", "diary_meals", "diet_preferences", "nutrition_profile", "saved_portions"]);
+    expect([...DOC_KEYS].sort()).toEqual(["custom_recipes", "diary_food_order", "diary_meals", "diet_preferences", "nutrition_profile", "saved_portions"]);
   });
 });
 
@@ -372,6 +372,32 @@ describe("M2-D1 · signed in: sync starts by itself and backs the documents up",
     // Nothing was pushed back: the account is the source here.
     expect(server.documentCalls().filter((l) => l.method !== "GET")).toHaveLength(0);
     view.unmount();
+  });
+
+  it("publishes a food reorder through the provider and restores it on a fresh device", async () => {
+    const server = createDocsServer();
+    const date = "2026-12-27";
+    const ids = ["rice", "beef"];
+    const diary = ids.map((id, i) => ({
+      id, date, meal: "snacks", foodId: "usda-169704", name: id, grams: 100, addedAt: i + 1,
+    }));
+    function openDevice() {
+      seedSession(OWNER, `token-${OWNER}`);
+      window.localStorage.setItem("bloom:v1", JSON.stringify({ version: 1, diary }));
+      return mount(tree({ fetchImpl: server.fetchImpl, enqueueDelayMs: 20, documentsWatchMs: 0 }));
+    }
+    const phone = openDevice();
+    await waitFor(() => expect(latestSync.roundTripConfirmed).toBe(true));
+    act(() => latestApp.dispatch({ type: "reorderFood", entryId: ids[0], date, meal: "snacks", ids, slot: 1 }));
+    const orders = latestApp.state.foodOrders;
+    expect(orders).toHaveLength(1);
+    await waitFor(() => expect(docRow(server, "diary_food_order")?.body.value).toEqual(orders));
+    phone.unmount();
+    window.localStorage.clear();
+    const laptop = openDevice();
+    await waitFor(() => expect(latestApp.state.foodOrders).toEqual(orders));
+    expect(JSON.parse(window.localStorage.getItem("bloom:v1")!).foodOrders).toEqual(orders);
+    laptop.unmount();
   });
 
   it("recipes and the goals profile edited later are pushed on their own (no button)", async () => {

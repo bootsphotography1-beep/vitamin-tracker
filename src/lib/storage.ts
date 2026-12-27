@@ -1,4 +1,5 @@
 import type { ExclusionTag } from "../data/foodTypes";
+import { sanitizeFoodOrders, type FoodOrder } from "./diaryFoodOrder";
 import type { MealId } from "./diaryMeals";
 import { sanitizeFirstMeal, type FirstMealState } from "./firstMeal";
 import { isValidKey } from "./dates";
@@ -156,6 +157,7 @@ export interface CustomRecipe {
 export interface PersistedState {
   version: 1;
   diary: DiaryEntry[];
+  foodOrders?: FoodOrder[];
   customFoods: CustomFood[];
   customRecipes?: CustomRecipe[];
   preferences: Preferences;
@@ -354,9 +356,11 @@ function sanitize(s: PersistedState): PersistedState {
   const firstMeal = sanitizeFirstMeal(s.firstMeal);
   const completedDays = readCompletedDays(s.completedDays, diary);
   const customRecipes = sanitizeCustomRecipes(s.customRecipes);
+  const foodOrders = sanitizeFoodOrders(s.foodOrders);
   return {
     version: 1,
     diary,
+    ...(foodOrders.length ? { foodOrders } : {}),
     customFoods,
     ...(customRecipes.length ? { customRecipes } : {}),
     preferences,

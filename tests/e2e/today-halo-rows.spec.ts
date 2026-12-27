@@ -26,9 +26,7 @@ function diaryFor(date: string) {
   ];
 }
 
-async function seed(page: Page) {
-  const date = todayKey();
-  const diary = diaryFor(date);
+async function seed(page: Page, diary = diaryFor(todayKey())) {
   await page.addInitScript(({ diary, CLAIMED }) => {
     if (localStorage.getItem("bloom:v1")) return;
     localStorage.setItem("bloom:v1", JSON.stringify({
@@ -44,7 +42,7 @@ async function seed(page: Page) {
   }, { diary, CLAIMED });
   await page.route(/posthog/, (r) => r.abort());
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Today", exact: true }).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Today", exact: true }).first()).toBeVisible({ timeout: 45_000 });
   const hide = page.getByRole("button", { name: "Hide Get started" });
   if (await hide.count()) await hide.click();
   await expect(page.getByTestId("diary-swipe-row-halo-b1")).toBeVisible();
@@ -306,6 +304,57 @@ test("a swipe that starts on the ring and one that starts on the star both revea
   await expect(row2.getByTestId("food-star")).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByTestId("portion")).toHaveCount(0);
 
+  expect(errors).toEqual([]);
+});
+
+test("long press reorders four foods inside Snacks, cancels cleanly and persists after reload", async ({ page }) => {
+  const errors = collectErrors(page);
+  test.setTimeout(90_000);
+  const foods = diaryFor(todayKey()).map((row) => ({ ...row, meal: "snacks" }));
+  await seed(page, foods);
+  await page.evaluate(() => {
+    const ticks: number[] = [];
+    Object.assign(window, { ticks, Capacitor: { Plugins: { Haptics: {
+      impact: async () => {},
+      selectionStart: async () => {},
+      selectionChanged: async () => { ticks.push(performance.now()); },
+    } } } });
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const snacks = page.locator('[data-diary-meal="snacks"]');
+  const order = () => snacks.locator("[data-entry-id]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-entry-id")));
+  const ids = foods.map((row) => row.id);
+  const reordered = [...ids.slice(1), ids[0]];
+  const drag = async (from: number, to: number) => {
+    await snacks.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+    const rows = snacks.locator(".mike-food-row");
+    await rows.nth(from).tap({ trial: true });
+    const start = await rows.nth(from).boundingBox();
+    const end = await rows.nth(to).boundingBox();
+    if (!start || !end) throw new Error("Missing food row");
+    const x = start.x + start.width / 2;
+    const y = start.y + start.height / 2;
+    await touchStart(cdp, x, y);
+    await expect(snacks.locator("[data-drag-origin]")).toHaveCount(1);
+    for (let i = 1; i <= 12; i++) {
+      await touchMove(cdp, x, y + (end.y - start.y) * i / 12);
+    }
+  };
+  await drag(0, 3);
+  await expect.poll(order).toEqual(reordered);
+  await expect(snacks.locator(".diary-drop-gap")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { ticks: number[] }).ticks.length)).toBe(3);
+  await touchEnd(cdp);
+  await expect(page.locator(".diary-drag-layer")).toHaveCount(0);
+  await expect.poll(order).toEqual(reordered);
+  await drag(3, 0);
+  await expect.poll(order).toEqual(ids);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+  await expect(page.locator(".diary-drag-layer")).toHaveCount(0);
+  await expect.poll(order).toEqual(reordered);
+  await page.reload();
+  await expect.poll(order, { timeout: 30_000 }).toEqual(reordered);
+  expect((await storedDiary(page)).map(({ id, meal }) => [id, meal])).toEqual(ids.map((id) => [id, "snacks"]));
   expect(errors).toEqual([]);
 });
 

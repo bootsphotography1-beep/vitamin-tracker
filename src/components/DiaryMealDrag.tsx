@@ -1,6 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { labelMeal, useAppState } from "../state/AppStateContext";
+import { orderedFoods } from "../lib/diaryFoodOrder";
 import { haptic } from "../lib/haptics";
 import { OTHER_MEAL_ID, type MealId } from "../lib/diaryMeals";
 import { useDiaryMeals } from "../state/useDiaryMeals";
@@ -19,6 +20,7 @@ const LIFT_OFFSET = 12;
 const EDGE = 72;
 const MAX_SCROLL_SPEED = 480;
 const GAP_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+const SLOT_EASE = "cubic-bezier(0.65, 0, 0.35, 1)";
 const LIFT_SPRING = springCss(0.30, 0.78).easing;
 const DROP_SPRING = springCss(0.32, 0.82).easing;
 
@@ -46,6 +48,10 @@ type Lift = {
   paintedPoint: Point | null;
   target: MealId | null;
   follow: boolean;
+  ids: string[];
+  boundaries: number[];
+  startSlot: number;
+  slot: number;
 };
 
 const DragContext = createContext<{
@@ -58,13 +64,6 @@ const DragContext = createContext<{
 
 export function useDiaryMealDrag() {
   return useContext(DragContext);
-}
-
-function orderedSlot(entries: readonly DiaryEntry[], lifted: DiaryEntry, target: MealId): number {
-  const index = entries.findIndex((entry) => entry.id === lifted.id);
-  return entries.filter((entry, position) => entry.meal === target && (
-    entry.addedAt < lifted.addedAt || (entry.addedAt === lifted.addedAt && position < index)
-  )).length;
 }
 
 function touchPoint(touch: Touch): Point {
@@ -90,17 +89,21 @@ export function DiaryMealDrag({
   entries: DiaryEntry[];
   children: ReactNode;
 }) {
-  const { dispatch } = useAppState();
+  const { dispatch, state } = useAppState();
   const reduced = useReducedMotion();
   const listRef = useRef<HTMLDivElement>(null);
   const liveEntries = useRef(entries);
+  const orders = useRef(state.foodOrders);
   const moveRef = useRef<(entry: DiaryEntry, meal: MealId) => void>(() => {});
   const [preview, setPreview] = useState<Preview | null>(null);
   const [arriving, setArriving] = useState<Arrival | null>(null);
   const [landedId, setLandedId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
 
-  useLayoutEffect(() => { liveEntries.current = entries; }, [entries]);
+  useLayoutEffect(() => {
+    liveEntries.current = entries;
+    orders.current = state.foodOrders;
+  }, [entries, state.foodOrders]);
 
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -156,7 +159,7 @@ export function DiaryMealDrag({
       for (const animation of layoutMotion.values()) animation.cancel();
       layoutMotion.clear();
     };
-    const animateLayout = (before: Map<HTMLElement, DOMRect>, duration: number) => {
+    const animateLayout = (before: Map<HTMLElement, DOMRect>, duration: number, easing = GAP_EASE) => {
       if (reduced) return;
       const shifts = Array.from(before, ([node, old]) => ({
         node, old, next: node.getBoundingClientRect(),
@@ -165,21 +168,38 @@ export function DiaryMealDrag({
         if (!node.isConnected || !next.height || Math.abs(old.top - next.top) < 0.5) continue;
         const animation = node.animate?.([
           { transform: translate(0, old.top - next.top) }, { transform: translate(0, 0) },
-        ], { duration, easing: GAP_EASE });
+        ], { duration, easing });
         if (!animation) continue;
         layoutMotion.set(node, animation);
         animation.onfinish = () => layoutMotion.delete(node);
       }
     };
 
-    const showPreview = (active: TouchHold, picked: Lift, target: MealId | null) => {
+    // Empty meals above the origin grow dashed drop zones on pickup.
+    // Keep the source card under the finger as those zones open and close.
+    const anchorMeal = (source: HTMLElement | null) => {
+      const group = source?.closest<HTMLElement>("[data-diary-meal]");
+      const top = group?.getBoundingClientRect().top;
+      return () => {
+        if (scroller && group?.isConnected && top !== undefined) {
+          scroller.scrollTop += group.getBoundingClientRect().top - top;
+        }
+      };
+    };
+
+    const showPreview = (active: TouchHold, picked: Lift, target: MealId | null, pickup = false) => {
+      const restore = pickup ? anchorMeal(active.source) : null;
       const before = captureLayout();
       stopLayoutMotion();
-      flushSync(() => setPreview({
-        entry: active.entry, target, height: picked.origin.height,
-        slot: target ? orderedSlot(liveEntries.current, active.entry, target) : 0,
-      }));
-      animateLayout(before, target ? 180 : 220);
+      // A cross-meal arrival uses the same insertion rule as the saved list,
+      // including when the row was previously in that meal.
+      const slot = target ? orderedFoods(liveEntries.current
+        .filter((row) => row.meal === target || row.id === active.entry.id)
+        .map((row) => row.id === active.entry.id ? { ...row, meal: target } : row), orders.current)
+        .findIndex((row) => row.id === active.entry.id) : picked.slot;
+      flushSync(() => setPreview({ entry: active.entry, target, height: picked.origin.height, slot }));
+      restore?.();
+      animateLayout(before, target ? 180 : 220, target ? GAP_EASE : SLOT_EASE);
       measureZones();
     };
 
@@ -224,14 +244,21 @@ export function DiaryMealDrag({
       const { x, y } = position(active, picked);
       const cx = x + picked.origin.width / 2;
       const cy = y + picked.origin.height / 2 - (reduced ? 0 : LIFT_OFFSET);
-      if (active.point.y < picked.viewport.top || active.point.y >= picked.viewport.bottom) return null;
+      const outside = { target: null, slot: picked.startSlot };
+      if (active.point.y < picked.viewport.top || active.point.y >= picked.viewport.bottom) return outside;
       const shift = offset - picked.measuredScroll;
-      const zone = picked.zones.find(({ meal, rect }) =>
-        meal !== active.entry.meal &&
+      const zone = picked.zones.find(({ rect }) =>
         cx >= rect.left - 8 && cx <= rect.right + 8 &&
         cy >= rect.top - shift && cy <= rect.bottom - shift
       );
-      return zone?.meal ?? null;
+      if (!zone) return outside;
+      if (zone.meal !== active.entry.meal) return { target: zone.meal, slot: picked.startSlot };
+      // Measure against the pickup layout, never against animated siblings.
+      // Keep the grab offset and account for both edge scrolling and cards
+      // above the source expanding as the drag crosses meal boundaries.
+      const center = y + picked.origin.height / 2 - zone.rect.top + shift;
+      const slot = picked.boundaries.filter((boundary) => center >= boundary).length;
+      return { target: null, slot };
     };
 
     const paint = (now: number) => {
@@ -264,11 +291,13 @@ export function DiaryMealDrag({
             picked.card.animate?.([{ transform: from }, { transform: liftPose(1.04) }], { duration: 120, easing: GAP_EASE });
           }
         }
-        const target = targetAt(active, picked, scrolled);
-        if (target !== picked.target) {
+        const { target, slot } = targetAt(active, picked, scrolled);
+        if (target !== picked.target || slot !== picked.slot) {
+          const swapped = slot !== picked.slot;
           picked.target = target;
+          picked.slot = slot;
           showPreview(active, picked, target);
-          if (target) haptic("selection", { allowWithReducedMotion: true });
+          if (target || swapped) haptic("selection", { allowWithReducedMotion: true });
         }
       }
       frame = requestAnimationFrame(paint);
@@ -281,9 +310,16 @@ export function DiaryMealDrag({
       if (!source || document.documentElement.hasAttribute("data-mike-voice-over")) return;
       const origin = source.getBoundingClientRect();
       if (!origin.height) return;
+      const group = source.closest<HTMLElement>("[data-diary-meal]");
+      if (!group) return;
+      const top = group.getBoundingClientRect().top;
+      const rows = Array.from(group.querySelectorAll<HTMLElement>("[data-entry-id]"));
+      const ids = rows.map((row) => row.dataset.entryId!);
+      const startSlot = ids.indexOf(active.entry.id);
+      const boundaries = rows.slice(1).map((row) => row.getBoundingClientRect().top - top);
       const visual = makeLayer(source, origin);
       lift = {
-        ...visual, origin, zones: [], viewport: { top: 0, bottom: window.innerHeight },
+        ...visual, origin, ids, boundaries, startSlot, slot: startSlot, zones: [], viewport: { top: 0, bottom: window.innerHeight },
         measuredScroll: 0, paintedScroll: 0, paintedPoint: null, target: null, follow: false,
       };
       if (reduced) visual.layer.hidden = true;
@@ -292,7 +328,7 @@ export function DiaryMealDrag({
         visual.card.animate?.([{ transform: "scale(1)" }, { transform: liftPose(1.03) }], { duration: 180, easing: liftEasing });
       }
       haptic("medium", { allowWithReducedMotion: true });
-      showPreview(active, lift, null);
+      showPreview(active, lift, null, true);
       previousTime = 0;
       frame = requestAnimationFrame(paint);
     };
@@ -307,6 +343,8 @@ export function DiaryMealDrag({
       const from = rowFor(entry.id);
       const sourceGroup = from ? groupFor(from) : undefined;
       const wasInSource = from && (sourceGroup === entry.meal || sourceGroup === OTHER_MEAL_ID);
+      const reorder = picked && !target && wasInSource && picked.slot !== picked.startSlot;
+      const restore = picked && !target ? anchorMeal(from) : null;
       const fromRect = from?.getBoundingClientRect();
       const visual = picked ?? (reduced && from && fromRect?.height ? makeLayer(from, fromRect) : null);
       const before = captureLayout();
@@ -316,12 +354,16 @@ export function DiaryMealDrag({
         setLandedId(null);
         setAnnouncement("");
         setArriving(target && wasInSource ? { id: entry.id, meal: target } : null);
+        if (reorder && picked) dispatch({
+          type: "reorderFood", entryId: entry.id, date, meal: entry.meal, ids: picked.ids, slot: picked.slot,
+        });
         if (target && wasInSource) dispatch({ type: "moveEntry", entryId: entry.id, date, from: entry.meal, meal: target });
       });
+      restore?.();
       const row = rowFor(entry.id);
       const landing = row?.getBoundingClientRect();
       const moved = Boolean(target && wasInSource && row && groupFor(row) === target);
-      animateLayout(before, 180);
+      animateLayout(before, 180, target ? GAP_EASE : SLOT_EASE);
       if (focus) row?.querySelector<HTMLElement>(".mike-food-row")?.focus();
 
       const complete = () => {
@@ -379,8 +421,11 @@ export function DiaryMealDrag({
           const { x, y } = position(active, picked);
           picked.ghost.style.transform = translate(x, y);
         }
-        picked.target = targetAt(active, picked, scrollTop());
+        const { target, slot } = targetAt(active, picked, scrollTop());
+        picked.target = target;
+        picked.slot = slot;
       }
+      if (cancelled) picked.slot = picked.startSlot;
       release(active.entry, cancelled ? null : picked.target, picked, false);
     };
 

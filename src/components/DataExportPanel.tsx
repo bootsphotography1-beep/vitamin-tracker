@@ -119,6 +119,7 @@ export function DataExportPanel({ profile, onUpdateProfile, onBack }: DataExport
           preferences: state.preferences,
           demo: state.demo,
           savedPortions: state.savedPortions,
+          foodOrders: state.foodOrders,
           completedDays: state.completedDays,
         },
         profile,

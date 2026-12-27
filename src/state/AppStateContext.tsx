@@ -2,6 +2,7 @@ import { t, useT } from "../i18n";
 import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { CustomFood, CustomRecipe, DiaryEntry, PersistedState, Preferences, SavedPortion } from "../lib/storage";
 import { formatRowAmount } from "../lib/loggedAmount";
+import { makeFoodOrder, moveFood, orderedFoods, type FoodOrder } from "../lib/diaryFoodOrder";
 import { isSupplementEntry, supplementRowDose } from "../lib/supplements/foods";
 import { STORAGE_KEY, commitState, defaultState, hasDinnerLog, loadStateWithStamp, mergeById, readCompletedDays, readRawState, readSnapshot, revOfStamp, sanitizePersistedState, saveState } from "../lib/storage";
 import { isValidKey, todayKey } from "../lib/dates";
@@ -145,6 +146,7 @@ export interface LogLanding {
 
 export interface AppState {
   diary: DiaryEntry[];
+  foodOrders?: FoodOrder[];
   completedDays: string[];
   dayRewardDate: string | null;
   dayRewardDismissals: number;
@@ -328,6 +330,7 @@ export type Action =
   | { type: "openCustom"; draft?: AppState["customDraft"] }
   | { type: "closeCustom" }
   | { type: "saveEntry"; entry: DiaryEntry }
+  | { type: "reorderFood"; entryId: string; date: string; meal: MealId; ids: string[]; slot: number }
   | { type: "moveEntry"; entryId: string; date: string; from: MealId; meal: MealId }
   | {
       type: "saveEntries";
@@ -408,7 +411,7 @@ export type Action =
   | { type: "syncApplied"; diary: DiaryEntry[]; customFoods: CustomFood[]; completedDays: string[]; diskRev: string }
   /** M2-D1 · account documents (diet preferences, recipes, saved portions) pulled from the account and already
    *  written to bloom:v1. A pure mirror, like `syncApplied`. */
-  | { type: "syncAppliedDocs"; preferences: Preferences; customRecipes: CustomRecipe[]; savedPortions: SavedPortion[]; diskRev: string }
+  | { type: "syncAppliedDocs"; preferences: Preferences; customRecipes: CustomRecipe[]; savedPortions: SavedPortion[]; foodOrders?: FoodOrder[]; diskRev: string }
   /** Pure mirror of an explicit restore AFTER its durable write succeeded.
    *  Merging is by exact id, so it is idempotent. */
   | { type: "restoredEntries"; entries: DiaryEntry[]; completedDays?: string[] }
@@ -430,6 +433,7 @@ function persisted(state: AppState): PersistedState {
   const base: PersistedState = {
     version: 1,
     diary: state.diary,
+    ...(state.foodOrders?.length ? { foodOrders: state.foodOrders } : {}),
     customFoods: state.customFoods,
     ...(state.customRecipes.length ? { customRecipes: state.customRecipes } : {}),
     preferences: state.preferences,
@@ -473,6 +477,7 @@ function settleSave(merged: AppState, state: AppState, restoreCompletedDays: rea
   const adopted: Partial<AppState> = stale.changed && !saved.error
     ? {
         diary: payload.diary,
+        foodOrders: payload.foodOrders,
         customFoods: payload.customFoods,
         customRecipes: payload.customRecipes ?? [],
         savedPortions: payload.savedPortions,
@@ -500,6 +505,7 @@ function mergeStaleWrite(payload: PersistedState, state: AppState): { payload: P
   const disk = sanitizePersistedState(snapshot.raw);
   if (!disk) return { payload, changed: false };
   const diary = mergeById(state.diary, payload.diary, disk.diary);
+  const foodOrders = mergeById(state.foodOrders ?? [], payload.foodOrders ?? [], disk.foodOrders ?? []);
   const customFoods = mergeById(state.customFoods, payload.customFoods, disk.customFoods);
   const customRecipes = mergeById(state.customRecipes, payload.customRecipes ?? [], disk.customRecipes ?? []);
   const savedPortions = mergeById(state.savedPortions, payload.savedPortions, disk.savedPortions);
@@ -513,8 +519,10 @@ function mergeStaleWrite(payload: PersistedState, state: AppState): { payload: P
     savedPortions,
     preferences,
   };
+  if (foodOrders.length) out.foodOrders = foodOrders;
+  else delete out.foodOrders;
   if (!customRecipes.length) delete out.customRecipes;
-  const changed = !same(out.diary, payload.diary) || !same(customFoods, payload.customFoods) ||
+  const changed = !same(foodOrders, payload.foodOrders ?? []) || !same(out.diary, payload.diary) || !same(customFoods, payload.customFoods) ||
     !same(customRecipes, payload.customRecipes ?? []) || !same(savedPortions, payload.savedPortions);
   return { payload: out, changed };
 }
@@ -936,6 +944,29 @@ function reduceCore(state: AppState, action: Action): AppState {
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;
     }
+    case "reorderFood": {
+      const { date, meal, ids, slot, entryId } = action;
+      const moved = moveFood(ids, ids.indexOf(entryId), slot);
+      if (moved === ids) return state;
+      // A slot is meaningful only for the rows seen at pickup. Reject a
+      // changed list, but allow independent quantity edits during the hold.
+      const snapshot = readSnapshot();
+      const disk = snapshot && state.diskRev !== undefined && snapshot.stamp !== state.diskRev
+        ? sanitizePersistedState(snapshot.raw) : null;
+      const current = disk ?? state;
+      const rows = current.diary.filter((r) => r.date === date && r.meal === meal && !isSupplementEntry(r));
+      const latest = orderedFoods(rows, current.foodOrders).map((r) => r.id);
+      if (!same(latest, ids)) {
+        // A replayed dispatch can already be on disk (React StrictMode).
+        return disk && snapshot && same(latest, moved)
+          ? reducer(state, { type: "reloadDiary", diary: disk.diary, external: { state: disk, rev: snapshot.stamp } })
+          : state;
+      }
+      const order = makeFoodOrder(date, meal, moved);
+      const foodOrders = [...(state.foodOrders ?? []).filter((item) => item.id !== order.id), order];
+      const next = withSave(state, { foodOrders });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
+    }
     case "moveEntry": {
       if (action.from === action.meal) return state;
       const entry = state.diary.find((row) => row.id === action.entryId);
@@ -1225,6 +1256,7 @@ function reduceCore(state: AppState, action: Action): AppState {
           customRecipes: incoming.customRecipes ?? [],
           preferences: incoming.preferences,
           savedPortions: incoming.savedPortions,
+          foodOrders: incoming.foodOrders,
           completedDays: readCompletedDays(incoming.completedDays, diary),
           logReward: null,
           pendingLogMotion: null,
@@ -1247,6 +1279,7 @@ function reduceCore(state: AppState, action: Action): AppState {
         customFoods,
         customRecipes,
         savedPortions,
+        foodOrders: mergeById([], incoming.foodOrders ?? [], state.foodOrders ?? []),
         completedDays,
         pendingLogMotion: null,
         toast: { kind: "success", message: t("Merged backup into your diary") },
@@ -1428,6 +1461,7 @@ function reduceCore(state: AppState, action: Action): AppState {
         customFoods: disk.customFoods,
         customRecipes: disk.customRecipes ?? [],
         savedPortions: disk.savedPortions,
+        foodOrders: disk.foodOrders,
         preferences: disk.preferences,
         diskRev: external.rev,
         ...(changed ? { tabNotice: { seq: (state.tabNotice?.seq ?? 0) + 1 } } : {}),
@@ -1451,6 +1485,7 @@ function reduceCore(state: AppState, action: Action): AppState {
         preferences: action.preferences,
         customRecipes: action.customRecipes,
         savedPortions: action.savedPortions,
+        foodOrders: action.foodOrders,
         diskRev: action.diskRev,
       };
     case "firstMealSync": {

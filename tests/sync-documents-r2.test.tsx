@@ -1,3 +1,4 @@
+import { makeFoodOrder } from "../src/lib/diaryFoodOrder";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -281,4 +282,31 @@ describe("D1-R2 · the held migration", () => {
     expect(sql.indexOf("revoke all on public.account_documents from anon")).toBeLessThan(sql.indexOf("grant select, insert, update on public.account_documents to authenticated"));
     expect(sql).not.toMatch(/grant[^;]*delete/i);
   });
+});
+
+it("syncs food order across two devices, merges independent cards and keeps the newer order on conflict", async () => {
+  const srv = server();
+  const phone = device();
+  const laptop = device();
+  const connect = (dev: ReturnType<typeof device>) =>
+    createPlainDocumentsSync({ ownerId: A, rest: srv.rest, local: dev.local, store: dev.store });
+  const first = connect(phone);
+  const second = connect(laptop);
+  const snacks = { ...makeFoodOrder("2026-12-27", "snacks", ["b", "a"]), updatedAt: "2026-12-27T12:00:00Z" };
+  phone.values.diary_food_order = [snacks];
+  first.claim();
+  expect((await first.sync()).pushed).toContain("diary_food_order");
+  expect((await second.sync()).pulled).toContain("diary_food_order");
+  expect(laptop.values.diary_food_order).toEqual([snacks]);
+  const lunch = makeFoodOrder("2026-12-27", "lunch", ["d", "c"]);
+  const latest = { ...snacks, rows: snacks.rows.slice().reverse(), updatedAt: "2026-12-27T12:02:00Z" };
+  phone.values.diary_food_order = [latest];
+  laptop.values.diary_food_order = [{ ...snacks, updatedAt: "2026-12-27T12:01:00Z" }, lunch];
+  first.claim();
+  second.claim();
+  await first.sync();
+  await second.sync();
+  await first.sync();
+  for (const dev of [phone, laptop]) expect(dev.values.diary_food_order).toEqual(expect.arrayContaining([latest, lunch]));
+  expect(srv.body(B, "diary_food_order")).toBeUndefined();
 });
