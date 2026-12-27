@@ -208,6 +208,7 @@ export function readTraining(): Training {
       if (isLegacyPreBlank || isStaleDay) draft = undefined;
     }
     return { ...base, ...value, draft, blankStartVersion: 1,
+      settings: { ...base.settings, ...value.settings },
       plans: Array.isArray(value.plans) ? value.plans : [], customExercises };
   }
   return initialTraining();

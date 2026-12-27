@@ -40,6 +40,25 @@ describe("rest timer sound routing", () => {
     expect(cue).toHaveBeenCalledWith("restBell", { force: true, sound: false, gain: 1, file: "rest-chime.mp3" });
   });
 
+  it("falls back to the selected web file once on a native rejection without repeating haptics", async () => {
+    const play = installNative();
+    play.mockRejectedValueOnce(new Error("CHIME_FAILED"));
+    const fallback = vi.spyOn(sfx, "previewSfx").mockImplementation(() => {});
+    const cue = vi.spyOn(sfx, "cue").mockImplementation(() => {});
+    playRestCue("bell", true, "crisp-ping", 50, Date.now());
+    await Promise.resolve();
+    expect(fallback.mock.calls).toEqual([["rest-crisp-ping.mp3", 0.25]]);
+    expect(cue).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back synchronously if the native method is missing or throws", () => {
+    const play = installNative();
+    play.mockImplementationOnce(() => { throw new Error("bridge unavailable"); });
+    const cue = vi.spyOn(sfx, "cue").mockImplementation(() => {});
+    playRestCue("bell", true, "glass-tone", 100, Date.now());
+    expect(cue).toHaveBeenCalledWith("restBell", expect.objectContaining({ sound: true, file: "rest-glass-tone.mp3" }));
+  });
+
   it("uses the web ding when there is no native player", () => {
     const cue = vi.spyOn(sfx, "cue").mockImplementation(() => {});
     playRestCue("bell", true);

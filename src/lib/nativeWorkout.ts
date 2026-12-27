@@ -33,11 +33,16 @@ export async function syncWorkoutActivity(workout: WorkoutActivity | null): Prom
 /** Plays the chime through the app's own audio session, which lowers music instead of
  *  stopping it. False when the web player should ring instead. Behind the lock screen
  *  the scheduled notification rings, so this stays quiet there. `volume` is a gain, 0 to 1. */
-export function playNativeRestChime(tone: RestToneId, volume: number, endAt?: number): boolean {
+export function playNativeRestChime(tone: RestToneId, volume: number, endAt?: number, failed?: () => void): boolean {
   const plugin = nativePlugin();
   if (!plugin) return false;
   // The scheduled notification owns hidden playback. Do not fall back to Web Audio.
   if (document.hidden) return true;
-  void plugin.playRestChime({ tone, volume, endAt }).catch(() => { /* The haptic still marks the end. */ });
+  if (typeof plugin.playRestChime !== "function") return false;
+  try {
+    void plugin.playRestChime({ tone, volume, endAt }).catch(() => {
+      if (!document.hidden && (endAt == null || Date.now() - endAt <= 1500)) failed?.();
+    });
+  } catch { return false; }
   return true;
 }

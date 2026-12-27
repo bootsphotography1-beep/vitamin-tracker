@@ -537,7 +537,7 @@ describe("native live activity sync", () => {
 // ─── Rest chime ────────────────────────────────────────────────────────────
 
 describe("rest chime", () => {
-  it("plays exactly once when the rest reaches zero", async () => {
+  it.each([true, false])("plays exactly once when rest reaches zero (saved sound preference present: %s)", async (hasPreference) => {
     vi.useFakeTimers();
     const T0 = 1_000_000;
     vi.setSystemTime(T0);
@@ -551,6 +551,11 @@ describe("rest chime", () => {
     draft.lifts[0].rows[0].weight = "30";
     draft.lifts[0].rows[0].reps = "10";
     seed(draft);
+    if (!hasPreference) {
+      const legacy = JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!);
+      delete legacy.settings.restTimerSound;
+      localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify(legacy));
+    }
 
     const view = renderLogger();
     try {

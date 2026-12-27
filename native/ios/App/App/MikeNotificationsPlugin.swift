@@ -31,6 +31,7 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
         let endAt = call.getDouble("endAt") ?? 0
         let sound = call.getBool("sound") ?? true
         MikeRestAlert.saveTone(call.getString("tone"))
+        MikeRestAlert.saveVolume(call.getDouble("volume") ?? 1)
         if let title = call.getString("title"), let template = call.getString("template") {
             MikeRestAlert.saveCopy(title: title, template: template)
         }
@@ -648,6 +649,12 @@ enum MikeRestAlert {
     private static let templateKey = "mike.restAlert.template"
     private static let toneKey = "mike.restAlert.tone"
 
+    private static let volumeKey = "mike.restAlert.volume"
+
+    static func saveVolume(_ volume: Double) {
+        UserDefaults.standard.set(volume, forKey: volumeKey)
+    }
+
     /// The sound chosen in Train settings, kept like the copy below.
     static func saveTone(_ tone: String?) {
         UserDefaults.standard.set(tone, forKey: toneKey)
@@ -677,6 +684,11 @@ enum MikeRestAlert {
             return
         }
         let requestedAt = Date().timeIntervalSince1970 * 1000
+        // Foreground playback is independent of notification permission and WebKit timers.
+        let defaults = UserDefaults.standard
+        MikeRestChime.schedule(endAt: endAt, now: requestedAt, sound: sound,
+                               tone: defaults.string(forKey: toneKey),
+                               volume: defaults.object(forKey: volumeKey) as? Double ?? 1)
         let taskID = MainActor.assumeIsolated { UIApplication.shared.beginBackgroundTask(expirationHandler: nil) }
         queue.async {
             let previous = lastTask

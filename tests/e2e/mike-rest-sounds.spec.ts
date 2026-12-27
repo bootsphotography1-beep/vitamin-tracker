@@ -14,11 +14,13 @@ async function open(page: Page, extra: object = {}, dark = false) {
     (window as unknown as { played: number[] }).played = played;
     const levels: number[] = [];
     (window as unknown as { levels: number[] }).levels = levels;
-    const into = new WeakMap<AudioNode, GainNode>();
-    const connect = AudioNode.prototype.connect;
-    AudioNode.prototype.connect = function (this: AudioNode, to: never) { if ((to as unknown) instanceof GainNode) into.set(this, to); return connect.call(this, to); } as never;
-    const start = AudioBufferSourceNode.prototype.start;
-    AudioBufferSourceNode.prototype.start = function (...args: []) { played.push(this.buffer!.duration); levels.push(into.get(this)!.gain.value); return start.apply(this, args); };
+    if (typeof AudioBufferSourceNode !== "undefined") {
+      const into = new WeakMap<AudioNode, GainNode>();
+      const connect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (this: AudioNode, to: never) { if ((to as unknown) instanceof GainNode) into.set(this, to); return connect.call(this, to); } as never;
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args: []) { played.push(this.buffer!.duration); levels.push(into.get(this)!.gain.value); return start.apply(this, args); };
+    }
     if (localStorage.getItem("seeded")) return;
     localStorage.setItem("seeded", "1");
     localStorage.setItem("bloom:v1", JSON.stringify({ version: 1, diary: [], firstMeal: {
@@ -190,4 +192,63 @@ test("a rest ends with the sound that was picked", async ({ page }) => {
   await expect.poll(async () => (await played(page)).filter(length => length > 2).length).toBe(1);
   const gong = (await played(page)).findIndex(length => length > 2);
   expect((await levels(page))[gong]).toBe(0.25);
+});
+
+test("holding an active exercise title reorders cards and a natural deadline rings once", async ({ page, browserName }) => {
+  await page.route(url => url.hostname !== "localhost", route => route.abort());
+  await open(page, {
+    settings: { enabled: true, unit: "kg", increments: { barbellUpper: 2.5, barbellLower: 5, dumbbell: 2, machine: 5 },
+      equipment: ["barbell"], excludedExercises: [], restTimerTone: "warm-gong" },
+    draft: { id: "active", name: "Workout", unit: "kg", start: Date.now() - 120_000,
+      lifts: ["barbell-bench-press", "push-up"].map((exerciseId, i) => ({
+        id: "lift-" + i, rows: [{ id: "set-" + i, weight: "30", reps: "8", kind: "working", rest: 3 }],
+        slot: { id: "slot-" + i, exerciseId, role: "main", sets: 1, reps: { min: 6, max: 10 }, restSeconds: 3, targetRir: 2, progression: "double" },
+      })) },
+  });
+  await page.locator(".tr-bubble-main").tap();
+  const titles = page.locator(".tr-logger .tr-lift-head .tr-title");
+  await expect(titles.first()).toHaveText("Barbell bench press");
+  await page.waitForTimeout(650);
+  const start = (await titles.first().boundingBox())!.y + 12;
+  const finish = (await titles.last().boundingBox())!.y + 12;
+  const lifted = page.locator(".tr-logger [data-lifted]");
+  if (browserName === "chromium") {
+    const cdp = await page.context().newCDPSession(page);
+    const finger = (y: number) => [{ x: 120, y, id: 1 }];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: finger(start) });
+    await expect(lifted).toHaveCount(1);
+    for (let i = 1; i <= 6; i++) {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: finger(start + (finish - start) * i / 6) });
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+  } else {
+    // WebKit exposes taps but no continuous touch path. Use rendered geometry.
+    const touch = (type: string, y: number) => titles.first().evaluate((node, { type, y }) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(e, "touches", { value: type === "touchend" ? [] : [{ identifier: 1, clientX: 120, clientY: y }] });
+      return node.dispatchEvent(e);
+    }, { type, y });
+    await touch("touchstart", start);
+    await expect(lifted).toHaveCount(1);
+    expect(await touch("touchmove", finish)).toBe(false);
+    await touch("touchend", finish);
+  }
+  await expect(titles.first()).toHaveText("Push-up");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("mike:coach:v1")!).draft.lifts[0].id)).toBe("lift-1");
+  // Windows WebKit lacks Web Audio. Exercise the same bridge used by WKWebView.
+  if (browserName === "webkit") await page.evaluate(() => {
+    const bells: string[] = [];
+    Object.assign(window, { bells, Capacitor: { getPlatform: () => "ios", Plugins: {
+      MikeWorkout: { playRestChime: async ({ tone }: { tone: string }) => { bells.push(tone); } },
+    } } });
+  });
+  await page.locator("#set-1 .tr-check-btn").tap();
+  await expect(page.getByTestId("workout-rest-bar")).toBeVisible();
+  const bellCount = async () => browserName === "webkit"
+    ? page.evaluate(() => (window as unknown as { bells: string[] }).bells.filter(t => t === "warm-gong").length)
+    : (await played(page)).filter(length => length > 2).length;
+  await expect.poll(bellCount, { timeout: 7500 }).toBe(1);
+  await page.waitForTimeout(500);
+  expect(await bellCount()).toBe(1);
 });

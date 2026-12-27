@@ -107,7 +107,7 @@ function load(file: string): Promise<Loaded> {
         return buffer as Loaded;
       },
       () => {
-        buffers.set(file, null);
+        // Transient load failures can retry on the next preload or play.
         return null;
       },
     )
@@ -168,8 +168,9 @@ function playSound(name: SfxCue, options: CueOptions): void {
   const file = options.file ?? entry.file;
   const buffer = buffers.get(file);
   if (!buffer) {
-    // Not loaded yet: load it for next time; this play stays silent.
-    void load(file);
+    // Completion is time-sensitive. A cold decode should still ring on the first rest.
+    if (name === "restBell") previewSfx(file, options.gain);
+    else void load(file);
     return;
   }
   if (ctx.state !== "running") void ctx.resume().catch(() => undefined);

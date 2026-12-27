@@ -38,7 +38,8 @@ public final class MikeWorkoutPlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve()
             return
         }
-        MikeRestChime.play(tone: call.getString("tone"), volume: call.getDouble("volume") ?? 1) { played in
+        MikeRestChime.play(tone: call.getString("tone"), volume: call.getDouble("volume") ?? 1,
+                           endAt: call.getDouble("endAt")) { played in
             if played {
                 call.resolve()
             } else {
@@ -223,8 +224,39 @@ enum MikeRestChime {
         try? session.setCategory(.ambient)
     }
 
-    static func play(tone: String?, volume: Double, completion: @escaping (Bool) -> Void) {
+    private static var pending: DispatchWorkItem?
+    private static var pendingEnd: Double = 0
+    private static var playedEnd: Double?
+
+    /// Main queue only. A skip or adjustment replaces the old deadline. Clearing
+    /// the UI at zero must not race the already-due bell out of existence.
+    static func schedule(endAt: Double, now: Double, sound: Bool, tone: String?, volume: Double) {
+        if endAt == 0 && pendingEnd > 0 && pendingEnd <= now { return }
+        pending?.cancel()
+        pending = nil
+        pendingEnd = 0
+        guard sound, volume > 0, endAt > now, endAt - now <= 3_600_000 else { return }
+        let item = DispatchWorkItem {
+            pendingEnd = 0
+            pending = nil
+            play(tone: tone, volume: volume, endAt: endAt) { _ in
+                // A failed start leaves this deadline available to the bridge.
+            }
+        }
+        pendingEnd = endAt
+        pending = item
+        queue.asyncAfter(deadline: .now() + (endAt - now) / 1000, execute: item)
+    }
+
+    static func play(tone: String?, volume: Double, endAt: Double?, completion: @escaping (Bool) -> Void) {
         queue.async {
+            // The native deadline and JS zero crossing race on the same serial
+            // queue. Only a successful start consumes this deadline.
+            if let endAt, playedEnd == endAt || MikeRestAlert.systemOwnsBell(endAt: endAt)
+                || Date().timeIntervalSince1970 * 1000 - endAt > 1500 {
+                completion(true)
+                return
+            }
             guard let url = Bundle.main.url(forResource: fileName(for: tone), withExtension: nil),
                   let next = try? AVAudioPlayer(contentsOf: url)
             else {
@@ -235,14 +267,31 @@ enum MikeRestChime {
             // Dictation owns the session while it listens; changing it would cut
             // the recording off, so the chime plays inside it.
             if !MikeSpeechPlugin.isListening {
-                try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers, .duckOthers])
-                try? session.setActive(true)
+                do {
+                    do {
+                        try session.setCategory(.playback, mode: .default, options: [.mixWithOthers, .duckOthers])
+                    } catch {
+                        try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                    }
+                    try session.setActive(true)
+                } catch {
+                    if player == nil { releaseSession() }
+                    completion(false)
+                    return
+                }
             }
             // Choosing between sounds: the new one replaces the one still ringing.
             player?.stop()
             next.volume = Float(min(max(volume, 0), 1))
             player = next
-            completion(next.play())
+            guard next.prepareToPlay(), next.play() else {
+                player = nil
+                if !MikeSpeechPlugin.isListening { releaseSession() }
+                completion(false)
+                return
+            }
+            if let endAt { playedEnd = endAt }
+            completion(true)
             queue.asyncAfter(deadline: .now() + next.duration + 0.1) {
                 // A second chime took over: it hands the session back.
                 guard player === next else { return }

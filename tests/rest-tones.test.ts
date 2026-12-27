@@ -77,8 +77,16 @@ describe("the iOS side", () => {
     expect(notifications).toMatch(/if sound \{\s*let file = MikeRestChime\.fileName\(for: UserDefaults\.standard\.string\(forKey: toneKey\)\)\s*content\.sound = UNNotificationSound\(named: UNNotificationSoundName\(file\)\)/);
   });
 
+  it("arms native foreground playback before checking notification permissions and consumes a deadline only after playback starts", () => {
+    expect(notifications).toContain('MikeRestAlert.saveVolume(call.getDouble("volume") ?? 1)');
+    expect(notifications).toMatch(/MikeRestChime\.schedule\(endAt:[\s\S]*await apply\(endAt:[\s\S]*await center\.notificationSettings/);
+    expect(workout).toContain("pending?.cancel()");
+    expect(workout).toMatch(/playedEnd == endAt[\s\S]*next\.play\(\) else[\s\S]*playedEnd = endAt/);
+  });
+
   it("plays the chosen file in the app, cutting off a preview still ringing", () => {
-    expect(workout).toContain('MikeRestChime.play(tone: call.getString("tone"), volume: call.getDouble("volume") ?? 1)');
+    expect(workout).toContain('MikeRestChime.play(tone: call.getString("tone"), volume: call.getDouble("volume") ?? 1,');
+    expect(workout).toContain('endAt: call.getDouble("endAt")) { played in');
     expect(workout).toContain("next.volume = Float(min(max(volume, 0), 1))");
     expect(workout).toMatch(/player\?\.stop\(\)[\s\S]{0,80}player = next/);
   });

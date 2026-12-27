@@ -10,7 +10,7 @@ export function restVolume(percent: number | undefined): number {
 }
 
 /** Hearing is not linear: squared, the middle of the slider sounds about half as loud. */
-const gainOf = (percent: number | undefined) => (restVolume(percent) / 100) ** 2;
+export const restGain = (percent: number | undefined) => (restVolume(percent) / 100) ** 2;
 
 const mp3 = (tone?: RestToneId) => `${restTone(tone).file}.mp3`;
 
@@ -30,17 +30,18 @@ export function preloadRestSounds(sound: boolean, tone?: RestToneId): void {
 }
 
 export function playRestCue(kind: RestCue, sound: boolean, tone?: RestToneId, volume?: number, endAt?: number): void {
-  const gain = gainOf(volume);
+  const gain = restGain(volume);
   const audible = sound && gain > 0;
   if (kind === "tick") return cue("restTick", { force: true, sound: audible, gain });
-  const native = audible && playNativeRestChime(restTone(tone).id, gain, endAt);
+  const native = audible && playNativeRestChime(restTone(tone).id, gain, endAt,
+    () => previewSfx(mp3(tone), gain));
   cue("restBell", { force: true, sound: audible && !native, gain, file: mp3(tone) });
 }
 
 /** Play a sound the person is choosing, the way it will ring when a rest ends. A quick second tap replaces the first. */
 export function previewRestTone(tone: RestToneId, volume?: number): void {
-  const gain = gainOf(volume);
-  if (gain > 0 && !playNativeRestChime(tone, gain)) previewSfx(mp3(tone), gain);
+  const gain = restGain(volume);
+  if (gain > 0 && !playNativeRestChime(tone, gain, undefined, () => previewSfx(mp3(tone), gain))) previewSfx(mp3(tone), gain);
 }
 
 /** Rest started (set ticked, or Start in the countdown). */

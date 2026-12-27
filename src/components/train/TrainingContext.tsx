@@ -10,6 +10,7 @@ import { restAlert, workoutActivity } from "../../lib/train/workoutActivity";
 import { coachEnabled } from "../../lib/mikeFeatures";
 import { TrainOverlays } from "./TrainOverlays";
 import { useWorkoutHeartRate } from "./useHeartRate";
+import { restGain } from "../../lib/train/restSound";
 import { useRestCues } from "./useRestCues";
 import { useTrainingWidget } from "./useTrainingWidget";
 import { useHealthWorkouts } from "./useHealthWorkouts";
@@ -89,7 +90,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     restSound: data.settings.restTimerSound,
   });
   const { restTimerSound: restSound, restTimerTone: restTone, restTimerVolume: restVolume } = data.settings;
-  const alert = JSON.stringify(restAlert(data.draft?.timer, restSound, restTone));
+  const alert = JSON.stringify({ ...restAlert(data.draft?.timer, restSound, restTone), volume: restGain(restVolume) });
   useEffect(() => {
     const next: RestAlert = JSON.parse(alert);
     void setRestEnd(next);
