@@ -1,3 +1,4 @@
+import { LruMap } from "./searchCache";
 import type { Food } from "../data/foodTypes";
 import { FOODS } from "../data/foods";
 import { COMPLETE_FOOD_WORDS, FLAVOR_WORDS, FOOD_FAMILY_SIZE } from "./searchLexicon";
@@ -12,8 +13,12 @@ export interface SearchRankingOptions {
   /** Optional per-food log counts from the user's diary so foods they actually
    *  track rise naturally toward the top of matching results. */
   frequency?: ReadonlyMap<string, number>;
-  /** On phones, rank matching foods by diary count before relevance. */
+  /** Per-diary weights including the age of each log. */
+  history?: ReadonlyMap<string, number>;
+  /** On phones, promote diary matches within their match quality. */
   frequencyFirst?: boolean;
+  /** Scoped to one query, diary and favourites. Learning is applied after scoring. */
+  scores?: WeakMap<Food, number | null>;
   /** "Your usual" for this query: foodId -> recency-weighted picks (see
    *  usualFoods.ts). Usual foods that match rank first, strongest first, but
    *  never above an exact name match that outranked them. */
@@ -492,6 +497,16 @@ function typoBudget(word: string): number {
  */
 export function withinEditDistance(a: string, b: string, limit: number): boolean {
   if (Math.abs(a.length - b.length) > limit) return false;
+  // The common one-edit case needs only the first mismatch and the suffix.
+  if (limit === 1) {
+    const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+    let i = 0;
+    while (i < short.length && short[i] === long[i]) i++;
+    if (i === short.length) return true;
+    if (short.length !== long.length) return short.slice(i) === long.slice(i + 1);
+    return short.slice(i + 1) === long.slice(i + 1)
+      || (short[i] === long[i + 1] && short[i + 1] === long[i] && short.slice(i + 2) === long.slice(i + 2));
+  }
   let twoBack: number[] | null = null;
   let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i += 1) {
@@ -541,9 +556,13 @@ const BRAND_ALIASES: Record<string, readonly string[]> = {
 const OPTIONAL_RANGE_LABELS: ReadonlySet<string> = new Set(["signature"]);
 
 /** Lower case, split on punctuation, stop words removed, stemmed, canonical. */
+function fold(text: string): string {
+  return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
 export function tokenize(text: string): string[] {
   const out: string[] = [];
-  for (const raw of text.toLowerCase().split(/[^a-z0-9]+/)) {
+  for (const raw of fold(text).split(/[^a-z0-9]+/)) {
     if (!raw) continue;
     const stemmed = stem(raw);
     const token = CANONICAL_WORDS[stemmed] ?? stemmed;
@@ -555,7 +574,7 @@ export function tokenize(text: string): string[] {
 
 /** Lower case, punctuation flattened to single spaces. */
 function normalize(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return fold(text).replace(/[^a-z0-9]+/g, " ").trim();
 }
 
 export interface RatioHint {
@@ -592,6 +611,8 @@ export interface ParsedQuery {
   tokens: string[];
   /** The lean/fat ratio the query asks for, if any. */
   ratio: RatioHint;
+  /** A single first letter of the next word, e.g. "chicken b". */
+  initial?: string;
   /** The last token is the word being typed, so it may be unfinished
    *  ("greek yog"). False when it was shorthand ("pb"). */
   partialLast: boolean;
@@ -614,7 +635,10 @@ export function parseQuery(query: string): ParsedQuery {
   const tokens = typed.flatMap((token) => ABBREVIATIONS[token] ?? [token]);
   const lastTyped = typed[typed.length - 1];
   const partialLast = lastTyped !== undefined && ABBREVIATIONS[lastTyped] === undefined;
-  return { normalized: normalize(trimmed), tokens, ratio, partialLast };
+  const normalized = normalize(trimmed);
+  // A trailing "a" remains an article, consistent with STOP_WORDS.
+  const initial = tokens.length ? / ([b-z])$/.exec(normalized)?.[1] : undefined;
+  return { normalized, tokens, ratio, partialLast, initial };
 }
 
 /**
@@ -825,7 +849,7 @@ let vocabularyVersion = 0;
 let viewsVersion = -1;
 let sortedVocabulary: string[] = [];
 let vocabularyByLength = new Map<number, string[]>();
-const RESOLUTIONS = new Map<string, Resolution>();
+const RESOLUTIONS = new LruMap<Resolution>(256);
 
 export function addToVocabulary(words: readonly string[]): void {
   for (const word of words) {
@@ -985,6 +1009,7 @@ interface NameMatch {
  * completes to: "yog" names "yogurt", so "greek yog" names a Greek yogurt.
  */
 function matchName(index: FoodIndex, query: ParsedQuery, resolutions: Resolution[]): NameMatch | null {
+  if (query.initial && !shortMatch(index, query.initial)) return null;
   const positions: number[] = [];
   const resolved: string[] = [];
   const matched = new Set<string>();
@@ -1536,6 +1561,56 @@ export function blankQueryPool(custom: readonly Food[], curated: readonly Food[]
   return [...curated, ...custom.filter((food) => !curatedIds.has(food.id))];
 }
 
+/** One pass per diary change. Keep a small lifetime contribution while recent
+ * logs count much more. Future timestamps (clock skew) count as today. */
+export function searchHistory(entries: readonly { foodId: string; addedAt: number }[], now = Date.now()) {
+  const frequency = new Map<string, number>();
+  const history = new Map<string, number>();
+  for (const { foodId, addedAt } of entries) {
+    const ageDays = Number.isFinite(addedAt) ? Math.max(0, now - addedAt) / 86_400_000 : Infinity;
+    frequency.set(foodId, (frequency.get(foodId) ?? 0) + 1);
+    history.set(foodId, (history.get(foodId) ?? 0) + 0.2 + 0.8 * 2 ** (-ageDays / 21));
+  }
+  return { frequency, history };
+}
+
+function shortMatch({ normalizedName, normalizedBrand }: FoodIndex, needle: string): boolean {
+  return normalizedName.startsWith(needle) || normalizedName.includes(" " + needle)
+    || normalizedBrand.startsWith(needle) || normalizedBrand.includes(" " + needle);
+}
+
+/** A strong diary match beats a generic hit. A typo or compound should not
+ * displace a real word/prefix, even when logged every day. */
+function promoteHistory(matches: Food[], parsed: ParsedQuery, options?: SearchRankingOptions): Food[] {
+  const weights = options?.history ?? options?.frequency;
+  if (!options?.frequencyFirst || !weights?.size) return matches;
+  const resolutions = resolveQuery(parsed);
+  const direct = (food: Food) => {
+    const index = indexOf(food);
+    return (parsed.ratio.lean === undefined || parsed.ratio.lean === index.ratio.lean)
+      && resolutions.every(resolution => index.tokenList.some(word => {
+        const kind = resolution.get(word);
+        return kind === "exact" || kind === "prefix";
+      }));
+  };
+  const strong: Food[] = [];
+  const weak: Food[] = [];
+  const rest: Food[] = [];
+  for (const food of matches) {
+    if (!weights.get(food.id)) rest.push(food);
+    else (direct(food) ? strong : weak).push(food);
+  }
+  // Sort only the user's matches. Relevance and learned picks break ties.
+  const compare = (a: Food, b: Food) => weights.get(b.id)! - weights.get(a.id)!;
+  strong.sort(compare);
+  if (!weak.length) return [...strong, ...rest];
+  // Even a fuzzy history hit can lead when the whole query is misspelled.
+  const directRest: Food[] = [];
+  const fuzzyRest: Food[] = [];
+  for (const food of rest) (direct(food) ? directRest : fuzzyRest).push(food);
+  return [...strong, ...directRest, ...weak.sort(compare), ...fuzzyRest];
+}
+
 export function filterFoods(
   foods: Food[],
   query: string,
@@ -1551,20 +1626,10 @@ export function filterFoods(
   if (!trimmed) {
     // Favorites keep the order they were starred in, newest first.
     if (tab === "favorites") return inTab;
-    if (!options?.frequency || options.frequency.size === 0) return inTab;
-    return [...inTab].sort((a, b) => {
-      const fa = options.frequency?.get(a.id) ?? 0;
-      const fb = options.frequency?.get(b.id) ?? 0;
-      return fb - fa;
-    });
+    const weights = options?.history ?? options?.frequency;
+    if (!weights?.size) return inTab;
+    return [...inTab].sort((a, b) => (weights.get(b.id) ?? 0) - (weights.get(a.id) ?? 0));
   }
-  const frequentFirst = (matches: Food[]) => {
-    const frequency = options?.frequency;
-    // A stable sort preserves relevance and learned choices for equal counts.
-    return options?.frequencyFirst && frequency?.size
-      ? matches.sort((a, b) => (frequency.get(b.id) ?? 0) - (frequency.get(a.id) ?? 0))
-      : matches;
-  };
   const parsed = parseQuery(trimmed);
 
   // A query too short to carry a word (one letter, or only filler words)
@@ -1572,7 +1637,7 @@ export function filterFoods(
   if (parsed.normalized.length < 2 || (parsed.tokens.length === 0 && parsed.ratio.lean === undefined)) {
     const needle = parsed.normalized;
     if (!needle) return inTab;
-    return frequentFirst(inTab.filter((food) => indexOf(food).normalizedName.includes(needle)));
+    return promoteHistory(inTab.filter((food) => shortMatch(indexOf(food), needle)), parsed, options);
   }
 
   // Index every food first, so the query's words are resolved against a
@@ -1581,11 +1646,15 @@ export function filterFoods(
 
   const scored: { food: Food; score: number }[] = [];
   for (const food of inTab) {
-    const score = scoreFood(food, parsed, options);
+    let score = options?.scores?.get(food);
+    if (score === undefined) {
+      score = scoreFood(food, parsed, options);
+      options?.scores?.set(food, score);
+    }
     if (score !== null) scored.push({ food, score });
   }
   scored.sort((a, b) => b.score - a.score);
-  return frequentFirst(rankWithLearning(scored, trimmed, options));
+  return promoteHistory(rankWithLearning(scored, trimmed, options), parsed, options);
 }
 
 /**
@@ -1600,16 +1669,46 @@ export function matchFoods(foods: Food[], query: string): Food[] {
   if (parsed.normalized.length < 2 || (parsed.tokens.length === 0 && parsed.ratio.lean === undefined)) {
     const needle = parsed.normalized;
     if (!needle) return foods;
-    return foods.filter((food) => indexOf(food).normalizedName.includes(needle));
+    const initials = catalogIndexes.get(foods)?.initials;
+    if (initials && needle.length === 1) return initials.get(needle) ?? [];
+    return foods.filter((food) => shortMatch(indexOf(food), needle));
   }
-  for (const food of foods) indexOf(food);
+  const postings = catalogIndexes.get(foods)?.postings;
+  if (!postings) for (const food of foods) indexOf(food);
   if (parsed.tokens.length === 0) return foods.filter((food) => indexOf(food).ratio.lean === parsed.ratio.lean);
   const resolutions = resolveQuery(parsed);
-  return foods.filter((food) => {
+  // Start with the rarest query word. Preserve catalogue order for score ties.
+  let candidates = foods;
+  if (postings) {
+    let smallest: number[] | undefined;
+    for (const resolution of resolutions) {
+      const ids: number[] = [];
+      for (const word of resolution.keys()) {
+        const bucket = postings.get(word);
+        if (bucket) ids.push(...bucket);
+        if (smallest && ids.length >= smallest.length) break;
+      }
+      if (!ids.length) return [];
+      if (!smallest || ids.length < smallest.length) smallest = ids;
+    }
+    if (smallest) candidates = [...new Set(smallest)].sort((a, b) => a - b).map(i => foods[i]);
+  }
+  return candidates.filter((food) => {
     const index = indexOf(food);
     return resolutions.every((resolution) => reachesAny(index.tokenList, resolution))
       && matchName(index, parsed, resolutions) !== null;
   });
+}
+
+// Only warm immutable catalogue arrays. Never publish a partially built index.
+const catalogIndexes = new WeakMap<readonly Food[], {
+  postings: Map<string, number[]>;
+  initials: Map<string, Food[]>;
+}>();
+
+/** Small embedded lists are cheap to search directly. */
+export function canSearchImmediately(foods: readonly Food[]): boolean {
+  return foods.length <= 150 || catalogIndexes.has(foods);
 }
 
 /**
@@ -1624,16 +1723,28 @@ export async function warmSearchIndex(
   foods: readonly Food[],
   options: { signal?: AbortSignal; sliceMs?: number; yieldTo?: () => Promise<void> } = {},
 ): Promise<number> {
-  const sliceMs = options.sliceMs ?? 8;
+  if (catalogIndexes.has(foods)) return 0;
+  const postings = new Map<string, number[]>();
+  const initials = new Map<string, Food[]>();
+  const sliceMs = options.sliceMs ?? 5;
   const pause = options.yieldTo ?? (() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
   const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
   let indexed = 0;
   let sliceStart = now();
-  for (const food of foods) {
+  for (const [i, food] of foods.entries()) {
     if (options.signal?.aborted) return indexed;
-    if (!INDEX_CACHE.has(food)) {
-      indexOf(food);
-      indexed += 1;
+    if (!INDEX_CACHE.has(food)) indexed += 1;
+    const index = indexOf(food);
+    for (const word of (index.normalizedName + " " + index.normalizedBrand).split(" ")) {
+      if (!word) continue;
+      const bucket = initials.get(word[0]);
+      if (!bucket) initials.set(word[0], [food]);
+      else if (bucket[bucket.length - 1] !== food) bucket.push(food);
+    }
+    for (const word of index.tokenList) {
+      const bucket = postings.get(word);
+      if (bucket) bucket.push(i);
+      else postings.set(word, [i]);
     }
     if (now() - sliceStart >= sliceMs) {
       await pause();
@@ -1641,7 +1752,11 @@ export async function warmSearchIndex(
     }
   }
   // Sort the vocabulary now too, so the first query only looks words up.
-  if (!options.signal?.aborted) refreshVocabularyViews();
+  if (!options.signal?.aborted) {
+    catalogIndexes.set(foods, { postings, initials });
+    FOOD_WORDS_CACHE.set(foods, new Set(postings.keys()));
+    refreshVocabularyViews();
+  }
   return indexed;
 }
 

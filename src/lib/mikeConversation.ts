@@ -201,14 +201,29 @@ const ARITHMETIC_WORDS = new RegExp(
   "i",
 );
 
-const WORD_PROBLEM = new RegExp(
-  [
-    String.raw`\b${NUMBER_WORD}\b[^?]*\bhow\s+(?:far|fast|long|old|tall)\b`,
-    String.raw`\bif\b[^?]*\b${NUMBER_WORD}\b[^?]*\bhow\s+(?:many|much|long|far|fast|old|tall|heavy|often)\b`,
-    String.raw`\b${NUMBER_WORD}\b[^?]*\bhow\s+(?:many|much|far|fast|long|old)\b[^?]*\b(?:stayed|remain\w*|are\s+left|is\s+left|were\s+left|altogether|in\s+total|total|cost|more\s+than|fewer|each|apart|per\s+(?:hour|day|week|minute))\b`,
-  ].join("|"),
-  "i",
-);
+const PROBLEM_NUMBER = new RegExp(String.raw`\b${NUMBER_WORD}\b`, "i");
+const PROBLEM_OUTCOME = /\b(?:stayed|remain\w*|are\s+left|is\s+left|were\s+left|altogether|in\s+total|total|cost|more\s+than|fewer|each|apart|per\s+(?:hour|day|week|minute))\b/i;
+
+// Within one question, the earliest number can match every "how" that
+// any later number can. Avoid retrying the whole suffix for every quantity.
+function isWordProblem(body: string): boolean {
+  if (!/\bhow\b/i.test(body)) return false;
+  for (const clause of body.split("?")) {
+    const number = clause.search(PROBLEM_NUMBER);
+    if (number < 0) continue;
+    const fromNumber = clause.slice(number);
+    if (/\bhow\s+(?:far|fast|long|old|tall)\b/i.test(fromNumber)) return true;
+    const condition = clause.search(/\bif\b/i);
+    if (condition >= 0) {
+      const conditional = clause.slice(condition);
+      const quantity = conditional.search(PROBLEM_NUMBER);
+      if (quantity >= 0 && /\bhow\s+(?:many|much|long|far|fast|old|tall|heavy|often)\b/i.test(conditional.slice(quantity))) return true;
+    }
+    const how = fromNumber.search(/\bhow\s+(?:many|much|far|fast|long|old)\b/i);
+    if (how >= 0 && PROBLEM_OUTCOME.test(fromNumber.slice(how))) return true;
+  }
+  return false;
+}
 
 const SOCIAL_ADVICE_AFTER_MEAL = /\b(?:with|at|for)\s+(?:my|our)\s+(?:boss|manager|coworkers?|colleagues?|mom|dad|mother|father|parents|in-?laws|friends?|date|ex|partner|team|client)\b[^?]*,\s*(?:what|how)\s+(?:do|should|can|would)\s+i\s+(?:say|tell|respond|reply|ask|handle|deal|answer|bring\s+up)\b/i;
 const UNIT_CONVERSION =
@@ -294,7 +309,7 @@ export function isGeneralTask(line: string): boolean {
 
   if (NUTRITION_OR_FOOD.test(body)) return false;
   if (isBareExpression(body) || ARITHMETIC_WORDS.test(body)) return true;
-  if (WORD_PROBLEM.test(body)) return true;
+  if (isWordProblem(body)) return true;
   if (NON_FOOD_QUANTITY.test(body) && MEASURE_QUESTION.test(body)) return true;
   if (KNOWLEDGE_START.test(body) && !KNOWLEDGE_FOLLOW_UP.test(body) && !PERSONAL_OR_APP.test(body) &&
       body.split(/\s+/).filter(Boolean).length >= 3) {
