@@ -1,0 +1,55 @@
+.tr.tr-sheet.mike-motion-sheet-root:has(.tr-machine) {
+  --tr-ease: cubic-bezier(.65,0,.35,1);
+  --mike-motion-ease-out: var(--tr-ease);
+}
+.tr-machine { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tr-machine header, .tr-machine-pair, .tr-machine-tune, .tr-machine-fields label {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.tr-machine header { margin-bottom: 14px; }
+.tr-machine header div { flex: 1; }
+.tr-machine header button { width: 44px; height: 44px; border-radius: 50%; background: var(--tr-card); }
+.tr-machine header small { margin-top: 3px; font-size: 14px; }
+.tr-machine h2 { letter-spacing: -.035em; }
+.tr-machine .tr-machine-search, .tr-machine-value, .tr-machine-tune div {
+  display: flex; align-items: center; background: var(--tr-card); border-radius: 15px; gap: 6px; color: var(--tr-muted);
+}
+.tr-machine .tr-machine-search { padding: 0 14px; margin-bottom: 10px; }
+.tr.tr-sheet .tr-machine input {
+  padding: 0; margin: 0; background: none; font: inherit; color: var(--tr-ink); border: none; min-width: 0; height: 46px;
+}
+.tr-machine-list { height: min(48dvh, 384px); scrollbar-width: none; overflow-y: auto; overscroll-behavior: contain; }
+.tr .tr-machine-list button {
+  display: grid; grid-template-columns: minmax(0,1fr) auto 18px; gap: 12px; width: 100%;
+  text-align: left; min-height: 64px; padding: 10px 0; border-bottom: 1px solid var(--tr-line); font-weight: 600;
+}
+.tr-machine-list button > small { text-align: right; }
+.tr-machine-list button > svg { color: var(--tr-faint); }
+.tr-machine-list button[aria-current=true] > :is(span,svg) { color: var(--tr-green); }
+.tr-machine-pair { padding: 14px 0; border-bottom: 1px solid var(--tr-line); font-weight: 600; font-size: 18px; }
+.tr-machine-pair small, .tr-machine-list span small { margin-top: 2px; }
+.tr-machine-pair span > small:first-child { margin: 0 0 4px; font-weight: 550; }
+.tr-machine-pair strong { flex: none; color: var(--tr-green); font-size: clamp(21px,6vw,28px); letter-spacing: -.04em; }
+.tr-machine-value { flex: none; padding: 0 12px; font-size: 14px; }
+.tr.tr-sheet .tr-machine-value input { width: 6ch; text-align: right; font-size: 19px; font-weight: 600; }
+.tr .tr-machine-note { font-size: 14px; margin: 12px 0 0; color: var(--tr-ink); }
+.tr-machine-math { padding: 12px 0; border-bottom: 1px solid var(--tr-line); }
+.tr-machine-math small + small { margin-top: 4px; }
+.tr-machine-tune { margin: 12px 0 0; }
+.tr-machine-tune div { gap: 0; color: var(--tr-ink); }
+.tr-machine-tune button { width: 50px; border-radius: 15px; }
+.tr-machine-tune button + button { position: relative; }
+.tr-machine-tune button + button::before { content: ""; position: absolute; left: 0; height: 20px; border-left: 1px solid var(--tr-line); }
+.tr .tr-machine-details, .tr .tr-machine-save { color: var(--tr-muted); font-size: 14px; }
+.tr .tr-machine-save { width: 100%; margin-top: 4px; }
+.tr-machine-fields { padding-bottom: 10px; }
+.tr-machine-fields label { font-size: 15px; padding: 4px 0; }
+.tr.tr-sheet .tr-machine-fields input { padding: 0 12px; width: 48%; background: var(--tr-card); border-radius: 14px; text-align: right; }
+.tr-machine-fields a { font-size: 14px; color: var(--tr-green); }
+.tr-machine .tr-primary { margin-top: 12px; }
+.tr-machine-caption { margin-top: 7px; text-align: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .tr-machine { overflow: clip; animation: tr-machine-enter 280ms var(--tr-ease) both; }
+  .tr-machine .mike-inline-reveal { transition-timing-function: var(--tr-ease); }
+  @keyframes tr-machine-enter { from { opacity: .3; transform: translateY(8px) scale(.984); } }
+}

@@ -21,6 +21,8 @@ const press = [80,120,75,72,98,75,122,72,115,120,115,155];
 const overhead = [90,93,90,45,97,21,93,2,90,128,90,163];
 const hinge = [68,99,110,75,110,100,110,125,94,130,90,164];
 const plank = [103,94,58,77,52,101,51,125,136,108,167,123];
+const kneesTogether = [90,112,90,62,100,90,103,116,101,127,101,158];
+const kneesApart = [90,112,90,62,100,90,103,116,132,117,132,148];
 const poses:Record<MovementPattern,number[][]> = {
   squat:[stand,squat], hinge:[stand,hinge],
   lunge:[stand,[82,118,84,70,91,94,92,118,117,118,117,153]],
@@ -31,6 +33,7 @@ const poses:Record<MovementPattern,number[][]> = {
   "elbow-extension":[[90,93,90,45,94,70,118,70,90,128,90,163],stand],
   "knee-flexion":[stand,[90,93,90,45,94,70,96,94,90,128,55,130]],
   "knee-extension":[seat,[80,120,75,72,82,95,100,83,115,120,150,120]],
+  "hip-adduction":[kneesApart,kneesTogether], "hip-abduction":[kneesTogether,kneesApart],
   "hip-extension":[[92,151,46,151,66,165,90,165,113,123,132,152],[82,120,46,151,66,165,90,165,117,120,125,154]],
   "calf-raise":[stand,[90,86,90,38,94,63,96,87,90,121,90,156]],
   carry:[stand,[90,93,90,45,94,70,96,94,106,124,117,157]],

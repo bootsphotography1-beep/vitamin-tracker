@@ -1,13 +1,24 @@
 import { useId, useState, type Dispatch, type SetStateAction } from "react";
 import { formatNumber, useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
-import { BARBELL_PRESETS, equipmentClass, MACHINE_BRANDS, MACHINE_PRESETS, machinePresetFor, planExerciseLoading,
-  resolveBarbell, type BarbellPresetId, type LoadingPreferences, type MachineAction, type MachineBrandId } from "../../lib/train/engines";
+import { BARBELL_PRESETS, equipmentClass, findMachinePreset, machinesForExercise, type MachineBrandId, machinePresetFor, planExerciseLoading,
+  resolveBarbell, type BarbellPresetId, type LoadingPreferences } from "../../lib/train/engines";
 import type { Exercise, TypedLoad, WeightUnit } from "../../lib/train/types";
 import { convert, formatAmount, unitLabel } from "../../lib/train/units";
 import { Icon } from "../ui/Icon";
 import { InlineReveal } from "../motion/InlineReveal";
+import { MachinePicker } from "./MachinePicker";
+import { Sheet } from "./shared";
 import "./loadHelper.css";
+
+/** A brand-only choice prefers the lift's loading style, then a matching
+ * movement. Fall back to a generic profile instead of an unrelated model. */
+export function closestModel(brand: Exclude<MachineBrandId, "custom">, exercise: Exercise) {
+  const kind = equipmentClass(exercise);
+  const loading = kind === "plate-loaded-machine" ? "plate-loaded" : "selectorized";
+  const matches = machinesForExercise(exercise.id, kind === "cable").filter(p => p.brand === brand);
+  return matches.find(p => p.loading === loading) ?? matches[0] ?? findMachinePreset(brand + "-" + loading)!;
+}
 
 /** Plates keep their second decimal: a 1.25 is never a 1.3. */
 const plateText = (plate: number) => formatNumber(plate, { maximumFractionDigits: 2 });
@@ -53,16 +64,27 @@ interface LoadHelperProps {
   /** The next pin or dumbbell up from here. */
   step: number;
   prefs: LoadingPreferences | undefined;
-  onChange: (next: LoadingPreferences) => void;
+  setNumber?: number;
+  onChange: (next: LoadingPreferences, load?: TypedLoad) => void;
 }
 
 /** The quiet line under a lift's sets: what goes on the bar, the machine, the pin or each hand.
- * It opens once there is a weight to load and leaves with it, so an empty lift stays empty. */
+ * Machines can be chosen before typing the first weight. */
 export function LoadHelper(props: LoadHelperProps) {
   const t = useT();
   const id = useId();
   const [open, setOpen] = useState(false);
-  return <div className="tr-load-slot"><InlineReveal>{loadLine(props, t, id, open, setOpen)}</InlineReveal></div>;
+  const kind = equipmentClass(props.exercise);
+  const machine = kind === "plate-loaded-machine" || kind === "selectorized-machine" || kind === "cable";
+  const close = () => setOpen(false);
+  return <div className="tr-load-slot">
+    <InlineReveal>{loadLine(props, t, id, open, setOpen)}</InlineReveal>
+    {machine && <Sheet open={open} close={close} label={t("Choose machine")}>
+      {open && <MachinePicker key={props.setNumber} {...props} prefs={props.exercise.id === "t-bar-row"
+        ? { unit: props.unit, machineSleeves: 1, ...props.prefs } : props.prefs ?? { unit: props.unit }}
+        close={close} onChange={(next, load) => { props.onChange(next, load); close(); }}/>}
+    </Sheet>}
+  </div>;
 }
 
 function loadLine({ exercise, weight, unit, step, prefs, onChange }: LoadHelperProps, t: ReturnType<typeof useT>, id: string,
@@ -73,8 +95,12 @@ function loadLine({ exercise, weight, unit, step, prefs, onChange }: LoadHelperP
   const rack = saved.unit;
   const name = exercise.id.startsWith("custom-") ? exercise.name : t(exercise.name);
   const chosen = !!saved.machinePresetId;
+  const preset = machinePresetFor(saved);
+  const pickedMachine = !chosen ? t("Choose machine") : preset.brand === "custom"
+    ? saved.customMachine?.brandLabel || t("Custom machine") : preset.brandLabel;
+  const toggle = () => { haptic("selection"); setOpen(o => !o); };
   // Count only added plates until the user identifies their machine.
-  const settings = { ...saved, stackIncrement: saved.stackIncrement ?? { amount: step, unit },
+  const settings = { ...saved, stackIncrement: saved.stackIncrement ?? (chosen ? undefined : { amount: step, unit }),
     machineStartingResistance: saved.machineStartingResistance ?? (chosen ? null : { amount: 0, unit: rack }) };
   let result;
   try {
@@ -86,20 +112,24 @@ function loadLine({ exercise, weight, unit, step, prefs, onChange }: LoadHelperP
   }
   if (result.kind === "band" || result.kind === "bodyweight" || result.kind === "unsupported") return null;
   if (result.kind !== "barbell" && result.kind !== "plate-loaded-machine") {
-    if (!weight) return null;
     const label = unitLabel(rack);
     if (result.kind === "selectorized-machine" || result.kind === "cable-stack") {
       const { achievedTotal, increment, max } = result.breakdown;
       const amount = plateText(achievedTotal);
-      return <div className="tr-load tr-load-still" data-kind={kind}>
+      return <button type="button" className="tr-load" data-kind={kind} aria-haspopup="dialog" aria-expanded={open}
+        aria-label={t("Machine for {exercise}: {machine}. {plates}", { exercise: name, machine: pickedMachine, plates: weight ? t("Pin at {amount} {unit}", { amount, unit: label }) : "" })}
+        onClick={toggle}>
         <svg className="tr-load-art" width="30" height="32" viewBox="0 0 30 32" aria-hidden="true">
           {[2, 8, 14, 20, 26].map((y, i) => <rect key={y} className={i < 3 ? "tr-load-plate" : "tr-load-bar"} x="1" y={y} width="20" height="4.4" rx="1.4"/>)}
           <path className="tr-load-pin" d="M21 16.2h7"/>
         </svg>
-        <span className="tr-load-text">{t("Pin at {amount} {unit}", { amount, unit: label })}</span>
-        {(max == null || achievedTotal + increment <= max) && <small>{t("Next pin {amount} {unit}", { amount: plateText(achievedTotal + increment), unit: label })}</small>}
-      </div>;
+        <span className="tr-load-text">{weight ? t("Pin at {amount} {unit}", { amount, unit: label }) : t("Weight stack")}
+          {weight && (max == null || achievedTotal + increment <= max) && <small>{t("Next pin {amount} {unit}", { amount: plateText(achievedTotal + increment), unit: label })}</small>}
+        </span>
+        <span className="tr-load-pick">{pickedMachine}<Icon name="chevronDown" size={16}/></span>
+      </button>;
     }
+    if (!weight) return null;
     const pair = result.kind === "dumbbell-pair" ? result.breakdown : null;
     const amount = plateText(result.kind === "dumbbell-pair" ? result.breakdown.perHand : result.breakdown.achieved);
     return <div className="tr-load tr-load-still" data-kind={kind}>
@@ -114,23 +144,21 @@ function loadLine({ exercise, weight, unit, step, prefs, onChange }: LoadHelperP
   }
 
   // An open picker stays while the weight is being retyped.
-  if (!weight && !open) return null;
   const machine = result.kind === "plate-loaded-machine";
-  const toggle = () => { haptic("selection"); setOpen(o => !o); };
-  const preset = machinePresetFor(saved);
+  if (!weight && !open && !machine) return null;
   const bar = resolveBarbell({ ...saved, barbellPresetId: saved.barbellPresetId ?? defaultBar(exercise) }, { smith: kind === "smith" });
   const plan = result.breakdown;
   const plates = "perSide" in plan ? plan.perSide : plan.addedPerSleeve;
   const single = "sleeves" in plan && plan.sleeves === 1;
-  const text = !weight ? t("Add a weight to see the plates")
+  const text = !weight ? (machine ? t("Plate-loaded") : t("Add a weight to see the plates"))
     : !plan.feasible ? (machine ? t("Lighter than the empty machine") : t("Lighter than the bar"))
     : !plates.length ? (machine ? t("No plates needed") : t("Just the bar"))
     : single ? t("{amount} {unit}", { amount: plates.map(plateText).join(" + "), unit: unitLabel(rack) })
     : t("{plates} per side", { plates: plates.map(plateText).join(" + ") });
-  const off = weight && plan.feasible && !plan.exact
+  const off = weight && plan.feasible && (machine ? Math.abs(plan.delta) >= .005 : !plan.exact)
     ? t("Closest is {amount} {unit}", { amount: plateText(plan.achievedTotal), unit: unitLabel(rack) }) : null;
   const picked = machine
-    ? !chosen ? t("Choose machine") : (preset.brand === "custom" ? saved.customMachine?.brandLabel : preset.brandLabel) || t("Custom machine")
+    ? pickedMachine
     : t("{amount} {unit} bar", { amount: plateText(bar.bar.amount), unit: unitLabel(bar.bar.unit) });
 
   if (exercise.id === "landmine-press") return weight && <div className="tr-load tr-load-still" data-kind={kind}>
@@ -138,18 +166,16 @@ function loadLine({ exercise, weight, unit, step, prefs, onChange }: LoadHelperP
   </div>;
 
   return <div className="tr-load-wrap" data-kind={kind} data-testid="load-helper">
-    <button type="button" className="tr-load" aria-expanded={open} aria-controls={id} onClick={toggle}
+    <button type="button" className="tr-load" aria-expanded={open} aria-controls={machine ? undefined : id} aria-haspopup={machine ? "dialog" : undefined} onClick={toggle}
       aria-label={machine ? t("Machine for {exercise}: {machine}. {plates}", { exercise: name, machine: picked, plates: text })
         : t("Bar for {exercise}: {bar}. {plates}", { exercise: name, bar: picked, plates: text })}>
       <Plates plates={plates} unit={rack} sled={machine}/>
       <span className="tr-load-text">{text}{off && <small>{off}</small>}</span>
       <span className="tr-load-pick">{picked}<Icon name="chevronDown" size={16}/></span>
     </button>
-    <div className="tr-collapse" id={id} data-open={open} {...(!open ? { inert: "" } : {})}><div>
-      {machine
-        ? <MachinePicker exercise={exercise} prefs={saved} unit={rack} onChange={onChange}/>
-        : <BarPicker current={bar.presetId} prefs={saved} unit={rack} onChange={next => { onChange(next); if (next.barbellPresetId !== "custom") setOpen(false); }}/>}
-    </div></div>
+    {!machine && <div className="tr-collapse" id={id} data-open={open} {...(!open ? { inert: "" } : {})}><div>
+      <BarPicker current={bar.presetId} prefs={saved} unit={rack} onChange={next => { onChange(next); if (next.barbellPresetId !== "custom") setOpen(false); }}/>
+    </div></div>}
   </div>;
 }
 
@@ -176,53 +202,5 @@ function BarPicker({ current, prefs, unit, onChange }:
     <InlineReveal>{custom && <div className="tr-load-line"><span>{t("Bar weight")}</span>
       <WeightField label={t("Bar weight")} value={prefs.customBar} placeholder={unit === "kg" ? "20" : "45"} unit={unit}
         onChange={customBar => onChange({ ...prefs, barbellPresetId: "custom", customBar })}/></div>}</InlineReveal>
-  </div>;
-}
-
-/** A maker's model that sounds most like the lift, so a leg press never starts as a chest press. */
-export function closestModel(brand: MachineBrandId, exercise: Exercise) {
-  const words = exercise.name.toLowerCase().split(/[^a-z]+/);
-  const score = (model: string) => model.toLowerCase().split(/[^a-z]+/).filter(w => w && words.includes(w)).length;
-  return MACHINE_PRESETS.filter(p => p.brand === brand && p.loading === "plate-loaded").reduce((best, p) => score(p.model) > score(best.model) ? p : best);
-}
-
-function MachinePicker({ exercise, prefs, unit, onChange }:
-  { exercise: Exercise; prefs: LoadingPreferences; unit: WeightUnit; onChange: (next: LoadingPreferences) => void }) {
-  const t = useT();
-  const preset = machinePresetFor(prefs);
-  const brand = prefs.machinePresetId ? preset.brand : undefined;
-  const models = MACHINE_PRESETS.filter(p => p.brand === brand && p.loading === "plate-loaded");
-  const action: MachineAction = prefs.machineAction ?? preset.action;
-  const pick = (id: MachineBrandId) => {
-    haptic("selection");
-    // A new machine starts from its own numbers, never the last one's.
-    const fresh = { ...prefs, machineStartingResistance: null, machineAction: null };
-    if (id === "custom") onChange({ ...fresh, machinePresetId: "custom",
-      customMachine: prefs.customMachine ?? { brandLabel: "", model: "", loading: "plate-loaded", action: "bilateral", startingResistance: { amount: 0, unit } } });
-    else onChange({ ...fresh, machinePresetId: closestModel(id, exercise).id });
-  };
-  const start = convert(preset.startingResistance.amount, preset.startingResistance.unit, unit);
-  return <div className="tr-load-options tr-load-machine">
-    <div className="tr-load-brands" role="radiogroup" aria-label={t("Machine brand")}>
-      {MACHINE_BRANDS.map(b => <button key={b.id} type="button" role="radio" aria-checked={brand === b.id} onClick={() => pick(b.id)}>
-        <span>{b.id === "custom" ? t("Another machine") : b.label}</span><Icon name="check" size={16}/></button>)}
-    </div>
-    <InlineReveal>{models.length > 1 && <div className="tr-load-models" role="radiogroup" aria-label={t("Machine model")}>
-      {models.map(m => <button key={m.id} type="button" role="radio" aria-checked={preset.id === m.id}
-        onClick={() => { haptic("selection"); onChange({ ...prefs, machinePresetId: m.id, machineStartingResistance: null, machineAction: null }); }}>
-        <span>{m.model}</span><Icon name="check" size={16}/></button>)}
-    </div>}</InlineReveal>
-    <InlineReveal>{brand === "custom" && <label className="tr-load-line"><span>{t("Machine name")}</span>
-      <input className="tr-load-name" maxLength={40} autoComplete="off" placeholder={t("Optional")} value={prefs.customMachine?.brandLabel ?? ""}
-        onChange={e => prefs.customMachine && onChange({ ...prefs, customMachine: { ...prefs.customMachine, brandLabel: e.target.value } })}/></label>}</InlineReveal>
-    <InlineReveal>{brand && <>
-      <div className="tr-load-line"><span>{t("Empty machine")}</span>
-        <WeightField key={preset.id} label={t("Empty machine weight")} value={prefs.machineStartingResistance} placeholder={plateText(start)} unit={unit}
-          onChange={machineStartingResistance => onChange({ ...prefs, machineStartingResistance })}/>
-        <button type="button" className="tr-load-side" onClick={() => { haptic("selection"); onChange({ ...prefs, machineAction: action === "unilateral" ? "bilateral" : "unilateral" }); }}>
-          {action === "unilateral" ? t("each side") : t("in total")}<Icon name="swap" size={16}/></button></div>
-      {preset.sourceUrl && <a className="tr-load-note" href={preset.sourceUrl} target="_blank" rel="noopener noreferrer">{preset.brandLabel} &middot; {preset.model}</a>}
-      {preset.estimated && !prefs.machineStartingResistance && <p className="tr-load-note">{t("Estimated. Check the plate on your machine and type its number.")}</p>}
-    </>}</InlineReveal>
   </div>;
 }

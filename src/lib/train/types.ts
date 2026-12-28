@@ -28,6 +28,8 @@ export type MovementPattern =
   | "knee-flexion"
   | "knee-extension"
   | "hip-extension"
+  | "hip-adduction"
+  | "hip-abduction"
   | "calf-raise"
   | "carry"
   | "core-anti-extension"

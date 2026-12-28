@@ -37,7 +37,7 @@ export function planExerciseLoading(exercise: Exercise, target: TypedLoad, prefs
       machineStartingResistance: prefs.machineStartingResistance ?? { amount: 0, unit: prefs.unit } });
   }
   if (exercise.id === "t-bar-row") return planLoad(family, target, { machineSleeves: 1, ...prefs });
-  if (exercise.equipment.includes("machine") && prefs.machinePresetId && family === "selectorized-machine") {
+  if (prefs.machinePresetId && (family === "selectorized-machine" || family === "cable")) {
     return planLoad("plate-loaded-machine", target, prefs);
   }
   const defaultBar = exercise.equipment.includes("ez-bar") ? "ez-curl"

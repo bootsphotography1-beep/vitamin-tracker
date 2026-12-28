@@ -423,12 +423,25 @@ export interface CustomMachinePreset {
   stackIncrement?: TypedLoad | null;
 }
 
+export interface MachineCalibration {
+  /** Positive means the same setting feels heavier at this gym. */
+  percent: number;
+  start?: TypedLoad | null;
+  action?: MachineAction | null;
+  increment?: TypedLoad | null;
+  min?: TypedLoad | null;
+  max?: TypedLoad | null;
+}
+
 /**
  * Per-exercise loading settings. Plain JSON-serializable data; the caller
  * owns persistence. Every field is optional except `unit`; null and
  * undefined both mean "inherit the default/preset".
  */
 export interface LoadingPreferences {
+  /** Saved independently for each [preset, gym] in this exercise. */
+  machineProfiles?: Record<string, MachineCalibration>;
+  machineGyms?: Record<string, string>;
   /** Unit all loading math is done in. */
   unit: WeightUnit;
   /** Barbell/smith bar choice; defaults to 20 kg / 45 lb by unit. */
@@ -492,7 +505,7 @@ export function machinePresetFor(prefs: LoadingPreferences): MachinePreset {
     const c = prefs.customMachine;
     return {
       id: "custom",
-      brand: "custom",
+      brand: "custom", factor: 1,
       brandLabel: c.brandLabel || "Custom",
       model: c.model || "Custom machine",
       loading: c.loading,
@@ -508,7 +521,7 @@ export function machinePresetFor(prefs: LoadingPreferences): MachinePreset {
   }
   return {
     id: "generic-plate-loaded",
-    brand: "custom",
+    brand: "custom", factor: 1,
     brandLabel: "Generic",
     model: "Plate-loaded machine (estimated)",
     loading: "plate-loaded",

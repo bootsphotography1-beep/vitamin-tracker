@@ -859,6 +859,26 @@ export const additionalExercises: Exercise[] = [
     ], media: null,
   },
   {
+    id: "hip-adduction", name: "Machine hip adduction",
+    pattern: "hip-adduction", primary: ["adductors"], secondary: ["core"],
+    equipment: ["machine"], loadKind: "machine-stack", difficulty: "beginner", compound: false,
+    cues: [
+      "Set the pads against your inner thighs at a comfortable starting width.",
+      "Keep your hips on the seat as you squeeze your knees together.",
+      "Let the pads open slowly without forcing the stretch.",
+    ], media: null,
+  },
+  {
+    id: "hip-abduction", name: "Machine hip abduction",
+    pattern: "hip-abduction", primary: ["glutes"], secondary: ["core"],
+    equipment: ["machine"], loadKind: "machine-stack", difficulty: "beginner", compound: false,
+    cues: [
+      "Sit tall with your outer thighs resting against the pads.",
+      "Press your knees apart without rocking your torso.",
+      "Guide the pads inward until your knees return to the starting width.",
+    ], media: null,
+  },
+  {
     id: "selectorized-leg-press", name: "Seated leg press (weight stack)",
     pattern: "squat", primary: ["quads", "glutes"], secondary: ["adductors", "hamstrings"],
     equipment: ["machine"], loadKind: "machine-stack", difficulty: "beginner", compound: true,

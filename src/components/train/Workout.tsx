@@ -821,7 +821,19 @@ export function Workout({ draft: d }: { draft: Draft }) {
             })}
             <LoadHelper exercise={exercise} weight={load && load.amount > 0 ? load : null} unit={d.unit}
               step={data.settings.unit === d.unit ? jump(exercise, data.settings) : jump(exercise, data.settings) * (d.unit === "kg" ? .5 : 2)}
-              prefs={loadingForExercise(data, exercise.id)} onChange={next => setData(old => setExerciseLoading(old, exercise.id, next))}/>
+              prefs={loadingForExercise(data, exercise.id)} setNumber={current && !current.done ? live.rows.indexOf(current) + 1 : undefined}
+              onChange={(next, converted) => setData(old => {
+                if (!converted) return setExerciseLoading(old, exercise.id, next);
+                // A timer or automatic set completion may land while the picker is open.
+                const draft = old.draft;
+                const lift = draft?.lifts.find(l => l.id === live.id && l.slot.exerciseId === exercise.id);
+                if (!draft || draft.id !== d.id || !current || lift?.rows.find(r => !r.done)?.id !== current.id) return old;
+                return setExerciseLoading({ ...old, draft: { ...draft, activeLiftId: live.id,
+                  lifts: draft.lifts.map(l => l !== lift ? l : { ...l, rows: l.rows.map(r => r.id !== current.id ? r : {
+                    ...r, weight: String(converted.amount), unit: converted.unit === draft.unit ? undefined : converted.unit,
+                  }) }),
+                } }, exercise.id, next);
+              })}/>
             <button type="button" className="tr-add-set" onClick={() => {
               haptic("light");
               const row = newRow(live.rows.at(-1)?.rest ?? live.slot.restSeconds), hint = hintForNewRow(live, data.sessions, d.unit, d.sourceSessionId);

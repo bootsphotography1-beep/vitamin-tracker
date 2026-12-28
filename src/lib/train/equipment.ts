@@ -73,6 +73,8 @@ export const CATALOG_EQUIPMENT_CLASS: Record<string, EquipmentClass> = {
   "machine-triceps-dip": "selectorized-machine",
   "seated-leg-curl": "selectorized-machine",
   "lying-leg-curl": "selectorized-machine",
+  "hip-adduction": "selectorized-machine",
+  "hip-abduction": "selectorized-machine",
   "leg-extension": "selectorized-machine",
   "single-leg-extension": "selectorized-machine",
   "standing-calf-raise": "selectorized-machine",
