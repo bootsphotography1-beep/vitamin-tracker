@@ -8056,7 +8056,7 @@
     "Every set": {
       "part": "core",
       "refs": [
-        "components/train/RestPicker.tsx:151"
+        "components/train/RestPicker.tsx:199"
       ]
     },
     "Every set of {exercise} hit {reps}. Next time, go up to {nextLoad}.": {

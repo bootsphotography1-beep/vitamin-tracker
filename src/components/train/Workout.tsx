@@ -43,10 +43,10 @@ import { useDiscardWorkout } from "./HubDock";
 import "./workout.css";
 import "./polish.css";
 import "./heartRate.css";
-import { RestPicker, RestPickerBar, RestStep } from "./RestPicker";
+import { RestPicker, RestPopover, RestStep } from "./RestPicker";
 import "./logger.css";
 
-type Panel = { type: "rest"; lift: Lift; row: Row; onlySet?: boolean } | { type: "set"; lift: Lift; row: Row } |
+type Panel = { type: "rest"; lift: Lift; row: Row; onlySet?: boolean; foot?: boolean } | { type: "set"; lift: Lift; row: Row } |
   { type: "detail" | "swap" | "pain" | "backup"; lift: Lift } | { type: "add" };
 
 /** Slot for an exercise added mid-workout: three planned sets at 90s rest. */
@@ -556,7 +556,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const openRestFor = (rowId: string) => {
     for (const l of d.lifts) {
       const r = l.rows.find(x => x.id === rowId);
-      if (r) { openPanel({ type: "rest", lift: l, row: r }); return; }
+      if (r) { openPanel({ type: "rest", lift: l, row: r, foot: true }); return; }
     }
   };
   /** The new end reaches the lock-screen alert and the Live Activity through the draft. */
@@ -720,7 +720,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
               <InlineNote label={t("Notes")} value={live.note ?? ""} onEditing={editNote(live.id)}
                 onChange={note => patch(live, () => ({ note }))}/>}</InlineReveal></div>
             <div className="tr-lift-tools">
-              {restRow && <button type="button" className="tr-lift-rest" aria-haspopup="dialog"
+              {restRow && <button type="button" className="tr-lift-rest" id={`rest-${live.id}`} aria-haspopup="dialog"
                 aria-expanded={panel?.type === "rest" && panel.lift.id === live.id} onClick={() => openPanel({ type: "rest", lift: live, row: restRow })}>
                 <Icon name="timer" size={16}/>{t("Rest timer")}<b>{restText(live.rows)}</b></button>}
               {/* Pressing Done must not blur the note first, or the same tap would open it again. */}
@@ -821,7 +821,8 @@ export function Workout({ draft: d }: { draft: Draft }) {
         } },
         { id: "remove", label: t("Remove exercise"), icon: "trash", danger: true, run: () => remove(menuLift) },
       ]}/>
-    <RestPickerBar open={panel?.type === "rest" && !!selected} onClose={close}>
+    <RestPopover open={panel?.type === "rest" && !!selected} onClose={close}
+      anchor={() => panel?.type === "rest" && !panel.foot ? document.getElementById(`rest-${panel.lift.id}`) : null}>
       {panel?.type === "rest" && selected && (() => {
         const row = selected.rows.find(r => r.id === panel.row.id) ?? panel.row;
         return <RestPicker key={row.id} lift={selected} row={row} now={now}
@@ -832,7 +833,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
           onAdjust={adjust}
           onApply={(seconds, all) => applyRestLength(selected, row, seconds, all, false)}/>;
       })()}
-    </RestPickerBar>
+    </RestPopover>
     <Sheet open={!!panel && panel.type !== "rest"} close={close} label={panel?.type === "set" ? t("Set type") : t("Workout options")}>
       {panel?.type === "set" && selected && <SetTypeMenu kind={panel.row.kind}
         change={kind => {

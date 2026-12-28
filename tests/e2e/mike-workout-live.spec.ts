@@ -63,7 +63,7 @@ test("a running rest takes 15 seconds off or on from the bar and the picker", as
   await expect(sheet.getByRole("button", { name: "Skip rest" })).toBeVisible();
   await page.waitForTimeout(600);
   await shot(page, "rest-sheet");
-  // Slim: it never takes more than a fifth of the screen.
+  // Small: it never takes more than a fifth of the screen.
   expect((await sheet.boundingBox())!.height).toBeLessThan(844 / 5);
   for (const button of await sheet.locator("button").all()) {
     const box = (await button.boundingBox())!;
@@ -81,6 +81,45 @@ test("a running rest takes 15 seconds off or on from the bar and the picker", as
   await expect(sheet).toHaveCount(0, { timeout: 4000 });
   await expect(bar).toHaveCount(0);
   expect((await draft(page)).timer).toBeUndefined();
+});
+
+test("the rest wheel hangs from the exercise's Rest timer, turns, and takes a typed length", async ({ page }) => {
+  await openLogger(page);
+  const button = page.locator(".tr-lift-rest").first(), card = page.locator(".tr-rest-pick"), list = card.locator(".tr-wheel > div");
+  const rests = async () => (await draft(page)).lifts[0].rows.map((r: { rest: number }) => r.rest);
+  const heads = page.locator(".tr-title").first(), before = await heads.boundingBox();
+  await button.click();
+  await page.waitForTimeout(400);
+  const from = (await button.boundingBox())!, box = (await card.boundingBox())!;
+  expect(Math.abs(box.y - from.y - from.height)).toBeLessThan(6);
+  expect(box.height).toBeLessThan(844 / 4);
+  expect(await heads.boundingBox()).toEqual(before);
+  await expect(card.locator("[data-on]")).toHaveText("1:30");
+  await list.hover();
+  await page.mouse.wheel(0, 88);
+  await expect(card.locator("[data-on]")).toHaveText("2:00");
+  await expect.poll(rests).toEqual([120, 120, 120]);
+  await card.getByText("2:15", { exact: true }).click();
+  await expect.poll(rests).toEqual([135, 135, 135]);
+  await card.locator(".tr-rest-input").click();
+  await page.keyboard.type("220");
+  await page.keyboard.press("Enter");
+  await expect(card).toHaveCount(0);
+  expect(await rests()).toEqual([140, 140, 140]);
+  // Opening it again never rounds the odd length.
+  await button.click();
+  await page.waitForTimeout(500);
+  await expect(card.locator("[data-on]")).toHaveText("2:20");
+  expect(await rests()).toEqual([140, 140, 140]);
+  await card.getByRole("button", { name: "Start rest" }).click();
+  expect((await draft(page)).timer.seconds).toBe(140);
+  // Low on the screen, the card opens above its button.
+  const second = (await page.locator(".tr-lift-rest").nth(1).boundingBox())!;
+  await page.setViewportSize({ width: 390, height: Math.round(second.y + second.height + 100) });
+  await page.locator(".tr-lift-rest").nth(1).click();
+  await page.waitForTimeout(400);
+  const low = (await page.locator(".tr-lift-rest").nth(1).boundingBox())!, up = (await card.boundingBox())!;
+  expect(Math.abs(up.y + up.height - low.y)).toBeLessThan(6);
 });
 
 test("the rest bar and its buttons ease on the S-curve", async ({ page }) => {
@@ -121,6 +160,14 @@ for (const [locale, width, dark] of [["de", 320, false], ["fr", 375, true], ["hi
     await page.locator(".tr-check-btn").first().click();
     await page.waitForTimeout(400);
     await shot(page, `logger-${locale}`);
+    await page.locator(".tr-lift-rest").nth(1).scrollIntoViewIfNeeded();
+    await page.locator(".tr-lift-rest").nth(1).click();
+    await page.waitForTimeout(400);
+    await shot(page, `wheel-${locale}`);
+    for (const part of [".tr-rest-pick", ".tr-rest-more", ".tr-rest-every", ".tr-rest-go"]) expect(await fits(page, part), part).toBeTruthy();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".tr-rest-pick")).toHaveCount(0);
+    await page.locator(".tr-logger .tr-scroll").evaluate(el => { el.scrollTop = 0; });
     for (const part of [".tr-header", ".tr-stats", ".tr-lift-tools >> nth=0", "#a-1", ".tr-set.tr-label >> nth=0"])
       expect(await fits(page, part), part).toBeTruthy();
     // Every label of the header strip and the table reads in full.

@@ -113,6 +113,13 @@ function openLogger() {
   act(() => main!.click());
 }
 
+/** Rolls the rest wheel to a length, as a finger would. */
+function turnWheel(length: string) {
+  const list = document.querySelector<HTMLElement>(".tr-wheel > div")!;
+  const at = [...list.querySelectorAll("span")].findIndex(s => s.textContent === length);
+  act(() => { list.scrollTop = at * 44; list.dispatchEvent(new Event("scroll")); });
+}
+
 describe("workout logger", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -567,34 +574,65 @@ describe("workout logger", () => {
     } finally { view.unmount(); }
   });
 
-  it("a length sets every set at once, steps by 15 seconds and never restarts a rest that kept its length", () => {
+  it("a length sets every set at once, turns on a wheel and never restarts a rest that kept its length", async () => {
     const draft = seed(90);
     const view = renderLogger();
     try {
       openLogger();
       const stored = () => JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft as Draft;
       const rests = () => stored().lifts[0].rows.map(r => r.rest);
-      const chip = (text: string) => [...document.querySelectorAll<HTMLButtonElement>(".tr-rest-chip")].find(b => b.textContent === text)!;
-      act(() => document.querySelector<HTMLButtonElement>(".tr-lift-rest")!.click());
-      act(() => chip("1:30").click());
+      const open = () => act(() => document.querySelector<HTMLButtonElement>(".tr-lift-rest")!.click());
+      const type = (length: string) => {
+        open();
+        typeInto(document.querySelector<HTMLInputElement>(".tr-rest-pick .tr-rest-input")!, length);
+        act(() => { document.querySelector(".tr-rest-pick form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+      };
+      type("130");
       expect(stored().timer).toEqual(draft.timer);
-      act(() => chip("3:00").click());
+      type("300");
       expect(rests()).toEqual([180, 180]);
       expect(stored().timer!.seconds).toBe(180);
+      open();
       act(() => byLabel("Skip rest")!.click());
       expect(stored().timer).toBeUndefined();
-      // Not running: the same buttons change the length itself.
-      act(() => document.querySelector<HTMLButtonElement>(".tr-lift-rest")!.click());
+      // Not running: the wheel sets the length once it rests.
+      open();
       const every = document.querySelector<HTMLButtonElement>(".tr-rest-every")!;
       act(() => every.click());
       expect(every.getAttribute("aria-checked")).toBe("false");
-      act(() => document.querySelector<HTMLButtonElement>('.tr-rest-pick [aria-label="Add 15 seconds"]')!.click());
+      turnWheel("3:15");
+      expect(rests()).toEqual([180, 180]);
+      await act(() => new Promise(done => setTimeout(done, 220)));
       expect(rests()).toEqual([195, 180]);
       act(() => every.click());
       expect(rests()).toEqual([195, 195]);
       expect(stored().timer).toBeUndefined();
       act(() => byLabel("Start rest")!.click());
       expect(stored().timer).toMatchObject({ id: draft.lifts[0].rows[0].id, seconds: 195 });
+    } finally { view.unmount(); }
+  });
+
+  it("opening the wheel keeps an odd length, and Start takes the length it shows", async () => {
+    const draft = seed();
+    draft.lifts[0].rows = draft.lifts[0].rows.map(r => ({ ...r, rest: 140 }));
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      const stored = () => JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft as Draft;
+      act(() => document.querySelector<HTMLButtonElement>(".tr-lift-rest")!.click());
+      expect(document.querySelector(".tr-wheel [data-on]")!.textContent).toBe("2:20");
+      act(() => { document.querySelector(".tr-wheel > div")!.dispatchEvent(new Event("scroll")); });
+      await act(() => new Promise(done => setTimeout(done, 220)));
+      expect(stored().lifts[0].rows.map(r => r.rest)).toEqual([140, 140]);
+      // Start does not wait for the wheel to settle, and a wheel still rolling cannot change the rest it started.
+      turnWheel("2:45");
+      act(() => byLabel("Start rest")!.click());
+      expect(stored().timer!.seconds).toBe(165);
+      if (document.querySelector(".tr-wheel")) turnWheel("1:00");
+      await act(() => new Promise(done => setTimeout(done, 220)));
+      expect(stored().timer!.seconds).toBe(165);
+      expect(stored().lifts[0].rows.map(r => r.rest)).toEqual([165, 165]);
     } finally { view.unmount(); }
   });
 
