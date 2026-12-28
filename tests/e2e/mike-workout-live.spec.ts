@@ -41,7 +41,7 @@ const fits = (page: Page, selector: string) => page.locator(selector).evaluate(e
   return box.left >= 0 && box.right <= window.innerWidth + .5 && el.scrollWidth <= el.clientWidth + 1;
 });
 
-test("a running rest takes 15 seconds off or on from the bar and the picker", async ({ page }) => {
+test("a running rest stays bottom right, where it takes 15 seconds off or on and skips", async ({ page }) => {
   await openLogger(page);
   await page.locator(".tr-check-btn").first().click();
   const bar = page.getByTestId("workout-rest-bar");
@@ -50,37 +50,59 @@ test("a running rest takes 15 seconds off or on from the bar and the picker", as
   await page.waitForTimeout(300);
   await shot(page, "rest-bar");
   expect(await fits(page, ".tr-glassbar")).toBeTruthy();
-  for (const step of await bar.locator(".tr-rest-step").all()) {
-    const box = (await step.boundingBox())!;
+  const corner = (await bar.boundingBox())!;
+  expect(390 - corner.x - corner.width).toBeLessThan(20);
+  expect(844 - corner.y - corner.height).toBeLessThan(20);
+  const buttons = await bar.locator("button").all();
+  expect(buttons).toHaveLength(3);
+  for (const button of buttons) {
+    const box = (await button.boundingBox())!;
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
   }
   await bar.getByRole("button", { name: "Add 15 seconds" }).click();
   expect((await draft(page)).timer.endAt).toBe(first + 15_000);
-
-  await bar.getByRole("button", { name: "Rest countdown" }).click();
-  const sheet = page.locator(".tr-rest-pick");
-  await expect(page.locator(".tr-sheet")).toHaveCount(0);
-  await expect(sheet.getByRole("button", { name: "Skip rest" })).toBeVisible();
-  await page.waitForTimeout(600);
-  await shot(page, "rest-sheet");
-  // Small: it never takes more than a fifth of the screen.
-  expect((await sheet.boundingBox())!.height).toBeLessThan(844 / 5);
-  for (const button of await sheet.locator("button").all()) {
-    const box = (await button.boundingBox())!;
-    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
-  }
-  await expect(sheet).not.toContainText("Typed lengths only");
-  await sheet.getByRole("button", { name: "Take off 15 seconds" }).click();
+  await bar.getByRole("button", { name: "Take off 15 seconds" }).click();
   expect((await draft(page)).timer.endAt).toBe(first);
-  // Five more taps run out the clock: the picker says so, then closes by itself.
-  for (let i = 0; i < 5; i++) await sheet.getByRole("button", { name: "Take off 15 seconds" }).click();
-  await sheet.getByRole("button", { name: "Take off 15 seconds" }).click();
-  await expect(sheet.getByText("Rest is up")).toBeVisible();
-  await page.waitForTimeout(260);
-  await shot(page, "rest-ended");
-  await expect(sheet).toHaveCount(0, { timeout: 4000 });
+
+  // Setting the length leaves the running rest where it is, and as it is.
+  const card = page.locator(".tr-rest-pick");
+  await page.locator(".tr-lift-rest").first().click();
+  await page.waitForTimeout(400);
+  await expect(card.locator(".tr-wheel")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Skip rest" })).toHaveCount(0);
+  expect(await bar.boundingBox()).toEqual(corner);
+  const box = (await card.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(corner.y);
+  await shot(page, "rest-both");
+  await card.getByText("1:45", { exact: true }).click();
+  await expect.poll(async () => (await draft(page)).lifts[0].rows[0].rest).toBe(105);
+  expect((await draft(page)).timer.endAt).toBe(first);
+  await card.getByRole("button", { name: "Done" }).click();
+  await expect(card).toHaveCount(0);
+
+  await bar.getByRole("button", { name: "Skip rest" }).click();
   await expect(bar).toHaveCount(0);
   expect((await draft(page)).timer).toBeUndefined();
+
+  // Running out the clock says so, then the timer leaves by itself.
+  await page.locator(".tr-check-btn").nth(1).click();
+  await expect(bar).toHaveAttribute("data-state", "open");
+  for (let i = 0; i < 7; i++) await bar.getByRole("button", { name: "Take off 15 seconds" }).click();
+  await expect(bar.getByText("Rest is up")).toBeVisible();
+  await page.waitForTimeout(260);
+  await shot(page, "rest-ended");
+  await expect(bar).toHaveCount(0, { timeout: 4000 });
+  expect((await draft(page)).timer).toBeUndefined();
+});
+
+test("the rest countdown on the minimized workout opens the workout", async ({ page }) => {
+  await openLogger(page);
+  await page.locator(".tr-check-btn").first().click();
+  await page.getByRole("button", { name: "Minimize", exact: true }).click();
+  await page.locator(".tr-bubble-rest").click();
+  await expect(page.locator(".tr-logger")).toHaveAttribute("data-open", "true");
+  await expect(page.locator(".tr-rest-pick")).toHaveCount(0);
+  await expect(page.getByTestId("workout-rest-bar")).toBeVisible();
 });
 
 test("the rest wheel hangs from the exercise's Rest timer, turns, and takes a typed length", async ({ page }) => {
@@ -93,6 +115,7 @@ test("the rest wheel hangs from the exercise's Rest timer, turns, and takes a ty
   const from = (await button.boundingBox())!, box = (await card.boundingBox())!;
   expect(Math.abs(box.y - from.y - from.height)).toBeLessThan(6);
   expect(box.height).toBeLessThan(844 / 4);
+  expect(box.width).toBeLessThan(240);
   expect(await heads.boundingBox()).toEqual(before);
   await expect(card.locator("[data-on]")).toHaveText("1:30");
   await list.hover();
@@ -111,8 +134,9 @@ test("the rest wheel hangs from the exercise's Rest timer, turns, and takes a ty
   await page.waitForTimeout(500);
   await expect(card.locator("[data-on]")).toHaveText("2:20");
   expect(await rests()).toEqual([140, 140, 140]);
-  await card.getByRole("button", { name: "Start rest" }).click();
-  expect((await draft(page)).timer.seconds).toBe(140);
+  await card.getByRole("button", { name: "Done" }).click();
+  await expect(card).toHaveCount(0);
+  expect((await draft(page)).timer).toBeUndefined();
   // Low on the screen, the card opens above its button.
   const second = (await page.locator(".tr-lift-rest").nth(1).boundingBox())!;
   await page.setViewportSize({ width: 390, height: Math.round(second.y + second.height + 100) });
@@ -126,7 +150,7 @@ test("the rest bar and its buttons ease on the S-curve", async ({ page }) => {
   await openLogger(page);
   await page.locator(".tr-check-btn").first().click();
   const curve = "cubic-bezier(0.65, 0, 0.35, 1)";
-  for (const selector of [".tr-glassbar", ".tr-glassbar .tr-rest-fold", ".tr-glassbar .tr-rest-step"]) {
+  for (const selector of [".tr-glassbar", ".tr-glassbar .tr-rest-fold", ".tr-glassbar .tr-rest-step", ".tr-glassbar .tr-rest-skip"]) {
     const easing = await page.locator(selector).first().evaluate(el => getComputedStyle(el).transitionTimingFunction);
     expect(easing.replaceAll(curve, "S").split(", ").every(part => part === "S"), selector).toBeTruthy();
   }
@@ -176,10 +200,7 @@ for (const [locale, width, dark] of [["de", 320, false], ["fr", 375, true], ["hi
     expect(cut).toEqual([]);
     await expect(page.locator(".tr-unitswitch")).toHaveCount(0);
     expect(await fits(page, ".tr-glassbar")).toBeTruthy();
-    await page.locator(".tr-glassbar-rest").click();
-    await page.waitForTimeout(700);
-    await shot(page, `sheet-${locale}`);
-    for (const part of [".tr-rest-pick", ".tr-rest-main", ".tr-rest-more", ".tr-rest-every"]) expect(await fits(page, part), part).toBeTruthy();
+    for (const part of [".tr-glassbar-rest", ".tr-rest-skip button", ".tr-rest-step >> nth=0", ".tr-rest-step >> nth=1"]) expect(await fits(page, part), part).toBeTruthy();
   });
 }
 

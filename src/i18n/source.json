@@ -8056,7 +8056,7 @@
     "Every set": {
       "part": "core",
       "refs": [
-        "components/train/RestPicker.tsx:199"
+        "components/train/RestPicker.tsx:186"
       ]
     },
     "Every set of {exercise} hit {reps}. Next time, go up to {nextLoad}.": {
@@ -22953,12 +22953,6 @@
       "part": "core",
       "refs": [
         "lib/train/watchWorkout.ts:123"
-      ]
-    },
-    "Start rest": {
-      "part": "core",
-      "refs": [
-        "components/train/Workout.tsx:179"
       ]
     },
     "Start this program": {

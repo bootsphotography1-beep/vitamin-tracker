@@ -254,7 +254,7 @@ body:has(.tr-bubble) .phone-shell[data-dock-away=true] .page-content {padding-bo
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .mike-undo-toast.mike-undo-toast--train button.mike-undo-toast__action {color:#08663b}}
 
 /* Tabular figures only where numbers tick or line up (Inter's tnum also widens hyphens in names). */
-.tr :is(input[inputmode=decimal], input[inputmode=numeric], input[data-set-keypad], .tr-bubble-rest, .tr-rest-digits, .tr-bubble-main small) { font-variant-numeric: tabular-nums; }
+.tr :is(input[inputmode=decimal], input[inputmode=numeric], input[data-set-keypad], .tr-bubble-rest, .tr-bubble-main small) { font-variant-numeric: tabular-nums; }
 
 /* Headers scroll normally until the hold wins. The grip is always a drag target. */
 .tr [data-order-hold], .tr [data-order-grip], .tr [data-order-hold] .tr-title {

@@ -23,8 +23,8 @@ import { isStepUp } from "../../lib/train/nextHint";
 import { exerciseLabel } from "../../lib/train/exerciseLabel";
 import { loadingForExercise, setExerciseLoading, setQuickSwap } from "../../lib/train/engines";
 import { quickSwapIdeas, quickSwapSlotFor, quickSwapTarget, swapLift, unswapLift } from "../../lib/train/quickSwap";
-import { adjustRest, REST_STEP, secondsLeft, startRest } from "../../lib/train/rest";
-import { playRestCue, preloadRestSounds, restStarted } from "../../lib/train/restSound";
+import { adjustRest, REST_STEP, secondsLeft } from "../../lib/train/rest";
+import { playRestCue, preloadRestSounds } from "../../lib/train/restSound";
 import { unitLabel } from "../../lib/train/units";
 import { Sheet } from "./shared";
 import { useTraining } from "./TrainingContext";
@@ -46,7 +46,7 @@ import "./heartRate.css";
 import { RestPicker, RestPopover, RestStep } from "./RestPicker";
 import "./logger.css";
 
-type Panel = { type: "rest"; lift: Lift; row: Row; onlySet?: boolean; foot?: boolean } | { type: "set"; lift: Lift; row: Row } |
+type Panel = { type: "rest"; lift: Lift; row: Row; onlySet?: boolean } | { type: "set"; lift: Lift; row: Row } |
   { type: "detail" | "swap" | "pain" | "backup"; lift: Lift } | { type: "add" };
 
 /** Slot for an exercise added mid-workout: three planned sets at 90s rest. */
@@ -55,9 +55,9 @@ function addedSlot(exerciseId: string): ExerciseSlot {
     reps: { min: 6, max: 10 }, restSeconds: 90, targetRir: 2, progression: "double" };
 }
 
-/** The floating rest timer in the logger. It keeps its last reading while it leaves. */
-function RestBar({ open, away, ended, left, onOpen, onAdjust }:
-  { open: boolean; /** The picker has taken its place. */ away: boolean; ended: boolean; left: number; onOpen: () => void; onAdjust: (delta: number) => void }) {
+/** The floating rest timer, pinned bottom right: the one place a running rest is shown and changed. It keeps its last reading while it leaves. */
+function RestBar({ open, ended, left, onSkip, onAdjust }:
+  { open: boolean; ended: boolean; left: number; onSkip: () => void; onAdjust: (delta: number) => void }) {
   const t = useT();
   const { mounted, phase, panelRef } = usePresence(open);
   const shown = useRef({ ended, left });
@@ -66,11 +66,12 @@ function RestBar({ open, away, ended, left, onOpen, onAdjust }:
   const live = open && !ended;
   const step = (delta: number) => <span className="tr-rest-fold" {...(!live ? { inert: "" } : {})}><RestStep delta={delta} onAdjust={onAdjust}/></span>;
   return <div ref={panelRef} className="tr-glassbar" data-testid="workout-rest-bar" data-state={phase}
-    data-live={!shown.current.ended} data-away={away || undefined} {...(!open || away ? { inert: "" } : {})}>
+    data-live={!shown.current.ended} {...(!open ? { inert: "" } : {})}>
     {step(-REST_STEP)}
-    <button type="button" className="tr-glassbar-rest" aria-label={t("Rest countdown")} onClick={onOpen}>
-      <Icon name="timer" size={16}/>{shown.current.ended ? t("Rest is up") : <Odometer value={clock(shown.current.left)}/>}</button>
+    <div className="tr-glassbar-rest" role="timer" aria-label={shown.current.ended ? t("Rest is up") : t("Rest countdown")}>
+      <Icon name="timer" size={16}/>{shown.current.ended ? t("Rest is up") : <Odometer value={clock(shown.current.left)} testId="rest-odometer"/>}</div>
     {step(REST_STEP)}
+    <span className="tr-rest-fold tr-rest-skip" {...(!live ? { inert: "" } : {})}><button type="button" aria-label={t("Skip rest")} onClick={onSkip}>{t("Skip")}</button></span>
   </div>;
 }
 
@@ -553,12 +554,6 @@ export function Workout({ draft: d }: { draft: Draft }) {
   }, [panel, selected]);
 
   const restRowId = timer?.id || restEndedFor;
-  const openRestFor = (rowId: string) => {
-    for (const l of d.lifts) {
-      const r = l.rows.find(x => x.id === rowId);
-      if (r) { openPanel({ type: "rest", lift: l, row: r, foot: true }); return; }
-    }
-  };
   /** The new end reaches the lock-screen alert and the Live Activity through the draft. */
   const adjust = (delta: number) => {
     if (!timer) return;
@@ -572,36 +567,17 @@ export function Workout({ draft: d }: { draft: Draft }) {
     save(draft => draft.timer?.id === timer.id ? { ...draft, timer: adjustRest(draft.timer, delta, at) } : draft);
     tick(at);
   };
-  const applyRestLength = (lift: Lift, row: Row, seconds: number, all: boolean, start: boolean) => {
-    const at = Date.now();
-    if (start) {
-      const t = startRest(row.id, seconds, at);
-      save(draft => {
-        const target = draft.lifts.find(l => l.id === lift.id);
-        if (!target || !target.rows.some(r => r.id === row.id)) return draft;
-        const rows = target.rows.map(r => all || r.id === row.id ? { ...r, rest: seconds } : r);
-        return { ...draft, lifts: draft.lifts.map(l => l.id === lift.id ? { ...l, rows } : l), timer: t };
-      });
-      setRestEndedFor("");
-      if (t) restStarted();
-      tick(at);
-      return;
-    }
-    // Effects read the render snapshot; the data update re-derives everything
-    // from the latest draft so a batched timer change is never overwritten.
-    // A running rest starts over only when its own length changed.
-    const restarts = (rows: readonly Row[], id?: string) => rows.some(r => r.id === id && r.rest !== seconds && (all || r.id === row.id));
-    const affected = restarts(lift.rows, timer?.id);
-    save(draft => {
-      const target = draft.lifts.find(l => l.id === lift.id);
-      if (!target || !target.rows.some(r => r.id === row.id)) return draft;
-      const rows = target.rows.map(r => all || r.id === row.id ? { ...r, rest: seconds } : r);
-      return { ...draft, lifts: draft.lifts.map(l => l.id === lift.id ? { ...l, rows } : l),
-        timer: restarts(target.rows, draft.timer?.id) ? startRest(draft.timer!.id, seconds, at) : draft.timer };
-    });
-    if (affected) setRestEndedFor("");
-    tick(at);
+  const skipRest = () => {
+    haptic("light");
+    save(draft => !timer || draft.timer?.id !== timer.id ? draft : { ...draft, timer: undefined });
   };
+  /** A new length counts from the next rest: the one that runs is changed on the floating timer. */
+  const applyRestLength = (lift: Lift, row: Row, seconds: number, all: boolean) => save(draft => {
+    const target = draft.lifts.find(l => l.id === lift.id);
+    if (!target || !target.rows.some(r => r.id === row.id)) return draft;
+    const rows = target.rows.map(r => all || r.id === row.id ? { ...r, rest: seconds } : r);
+    return { ...draft, lifts: draft.lifts.map(l => l.id === lift.id ? { ...l, rows } : l) };
+  });
   // Merge the leaving ghost into the render list (visual exit only; the data
   // already reflects the deletion). The ghost renders non-interactive.
   const displayLifts = (() => {
@@ -627,7 +603,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
         <Icon name="chevronUp"/>
       </button>
       {restRowId && <button type="button" className="tr-bubble-rest" aria-label={t("Rest countdown")}
-        onClick={() => openRestFor(restRowId)}>
+        onClick={() => { haptic("light"); show("logger"); }}>
         <Icon name="timer" size={16}/>{restEndedFor ? t("Rest is up") : <Odometer value={clock(left)}/>}</button>}
       <button type="button" className="tr-bubble-x" aria-label={t("Discard workout")}
         onClick={e => { e.stopPropagation(); discard(); }}><Icon name="close" size={20}/></button>
@@ -803,8 +779,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
         </div>
       </LiveWorkoutList>
       <SetKeypad/>
-      <RestBar open={!!restRowId} away={panel?.type === "rest"} ended={!!restEndedFor} left={left} onAdjust={adjust}
-        onOpen={() => { haptic("light"); openRestFor(restRowId); }}/>
+      <RestBar open={!!restRowId} ended={!!restEndedFor} left={left} onAdjust={adjust} onSkip={skipRest}/>
     </div>
     <ExerciseMenu open={open && menuOpen && !!menuLift} anchor={menu?.anchor ?? null} onClose={() => setMenuOpen(false)}
       label={menuExercise ? t(menuExercise.name) : t("Workout options")} actions={!menuLift ? [] : [
@@ -822,16 +797,11 @@ export function Workout({ draft: d }: { draft: Draft }) {
         { id: "remove", label: t("Remove exercise"), icon: "trash", danger: true, run: () => remove(menuLift) },
       ]}/>
     <RestPopover open={panel?.type === "rest" && !!selected} onClose={close}
-      anchor={() => panel?.type === "rest" && !panel.foot ? document.getElementById(`rest-${panel.lift.id}`) : null}>
+      anchor={() => panel?.type === "rest" ? document.getElementById(`rest-${panel.lift.id}`) : null}>
       {panel?.type === "rest" && selected && (() => {
         const row = selected.rows.find(r => r.id === panel.row.id) ?? panel.row;
-        return <RestPicker key={row.id} lift={selected} row={row} now={now}
-          timer={timer?.id === row.id ? timer : undefined} ended={restEndedFor === row.id} onlySet={panel.onlySet}
-          onClose={close}
-          onStart={(seconds, all) => { haptic("medium"); applyRestLength(selected, row, seconds, all, true); close(); }}
-          onSkip={() => { haptic("light"); save(draft => !timer || draft.timer?.id !== timer.id ? draft : { ...draft, timer: undefined }); close(); }}
-          onAdjust={adjust}
-          onApply={(seconds, all) => applyRestLength(selected, row, seconds, all, false)}/>;
+        return <RestPicker key={row.id} lift={selected} row={row} onlySet={panel.onlySet} onClose={close}
+          onApply={(seconds, all) => applyRestLength(selected, row, seconds, all)}/>;
       })()}
     </RestPopover>
     <Sheet open={!!panel && panel.type !== "rest"} close={close} label={panel?.type === "set" ? t("Set type") : t("Workout options")}>

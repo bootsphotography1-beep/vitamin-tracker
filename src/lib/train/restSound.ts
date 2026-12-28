@@ -43,8 +43,3 @@ export function previewRestTone(tone: RestToneId, volume?: number): void {
   const gain = restGain(volume);
   if (gain > 0 && !playNativeRestChime(tone, gain, undefined, () => previewSfx(mp3(tone), gain))) previewSfx(mp3(tone), gain);
 }
-
-/** Rest started (set ticked, or Start in the countdown). */
-export function restStarted(): void {
-  haptic("medium");
-}

@@ -379,20 +379,16 @@ describe("workout logger", () => {
     } finally { view.unmount(); }
   });
 
-  it("the exercise rest timer opens a countdown showing the seconds left", () => {
+  it("a running rest counts down on the floating timer, where Skip ends it", () => {
     seed(90);
     const view = renderLogger();
     try {
       openLogger();
-      const chip = document.querySelector<HTMLButtonElement>(".tr-lift-rest");
-      expect(chip).toBeTruthy();
-      act(() => chip!.click());
-      const count = document.querySelector(".tr-rest-pick");
-      expect(count).toBeTruthy();
-      expect(count!.textContent).toContain("Barbell bench press");
-      expect(byLabel("Skip rest")).toBeTruthy();
-      expect(document.querySelector(".tr-sheet")).toBeNull();
-      expect(count!.querySelector('[data-testid="rest-odometer"]')!.textContent).toMatch(/^1:(3[01]|2\d)$/);
+      const bar = document.querySelector("[data-testid='workout-rest-bar']")!;
+      expect(bar.querySelector('[role="timer"] [data-testid="rest-odometer"]')!.textContent).toMatch(/^1:(3[01]|2\d)$/);
+      expect(document.querySelector(".tr-rest-pick")).toBeNull();
+      act(() => bar.querySelector<HTMLButtonElement>('[aria-label="Skip rest"]')!.click());
+      expect((JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft as Draft).timer).toBeUndefined();
     } finally { view.unmount(); }
   });
 
@@ -574,45 +570,31 @@ describe("workout logger", () => {
     } finally { view.unmount(); }
   });
 
-  it("a length sets every set at once, turns on a wheel and never restarts a rest that kept its length", async () => {
+  it("a length sets every set at once on the wheel and leaves the running rest alone", async () => {
     const draft = seed(90);
     const view = renderLogger();
     try {
       openLogger();
       const stored = () => JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft as Draft;
       const rests = () => stored().lifts[0].rows.map(r => r.rest);
-      const open = () => act(() => document.querySelector<HTMLButtonElement>(".tr-lift-rest")!.click());
-      const type = (length: string) => {
-        open();
-        typeInto(document.querySelector<HTMLInputElement>(".tr-rest-pick .tr-rest-input")!, length);
-        act(() => { document.querySelector(".tr-rest-pick form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
-      };
-      type("130");
-      expect(stored().timer).toEqual(draft.timer);
-      type("300");
+      act(() => document.querySelector<HTMLButtonElement>(".tr-lift-rest")!.click());
+      turnWheel("3:00");
+      expect(rests()).toEqual([90, 90]);
+      await act(() => new Promise(done => setTimeout(done, 220)));
       expect(rests()).toEqual([180, 180]);
-      expect(stored().timer!.seconds).toBe(180);
-      open();
-      act(() => byLabel("Skip rest")!.click());
-      expect(stored().timer).toBeUndefined();
-      // Not running: the wheel sets the length once it rests.
-      open();
       const every = document.querySelector<HTMLButtonElement>(".tr-rest-every")!;
       act(() => every.click());
       expect(every.getAttribute("aria-checked")).toBe("false");
       turnWheel("3:15");
-      expect(rests()).toEqual([180, 180]);
       await act(() => new Promise(done => setTimeout(done, 220)));
-      expect(rests()).toEqual([195, 180]);
+      expect([...rests()].sort()).toEqual([180, 195]);
       act(() => every.click());
       expect(rests()).toEqual([195, 195]);
-      expect(stored().timer).toBeUndefined();
-      act(() => byLabel("Start rest")!.click());
-      expect(stored().timer).toMatchObject({ id: draft.lifts[0].rows[0].id, seconds: 195 });
+      expect(stored().timer).toEqual(draft.timer);
     } finally { view.unmount(); }
   });
 
-  it("opening the wheel keeps an odd length, and Start takes the length it shows", async () => {
+  it("opening the wheel keeps an odd length, and Done takes the length it shows", async () => {
     const draft = seed();
     draft.lifts[0].rows = draft.lifts[0].rows.map(r => ({ ...r, rest: 140 }));
     localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
@@ -625,14 +607,13 @@ describe("workout logger", () => {
       act(() => { document.querySelector(".tr-wheel > div")!.dispatchEvent(new Event("scroll")); });
       await act(() => new Promise(done => setTimeout(done, 220)));
       expect(stored().lifts[0].rows.map(r => r.rest)).toEqual([140, 140]);
-      // Start does not wait for the wheel to settle, and a wheel still rolling cannot change the rest it started.
+      // Done does not wait for the wheel to settle, and a wheel still rolling changes nothing after it.
       turnWheel("2:45");
-      act(() => byLabel("Start rest")!.click());
-      expect(stored().timer!.seconds).toBe(165);
+      act(() => { document.querySelector(".tr-rest-pick form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
       if (document.querySelector(".tr-wheel")) turnWheel("1:00");
       await act(() => new Promise(done => setTimeout(done, 220)));
-      expect(stored().timer!.seconds).toBe(165);
       expect(stored().lifts[0].rows.map(r => r.rest)).toEqual([165, 165]);
+      expect(stored().timer).toBeUndefined();
     } finally { view.unmount(); }
   });
 

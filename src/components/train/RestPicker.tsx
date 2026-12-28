@@ -1,9 +1,8 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
-import { REST_MAX, REST_STEP, restProgress, secondsLeft, type RestTimer } from "../../lib/train/rest";
+import { REST_MAX, REST_STEP } from "../../lib/train/rest";
 import { byId, clock, restInput, type Lift, type Row } from "../../lib/train/workout";
-import { Odometer } from "../motion/Odometer";
 import { usePresence } from "../motion/usePresence";
 import "./restPicker.css";
 
@@ -47,15 +46,17 @@ export function RestStep({ delta, onAdjust }: { delta: number; onAdjust: (delta:
 }
 
 type Place = { at: "below" | "above"; x: number; y: number } | { at: "foot" };
-/** Under the button that opened it, above it when there is no room, or at the foot when the button is out of view. */
+/** Under the button that opened it, above it when there is no room, or at the foot when the button is out of view.
+ * It keeps clear of the floating rest timer. */
 function placeAt(button: Element | null): Place {
   const box = button?.getBoundingClientRect(), view = button?.closest(".tr-scroll")?.getBoundingClientRect();
+  const floor = document.querySelector('.tr-glassbar[data-state="open"]')?.getBoundingClientRect().top || innerHeight;
   if (!box || !view || box.top < view.top || box.bottom > Math.min(view.bottom, innerHeight)) return { at: "foot" };
   const x = Math.max(10, box.left - 4);
-  return box.bottom + 224 <= innerHeight ? { at: "below", x, y: box.bottom + 2 } : { at: "above", x, y: innerHeight - box.top + 2 };
+  return box.bottom + 212 <= floor ? { at: "below", x, y: box.bottom + 2 } : { at: "above", x, y: innerHeight - box.top + 2 };
 }
 
-/** The small glass card the rest is set in. It grows out of `anchor`, or out of the floating rest timer.
+/** The small glass card the rest is set in. It grows out of `anchor`.
  * It keeps its last content while it leaves. A tap anywhere else closes it. */
 export function RestPopover({ open, onClose, anchor, children }: {
   open: boolean; onClose: () => void; anchor: () => Element | null; children: ReactNode;
@@ -103,13 +104,12 @@ export function RestPopover({ open, onClose, anchor, children }: {
   </div>;
 }
 
-/** Set, start, adjust or skip one rest: a wheel of lengths, and the countdown once it runs. */
-export function RestPicker({ lift, row, timer, ended, now, onlySet, onClose, onStart, onSkip, onAdjust, onApply }: {
-  lift: Lift; row: Row; timer?: RestTimer; ended: boolean; now: number;
+/** Sets how long the rest is, on a wheel. The rest that runs is the floating timer's alone. */
+export function RestPicker({ lift, row, onlySet, onClose, onApply }: {
+  lift: Lift; row: Row;
   /** Opened from one set: a new length starts out as that set's alone. */
   onlySet?: boolean;
-  onClose: () => void; onStart: (seconds: number, all: boolean) => void; onSkip: () => void;
-  onAdjust: (delta: number) => void; onApply: (seconds: number, all: boolean) => void;
+  onClose: () => void; onApply: (seconds: number, all: boolean) => void;
 }) {
   const t = useT();
   const exercise = byId.get(lift.slot.exerciseId);
@@ -127,7 +127,7 @@ export function RestPicker({ lift, row, timer, ended, now, onlySet, onClose, onS
     if (all ? lift.rows.some(r => r.rest !== to) : row.rest !== to) onApply(to, all);
   };
   // The wheel saves once it rests, or when the picker goes away first.
-  const wheel = useRef<{ pending?: number; timeout?: number; started?: boolean }>({}).current;
+  const wheel = useRef<{ pending?: number; timeout?: number; done?: boolean }>({}).current;
   const settle = useRef(() => {});
   settle.current = () => {
     window.clearTimeout(wheel.timeout);
@@ -137,25 +137,14 @@ export function RestPicker({ lift, row, timer, ended, now, onlySet, onClose, onS
   };
   useEffect(() => () => settle.current(), []);
   const turn = (to: number) => {
-    // A wheel still rolling when Start is tapped must not change the rest that runs.
-    if (wheel.started) return;
+    // A wheel still rolling when Done is tapped keeps the length it showed.
+    if (wheel.done) return;
     setTurned(to);
     wheel.pending = to;
     window.clearTimeout(wheel.timeout);
     wheel.timeout = window.setTimeout(() => settle.current(), 160);
   };
-  const closing = useRef(onClose);
-  closing.current = onClose;
-  useEffect(() => {
-    if (!ended) return;
-    const timeout = setTimeout(() => closing.current(), 1200);
-    return () => clearTimeout(timeout);
-  }, [ended]);
-
-  const live = !!timer && !ended;
-  const counting = live && typed === undefined;
-  const adjust = (delta: number) => {
-    if (live) { onAdjust(delta); return; }
+  const step = (delta: number) => {
     haptic("light");
     type(undefined);
     wheel.pending = undefined;
@@ -163,44 +152,39 @@ export function RestPicker({ lift, row, timer, ended, now, onlySet, onClose, onS
   };
   /** The tap that opens the field puts its own caret in: select again once it lands. */
   const fresh = useRef(false);
-  const field = <input aria-label={t("Rest length, minutes and seconds")} inputMode="numeric" autoComplete="off" size={5} className="tr-rest-input"
-    data-behind={counting || undefined} value={typed ?? clock(length)}
-    onFocus={e => { type(clock(length)); fresh.current = true; const el = e.currentTarget; requestAnimationFrame(() => el.select()); }}
-    onClick={e => { if (fresh.current) e.currentTarget.select(); fresh.current = false; }}
-    onBlur={() => { apply(seconds); type(undefined); }}
-    onKeyDown={e => {
-      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-      e.preventDefault();
-      adjust(e.key === "ArrowUp" ? REST_STEP : -REST_STEP);
-    }}
-    onChange={e => {
-      const digits = e.target.value.replace(/\D/g, "").slice(-4);
-      type(digits.length < 3 ? digits : digits.slice(0, -2) + ":" + digits.slice(-2));
-    }}/>;
-  return <form className="tr-rest-form" onSubmit={e => { e.preventDefault(); if (seconds === null) return; apply(seconds); onClose(); }}
-    {...(ended ? { inert: "" } : {})}>
+  return <form className="tr-rest-form" onSubmit={e => {
+    e.preventDefault();
+    if (seconds === null) return;
+    wheel.done = true;
+    wheel.pending = undefined;
+    apply(seconds);
+    haptic("light");
+    onClose();
+  }}>
     <p className="tr-rest-for" role="status" data-error={seconds === null || undefined}>{seconds === null ? t("Use minutes and seconds, like 2:30.")
       : t("{exercise} · after set {index}", { exercise: name, index: lift.rows.indexOf(row) + 1 })}</p>
-    {live || ended ? <div className="tr-rest-main">
-      <RestStep delta={-REST_STEP} onAdjust={adjust}/>
-      <div className="tr-rest-digits" data-live={live} data-ended={ended}>
-        <i aria-hidden="true" style={{ transform: `scaleX(${live ? restProgress(timer.endAt, timer.seconds, now) : 0})` }}/>
-        {ended ? <b>{t("Rest is up")}</b> : <>
-          {field}
-          {counting && <b><Odometer value={clock(secondsLeft(timer.endAt, now))} testId="rest-odometer"/></b>}
-        </>}
-      </div>
-      <RestStep delta={REST_STEP} onAdjust={adjust}/>
-    </div> : <RestWheel value={length} onTurn={turn}>{field}</RestWheel>}
+    <RestWheel value={length} onTurn={turn}>
+      <input aria-label={t("Rest length, minutes and seconds")} inputMode="numeric" autoComplete="off" size={5} className="tr-rest-input"
+        value={typed ?? clock(length)}
+        onFocus={e => { type(clock(length)); fresh.current = true; const el = e.currentTarget; requestAnimationFrame(() => el.select()); }}
+        onClick={e => { if (fresh.current) e.currentTarget.select(); fresh.current = false; }}
+        onBlur={() => { apply(seconds); type(undefined); }}
+        onKeyDown={e => {
+          if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+          e.preventDefault();
+          step(e.key === "ArrowUp" ? REST_STEP : -REST_STEP);
+        }}
+        onChange={e => {
+          const digits = e.target.value.replace(/\D/g, "").slice(-4);
+          type(digits.length < 3 ? digits : digits.slice(0, -2) + ":" + digits.slice(-2));
+        }}/>
+    </RestWheel>
     <div className="tr-rest-more">
       <button type="button" role="switch" aria-checked={same} className="tr-rest-every"
         aria-label={t("Same rest for every set of {exercise}", { exercise: name })}
         onClick={() => { haptic("selection"); setSame(!same); if (!same) apply(seconds, true); }}>
         <span>{t("Every set")}</span><i/></button>
-      {live || ended
-        ? <button key="main" type="button" className="tr-rest-go" data-quiet="true" aria-label={t("Skip rest")} onClick={onSkip}>{t("Skip")}</button>
-        : <button key="main" type="button" className="tr-rest-go" aria-label={t("Start rest")} disabled={!seconds}
-            onClick={() => { if (!seconds) return; wheel.started = true; wheel.pending = undefined; onStart(seconds, same); }}>{t("Start")}</button>}
+      <button type="submit" className="tr-rest-go" disabled={seconds === null}>{t("Done")}</button>
     </div>
   </form>;
 }

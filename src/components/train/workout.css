@@ -55,9 +55,9 @@
     inset 0 1px 0 light-dark(rgba(255, 255, 255, .95), rgba(255, 255, 255, .08));
 }
 .tr-glassbar { transition: opacity 240ms cubic-bezier(.65,0,.35,1), transform 240ms cubic-bezier(.65,0,.35,1), translate 240ms cubic-bezier(.65,0,.35,1); }
-.tr-glassbar:is([data-away], :not([data-state=open])) { opacity: 0; transform: translateY(12px); }
+.tr-glassbar:not([data-state=open]) { opacity: 0; transform: translateY(12px); }
 .tr-glassbar-rest {
-  flex: none; min-height: 48px; padding: 0 14px; border-radius: 20px; gap: 5px;
+  flex: none; display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 14px; border-radius: 20px; gap: 5px;
   background: light-dark(rgba(13, 118, 69, .12), rgba(57, 203, 134, .18)); color: var(--tr-green);
   font-weight: 600; font-variant-numeric: tabular-nums;
 }
@@ -76,10 +76,22 @@
 .tr .tr-rest-step:active { scale: .94; background: var(--tr-tint); }
 .tr .tr-rest-step:focus-visible { outline-offset: -2px; }
 .tr-glassbar { --tr-step: 58px; }
+/* Skip is as wide as its word, so its fold opens by track instead of by width. */
+.tr-glassbar > .tr-rest-skip { width: auto; display: grid; grid-template-columns: 0fr; transition: grid-template-columns 240ms cubic-bezier(.65,0,.35,1), opacity 240ms cubic-bezier(.65,0,.35,1); }
+.tr-glassbar[data-live=true] > .tr-rest-skip { grid-template-columns: 1fr; }
+.tr .tr-rest-skip button { min-width: 0; min-height: 48px; padding: 0; border-radius: 20px; overflow: hidden; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.tr .tr-glassbar[data-live=true] > .tr-rest-skip button { padding: 0 14px; }
+.tr .tr-rest-skip button:focus-visible { outline-offset: -2px; }
+@media (max-width: 380px) {
+  .tr-glassbar { --tr-step: 48px; }
+  .tr .tr-glassbar :is(.tr-rest-step, .tr-rest-skip button) { font-size: 14px; }
+  .tr-glassbar-rest { padding: 0 10px; }
+  .tr .tr-glassbar[data-live=true] > .tr-rest-skip button { padding: 0 8px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .tr-glassbar, .tr-rest-fold { transition: opacity 100ms linear; }
-  .tr-glassbar:is([data-away], :not([data-state=open])) { transform: none; }
+  .tr-glassbar:not([data-state=open]) { transform: none; }
   .tr .tr-rest-step:active { scale: none; }
 }
 
