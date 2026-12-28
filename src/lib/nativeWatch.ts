@@ -9,7 +9,7 @@ export interface WatchPlugin {
   /** The whole `WatchState` as JSON. Native keeps the last one and hands it to a watch that asks. */
   syncState(options: { state: string }): Promise<void>;
   /** What the watch did and nobody has acknowledged, oldest first. */
-  pendingActions(): Promise<{ actions: unknown[] }>;
+  pendingActions(): Promise<{ actions: unknown[]; connected?: boolean }>;
   acknowledgeActions(options: { ids: string[] }): Promise<void>;
   addListener(event: "actionsChanged", receive: () => void): Handle | Promise<Handle>;
 }

@@ -13,6 +13,7 @@ import { UndoToastProvider } from "../src/components/motion/UndoToast";
 import { TrainingProvider } from "../src/components/train/TrainingContext";
 import { COACH_STORAGE_KEY } from "../src/lib/coach/types";
 import type { WatchPlugin } from "../src/lib/nativeWatch";
+import { onAnalyticsEvent } from "../src/lib/analytics";
 import { applyWatchActions, parseWatchAction, watchState, type WatchAction, type WatchState } from "../src/lib/train/watchWorkout";
 import { initialTraining, newLift, newRow, readTraining, type Draft, type Row, type Training } from "../src/lib/train/workout";
 import { REST_TONES } from "../src/lib/train/restTones";
@@ -186,7 +187,8 @@ describe("the bridge", () => {
       states: [] as WatchState[],
       queue: [] as WatchAction[],
       syncState: vi.fn(async ({ state }: { state: string }) => { self.states.push(JSON.parse(state)); }),
-      pendingActions: vi.fn(async () => ({ actions: [...self.queue] as unknown[] })),
+      connected: false,
+      pendingActions: vi.fn(async () => ({ connected: self.connected, actions: [...self.queue] as unknown[] })),
       acknowledgeActions: vi.fn(async ({ ids }: { ids: string[] }) => { self.queue = self.queue.filter(a => !ids.includes(a.id)); }),
       addListener: vi.fn((_: "actionsChanged", receive: () => void) => { changed = receive; return Promise.resolve({ remove: () => { changed = () => {}; } }); }),
       emit: () => changed(),
@@ -227,6 +229,23 @@ describe("the bridge", () => {
     await act(async () => { window.dispatchEvent(new Event("mike:training-erased")); });
     await settle();
     expect(native.states.at(-1)!.workout).toBeNull();
+  });
+
+  it("detects late pairing once and only reports a sync after applying actions", async () => {
+    const seen: string[] = [];
+    const stop = onAnalyticsEvent(e => {
+      if (e.event.startsWith("apple_watch_")) seen.push(e.event);
+    });
+    try {
+      await render(training(live()));
+      expect(seen).toEqual([]);
+      native.connected = true;
+      await act(async () => { native.emit(); });
+      expect(seen).toEqual(["apple_watch_connected"]);
+      native.queue.push(complete("bench-2", Date.now()));
+      await act(async () => { native.emit(); });
+      expect(seen).toEqual(["apple_watch_connected", "apple_watch_synced"]);
+    } finally { stop(); }
   });
 
   it("logs a set from the wrist, saves it, then acknowledges it and sends the new state", async () => {

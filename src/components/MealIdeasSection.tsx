@@ -67,7 +67,7 @@ import { VoiceFoodLogCard } from "./VoiceFoodLogCard";
 
 import type { DiaryEntry } from "../lib/storage";
 import { labelMeal, useAppState } from "../state/AppStateContext";
-import { trackEvent } from "../lib/analytics";
+import { trackFirst, trackEvent } from "../lib/analytics";
 import { firstFoodPhoto } from "../lib/foodPhotos";
 import { haptic } from "../lib/haptics";
 import { readTaste, recipeVerdict, recordRecipeFeedback, type TasteVerdict } from "../lib/recipeTaste";
@@ -1942,6 +1942,7 @@ export function useLogRecipe() {
         ? t("Logged {title} to {meal}", { title: t(item.recipe.title), meal: t(labelMeal(item.recipe.meal)) })
         : undefined,
     });
+    trackFirst("first_meal_logged");
     trackEvent("recipe_meal_logged", {
       meal_slot: item.recipe.meal,
       ingredient_count: entries.length,

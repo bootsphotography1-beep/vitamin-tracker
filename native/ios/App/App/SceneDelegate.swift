@@ -180,6 +180,7 @@ final class MikeAnalyticsInstallId: NSObject, WKScriptMessageHandler {
     }
 
     private static func isValid(_ value: String) -> Bool {
+        if value.hasPrefix("$device:") { return UUID(uuidString: String(value.dropFirst(8))) != nil }
         guard value.count >= 4 && value.count <= 128 else { return false }
         return value.unicodeScalars.allSatisfy { allowed.contains($0) }
     }

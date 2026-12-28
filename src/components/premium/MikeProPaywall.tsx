@@ -63,14 +63,18 @@ function Benefit({ feature }: { feature: keyof typeof benefits }) {
   </div>;
 }
 
-export function MikeProPaywall({ placement, onClose }: { placement: Placement; onClose: () => void }) {
+export function MikeProPaywall({ placement, source, onClose }: {
+  placement: Placement;
+  source?: "session" | "account" | "banner" | "quick_log";
+  onClose: () => void;
+}) {
   const t = useT();
   const logging = mealPhotosEnabled() ? "ai_food_scan" : "quick";
   const dialog = useRef<HTMLDialogElement>(null);
   const reduced = useReducedMotion();
   const { isPremium, canPurchase, purchasePackage, restorePurchases } = usePremium();
   const userId = useAuthOptional()?.user?.id ?? null;
-  const trigger = triggers[placement];
+  const trigger = source ?? triggers[placement];
   const [period, select] = useState<ProPeriod>("yearly");
   const [products, setProducts] = useState<SellablePackage[]>();
   const [attempt, reload] = useState(0);
@@ -99,9 +103,12 @@ export function MikeProPaywall({ placement, onClose }: { placement: Placement; o
     const timer = window.setTimeout(onClose, reduced ? 90 : 220);
     return () => window.clearTimeout(timer);
   }, [closing, isPremium, onClose, reduced]);
+  const viewed = useRef<string>();
   useEffect(() => {
-    trackEvent("premium_paywall_viewed", { variant: "purchase", trigger });
-  }, [trigger]);
+    if (viewed.current === placement) return;
+    viewed.current = placement;
+    trackEvent("premium_paywall_viewed", { variant: "purchase", trigger, placement });
+  }, [trigger, placement]);
   useEffect(() => {
     if (!available) return;
     let active = true;
@@ -163,7 +170,7 @@ export function MikeProPaywall({ placement, onClose }: { placement: Placement; o
                 const product = key === "yearly" ? year : month;
                 if (!product) return null;
                 return <button key={key} type="button" aria-pressed={period === key} disabled={!!busy}
-                  onClick={() => { select(key); setMessage(""); }}>
+                  onClick={() => { select(key); setMessage(""); trackEvent("package_selected", { package_type: product.kind, placement }); }}>
                   <span className="pro-radio"><Icon name="check" size={16} /></span>
                   {key === "yearly" ? t("Yearly") : t("Monthly")}
                   {key === "yearly" && saving > 0 && <small>{t("Save {percent}%", { percent: saving })}</small>}

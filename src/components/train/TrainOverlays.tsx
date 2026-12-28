@@ -48,7 +48,7 @@ export function TrainOverlays() {
     {page==="quick" && (
       !quickLogOn ? <UnderConstruction source="quick"/> :
       premium ? <LocalLog workout={false}/> :
-      sell ? <MikeProPaywall placement="offer" onClose={() => show(null)} /> :
+      sell ? <MikeProPaywall placement="offer" source="quick_log" onClose={() => show(null)} /> :
       <UnderConstruction source="quick" reason="unavailable"/>
     )}
     {page==="chat" && (

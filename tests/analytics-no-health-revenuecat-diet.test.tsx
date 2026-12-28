@@ -5,8 +5,8 @@
  * or restore calls, and not through the purchase analytics RevenueCat's flow fires.
  *
  * It replaces the Superwall diet test (Superwall is gone). Diet was once forwarded as a
- * Superwall user attribute; RevenueCat gets the Supabase user UUID only, plus one
- * allowlisted attribute (`$posthogUserId`, the same UUID) that links it to PostHog.
+ * Superwall user attribute; RevenueCat gets only
+ * allowlisted identity and coarse adoption attributes.
  */
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -150,9 +150,12 @@ describe("RevenueCat never receives diet or any health value", () => {
     ).toLowerCase();
     for (const value of HEALTH_VALUES) expect(sent, value).not.toContain(value);
 
-    // The only subscriber attribute is the PostHog link: the same UUID, nothing else.
-    for (const [arg] of plugin.setAttributes.mock.calls as unknown as Array<[{ attributes: Record<string, string> }]>) {
-      expect(arg).toEqual({ attributes: { $posthogUserId: USER_UUID } });
+    // Only identity and validated operational attributes cross the bridge.
+    for (const [arg] of plugin.setAttributes.mock.calls as unknown as Array<[{ anonymous?: boolean; attributes: Record<string, string> }]>) {
+      expect(arg.attributes).toEqual({
+        $posthogUserId: arg.anonymous ? expect.stringMatching(/^[a-f0-9-]{36}$/i) : USER_UUID,
+        platform: "ios", app_version: expect.stringMatching(/^[0-9.]+$/), watch_adopted: "false",
+      });
     }
 
     // Purchase analytics carry only the package, product, offering and trigger.
@@ -163,10 +166,10 @@ describe("RevenueCat never receives diet or any health value", () => {
     }
   });
 
-  it("the native plugin allowlists only $posthogUserId and the Swift source never mentions diet", () => {
+  it("the native plugin allowlists only identity and coarse adoption and the Swift source never mentions diet", () => {
     const swift = readFileSync(join(process.cwd(), "native/ios/App/App/MikeRevenueCatPlugin.swift"), "utf8");
     const allowlist = swift.match(/allowedAttributes: Set<String> = \[([^\]]*)\]/);
-    expect(allowlist?.[1].trim()).toBe('"$posthogUserId"');
+    expect(allowlist?.[1].trim()).toBe('"$posthogUserId", "platform", "app_version", "watch_adopted", "onboarding_month"');
     expect(swift).not.toMatch(/\bdiet\b/i);
     const bridge = readFileSync(join(process.cwd(), "src/lib/revenueCat.ts"), "utf8");
     expect(bridge).not.toMatch(/\bdiet\b/i);

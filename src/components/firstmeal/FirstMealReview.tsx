@@ -12,7 +12,7 @@ import type { NutrientId } from "../../data/nutrients";
 import { draftFoodEnergy, gramsLabel, mealChipLabel, mealTitleLower, portionLabel, reviewNutrientLabel, mealNoun } from "./firstMealFormat";
 import { familyColor, familySoft, MEAL_FAMILY } from "../../lib/nutrientFamilies";
 import "../../styles/food-logging-v3.css";
-import { trackEvent } from "../../lib/analytics";
+import { trackFirst, trackEvent } from "../../lib/analytics";
 
 /** The five headline nutrients, in the review's fixed order. */
 const REVIEW_NUTRIENTS: NutrientId[] = ["energy", "protein", "carbohydrates", "totalFat", "fiber"];
@@ -96,6 +96,7 @@ export function FirstMealReview({ api, onExit, onChangeMeal, onStale, onEdit, on
     if (outcome.ok) {
       committedRef.current = true;
       setError(null);
+      trackFirst("first_meal_logged");
       trackEvent("onboarding_first_meal_logged", {
         meal_slot: meal,
         food_count: rows.length,

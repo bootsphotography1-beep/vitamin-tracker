@@ -16,6 +16,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
     /// The watch did something. The web view reads `pendingActions` when it hears this, on launch and
     /// when the page shows again.
+    // Also refresh the bridge on pairing changes, even with an empty action queue.
     var onActions: (() -> Void)?
     weak var heartRate: WatchHeartRate?
 
@@ -128,7 +129,10 @@ final class WatchLink: NSObject, WCSessionDelegate {
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         DispatchQueue.main.async {
             self.heartRate?.activated(state == .activated)
-            if state == .activated { self.send(self.workoutMessage()) }
+            if state == .activated {
+                self.send(self.workoutMessage())
+                self.onActions?()
+            }
         }
     }
 
@@ -144,7 +148,10 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
     /// Mike was just installed on the watch, or a watch was paired.
     func sessionWatchStateDidChange(_ session: WCSession) {
-        DispatchQueue.main.async { self.send(self.workoutMessage()) }
+        DispatchQueue.main.async {
+            self.send(self.workoutMessage())
+            self.onActions?()
+        }
     }
 
     func session(_ session: WCSession, didReceiveMessage message: [String: Any],
