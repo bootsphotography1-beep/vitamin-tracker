@@ -54,7 +54,7 @@ function openLogger() {
 }
 
 const card = () => document.querySelector<HTMLElement>(".tr-logger .tr-lift")!;
-const note = () => card().querySelector<HTMLButtonElement>(".tr-lift-note");
+const note = () => card().querySelector<HTMLTextAreaElement>(".tr-lift-note textarea");
 
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -85,7 +85,7 @@ describe("exercise card notes", () => {
     seed("Up one");
     openLogger();
     expect(card().querySelectorAll(".tr-lift-note")).toHaveLength(1);
-    expect(note()!.textContent).toBe("Up one");
+    expect(note()!.value).toBe("Up one");
     const after = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(after(card().querySelector(".tr-lift-head")!, note()!)).toBe(true);
     expect(after(note()!, card().querySelector(".tr-set")!)).toBe(true);
@@ -99,11 +99,18 @@ describe("exercise card notes", () => {
     expect([...card().querySelectorAll("button")].some(b => b.textContent?.trim() === "Notes")).toBe(true);
   });
 
-  it("opens the note editor when the note is tapped", () => {
-    seed("Up one");
+  it("opens in place, with no sheet, and closes again when nothing was written", () => {
+    seed("");
     openLogger();
-    act(() => note()!.click());
-    const field = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Notes"]')!;
-    expect(field.value).toBe("Up one");
+    const button = (name: string) => [...card().querySelectorAll("button")].find(b => b.textContent?.trim() === name);
+    act(() => button("Notes")!.click());
+    expect(document.querySelector(".tr-sheet")).toBeNull();
+    expect(document.activeElement).toBe(note());
+    expect(note()!.getAttribute("aria-label")).toBe("Notes");
+    expect(note()!.placeholder).toBe("Add a note");
+    act(() => button("Done")!.click());
+    expect(document.activeElement).not.toBe(note());
+    expect(button("Notes")).toBeTruthy();
+    expect(card().querySelector(".tr-lift-note-slot > *")?.getAttribute("data-state") ?? "gone").not.toBe("open");
   });
 });

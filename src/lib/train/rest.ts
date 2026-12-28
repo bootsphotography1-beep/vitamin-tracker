@@ -45,7 +45,7 @@ export function startRest(id: string, seconds: number, now: number): RestTimer |
 /** One tap on the running rest takes off or adds this much. */
 export const REST_STEP = 15;
 /** The longest rest the length field accepts (59:59), and what the native alert can schedule. */
-const REST_MAX = 3599;
+export const REST_MAX = 3599;
 
 /**
  * Moves the end of a running rest. The full length moves with it, so the ring keeps

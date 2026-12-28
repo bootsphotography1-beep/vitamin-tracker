@@ -254,31 +254,28 @@ describe("rest step buttons", () => {
     } finally { view.unmount(); }
   });
 
-  it("the same step buttons work from the open rest sheet", () => {
+  it("the rest picker sets lengths only: the running rest stays on the floating timer", () => {
     const draft = makeDraft(2, 90);
     seed(draft);
     const view = renderLogger();
     try {
       openLogger();
       completeSet1();
+      const before = readDraft()!.timer;
+      act(() => document.querySelector<HTMLButtonElement>(".tr-lift-rest")!.click());
 
-      // Open the rest sheet from the exercise's rest timer, which follows the running set.
-      const chip = document.querySelector<HTMLButtonElement>(".tr-lift-rest");
-      expect(chip, "rest chip should exist").toBeTruthy();
-      act(() => chip!.click());
+      const picker = document.querySelector(".tr-rest-pick")!;
+      expect(picker, "rest picker should be open").toBeTruthy();
+      expect(picker.querySelector(".tr-wheel")).toBeTruthy();
+      expect(picker.querySelector(".tr-rest-step, [data-testid='rest-odometer'], [aria-label='Skip rest']")).toBeNull();
+      const bar = document.querySelector("[data-testid='workout-rest-bar']")!;
+      expect(bar.hasAttribute("inert")).toBe(false);
+      for (const label of ["Take off 15 seconds", "Add 15 seconds", "Skip rest"]) expect(bar.querySelector(`[aria-label="${label}"]`), label).toBeTruthy();
 
-      const sheet = document.querySelector(".tr-sheet");
-      expect(sheet, "rest sheet should be open").toBeTruthy();
-      const minus = byLabel("Take off 15 seconds");
-      const plus = byLabel("Add 15 seconds");
-      expect(minus, "−15 button should exist in sheet").toBeTruthy();
-      expect(plus, "+15 button should exist in sheet").toBeTruthy();
-
-      const endAtBefore = readDraft()!.timer!.endAt;
-      click(plus);
-      expect(readDraft()!.timer!.endAt).toBe(endAtBefore + 15_000);
-      click(minus);
-      expect(readDraft()!.timer!.endAt).toBe(endAtBefore);
+      typeIntoInput(picker.querySelector<HTMLInputElement>(".tr-rest-input")!, "300");
+      act(() => { picker.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+      expect(readDraft()!.lifts[0].rows.map(r => r.rest)).toEqual([180, 180]);
+      expect(readDraft()!.timer).toEqual(before);
     } finally { view.unmount(); }
   });
 
@@ -388,11 +385,9 @@ describe("native live activity sync", () => {
       await flush();
       cap.syncActivity.mockClear();
 
-      // Open the rest sheet and skip.
-      const chip = document.querySelector<HTMLButtonElement>(".tr-lift-rest");
-      act(() => chip!.click());
+      // Skip on the floating timer.
       const skip = [...document.querySelectorAll<HTMLButtonElement>("button")]
-        .find(b => b.textContent?.trim() === "Skip rest");
+        .find(b => b.getAttribute("aria-label") === "Skip rest");
       expect(skip, "Skip rest button should exist").toBeTruthy();
       act(() => skip!.click());
       await flush();
@@ -591,11 +586,9 @@ describe("rest chime", () => {
       openLogger();
       cap.playRestChime.mockClear();
 
-      // Open the rest sheet and skip.
-      const chip = document.querySelector<HTMLButtonElement>(".tr-lift-rest");
-      act(() => chip!.click());
+      // Skip on the floating timer.
       const skip = [...document.querySelectorAll<HTMLButtonElement>("button")]
-        .find(b => b.textContent?.trim() === "Skip rest");
+        .find(b => b.getAttribute("aria-label") === "Skip rest");
       act(() => skip!.click());
       await flush();
 
@@ -771,10 +764,10 @@ describe("removed copy", () => {
       expect(document.body.textContent).not.toContain("Typed lengths only");
       expect(document.body.textContent).not.toContain("Add exercises as you go");
 
-      // Open the rest sheet and check there too.
+      // Open the rest picker and check there too.
       const chip = document.querySelector<HTMLButtonElement>(".tr-lift-rest");
       act(() => chip!.click());
-      const sheet = document.querySelector(".tr-sheet");
+      const sheet = document.querySelector(".tr-rest-pick");
       expect(sheet).toBeTruthy();
       expect(sheet!.textContent).not.toContain("Typed lengths only");
       expect(sheet!.textContent).not.toContain("Add exercises as you go");
@@ -788,17 +781,17 @@ describe("removed copy", () => {
     try {
       openLogger();
 
-      // Open the rest sheet for set 1 (not running yet).
+      // Open the rest picker for set 1 (not running yet).
       const chip = document.querySelector<HTMLButtonElement>(".tr-lift-rest");
       act(() => chip!.click());
 
-      const input = document.querySelector<HTMLInputElement>(".tr-sheet .tr-rest-input");
+      const input = document.querySelector<HTMLInputElement>(".tr-rest-pick .tr-rest-input");
       expect(input, "rest length input should exist").toBeTruthy();
 
       // Type an invalid length (99 seconds is invalid: sec must be < 60).
       typeIntoInput(input!, "9999");
 
-      const status = document.querySelector(".tr-sheet [role='status']");
+      const status = document.querySelector(".tr-rest-pick [role='status']");
       expect(status, "invalid length status should show").toBeTruthy();
       expect(status!.textContent).toContain("Use minutes and seconds, like 2:30.");
     } finally { view.unmount(); }

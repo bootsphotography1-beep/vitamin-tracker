@@ -1,5 +1,4 @@
 import { cue, preloadSfx, preloadSfxFile, previewSfx } from "../sfx";
-import { haptic } from "../haptics";
 import { playNativeRestChime } from "../nativeWorkout";
 import type { RestCue } from "./rest";
 import { restTone, type RestToneId } from "./restTones";
@@ -42,9 +41,4 @@ export function playRestCue(kind: RestCue, sound: boolean, tone?: RestToneId, vo
 export function previewRestTone(tone: RestToneId, volume?: number): void {
   const gain = restGain(volume);
   if (gain > 0 && !playNativeRestChime(tone, gain, undefined, () => previewSfx(mp3(tone), gain))) previewSfx(mp3(tone), gain);
-}
-
-/** Rest started (set ticked, or Start in the countdown). */
-export function restStarted(): void {
-  haptic("medium");
 }
