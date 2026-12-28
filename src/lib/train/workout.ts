@@ -78,6 +78,8 @@ export interface Draft {
   /** Ids of detected sets already merged into this draft. Never applied twice,
    *  even after Undo; acknowledged to the native detector via the snapshot. */
   mergedSets?: string[];
+  /** Ids of Apple Watch actions already applied to this draft. Never applied twice. */
+  watchActions?: string[];
   /** The custom plan this workout started from. */
   customPlanId?: string;
   /** The past session this workout was copied from ("Copy and start"). */
@@ -181,7 +183,8 @@ function sanitizeDraft(value: unknown, now: number): Draft | undefined {
     dayId: typeof d.dayId === "string" ? d.dayId : undefined,
     customPlanId: typeof d.customPlanId === "string" ? d.customPlanId : undefined,
     sourceSessionId: typeof d.sourceSessionId === "string" ? d.sourceSessionId : undefined,
-    mergedSets: Array.isArray(d.mergedSets) ? d.mergedSets.filter((id): id is string => typeof id === "string") : undefined };
+    mergedSets: Array.isArray(d.mergedSets) ? d.mergedSets.filter((id): id is string => typeof id === "string") : undefined,
+    watchActions: Array.isArray(d.watchActions) ? d.watchActions.filter((id): id is string => typeof id === "string") : undefined };
 }
 
 export function readTraining(): Training {

@@ -69,6 +69,24 @@
 		BB0100000000000000000019 /* MikeWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0100000000000000000002 /* MikeWatchApp.swift */; };
 		BB0100000000000000000020 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BB0100000000000000000003 /* Assets.xcassets */; };
 		BB0100000000000000000021 /* MikeWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = BB0100000000000000000006 /* MikeWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		BB0200000000000000000008 /* WatchWorkout.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0200000000000000000001 /* WatchWorkout.swift */; };
+		BB0200000000000000000009 /* PhoneLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0200000000000000000002 /* PhoneLink.swift */; };
+		BB020000000000000000000A /* WorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0200000000000000000003 /* WorkoutStore.swift */; };
+		BB020000000000000000000B /* WorkoutViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0200000000000000000004 /* WorkoutViews.swift */; };
+		BB020000000000000000000C /* HeartRateSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0200000000000000000005 /* HeartRateSession.swift */; };
+		BB020000000000000000000D /* WatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0200000000000000000006 /* WatchLink.swift */; };
+		BB020000000000000000000E /* MikeWatchPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0200000000000000000007 /* MikeWatchPlugin.swift */; };
+		BB020000000000000000000F /* WatchWorkout.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0200000000000000000001 /* WatchWorkout.swift */; };
+		BB0200000000000000000010 /* rest-chime.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC0000090000000000000009 /* rest-chime.wav */; };
+		BB0200000000000000000011 /* rest-soft-chime.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC0011000000000000000011 /* rest-soft-chime.wav */; };
+		BB0200000000000000000012 /* rest-double-tap.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC0013000000000000000013 /* rest-double-tap.wav */; };
+		BB0200000000000000000013 /* rest-crisp-ping.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC0015000000000000000015 /* rest-crisp-ping.wav */; };
+		BB0200000000000000000014 /* rest-warm-gong.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC0017000000000000000017 /* rest-warm-gong.wav */; };
+		BB0200000000000000000015 /* rest-bright-marimba.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC0019000000000000000019 /* rest-bright-marimba.wav */; };
+		BB0200000000000000000016 /* rest-airy-ding.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC001B00000000000000001B /* rest-airy-ding.wav */; };
+		BB0200000000000000000017 /* rest-digital-beep.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC001D00000000000000001D /* rest-digital-beep.wav */; };
+		BB0200000000000000000018 /* rest-glass-tone.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC001F00000000000000001F /* rest-glass-tone.wav */; };
+		BB0200000000000000000019 /* rest-deep-pulse.wav in Resources */ = {isa = PBXBuildFile; fileRef = AC0021000000000000000021 /* rest-deep-pulse.wav */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -186,6 +204,13 @@
 		BB0100000000000000000004 /* MikeWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MikeWatch.entitlements; sourceTree = "<group>"; };
 		BB0100000000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BB0100000000000000000006 /* MikeWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MikeWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BB0200000000000000000001 /* WatchWorkout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchWorkout.swift; sourceTree = "<group>"; };
+		BB0200000000000000000002 /* PhoneLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLink.swift; sourceTree = "<group>"; };
+		BB0200000000000000000003 /* WorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStore.swift; sourceTree = "<group>"; };
+		BB0200000000000000000004 /* WorkoutViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutViews.swift; sourceTree = "<group>"; };
+		BB0200000000000000000005 /* HeartRateSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeartRateSession.swift; sourceTree = "<group>"; };
+		BB0200000000000000000006 /* WatchLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLink.swift; sourceTree = "<group>"; };
+		BB0200000000000000000007 /* MikeWatchPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MikeWatchPlugin.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -242,6 +267,8 @@
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				9582B6852FE993A70072D4E8 /* MikeHealthPlugin.swift */,
 				BB0100000000000000000001 /* WatchHeartRate.swift */,
+				BB0200000000000000000006 /* WatchLink.swift */,
+				BB0200000000000000000007 /* MikeWatchPlugin.swift */,
 				4A1B2C3D4E5F60718293A502 /* MikeHeartStrapPlugin.swift */,
 				A1B2C3D4E5F6071829304A02 /* HeartRateDetector.swift */,
 				A1B2C3D4E5F6071829304A04 /* WorkoutSetRecorder.swift */,
@@ -308,6 +335,11 @@
 			isa = PBXGroup;
 			children = (
 				BB0100000000000000000002 /* MikeWatchApp.swift */,
+				BB0200000000000000000001 /* WatchWorkout.swift */,
+				BB0200000000000000000002 /* PhoneLink.swift */,
+				BB0200000000000000000003 /* WorkoutStore.swift */,
+				BB0200000000000000000004 /* WorkoutViews.swift */,
+				BB0200000000000000000005 /* HeartRateSession.swift */,
 				BB0100000000000000000003 /* Assets.xcassets */,
 				BB0100000000000000000004 /* MikeWatch.entitlements */,
 				BB0100000000000000000005 /* Info.plist */,
@@ -491,7 +523,19 @@
 		BB0100000000000000000011 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (BB0100000000000000000020 /* Assets.xcassets in Resources */, );
+			files = (
+				BB0100000000000000000020 /* Assets.xcassets in Resources */,
+				BB0200000000000000000010 /* rest-chime.wav in Resources */,
+				BB0200000000000000000011 /* rest-soft-chime.wav in Resources */,
+				BB0200000000000000000012 /* rest-double-tap.wav in Resources */,
+				BB0200000000000000000013 /* rest-crisp-ping.wav in Resources */,
+				BB0200000000000000000014 /* rest-warm-gong.wav in Resources */,
+				BB0200000000000000000015 /* rest-bright-marimba.wav in Resources */,
+				BB0200000000000000000016 /* rest-airy-ding.wav in Resources */,
+				BB0200000000000000000017 /* rest-digital-beep.wav in Resources */,
+				BB0200000000000000000018 /* rest-glass-tone.wav in Resources */,
+				BB0200000000000000000019 /* rest-deep-pulse.wav in Resources */,
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
@@ -505,6 +549,9 @@
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				9582B6842FE993A70072D4E8 /* MikeHealthPlugin.swift in Sources */,
 				BB0100000000000000000018 /* WatchHeartRate.swift in Sources */,
+				BB020000000000000000000D /* WatchLink.swift in Sources */,
+				BB020000000000000000000E /* MikeWatchPlugin.swift in Sources */,
+				BB020000000000000000000F /* WatchWorkout.swift in Sources */,
 				4A1B2C3D4E5F60718293A501 /* MikeHeartStrapPlugin.swift in Sources */,
 				A1B2C3D4E5F6071829304A01 /* HeartRateDetector.swift in Sources */,
 				A1B2C3D4E5F6071829304A03 /* WorkoutSetRecorder.swift in Sources */,
@@ -549,7 +596,14 @@
 		BB0100000000000000000010 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (BB0100000000000000000019 /* MikeWatchApp.swift in Sources */, );
+			files = (
+				BB0100000000000000000019 /* MikeWatchApp.swift in Sources */,
+				BB0200000000000000000008 /* WatchWorkout.swift in Sources */,
+				BB0200000000000000000009 /* PhoneLink.swift in Sources */,
+				BB020000000000000000000A /* WorkoutStore.swift in Sources */,
+				BB020000000000000000000B /* WorkoutViews.swift in Sources */,
+				BB020000000000000000000C /* HeartRateSession.swift in Sources */,
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */

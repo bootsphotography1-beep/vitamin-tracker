@@ -1,0 +1,60 @@
+{
+  "actions": [
+    {
+      "draftId": "draft-1",
+      "id": "a1",
+      "kind": "complete",
+      "setId": "bench-2",
+      "at": 1800000060000,
+      "weight": 81.25,
+      "reps": 10,
+      "unit": "kg",
+      "restEnd": 1800000180000
+    },
+    {
+      "draftId": "draft-1",
+      "id": "a2",
+      "kind": "adjustRest",
+      "setId": "bench-2",
+      "at": 1800000061000,
+      "delta": 15,
+      "restEnd": 1800000195000
+    },
+    {
+      "draftId": "draft-1",
+      "id": "a3",
+      "kind": "skipRest",
+      "setId": "bench-2",
+      "at": 1800000062000,
+      "restEnd": 0
+    },
+    {
+      "draftId": "draft-1",
+      "id": "a4",
+      "kind": "complete",
+      "setId": "pull-1",
+      "at": 1800000090000,
+      "reps": 6,
+      "unit": "kg",
+      "restEnd": 1800000180000
+    },
+    {
+      "draftId": "draft-1",
+      "id": "a5",
+      "kind": "adjustRest",
+      "setId": "pull-1",
+      "at": 1800000091000,
+      "delta": -15,
+      "restEnd": 1800000165000
+    }
+  ],
+  "expected": {
+    "open": [
+      "bench-3",
+      "plank-1"
+    ],
+    "done": 3,
+    "restEnd": 1800000165000,
+    "seconds": 75
+  }
+}

@@ -18,6 +18,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         MikeRevenueCat.configureIfNeeded()
         // Relaunched by iOS for Bluetooth: resume an armed workout's strap connection.
         HeartStrapEngine.shared.resumeAtLaunch()
+        // The watch can wake Mike with a set that was just logged on the wrist.
+        WatchLink.shared.activate()
         return true
     }
 
