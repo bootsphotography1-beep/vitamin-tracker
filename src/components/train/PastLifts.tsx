@@ -3,8 +3,8 @@ import { monthNames, t, useT } from "../../i18n";
 import { addDays, formatShort } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
 import { toKg, type LiftRecord } from "../../lib/train/progress";
-import { draftFromSession, planFromSession, type CustomPlan } from "../../lib/train/plans";
-import { countedSets, liveSessions, sessionDurationLabel, sessionPRs, sessionVolume, weekStart } from "../../lib/train/stats";
+import { copyExercises, draftFromSession, planFromSession, type CustomPlan } from "../../lib/train/plans";
+import { liveSessions, sessionDurationLabel, sessionPRs, sessionVolume, weekStart } from "../../lib/train/stats";
 import type { SessionExercise, WeightUnit, WorkoutSession } from "../../lib/train/types";
 import { displayLoad, formatAmount, loggedInNote, roundWhole, unitLabel, volumeIn } from "../../lib/train/units";
 import { byId, plans as programPlans } from "../../lib/train/workout";
@@ -43,13 +43,8 @@ export function sessionName(session: WorkoutSession, customPlans: readonly Custo
   return t("Workout");
 }
 
-function exerciseSets(exercise: SessionExercise) {
-  const counted = countedSets(exercise.sets);
-  return counted.length ? counted : exercise.sets.filter(s => s.reps > 0 || s.load);
-}
-
-function setCount(session: WorkoutSession): number {
-  return session.exercises.reduce((sum, e) => sum + exerciseSets(e).length, 0);
+function setCount(exercises: SessionExercise[]): number {
+  return exercises.reduce((sum, e) => sum + e.sets.length, 0);
 }
 
 function isApprox(session: WorkoutSession, unit: WeightUnit): boolean {
@@ -70,7 +65,7 @@ function loggedNote(session: WorkoutSession, unit: WeightUnit): string {
 }
 
 function bestLine(exercise: SessionExercise, unit: WeightUnit): string {
-  const sets = exerciseSets(exercise).filter(s => s.load);
+  const sets = exercise.sets.filter(s => s.load);
   if (!sets.length) return "";
   let best = sets[0]!;
   for (const s of sets) {
@@ -430,8 +425,9 @@ export function PastLiftsPage() {
             const name = sessionName(session, data.plans);
             const records = recordsBySession.get(session.id) ?? [];
             const note = loggedNote(session, unit);
-            const shownExercises = session.exercises.slice(0, 3);
-            const extra = session.exercises.slice(3);
+            const preview = copyExercises(session);
+            const shownExercises = preview.slice(0, 3);
+            const extra = preview.slice(3);
             return <div key={session.id} className="tr-hist-cardwrap" ref={el => { if (el) cardRefs.current.set(session.id, el); else cardRefs.current.delete(session.id); }}>
               <article className={"tr-card tr-hist-card" + (leavingIds.has(session.id) ? " tr-hist-leaving" : "")} aria-hidden={leavingIds.has(session.id) || undefined} {...(leavingIds.has(session.id) ? { inert: "" } : {})}>
                 <div className="tr-hist-card-top">
@@ -440,7 +436,7 @@ export function PastLiftsPage() {
                     {row && <small>{row.source} · {healthMetrics(row)}</small>}
                     {/* Each fact stays on one line; the line wraps only between facts. */}
                     <p className="tr-hist-meta">
-                      <span>{formatShort(session.date)}</span> · {!row && <><span>{sessionDurationLabel(session)}</span> · </>}<span>{t("{count, plural, one {# set} other {# sets}}", { count: setCount(session) })}</span> · <span>{sessionVolumeText(session, unit)}</span>
+                      <span>{formatShort(session.date)}</span> · {!row && <><span>{sessionDurationLabel(session)}</span> · </>}<span>{t("{count, plural, one {# set} other {# sets}}", { count: setCount(preview) })}</span> · <span>{sessionVolumeText(session, unit)}</span>
                       {records.length ? <> · <span className="tr-hist-pr">{t("{count, plural, one {# PR} other {# PRs}}", { count: records.length })}</span></> : null}
                     </p>
                     {note ? <p className="tr-hist-note">{note}</p> : null}
@@ -473,7 +469,7 @@ export function PastLiftsPage() {
                     return <li key={exercise.exerciseId + i}>
                       <span className="tr-hist-ex-left">
                         <ExerciseThumb exerciseId={exercise.exerciseId} size={28} />
-                        <span>{t("{count} × {name}", { count: exerciseSets(exercise).length, name: exerciseName(exercise.exerciseId) })}</span>
+                        <span>{t("{count} × {name}", { count: exercise.sets.length, name: exerciseName(exercise.exerciseId) })}</span>
                       </span>
                       {best ? <span className="tr-hist-best">{best}</span> : null}
                     </li>;
@@ -607,7 +603,7 @@ export function SessionPage() {
       </div>
       <h1>{name}</h1>
       <p className="tr-hist-sub">
-        {formatShort(session.date)} · {sessionDurationLabel(session)} · {t("{count, plural, one {# set} other {# sets}}", { count: setCount(session) })} · {sessionVolumeText(session, unit)}
+        {formatShort(session.date)} · {sessionDurationLabel(session)} · {t("{count, plural, one {# set} other {# sets}}", { count: setCount(copyExercises(session)) })} · {sessionVolumeText(session, unit)}
       </p>
       {note ? <p className="tr-hist-note">{note}</p> : null}
     </header>

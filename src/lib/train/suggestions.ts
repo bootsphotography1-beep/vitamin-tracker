@@ -1,6 +1,7 @@
 import type { LoggedSet, SetKind, TypedLoad, WeightUnit, WorkoutSession } from "./types";
 import type { Draft, Hint, Lift, Row } from "./workout";
 import type { PlanSet } from "./plans";
+import { countedSets as completedWorkingSets } from "./stats";
 import { roundWhole, volumeIn } from "./units";
 
 /**
@@ -12,12 +13,37 @@ import { roundWhole, volumeIn } from "./units";
  * in (board 21): 185 lbs last time shows as 185 lbs, and ✓ stores 185 lbs.
  */
 
+/** History and Copy share this fallback for warm-up-only and legacy sessions. */
+export function copySets(sets: readonly LoggedSet[]): LoggedSet[] {
+  const counted = completedWorkingSets(sets);
+  return counted.length ? counted : sets.filter(s => s.reps > 0 || s.load);
+}
+
+/** Only a strictly later workout can replace the selected workout's numbers. */
+export function newerWorkingSets(exerciseId: string, sessions: readonly WorkoutSession[], source: WorkoutSession): LoggedSet[] | null {
+  if (!source.endedAt) return null;
+  let latest: WorkoutSession | undefined;
+  let result: LoggedSet[] | null = null;
+  for (const session of sessions) {
+    if (session.deletedAt || !session.endedAt || session.id === source.id || session.endedAt <= source.endedAt) continue;
+    if (latest && (session.endedAt < latest.endedAt! || (session.endedAt === latest.endedAt && session.id <= latest.id))) continue;
+    const sets = session.exercises.flatMap(e => e.exerciseId === exerciseId ? completedWorkingSets(e.sets) : []);
+    if (sets.length) {
+      latest = session;
+      result = sets;
+    }
+  }
+  return result;
+}
+
 /** The sets of the newest finished, not-deleted session that has this exercise. */
 export function lastSets(exerciseId: string, sessions: readonly WorkoutSession[], sourceSessionId?: string): LoggedSet[] | null {
   const live = sessions.filter(s => !s.deletedAt && s.endedAt);
   const source = sourceSessionId ? live.find(s => s.id === sourceSessionId) : undefined;
   const fromSource = source?.exercises.find(e => e.exerciseId === exerciseId);
-  if (fromSource?.sets.length) return fromSource.sets;
+  if (source && fromSource?.sets.length) {
+    return newerWorkingSets(exerciseId, live, source) ?? copySets(fromSource.sets);
+  }
   const ordered = live.slice().sort((a, b) => (a.endedAt! < b.endedAt! ? 1 : a.endedAt! > b.endedAt! ? -1 : 0));
   for (const s of ordered) {
     const found = s.exercises.find(e => e.exerciseId === exerciseId);
@@ -39,7 +65,10 @@ export function hintFromSets(sets: readonly LoggedSet[], index: number, unit: We
   const same = sets.filter(s => (kind === "warmup") === (s.kind === "warmup"));
   const pool = same.length ? same : kind === "warmup" ? [] : sets;
   if (!pool.length) return undefined;
-  const set = pool[Math.min(index, pool.length - 1)];
+  return hintFromSet(pool[Math.min(index, pool.length - 1)], unit);
+}
+
+export function hintFromSet(set: LoggedSet, unit: WeightUnit): Hint {
   const amount = hintAmount(set.load, unit);
   return { weight: amount.weight, reps: set.reps > 0 ? String(set.reps) : "", unit: amount.unit };
 }

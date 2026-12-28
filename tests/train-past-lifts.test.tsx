@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Training } from "../src/lib/train/workout";
-import { initialTraining } from "../src/lib/train/workout";
+import { initialTraining, replaceSession } from "../src/lib/train/workout";
 import type { LoggedSet, WeightUnit, WorkoutSession } from "../src/lib/train/types";
 import { TrainNavContext, type TrainNav } from "../src/components/train/nav";
 import { UndoToastProvider } from "../src/components/motion/UndoToast";
@@ -219,6 +219,27 @@ describe("Past lifts", () => {
       expect(cardWith("Dec 6")).toBe("");
       // Base session is untouched.
       expect(cardWith("Dec 1")).toBeTruthy();
+    } finally { view.unmount(); }
+  });
+
+  it("copies exactly the four sets previewed after editing a seven-set squat", async () => {
+    const source = legSession("edited", "2026-12-13", 95);
+    const sets = Array.from({ length: 7 }, (_, i) => loggedSet(95 + i, "kg", 6, source.endedAt!));
+    source.exercises = [{ exerciseId: "barbell-back-squat", sets }];
+    const [edited] = replaceSession([source], {
+      ...source, exercises: [{ ...source.exercises[0], sets: sets.map((set, i) =>
+        i < 3 ? { ...set, kind: "warmup" as const } : set) }],
+    });
+    const view = renderPage(dataWith([edited]));
+    try {
+      await flush();
+      expect(view.host.querySelector(".tr-hist-ex-left")?.textContent).toContain("4 ×");
+      act(() => { buttonByText(view.host, "Copy and start").click(); });
+      await flush();
+      const lift = view.data().draft!.lifts[0];
+      expect(lift.slot.sets).toBe(4);
+      expect(lift.rows.map(row => row.hint?.weight)).toEqual(["98", "99", "100", "101"]);
+      expect(view.data().sessions[0].exercises[0].sets).toHaveLength(7);
     } finally { view.unmount(); }
   });
 

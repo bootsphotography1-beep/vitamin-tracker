@@ -1,6 +1,8 @@
+import { replaceSession } from "../src/lib/train/workout";
 import { describe, expect, it } from "vitest";
 import {
   canSavePlan,
+  copyExercises,
   draftFromPlan,
   draftFromSession,
   move,
@@ -212,15 +214,72 @@ describe("draftFromSession", () => {
     { id: "src-1" },
   );
 
-  it("uses that session's values as hints (sourceSessionId wins), rows empty", () => {
-    const newer = makeSession([{ exerciseId: "barbell-back-squat", sets: [loggedSet(200, 1)] }], { id: "newer-1" });
-    const draft = draftFromSession(source, "Copy", "kg", [source, newer], Date.now());
+  it("keeps the selected numbers on a timestamp tie, with empty typed fields", () => {
+    const tie = makeSession([{ exerciseId: "barbell-back-squat", sets: [loggedSet(200, 1)] }], { id: "tie" });
+    const draft = draftFromSession(source, "Copy", "kg", [tie, source]);
     expect(draft.sourceSessionId).toBe("src-1");
     expect(draft.name).toBe("Copy");
     expect(draft.lifts[0].slot.id).toBe("slot-1");
     expect(draft.lifts[0].rows[0]).toMatchObject({ weight: "", reps: "" });
     expect(draft.lifts[0].rows[0].hint).toEqual({ weight: "100", reps: "5", unit: "kg" });
     expect(draft.lifts[0].rows[1].hint).toEqual({ weight: "90", reps: "6", unit: "kg" });
+  });
+
+  it("uses the saved four rows after three deletions, even when the latest lift has seven", () => {
+    const sets = Array.from({ length: 7 }, (_, i) => loggedSet(80 + i, 8));
+    const original = makeSession([{ exerciseId: "leg-press", sets }]);
+    const [edited] = replaceSession([original], {
+      ...original, exercises: [{ exerciseId: "leg-press", sets: sets.slice(3) }],
+    });
+    const newer = { ...original, id: "later", endedAt: "2026-12-02T10:00:00.000Z" };
+    const preview = copyExercises(edited);
+    const [lift] = draftFromSession(edited, "Legs", "kg", [edited, newer]).lifts;
+    expect(preview[0].sets).toEqual(sets.slice(3));
+    expect(lift.rows).toHaveLength(preview[0].sets.length);
+    expect(lift.slot.sets).toBe(4);
+    expect(lift.rows.map(r => r.hint?.weight)).toEqual(["80", "81", "82", "83"]);
+    expect(original.exercises[0].sets).toHaveLength(7);
+  });
+
+  it("finds each lift's latest valid session, repeats its last set and leaves history intact", () => {
+    const squat = "barbell-back-squat";
+    const legs = makeSession([
+      { exerciseId: squat, sets: [loggedSet(70, 8), loggedSet(60, 9), loggedSet(50, 10)] },
+      { exerciseId: "leg-press", sets: [loggedSet(150, 5)] },
+      { exerciseId: "plank", sets: [loggedSet(null, 30)] },
+    ]);
+    function later(day: number, exerciseId: string, sets: LoggedSet[]) {
+      return { ...makeSession([{ exerciseId, sets }], { id: String(day) }), endedAt: new Date(Date.UTC(2026, 11, day)).toISOString() };
+    }
+    const history = [
+      later(4, squat, [loggedSet(20, 10, "kg", "warmup"), loggedSet(185, 6, "lb"), loggedSet(175, 7, "lb")]),
+      later(5, "leg-press", [loggedSet(180, 9)]),
+      later(3, squat, [loggedSet(90, 1)]),
+      later(6, squat, [loggedSet(25, 5, "kg", "warmup"), loggedSet(99, 0)]),
+      { ...later(7, squat, [loggedSet(300, 1)]), deletedAt: NOW.toISOString() },
+      { ...later(8, "leg-press", [loggedSet(400, 1)]), endedAt: null },
+      legs,
+    ];
+    const before = structuredClone(history);
+    for (const sessions of [history, [...history].reverse()]) {
+      const draft = draftFromSession(legs, "Legs", "kg", sessions);
+      expect(draft.lifts.map(l => l.rows.map(r => r.hint))).toEqual([
+        [{ weight: "185", reps: "6", unit: "lb" }, { weight: "175", reps: "7", unit: "lb" }, { weight: "175", reps: "7", unit: "lb" }],
+        [{ weight: "180", reps: "9", unit: "kg" }],
+        [{ weight: "", reps: "30", unit: "kg" }],
+      ]);
+      expect(draft.lifts.flatMap(l => l.rows).every(r => !r.done && !r.weight && !r.reps)).toBe(true);
+    }
+    expect(history).toEqual(before);
+  });
+
+  it("falls back per source block when the only other workout is older", () => {
+    const older = { ...source, id: "old", endedAt: "2026-11-30T10:00:00.000Z" };
+    const repeated = makeSession([70, 85].map(weight => ({
+      exerciseId: "barbell-back-squat", sets: [loggedSet(weight, 6)],
+    })));
+    const draft = draftFromSession(repeated, "Copy", "kg", [older]);
+    expect(draft.lifts.map(l => l.rows[0].hint?.weight)).toEqual(["70", "85"]);
   });
 
   it("keeps hints in the unit they were logged in, even in an lbs workout", () => {

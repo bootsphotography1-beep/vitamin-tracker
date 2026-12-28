@@ -103,11 +103,11 @@ describe("lastSets: newest live session wins", () => {
     expect(lastSets("barbell-bench-press", [older, unfinished])?.map((s) => s.load?.amount)).toEqual([80]);
   });
 
-  it("sourceSessionId wins over a newer session", () => {
+  it("copied workouts use newer working sets for Previous and added rows", () => {
     const chosen = session("chosen", "2026-12-01T10:00:00.000Z", { exercises: bench([set(70, 7)]) });
     const newer = session("new", "2026-12-08T10:00:00.000Z", { date: "2026-12-08", exercises: bench([set(100, 6)]) });
     const sets = lastSets("barbell-bench-press", [chosen, newer], "chosen");
-    expect(sets?.map((s) => [s.load?.amount, s.reps])).toEqual([[70, 7]]);
+    expect(sets?.map((s) => [s.load?.amount, s.reps])).toEqual([[100, 6]]);
   });
 
   it("returns null when nothing matches", () => {
