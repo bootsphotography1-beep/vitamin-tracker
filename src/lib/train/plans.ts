@@ -2,7 +2,7 @@ import { t } from "../../i18n";
 import type { ExerciseSlot, Program, SetKind, WeightUnit, WorkoutSession } from "./types";
 import { convert, roundHalf } from "./units";
 import { byId, type Draft, type Lift } from "./workout";
-import { withHints } from "./suggestions";
+import { copySets, hintFromSet, newerWorkingSets, withHints } from "./suggestions";
 
 /** Catalog and registered custom exercises (custom ones register when Train loads or one is added). */
 const names = { get: (id: string) => byId.get(id)?.name, has: (id: string) => byId.has(id) };
@@ -89,18 +89,31 @@ export function draftFromPlan(plan: CustomPlan, unit: WeightUnit, sessions: read
   };
 }
 
-/** "Copy and start": the same exercises and set count, with that session's values as hints. */
+/** The history card and the draft use the same exercises, order and row counts. */
+export function copyExercises(session: WorkoutSession) {
+  return session.exercises.filter(e => names.has(e.exerciseId))
+    .map(e => ({ ...e, sets: copySets(e.sets) }))
+    .filter(e => e.sets.length);
+}
+
+/** Copy the selected structure. Newer working sets supply hints only. */
 export function draftFromSession(session: WorkoutSession, name: string, unit: WeightUnit, sessions: readonly WorkoutSession[], now = Date.now()): Draft {
   return {
     id: uid(), name, start: now, unit, sourceSessionId: session.id,
-    lifts: session.exercises.filter(e => e.sets.length && names.has(e.exerciseId)).map(e => {
+    lifts: copyExercises(session).map(e => {
       const rest = 90;
       const slot: ExerciseSlot = {
         id: e.slotId ?? uid(), exerciseId: e.exerciseId, supersetId: e.supersetId, role: "secondary", sets: e.sets.length,
         reps: { min: 6, max: 12 }, targetRir: 2, restSeconds: rest, progression: "double",
       };
-      const lift: Lift = { id: uid(), slot, rows: e.sets.map(s => ({ id: uid(), kind: s.kind, weight: "", reps: "", rest })) };
-      return withHints(lift, sessions, unit, { sourceSessionId: session.id });
+      const latest = newerWorkingSets(e.exerciseId, sessions, session);
+      let workingIndex = 0;
+      const rows = e.sets.map(set => {
+        const values = latest && set.kind !== "warmup" ? latest[Math.min(workingIndex++, latest.length - 1)] : set;
+        const hint = hintFromSet(values, unit);
+        return { id: uid(), kind: set.kind, weight: "", reps: "", rest, hint };
+      });
+      return { id: uid(), slot, rows };
     }),
   };
 }

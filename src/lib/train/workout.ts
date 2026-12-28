@@ -266,7 +266,7 @@ export function heartRateTargets(d: Draft): { rowId: string; rest: number }[] {
 /** The next target for a lift, or null when last time's values are the better suggestion. */
 export function liftTarget(data: Pick<Training, "sessions" | "settings" | "resets">, d: Draft, lift: Lift) {
   const exercise = byId.get(lift.slot.exerciseId);
-  // "Copy and start" repeats one workout on purpose, so its values stay as they were.
+  // "Copy and start" uses logged values without a progression increase.
   if (!exercise || d.sourceSessionId) return null;
   const by = jump(exercise, data.settings);
   const step = data.settings.unit === d.unit ? by : d.unit === "kg" ? by / 2 : by * 2;
