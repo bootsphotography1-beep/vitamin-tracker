@@ -1,3 +1,4 @@
+import { trackFirst } from "../lib/analytics";
 import { servingQuantity } from "../lib/servingQuantity";
 import { useEffect, useRef, useState } from "react";
 import { formatNumber, isEnglish, useT } from "../i18n";
@@ -144,6 +145,7 @@ export function CustomFoodScreen({
     const food = customFoodFromDraft({ ...draft, servingUnitId, labelRegion: label.region });
     savingRef.current = true;
     setSaving(true);
+    trackFirst("first_custom_food_created");
     dispatch({ type: "saveCustomFood", food, fromFirstMeal });
     if (food.gtinUpc && draft.submitToDb !== false) {
       void submitBarcodeLabel(food, { warnings: draft.ocrWarnings });

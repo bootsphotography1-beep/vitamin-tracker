@@ -1,3 +1,4 @@
+import { trackEvent, trackFirst } from "../../lib/analytics";
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { useT } from "../../i18n";
 import { watchPlugin } from "../../lib/nativeWatch";
@@ -37,6 +38,10 @@ export function useWatchWorkout(data: Training, setData: Dispatch<SetStateAction
   // TrainingProvider saves in a layout effect, so by now the applied actions are on the device.
   useEffect(() => {
     const ids = (draft?.watchActions ?? []).filter(id => unsaved.current.delete(id));
+    if (ids.length) {
+      trackFirst("apple_watch_connected");
+      trackEvent("apple_watch_synced");
+    }
     if (ids.length) void watchPlugin()?.acknowledgeActions({ ids }).catch(() => { /* Read again next time; an id is applied once. */ });
   }, [draft?.watchActions]);
 
@@ -46,7 +51,11 @@ export function useWatchWorkout(data: Training, setData: Dispatch<SetStateAction
     let active = true;
     const read = async () => {
       let received: unknown[];
-      try { received = (await plugin.pendingActions()).actions; }
+      try {
+        const result = await plugin.pendingActions();
+        if (active && result.connected) trackFirst("apple_watch_connected");
+        received = result.actions;
+      }
       catch { return; }
       if (!active || !received.length) return;
       const current = latest.current.draft;

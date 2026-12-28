@@ -486,7 +486,7 @@ export function shouldShowTodayPremiumBanner(params: {
 }
 
 export function trackPremiumPaywallViewed(variant: PaywallVariant, trigger: PaywallTrigger): void {
-  trackEvent("premium_paywall_viewed", { variant, trigger });
+  trackEvent("premium_paywall_viewed", { variant, trigger, placement: "founding" });
 }
 
 export function trackPremiumPaywallCtaTapped(variant: PaywallVariant, trigger?: PaywallTrigger): void {

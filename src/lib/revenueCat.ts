@@ -17,7 +17,8 @@
  *    entitlement is always honoured.
  */
 
-import { trackEvent } from "./analytics";
+import { subscriberAttributes, transition } from "./retention";
+import { analyticsOptedOut, anonymousAnalyticsId, getAnalyticsDistinctId, onAnalyticsEvent, onAnalyticsIdentityChange, trackEvent } from "./analytics";
 import { isRevenueCatEnabled } from "./featureFlags";
 import { isNativeIOS } from "./nativeAuth";
 import { isUuid } from "./sync/types";
@@ -41,6 +42,8 @@ export interface RevenueCatCustomer {
   configured: boolean;
   /** True when `mike_pro` is active. */
   active: boolean;
+  billingIssue?: boolean;
+  expired?: boolean;
   entitlements: string[];
   managementAvailable: boolean;
   expiresAt: string | null;
@@ -105,8 +108,8 @@ export interface MikeRevenueCatPlugin {
   configure(options: { apiKey?: string }): Promise<{ configured?: boolean }>;
   logIn(options: { appUserId: string }): Promise<unknown>;
   logOut(): Promise<unknown>;
-  /** Allowlisted subscriber attributes (only `$posthogUserId`). */
-  setAttributes?(options: { attributes: Record<string, string> }): Promise<unknown>;
+  /** Native also verifies the target subscriber before applying attributes. */
+  setAttributes?(options: { optOut?: boolean; anonymous?: boolean; attributes: Record<string, string> }): Promise<unknown>;
   getCustomerInfo(): Promise<unknown>;
   getOfferings(options?: { offeringId?: string }): Promise<unknown>;
   purchasePackage(options: { packageId: string; offeringId?: string }): Promise<unknown>;
@@ -207,6 +210,8 @@ export function normalizeCustomer(raw: unknown): RevenueCatCustomer {
     configured: obj.configured !== false,
     active: obj.active === true || entitlements.includes(PREMIUM_ENTITLEMENT_ID),
     entitlements,
+    billingIssue: obj.billingIssue === true,
+    expired: obj.expired === true,
     managementAvailable: obj.managementAvailable === true,
     expiresAt: stringOrNull(obj.expiresAt),
     willRenew: typeof obj.willRenew === "boolean" ? obj.willRenew : null,
@@ -250,7 +255,11 @@ function normalizePackage(raw: unknown): RevenueCatPackage | null {
 /** Coarse error category from a Capacitor rejection (its `code`), never the message text. */
 export function revenueCatErrorCode(error: unknown): string {
   const code = error && typeof error === "object" ? (error as { code?: unknown }).code : undefined;
-  return typeof code === "string" && /^[a-z_]{1,32}$/.test(code) ? code : "unknown";
+  return typeof code === "string" && [
+    "cancelled", "pending", "network", "store_problem", "not_allowed", "invalid_purchase",
+    "product_unavailable", "already_purchased", "receipt_in_use", "configuration", "in_progress",
+    "not_configured", "unavailable", "failed",
+  ].includes(code) ? code : "unknown";
 }
 
 const SAFE_ANALYTICS_VALUE = /^[\w.$-]{1,64}$/;
@@ -305,12 +314,16 @@ export async function logInRevenueCat(userId: string): Promise<RevenueCatCustome
   const plugin = getRevenueCatPlugin();
   if (!plugin) return null;
   if (loggingInUserId === cleanId && loginPromise) return loginPromise;
-  if (loggedInUserId === cleanId) return getRevenueCatCustomer();
+  if (loggedInUserId === cleanId) {
+    void linkPostHogIdentity(plugin, cleanId);
+    return getRevenueCatCustomer();
+  }
   loggingInUserId = cleanId;
   loginPromise = (async () => {
     try {
       if (!(await configureRevenueCat())) return null;
       const customer = normalizeCustomer(await plugin.logIn({ appUserId: cleanId }));
+      if (loggingInUserId !== cleanId) return null;
       loggedInUserId = cleanId;
       await linkPostHogIdentity(plugin, cleanId);
       return customer;
@@ -326,17 +339,46 @@ export async function logInRevenueCat(userId: string): Promise<RevenueCatCustome
   return loginPromise;
 }
 
-/**
- * Link RevenueCat to PostHog: the `$posthogUserId` subscriber attribute is the same Supabase UUID
- * PostHog identifies the person by (and RevenueCat's app user id). Best effort: never blocks login.
- */
-async function linkPostHogIdentity(plugin: MikeRevenueCatPlugin, userId: string): Promise<void> {
-  if (typeof plugin.setAttributes !== "function") return;
+async function linkPostHogIdentity(plugin: MikeRevenueCatPlugin, userId: string, anonymous = false) {
+  const attributes = subscriberAttributes(userId, typeof __MIKE_VERSION__ === "string" ? __MIKE_VERSION__ : "");
+  if (!attributes) return;
   try {
-    await plugin.setAttributes({ attributes: { $posthogUserId: userId } });
-  } catch {
-    // The attribute is re-sent on the next sign-in.
-  }
+    // Native uses the ID to check the current subscriber. Opt-out only clears the link and sets suppression.
+    if (analyticsOptedOut()) {
+      await plugin.setAttributes?.({ optOut: true, anonymous, attributes: { $posthogUserId: userId } });
+      return;
+    }
+    await plugin.setAttributes?.({ attributes, ...(anonymous ? { anonymous: true } : {}) });
+  } catch { /* Retry on the next foreground or identity change. */ }
+}
+
+export async function syncSubscriber() {
+  const plugin = getRevenueCatPlugin();
+  if (!plugin || !(await configureRevenueCat()) || loggingInUserId) return;
+  const id = getAnalyticsDistinctId();
+  if (loggedInUserId && analyticsOptedOut()) await linkPostHogIdentity(plugin, loggedInUserId);
+  else if (loggedInUserId === id) await linkPostHogIdentity(plugin, id);
+  else if (!loggedInUserId && anonymousAnalyticsId() === id) await linkPostHogIdentity(plugin, id, true);
+}
+
+export function followSubscriber() {
+  const refresh = () => { void syncSubscriber(); };
+  const stopIdentity = onAnalyticsIdentityChange(refresh);
+  const stopEvents = onAnalyticsEvent(({ event }) => {
+    if (event === "onboarding_completed" || event === "apple_watch_connected" || event === "app_opened") refresh();
+  });
+  refresh();
+  return () => { stopIdentity(); stopEvents(); };
+}
+
+export function recordEntitlement(customer: RevenueCatCustomer) {
+  if (!customer.configured || loggingInUserId || analyticsOptedOut()) return;
+  const id = getAnalyticsDistinctId();
+  if (loggedInUserId !== id && (loggedInUserId || anonymousAnalyticsId() !== id)) return;
+  const state = customer.expired ? "expired" : customer.billingIssue ? "billing_issue"
+    : !customer.active ? "free" : customer.periodType === "trial" ? "trial" : "pro";
+  const change = transition(id, state);
+  if (change) trackEvent("entitlement_changed", change);
 }
 
 /** Back to an anonymous RevenueCat user on real sign-out or account deletion. Never throws. */
@@ -349,6 +391,7 @@ export async function logOutRevenueCat(): Promise<void> {
   if (!plugin) return;
   try {
     await plugin.logOut();
+    await syncSubscriber();
   } catch {
     // Never break sign-out on a store error.
   }
@@ -472,6 +515,7 @@ export async function purchaseRevenueCatPackage(
   }
   if (outcome.status === "purchased") {
     offeringCache = null;
+    if (outcome.active && outcome.customer?.periodType === "trial") trackEvent("trial_started");
     trackEvent("purchase_completed", {
       package_type: props.package_type,
       product_id: props.product_id,
@@ -480,6 +524,7 @@ export async function purchaseRevenueCatPackage(
       period_type: safeValue(outcome.customer?.periodType ?? undefined),
     });
   } else {
+    if (outcome.status === "cancelled") trackEvent("purchase_cancelled");
     trackEvent("purchase_failed", {
       package_type: props.package_type,
       product_id: props.product_id,
@@ -510,6 +555,8 @@ export async function restoreRevenueCatPurchases(trigger: string): Promise<Resto
   } catch (error) {
     outcome = { status: "failed", active: false, customer: null, errorCode: revenueCatErrorCode(error) };
   }
+  if (outcome.status === "restored") trackEvent("restore_succeeded", { restored_active: outcome.active });
+  else trackEvent("restore_failed");
   trackEvent("purchase_restored", {
     trigger: safeValue(trigger),
     status: outcome.status,

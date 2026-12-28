@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { AppState, View } from "../state/AppStateContext";
-import { trackEvent } from "./analytics";
+import { trackFirst, trackEvent } from "./analytics";
 import { pushOverlayScreen, setActiveTab, setBaseScreen, type ScreenProps } from "./screenTracking";
 
 const VIEW_SCREENS: Record<View, string> = {
@@ -118,6 +118,7 @@ export function useScreenAnalytics(state: AppState, inputs: ScreenInputs): void 
       return;
     }
     lastReward.current = rewardId;
+    trackFirst("first_meal_logged");
     trackEvent("food_logged", {
       items: state.logReward?.entryIds.length ?? 0,
       first_meal: state.logReward?.kind === "first-meal",

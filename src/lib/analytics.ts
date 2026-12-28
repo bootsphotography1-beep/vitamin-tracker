@@ -28,31 +28,18 @@
  *    pageview URLs survive.
  */
 
+import { buckets, markFirst, recordOnboarding, states, type Milestone } from "./retention";
 import type { CaptureResult } from "posthog-js";
 import { applyRemoteFeatureFlags, isCrashReportingEnabled } from "./featureFlags";
 import { fingerprintError, scrubDeep, scrubErrorName, scrubText, scrubUrl } from "./privacyScrub";
 
 export const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
 
-export type OnboardingStepName =
-  | "welcome"
-  | "name"
-  | "journey_starts"
-  | "about"
-  | "height"
-  | "weight"
-  | "goal"
-  | "activity"
-  | "exclusions"
-  | "reminders"
-  | "health"
-  | "choose_meal"
-  | "add_food"
-  | "review"
-  | "result"
-  | "targets_reveal"
-  | "account"
-  | "connect_agent";
+const onboardingSteps = [
+  "welcome", "name", "journey_starts", "about", "height", "weight", "goal", "activity", "exclusions",
+  "reminders", "health", "choose_meal", "add_food", "review", "result", "targets_reveal", "account", "connect_agent",
+] as const;
+export type OnboardingStepName = typeof onboardingSteps[number];
 
 // One allowlist for every event: established product metadata only. Health,
 // nutrient, diary, food and goal values (including numeric weight goals) stay local.
@@ -66,6 +53,18 @@ const ENTITLEMENT_SOURCES: readonly string[] = ["grandfathered", "revenuecat", "
 const PURCHASE_PROPERTIES = ["package_type", "product_id", "offering_id", "trigger"] as const;
 
 export const EVENT_PROPERTY_ALLOWLIST = {
+  first_meal_logged: [],
+  first_workout_logged: [],
+  first_custom_food_created: [],
+  apple_watch_connected: [],
+  apple_watch_synced: [],
+  session_started: ["days_since_install_bucket", "active_streak_bucket"],
+  entitlement_changed: ["from_state", "to_state"],
+  package_selected: ["package_type", "placement"],
+  trial_started: [],
+  purchase_cancelled: [],
+  restore_succeeded: ["restored_active"],
+  restore_failed: [],
   onboarding_started: ["launch_type", "from_you", "initial_action"],
   onboarding_step_viewed: ["step", "from_you", "account_mode", "step_index", "unit_system"],
   onboarding_welcome_action: ["action", "from_you", "fast_shell"],
@@ -120,7 +119,7 @@ export const EVENT_PROPERTY_ALLOWLIST = {
     "attempt",
   ],
   auth_oauth_canceled: ["provider", "platform"],
-  premium_paywall_viewed: ["variant", "trigger"],
+  premium_paywall_viewed: ["variant", "trigger", "placement"],
   premium_paywall_cta_tapped: ["variant", "trigger"],
   premium_paywall_dismissed: ["variant", "method"],
   premium_signin_started: ["variant"],
@@ -212,6 +211,10 @@ function isOptedOut(apiKey: string): boolean {
     }
   }
   return consent === "0" || consent === "false" || consent === "no";
+}
+
+export function analyticsOptedOut() {
+  return isOptedOut(readPostHogConfig().apiKey);
 }
 
 function canSendAnalytics(config: PostHogConfig): boolean {
@@ -383,7 +386,7 @@ export function sanitizePostHogCaptureForSend(capture: CaptureResult): CaptureRe
 export const ANALYTICS_ANON_ID_KEY = "mike:analytics-anon-id:v1";
 export const ANALYTICS_IDENTIFIED_ID_KEY = "mike:analytics-identified-id:v1";
 
-const SAFE_DISTINCT_ID_RE = /^[A-Za-z0-9._:-]{4,128}$/;
+const SAFE_DISTINCT_ID_RE = /^(?:[A-Za-z0-9._:-]{4,128}|\$device:[0-9a-f-]{36})$/i;
 
 interface PersistedIdentifiedState {
   id: string;
@@ -507,11 +510,18 @@ function readLegacyPostHogState(apiKey: string): {
   }
 }
 
+const identityListeners = new Set<() => void>();
+export function onAnalyticsIdentityChange(listener: () => void) {
+  identityListeners.add(listener);
+  return () => { identityListeners.delete(listener); };
+}
+
 function persistAnonymousId(id: string): string {
   const clean = id.trim();
   cachedAnonId = clean;
   writeLocalStorage(ANALYTICS_ANON_ID_KEY, clean);
   writeNativeInstallId(clean);
+  queueMicrotask(() => identityListeners.forEach(listener => listener()));
   return clean;
 }
 
@@ -612,8 +622,11 @@ function stableTraitsKey(traits: Record<string, unknown> | undefined): string {
   return JSON.stringify(ordered);
 }
 
-/** Return the active analytics distinct ID (identified account ID when signed
- *  in, otherwise the persisted anonymous device ID). */
+export function anonymousAnalyticsId() {
+  hydrateIdentityOnce();
+  return currentIdentifiedUserId ? null : getOrCreateAnonymousId();
+}
+
 export function getAnalyticsDistinctId(): string {
   hydrateIdentityOnce();
   return currentIdentifiedUserId ?? getOrCreateAnonymousId();
@@ -1051,10 +1064,26 @@ export function sanitizeAnalyticsProperties(
 const MEAL_SLOT_VALUES: readonly string[] = ["breakfast", "lunch", "dinner", "snacks", "extra"];
 const MEAL_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const allowedValues: Record<string, readonly string[]> = {
+  step: onboardingSteps,
+  from_state: states, to_state: states,
+  period_type: ["trial", "intro", "normal"],
+  trigger: ["launch", "onboarding", "banner", "account", "reshow", "session", "settings", "coach",
+    "ask_mike", "ai_food_scan", "quick_log"].flatMap(name => [name, "upgrade_" + name, "pro_" + name]),
+  days_since_install_bucket: buckets, active_streak_bucket: buckets,
+  placement: ["offer", "coach", "ai_food_scan", "upgrade", "founding"],
+  package_type: ["monthly", "annual", "lifetime", "weekly", "six_month", "three_month", "two_month", "custom"],
+};
+
 /** Value checks after the key allowlist. `meal_slot` is only ever a default slot or "extra": a meal id (uuid shape) is
  *  reported as "extra"; any other string (a custom meal's name) is dropped. `meal_count` is a whole number 0..10. */
 function sanitizeValues(props: Record<string, unknown>): Record<string, unknown> {
   const out = { ...props };
+  for (const [key, allowed] of Object.entries(allowedValues)) {
+    if (key in out && (typeof out[key] !== "string" || !allowed.includes(out[key]))) delete out[key];
+  }
+  if (typeof out.skipped !== "boolean") delete out.skipped;
+  if (typeof out.restored_active !== "boolean") delete out.restored_active;
   if ("meal_slot" in out) {
     const v = out.meal_slot;
     if (typeof v === "string" && MEAL_SLOT_VALUES.includes(v)) out.meal_slot = v;
@@ -1070,12 +1099,17 @@ function sanitizeValues(props: Record<string, unknown>): Record<string, unknown>
   return out;
 }
 
+export function trackFirst(event: Milestone) {
+  if (markFirst(event)) trackEvent(event);
+}
+
 export function trackEvent(
   event: AnalyticsEventName,
   properties: Record<string, unknown> = {},
 ): void {
   // Unknown event names never reach listeners, the queue or PostHog.
   if (!Object.hasOwn(EVENT_PROPERTY_ALLOWLIST, event)) return;
+  if (event === "onboarding_completed") recordOnboarding();
   const safeProperties = sanitizeAnalyticsProperties(event, properties);
   const enriched: Record<string, unknown> = {
     app_name: "mike",
@@ -1150,6 +1184,7 @@ export function identifyUser(userId: string, traits?: Record<string, unknown>): 
   }
 
   persistIdentifiedState(cleanId, traitsKey);
+  identityListeners.forEach(listener => listener());
 
   if (client && initialized) {
     try {
@@ -1235,6 +1270,7 @@ export function resetAnalyticsRuntimeForTests(): void {
   bootSnapshot = null;
   queue.length = 0;
   listeners.clear();
+  identityListeners.clear();
   personTraits = {};
   recentExceptionFingerprints.clear();
   exceptionTimes = [];

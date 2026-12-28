@@ -1,3 +1,4 @@
+import { trackFirst } from "../../lib/analytics";
 import { useCallback, createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { useT } from "../../i18n";
 import { usePremium } from "../../state/PremiumContext";
@@ -80,6 +81,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     const next = { ...data, sessions: [...data.sessions, entry] };
     try { localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify(next)); }
     catch { setFailed(true); return false; }
+    trackFirst("first_workout_logged");
     setData(next);
     return true;
   }

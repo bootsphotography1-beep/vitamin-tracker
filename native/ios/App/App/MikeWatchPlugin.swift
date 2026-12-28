@@ -34,7 +34,7 @@ public final class MikeWatchPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             let json = Data(WatchAction.encode(WatchLink.shared.pendingActions).utf8)
             let actions = (try? JSONSerialization.jsonObject(with: json)) as? [[String: Any]]
-            call.resolve(["actions": actions ?? []])
+            call.resolve(["actions": actions ?? [], "connected": WatchLink.shared.hasWatchApp])
         }
     }
 

@@ -140,3 +140,7 @@ verify_jwt = false
 # usda-search is the food-name search sibling of usda-barcode (same USDA key, same publishable-key check inside
 # the function, nothing stored). verify_jwt is OFF for the same reason: the app's publishable key is not a JWT.
 verify_jwt = false
+
+[functions.revenuecat-posthog]
+# RevenueCat sends a dedicated Authorization bearer secret verified by the handler.
+verify_jwt = false

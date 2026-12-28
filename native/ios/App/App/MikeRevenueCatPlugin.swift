@@ -5,6 +5,7 @@ import RevenueCatUI
 import StoreKit
 import SwiftUI
 import UIKit
+import UserNotifications
 
 /// Mike — RevenueCat setup, shared by `AppDelegate` and `MikeRevenueCatPlugin`.
 ///
@@ -16,8 +17,7 @@ import UIKit
 /// empty (local builds). Without a key every call answers "not configured" and
 /// the app keeps working: Premium then comes from Supabase only.
 ///
-/// Privacy: RevenueCat only ever sees the Supabase account UUID (never an email,
-/// name or health value). No IDFA, no attribution, no device identifiers.
+/// Privacy: pseudonymous identity and coarse adoption attributes only. No names, email or health data.
 enum MikeRevenueCat {
     /// The entitlement that unlocks Mike Premium (RevenueCat dashboard: `mike_pro`).
     static let entitlementId = "mike_pro"
@@ -66,6 +66,10 @@ enum MikeRevenueCat {
             "entitlements": activeIds,
             "managementAvailable": info.managementURL != nil,
         ]
+        if let entitlement = info.entitlements[entitlementId] {
+            payload["billingIssue"] = entitlement.billingIssueDetectedAt != nil
+            payload["expired"] = !entitlement.isActive && (entitlement.expirationDate ?? .distantFuture) <= Date()
+        }
         if let entitlement = info.entitlements[entitlementId], entitlement.isActive {
             if let expires = entitlement.expirationDate {
                 payload["expiresAt"] = expires.timeIntervalSince1970 * 1000
@@ -229,28 +233,47 @@ public final class MikeRevenueCatPlugin: CAPPlugin, CAPBridgedPlugin, PurchasesD
         }
     }
 
-    /// Subscriber attributes Mike may set. Only `$posthogUserId` (the Supabase user UUID, the same id
-    /// PostHog identifies), which links RevenueCat and PostHog. Anything else is ignored.
-    private static let allowedAttributes: Set<String> = ["$posthogUserId"]
+    private static let allowedAttributes: Set<String> = ["$posthogUserId", "platform", "app_version", "watch_adopted", "onboarding_month"]
 
     @objc func setAttributes(_ call: CAPPluginCall) {
-        guard Purchases.isConfigured else {
-            call.reject("RevenueCat is not configured.", "NOT_CONFIGURED")
-            return
-        }
         let raw = call.getObject("attributes") ?? [:]
-        var attributes: [String: String] = [:]
-        for (key, value) in raw where MikeRevenueCatPlugin.allowedAttributes.contains(key) {
-            guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  UUID(uuidString: text) != nil else { continue }
-            attributes[key] = text
-        }
-        guard !attributes.isEmpty else {
-            call.reject("No allowed attributes.", "INVALID_ARGUMENT")
+        let optOut = call.getBool("optOut") ?? false
+        let anonymous = call.getBool("anonymous") ?? false
+        guard Purchases.isConfigured, let id = raw["$posthogUserId"] as? String,
+              UUID(uuidString: id.hasPrefix("$device:") ? String(id.dropFirst(8)) : id) != nil else {
+            call.reject("Invalid subscriber.", "INVALID_ARGUMENT")
             return
         }
-        Purchases.shared.attribution.setAttributes(attributes)
-        call.resolve(["set": Array(attributes.keys)])
+        var attributes: [String: String] = ["$posthogUserId": id]
+        for (key, value) in raw where Self.allowedAttributes.contains(key) {
+            guard let text = value as? String else { continue }
+            switch key {
+            case "platform" where text == "ios": attributes[key] = text
+            case "watch_adopted" where ["true", "false"].contains(text): attributes[key] = text
+            case "app_version" where text.range(of: #"^\d{1,4}(\.\d{1,4}){1,3}$"#, options: .regularExpression) != nil: attributes[key] = text
+            case "onboarding_month" where text.range(of: #"^20\d\d-(0[1-9]|1[012])$"#, options: .regularExpression) != nil: attributes[key] = text
+            default: continue
+            }
+        }
+        let safe = attributes
+        Task { @MainActor in
+            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            let purchases = Purchases.shared
+            guard anonymous ? purchases.isAnonymous : purchases.appUserID == id else {
+                call.reject("Subscriber changed.", "INVALID_ARGUMENT")
+                return
+            }
+            if optOut {
+                purchases.attribution.setAttributes(["$posthogUserId": "", "analytics_allowed": "false"])
+                call.resolve()
+                return
+            }
+            var values = safe
+            values["analytics_allowed"] = "true"
+            values["notifications_allowed"] = String(status == .authorized || status == .provisional || status == .ephemeral)
+            purchases.attribution.setAttributes(values)
+            call.resolve(["set": Array(values.keys)])
+        }
     }
 
     @objc func logOut(_ call: CAPPluginCall) {

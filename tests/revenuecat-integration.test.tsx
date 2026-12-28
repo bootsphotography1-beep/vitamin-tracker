@@ -11,9 +11,13 @@
 import { act, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { onAnalyticsEvent, resetAnalyticsForTests, type AnalyticsRecord } from "../src/lib/analytics";
+import { getAnalyticsDistinctId, resetAnalytics, trackFirst, onAnalyticsEvent, resetAnalyticsForTests, type AnalyticsRecord } from "../src/lib/analytics";
 import {
   APP_STORE_SUBSCRIPTIONS_URL,
+  followSubscriber,
+  recordEntitlement,
+  normalizeCustomer,
+  purchaseRevenueCatPackage,
   findPackage,
   getRevenueCatOffering,
   logInRevenueCat,
@@ -271,6 +275,62 @@ afterEach(() => {
 // =================================================================
 
 describe("RevenueCat bridge", () => {
+  it("refreshes anonymous identity on reset and syncs Watch adoption without action data", async () => {
+    const original = navigator.webdriver;
+    Object.defineProperty(navigator, "webdriver", { configurable: true, value: false });
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    vi.stubEnv("VITE_POSTHOG_KEY", "phc_test_abc12345678901234567890");
+    const { plugin } = installNativeRevenueCat();
+    const stop = followSubscriber();
+    try {
+      await flush(20);
+      const first = getAnalyticsDistinctId();
+      expect(plugin.setAttributes).toHaveBeenCalledWith({
+        anonymous: true, attributes: expect.objectContaining({ $posthogUserId: first, watch_adopted: "false" }),
+      });
+      resetAnalytics();
+      trackFirst("apple_watch_connected");
+      await flush(20);
+      expect(getAnalyticsDistinctId()).not.toBe(first);
+      expect(plugin.setAttributes).toHaveBeenLastCalledWith({
+        anonymous: true, attributes: expect.objectContaining({ $posthogUserId: getAnalyticsDistinctId(), watch_adopted: "true" }),
+      });
+    } finally {
+      stop();
+      Object.defineProperty(navigator, "webdriver", { configurable: true, value: original });
+    }
+  });
+
+  it("suppresses attribution on opt-out without sending any adoption data", async () => {
+    vi.stubEnv("VITE_POSTHOG_KEY", "phc_test_optout");
+    localStorage.setItem("__ph_opt_in_out_phc_test_optout", "0");
+    const { plugin } = installNativeRevenueCat();
+    await logInRevenueCat(USER_UUID);
+    expect(plugin.setAttributes).toHaveBeenCalledWith({
+      optOut: true, anonymous: false, attributes: { $posthogUserId: USER_UUID },
+    });
+  });
+
+  it("emits only changes from valid customer snapshots", () => {
+    for (const raw of [FREE_CUSTOMER, { ...PRO_CUSTOMER, periodType: "trial" }, PRO_CUSTOMER,
+      PRO_CUSTOMER, null, { ...PRO_CUSTOMER, billingIssue: true }, { ...FREE_CUSTOMER, expired: true }]) {
+      recordEntitlement(normalizeCustomer(raw));
+    }
+    expect(events.filter(e => e.event === "entitlement_changed").map(e => e.properties.to_state))
+      .toEqual(["trial", "pro", "billing_issue", "expired"]);
+  });
+
+  it("tracks actual trial purchases and failed restores", async () => {
+    installNativeRevenueCat({ purchase: { status: "purchased", customer: { ...PRO_CUSTOMER, periodType: "trial" } },
+      restore: { status: "failed", errorCode: "salmon" } });
+    setFeatureFlagOverridesForTests({ revenuecat_enabled: true });
+    const pkg = findPackage(await getRevenueCatOffering(), "annual")!;
+    await purchaseRevenueCatPackage(pkg, { trigger: "settings" });
+    await restoreRevenueCatPurchases("settings");
+    expect(events.map(e => e.event)).toEqual(expect.arrayContaining(["trial_started", "purchase_completed", "restore_failed"]));
+    expect(JSON.stringify(events)).not.toContain("salmon");
+  });
+
   it("is a safe no-op on the web: no plugin, empty offering, restore unavailable, Customer Center falls back to App Store subscriptions", async () => {
     const open = vi.fn(() => ({}) as Window);
     vi.stubGlobal("open", open);
@@ -350,7 +410,7 @@ describe("PremiumProvider — entitlement resolution", () => {
     expect(text(host, "pp-resolved")).toBe("true");
     expect(plugin.logIn).toHaveBeenCalledWith({ appUserId: USER_UUID });
     // RevenueCat ↔ PostHog identity: the same Supabase UUID, never an email.
-    expect(plugin.setAttributes).toHaveBeenCalledWith({ attributes: { $posthogUserId: USER_UUID } });
+    expect(plugin.setAttributes).toHaveBeenCalledWith({ attributes: expect.objectContaining({ $posthogUserId: USER_UUID, platform: "ios", watch_adopted: "false" }) });
     expect(JSON.stringify(plugin.setAttributes.mock.calls)).not.toContain("@");
     const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(
@@ -487,6 +547,7 @@ describe("Gating with paywall_enabled on (a later build) — photo logging and C
     expect(upgradeSheet()).not.toBeNull();
     expect(upgradeSheet()!.querySelector('[role="status"].pw-status')).toBeNull();
     expect(text(host, "gate-result")).toBe("");
+    expect(events.some(e => e.event === "purchase_cancelled")).toBe(true);
     expect(events.find((e) => e.event === "purchase_failed")?.properties).toMatchObject({ cancelled: true });
   });
 
@@ -581,6 +642,7 @@ describe("PreferencesScreen — restore purchases and Manage subscription", () =
     expect(plugin.restorePurchases).toHaveBeenCalledTimes(1);
     expect(text(host, "toast-probe")).toBe("Purchases restored");
     expect(text(host, "pp-is-premium")).toBe("true");
+    expect(events.some(e => e.event === "restore_succeeded")).toBe(true);
     expect(events.find((e) => e.event === "purchase_restored")?.properties).toMatchObject({
       trigger: "settings",
       status: "restored",

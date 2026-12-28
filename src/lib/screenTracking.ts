@@ -22,6 +22,7 @@
  *                       in-app time only, excluding backgrounded time), and
  *                       `screens_viewed` this visit.
  */
+import { sessionBuckets } from "./retention";
 import { trackEvent } from "./analytics";
 import { recordAppOpenHour } from "./dailyReminder";
 
@@ -201,6 +202,9 @@ function recordOpen(cold: boolean, awayMs: number | null): void {
   recordAppOpenHour(new Date(now()));
   foregroundAt = now();
   screensThisVisit = 0;
+  if (cold || (awayMs ?? 0) >= 30 * 60_000) {
+    trackEvent("session_started", sessionBuckets(now(), next.firstAt));
+  }
   trackEvent("app_opened", {
     cold_start: cold,
     open_count: next.count,

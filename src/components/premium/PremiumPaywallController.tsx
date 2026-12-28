@@ -108,6 +108,7 @@ export function PremiumPaywallProvider({
   const t = useT();
   const auth = useAuthOptional();
   const premium = usePremiumOptional();
+  const [proTrigger, setProTrigger] = useState<"session" | "banner" | "account">("session");
   const [proOpen, setProOpen] = useState(false);
   const closePro = useCallback(() => setProOpen(false), []);
   const { state, dispatch } = useAppState();
@@ -248,6 +249,7 @@ export function PremiumPaywallProvider({
   useEffect(() => {
     if (!autoShowPending || isBlocked || hasOpenDomOverlay()) return;
     markSessionShown();
+    setProTrigger("session");
     setProOpen(true);
   }, [autoShowPending, isBlocked, markSessionShown]);
 
@@ -311,7 +313,7 @@ export function PremiumPaywallProvider({
       if (!isOfferOpen(nowOverride)) {
         // The founding offer is over: the entry points sell Mike Pro instead, but only while
         // upgrades are on sale. Off (tonight's ship): a calm note, never a paywall.
-        if (premium?.paywallEnabled) setProOpen(true);
+        if (premium?.paywallEnabled) { setProTrigger(trigger); setProOpen(true); }
         else dispatch({ type: "toast", toast: { kind: "info", message: t(PREMIUM_UNAVAILABLE_MESSAGE) } });
         return;
       }
@@ -418,7 +420,7 @@ export function PremiumPaywallProvider({
     <PremiumPaywallContext.Provider value={contextValue}>
       {children}
       {proOpen && premium && !premium.isPremium && !isClaimed && (
-        <MikeProPaywall placement="offer" onClose={closePro} />
+        <MikeProPaywall placement="offer" source={proTrigger} onClose={closePro} />
       )}
 
       <FoundingPaywall

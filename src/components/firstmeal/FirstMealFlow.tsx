@@ -18,7 +18,7 @@ import { cancelOnboardingTransition, transitionOnboarding } from "./transitionOn
 import { useReducedMotion } from "../motion/useReducedMotion";
 import "../../styles/onboarding-motion.css";
 import { deferLabel, deferMessage } from "./firstMealFormat";
-import { trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
+import { trackFirst, trackEvent, trackOnboardingStep, type OnboardingStepName } from "../../lib/analytics";
 import { useOverlayScreen } from "../../lib/useScreenAnalytics";
 import { markPostOnboardingHelpPending } from "../../lib/foodScalePicks";
 import { loadProfile } from "../../lib/nutrientReference";
@@ -649,6 +649,7 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
         setExitError(null);
         if (!firstMealLoggedRef.current) {
           firstMealLoggedRef.current = true;
+          trackFirst("first_meal_logged");
           trackEvent("onboarding_first_meal_logged", { meal_slot: api.draft?.meal ?? null, food_count: rows.length });
         }
         return;

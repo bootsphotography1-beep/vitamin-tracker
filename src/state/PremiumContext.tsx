@@ -50,6 +50,8 @@ import {
 } from "../lib/premiumGate";
 import type { PaywallDismissMethod } from "../lib/premiumOffer";
 import {
+  followSubscriber,
+  recordEntitlement,
   getRevenueCatCustomer,
   getRevenueCatOffering,
   hasNativeRevenueCat,
@@ -162,8 +164,11 @@ export function PremiumProvider({
   const upgradeResolver = useRef<((result: PaywallPresentationResult) => void) | null>(null);
   const upgradePromise = useRef<Promise<PaywallPresentationResult> | null>(null);
 
+  useEffect(() => native ? followSubscriber() : undefined, [native]);
+
   const applyCustomer = useCallback((next: RevenueCatCustomer | null) => {
     if (!next) return;
+    recordEntitlement(next);
     setCustomer(next);
     if (next.configured) setRcReady(true);
   }, []);
@@ -285,7 +290,7 @@ export function PremiumProvider({
       });
       upgradePromise.current = promise;
       setUpgrade({ ...CLOSED_UPGRADE, open: true, trigger, loading: true });
-      trackEvent("premium_paywall_viewed", { variant: "purchase", trigger });
+      trackEvent("premium_paywall_viewed", { variant: "purchase", trigger, placement: "upgrade" });
       void loadOffering();
       return promise;
     },

@@ -1,3 +1,4 @@
+import { trackEvent } from "../../lib/analytics";
 import { useEffect, useState } from "react";
 import { PRIVACY_POLICY_URL } from "../../lib/aiConsent";
 import { haptic } from "../../lib/haptics";
@@ -188,7 +189,7 @@ export function PremiumUpgradeSheet({
                 aria-checked={checked}
                 className="pw-plan"
                 data-testid={`upgrade-plan-${planKind}`}
-                onClick={() => setSelectedId(pkg.identifier)}
+                onClick={() => { setSelectedId(pkg.identifier); trackEvent("package_selected", { package_type: pkg.kind, placement: "upgrade" }); }}
               >
                 <span className="pw-plan-name">
                   {t(PLAN_NAMES[planKind])}
