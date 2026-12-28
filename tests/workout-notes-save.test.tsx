@@ -1,15 +1,9 @@
 // @vitest-environment happy-dom
 /**
- * Regression: the Notes form read `new FormData(e.currentTarget)` inside the
- * deferred `patch` → `save` → `setData` updater. React clears `currentTarget`
- * after dispatch and may replay an updater (StrictMode double-invoke, batched
- * re-render), so the read lands on `null` and the note is lost or corrupted.
- *
- * These tests render the actual Workout through the provider tree, open the
- * Notes sheet, type a padded note, submit, and assert the trimmed value is
- * persisted in the draft with surrounding rows intact. The deferred case wraps
- * the tree in StrictMode and queues a separate state update in the same act
- * before the form submit, forcing the updater to run after event dispatch.
+ * Notes are written on the page, in a line under the lift's title, and save
+ * with every key. Leaving the field trims them. These tests render the actual
+ * Workout through the provider tree and check the persisted draft, also under
+ * StrictMode and with another edit queued in the same act.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement, StrictMode } from "react";
@@ -121,16 +115,14 @@ function notesButton(liftIndex = 0): HTMLButtonElement | null {
     .find(b => b.textContent?.includes("Notes")) ?? null;
 }
 
-/** The textarea inside the open Notes sheet. */
-function notesTextarea(): HTMLTextAreaElement | null {
-  return document.querySelector<HTMLTextAreaElement>('.tr-sheet textarea[name="note"]');
+/** The note line of a lift. */
+function notesTextarea(liftIndex = 0): HTMLTextAreaElement | null {
+  return document.querySelectorAll(".tr-lift")[liftIndex]?.querySelector<HTMLTextAreaElement>('textarea[name="note"]') ?? null;
 }
 
-/** The Done (submit) button inside the Notes sheet form. */
+/** While a note is being typed, its button reads Done. */
 function notesDoneButton(): HTMLButtonElement | null {
-  const form = document.querySelector<HTMLFormElement>(".tr-sheet form");
-  if (!form) return null;
-  return form.querySelector<HTMLButtonElement>('button[type="submit"], button.tr-primary');
+  return [...document.querySelectorAll<HTMLButtonElement>(".tr-lift-tools button")].find(b => b.textContent === "Done") ?? null;
 }
 
 /** Type into a textarea the way a user would: native setter + input event. */
@@ -149,8 +141,9 @@ function typeIntoInput(input: HTMLInputElement, value: string) {
 
 function openNotes(liftIndex = 0) {
   click(notesButton(liftIndex));
-  const textarea = notesTextarea();
-  expect(textarea, "Notes sheet textarea should be visible").toBeTruthy();
+  const textarea = notesTextarea(liftIndex);
+  expect(textarea, "note line should be on the page").toBeTruthy();
+  expect(document.querySelector(".tr-sheet")).toBeNull();
   return textarea!;
 }
 
@@ -198,9 +191,9 @@ describe("workout notes save", () => {
       expect(after.lifts[1].rows.map(r => r.id)).toEqual(squatRowIds);
       expect(after.lifts).toHaveLength(2);
 
-      // Reopen Notes: the textarea's defaultValue reflects the persisted draft.
+      // Reopen Notes: the line holds the persisted draft.
       const reopened = openNotes(0);
-      expect(reopened.defaultValue).toBe("felt strong today");
+      expect(reopened.value).toBe("felt strong today");
     } finally { view.unmount(); }
   });
 
@@ -233,9 +226,7 @@ describe("workout notes save", () => {
       act(() => typeIntoTextarea(textarea, "  deferred note  "));
 
       // In a single act: queue an unrelated state update (edit a weight on the
-      // second lift) and then submit the Notes form. React batches both; the
-      // setData updater for the note runs after event dispatch, when
-      // e.currentTarget has already been cleared.
+      // second lift) and then leave the note, which trims it. React batches both.
       const squatWeight = byLabel<HTMLInputElement>("Barbell back squat weight 1")!;
       const done = notesDoneButton()!;
       act(() => {
@@ -252,9 +243,9 @@ describe("workout notes save", () => {
       expect(after.lifts[0].rows.map(r => r.id)).toEqual(benchRowIds);
       expect(after.lifts[1].rows.map(r => r.id)).toEqual(squatRowIds);
 
-      // Reopen confirms the persisted value round-trips via defaultValue.
+      // Reopen confirms the persisted value round-trips.
       const reopened = openNotes(0);
-      expect(reopened.defaultValue).toBe("deferred note");
+      expect(reopened.value).toBe("deferred note");
     } finally { view.unmount(); }
   });
 
@@ -268,45 +259,24 @@ describe("workout notes save", () => {
       click(notesDoneButton());
       expect(readDraft()!.lifts[0].note).toBe("strict only");
       const reopened = openNotes(0);
-      expect(reopened.defaultValue).toBe("strict only");
+      expect(reopened.value).toBe("strict only");
     } finally { view.unmount(); }
   });
 
-  it("rapid close and reopen for another lift shows that lift's note, never stale text", () => {
+  it("going straight from one lift's note to another keeps both, each on its own lift", () => {
     const draft = makeDraft(2, 2);
     draft.lifts[1].note = "squat cue";
     seed(draft);
     const view = renderLogger();
     try {
       openLogger();
-      // Open Notes for the first lift and type without submitting.
-      const textarea = openNotes(0);
-      act(() => typeIntoTextarea(textarea, "unsaved bench text"));
-
-      // Rapid reopen: the backdrop tap (close) and the second lift's Notes
-      // button land back-to-back, so the sheet swaps straight from the first
-      // lift's form to the second's. The Sheet keeps the outgoing children
-      // mounted during its exit animation, so without a key on the form React
-      // reuses the uncontrolled textarea and the first lift's typed text
-      // shows through for the second lift.
-      const backdrop = document.querySelector<HTMLElement>('[data-testid="motion-sheet-backdrop"]');
-      const secondNotes = notesButton(1);
-      expect(backdrop, "sheet backdrop should exist").toBeTruthy();
-      expect(secondNotes, "second lift Notes button should exist").toBeTruthy();
-      act(() => {
-        backdrop!.click();
-        secondNotes!.click();
-      });
-
-      // The reopened sheet belongs to the second lift: its own note, not the
-      // first lift's unsubmitted text.
-      const reopened = notesTextarea();
-      expect(reopened, "Notes sheet should reopen for the second lift").toBeTruthy();
-      expect(reopened!.value).toBe("squat cue");
-
-      // Notes save as they are typed, so closing without Done keeps the text.
+      const first = openNotes(0);
+      act(() => typeIntoTextarea(first, "bench text "));
+      const second = openNotes(1);
+      expect(document.activeElement).toBe(second);
+      expect(second.value).toBe("squat cue");
       const after = readDraft()!;
-      expect(after.lifts[0].note).toBe("unsaved bench text");
+      expect(after.lifts[0].note).toBe("bench text");
       expect(after.lifts[1].note).toBe("squat cue");
     } finally { view.unmount(); }
   });

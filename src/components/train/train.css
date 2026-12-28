@@ -129,7 +129,6 @@ body:has(.tr-bubble) .phone-shell[data-dock-away=true] .page-content {padding-bo
 .tr-sheet :is(input,textarea) {width:100%;margin:10px 0}
 .tr-sheet textarea {min-height:128px}
 .tr-sheet .tr-detail input {max-width:90px;text-align:center}
-.tr-sheet input.tr-rest-input {height:88px;font-size:44px;text-align:center;font-weight:600;border-radius:20px;caret-color:var(--tr-green)}
 .tr-toggle i {width:46px;height:28px;border-radius:16px;background:var(--tr-faint);padding:2px;transition:background-color 180ms var(--tr-ease);flex:none}
 .tr-toggle i::after {content:"";display:block;border-radius:50%;background:white;width:24px;height:24px;box-shadow:0 1px 3px #0002;transition:transform 230ms var(--tr-ease)}
 .tr-toggle[aria-checked=true] i {background:var(--tr-green)}

@@ -4451,12 +4451,6 @@
         "components/train/Plans.tsx:45"
       ]
     },
-    "Close rest countdown": {
-      "part": "core",
-      "refs": [
-        "components/train/Workout.tsx:164"
-      ]
-    },
     "Close wearable setup": {
       "part": "core",
       "refs": [
@@ -8057,6 +8051,12 @@
       "part": "core",
       "refs": [
         "components/DataExportPanel.tsx:329"
+      ]
+    },
+    "Every set": {
+      "part": "core",
+      "refs": [
+        "components/train/RestPicker.tsx:151"
       ]
     },
     "Every set of {exercise} hit {reps}. Next time, go up to {nextLoad}.": {
@@ -19442,12 +19442,6 @@
         "components/train/Workout.tsx:78"
       ],
       "more": 3
-    },
-    "Rest length": {
-      "part": "core",
-      "refs": [
-        "components/train/Workout.tsx:183"
-      ]
     },
     "Rest length, minutes and seconds": {
       "part": "core",

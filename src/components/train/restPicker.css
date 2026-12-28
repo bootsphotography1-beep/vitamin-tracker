@@ -1,0 +1,66 @@
+/* The rest picker: a slim glass bar in the floating rest timer's own spot (RestPicker.tsx).
+   Loaded after workout.css, whose glass, steps and folds it shares. */
+.tr.tr-rest-layer {
+  --tr-s: cubic-bezier(.65, 0, .35, 1);
+  position: fixed; top: var(--vv-pan, 0px); left: 0; right: 0; height: var(--vv-visible, 100dvh); z-index: 190;
+}
+.tr-rest-away { position: absolute; inset: 0; }
+.tr-rest-pick {
+  position: absolute; left: 10px; right: 10px; bottom: calc(var(--safe-bottom, 0px) + 10px); max-width: 460px; margin-inline: auto;
+  padding: 8px; border-radius: 28px; outline: none; overflow: hidden;
+  /* Nearly solid: set numbers sit right behind it and must never read through the lengths. */
+  background: light-dark(rgba(255, 255, 255, .94), rgba(34, 34, 36, .94));
+  -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%);
+  border: 1px solid light-dark(rgba(255, 255, 255, .75), rgba(255, 255, 255, .12));
+  box-shadow: 0 12px 32px light-dark(rgba(16, 17, 19, .2), rgba(0, 0, 0, .55)),
+    0 2px 6px light-dark(rgba(16, 17, 19, .08), rgba(0, 0, 0, .25)),
+    0 0 0 .5px light-dark(rgba(16, 17, 19, .16), rgba(0, 0, 0, .25)),
+    inset 0 1px 0 light-dark(rgba(255, 255, 255, .95), rgba(255, 255, 255, .08));
+  transform-origin: calc(100% - 100px) 100%;
+  transition: opacity 260ms var(--tr-s), transform 260ms var(--tr-s);
+}
+.tr-rest-pick:not([data-state=open]) { opacity: 0; transform: translateY(12px) scale(.9); }
+
+.tr-rest-form { --tr-step: 58px; display: grid; gap: 6px; }
+.tr .tr-rest-for { padding: 2px 12px 0; font-size: 13px; line-height: 18px; font-weight: 500; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr-rest-main { display: flex; align-items: center; gap: 4px; }
+.tr-rest-main > .tr-rest-step { flex: none; }
+
+/* The number. While a rest runs, green drains out of the box behind it. */
+.tr-rest-digits { position: relative; isolation: isolate; flex: 1; min-width: 0; height: 48px; display: grid; place-items: center; overflow: hidden; border-radius: 20px; background: light-dark(#f0f1f2, #2d2d30);
+  /* The field inherits it: 1em keeps the app's 16 px floor for typing. */
+  font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
+.tr-rest-digits > * { grid-area: 1 / 1; }
+.tr-rest-digits > i { position: absolute; inset: 0; z-index: -1; background: light-dark(#cdebda, #1c4a34); transform-origin: left; transition: transform 240ms linear, opacity 200ms var(--tr-s); }
+.tr-rest-digits > b { font-weight: inherit; white-space: nowrap; pointer-events: none; }
+.tr-rest-digits[data-ended=true] { color: var(--tr-green); font-size: 17px; }
+.tr .tr-rest-digits .tr-rest-input { width: 100%; height: 48px; padding: 0; border-radius: 20px; background: transparent; text-align: center; font: inherit; letter-spacing: inherit; caret-color: var(--tr-green); }
+.tr .tr-rest-digits .tr-rest-input[data-behind] { color: transparent; }
+.tr .tr-rest-go { flex: none; min-width: 72px; min-height: 48px; padding: 0 16px; border-radius: 20px; background: var(--tr-ink); color: var(--tr-bg); font-size: 15px; font-weight: 650; white-space: nowrap; }
+.tr .tr-rest-go[data-quiet] { background: light-dark(#e6e8ea, #3a3a3d); color: var(--tr-ink); }
+
+.tr-rest-more { display: flex; align-items: center; gap: 4px; }
+.tr .tr-rest-chip { flex: 1 1 44px; min-width: 44px; max-width: 60px; min-height: 44px; border-radius: 20px; font-size: 15px; font-weight: 550; font-variant-numeric: tabular-nums; color: light-dark(#565c64, #b9bdc3); }
+.tr .tr-rest-chip[aria-pressed=true] { background: light-dark(#dff3e7, #17402c); color: light-dark(#0a6339, #4fdb98); font-weight: 650; }
+.tr .tr-rest-every { flex: none; margin-left: auto; max-width: 46%; min-height: 44px; gap: 8px; padding: 0 8px; font-size: 14px; line-height: 1.15; font-weight: 550; text-align: left; }
+.tr-rest-every i { flex: none; width: 38px; height: 24px; padding: 2px; border-radius: 12px; background: var(--tr-faint); transition: background-color 200ms var(--tr-s); }
+.tr-rest-every i::after { content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0002; transition: transform 200ms var(--tr-s); }
+.tr-rest-every[aria-checked=true] i { background: light-dark(#0d7645, #2aa56b); }
+.tr-rest-every[aria-checked=true] i::after { transform: translateX(14px); }
+
+.tr-rest-layer :is(button, input) { transition-timing-function: var(--tr-s); }
+.tr-rest-pick button:focus-visible { outline-offset: -2px; }
+
+@media (max-width: 380px) {
+  .tr-rest-form { --tr-step: 48px; }
+  .tr .tr-rest-form :is(.tr-rest-step, .tr-rest-go) { font-size: 14px; }
+  .tr .tr-rest-go { min-width: 64px; padding: 0 10px; }
+  .tr .tr-rest-every { gap: 6px; padding: 0 4px; font-size: 13px; }
+  .tr .tr-rest-chip { font-size: 14px; }
+}
+/* A small phone keeps three lengths, so every label still reads in full. */
+@media (max-width: 340px) { .tr .tr-rest-chip:nth-child(4) { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .tr-rest-pick { transition: opacity 100ms linear; }
+  .tr-rest-pick:not([data-state=open]) { transform: none; }
+}

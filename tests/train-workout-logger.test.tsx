@@ -186,7 +186,7 @@ describe("workout logger", () => {
     } finally { view.unmount(); }
   });
 
-  it("moves from the sheet, keeps keyboard focus and persists each move before Done", () => {
+  it("reorders in place: every lift folds into a bar, moves without a drag and opens on Done", () => {
     const draft = seed(90);
     const other = newLift("push-up");
     draft.lifts.push(other);
@@ -194,19 +194,26 @@ describe("workout logger", () => {
     const view = renderLogger();
     try {
       openLogger();
+      const list = document.querySelector<HTMLElement>(".tr-logger .tr-scroll")!;
       act(() => byLabel("Reorder exercises")!.click());
+      expect(document.querySelector(".tr-sheet")).toBeNull();
+      expect(list.dataset.folded).toBeTruthy();
+      expect([...list.querySelectorAll(".tr-lift-bar")].map(bar => bar.firstChild!.textContent))
+        .toEqual(draft.lifts.map(l => `${l.rows.length} set${l.rows.length === 1 ? "" : "s"}`));
       const down = byLabel("Move down, Barbell bench press")!;
       expect(byLabel("Move up, Barbell bench press")!.getAttribute("aria-disabled")).toBe("true");
       act(() => down.click());
-      expect(document.activeElement).toBe(down);
-      expect(down.getAttribute("aria-disabled")).toBe("true");
-      expect(document.querySelector(".tr-sheet [role=status]")!.textContent).toContain("position 2 of 2");
+      expect(byLabel("Move down, Barbell bench press")!.getAttribute("aria-disabled")).toBe("true");
+      expect([...list.querySelectorAll("[role=status]")].map(s => s.textContent).join()).toContain("position 2 of 2");
       const stored = () => JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft as Draft;
       expect(stored().lifts[0].id).toBe(other.id);
       expect(stored().timer).toEqual(draft.timer);
       expect(document.querySelector(".tr-logger .tr-title")!.textContent).toBe("Push-up");
       act(() => byLabel("Move up, Barbell bench press")!.click());
       expect(stored().lifts[0].id).toBe(draft.lifts[0].id);
+      act(() => [...list.querySelectorAll("button")].find(b => b.textContent === "Done")!.click());
+      expect(list.dataset.folded).toBeUndefined();
+      expect(byLabel("Move up, Barbell bench press")).toBeNull();
     } finally { view.unmount(); }
   });
 
@@ -241,12 +248,14 @@ describe("workout logger", () => {
         expect(list.dataset.dragging).toBeUndefined();
         act(() => vi.advanceTimersByTime(1));
         expect(cards[0].dataset.lifted).toBe("true");
+        expect(list.dataset.folded).toBeTruthy();
         expect(touch("touchmove", 190)).toBe(true);
         expect(cards[1].style.transform).toBe("translateY(-180px)");
         expect(stored().lifts[0].id).toBe(draft.lifts[0].id);
         touch(end, 190);
         expect(list.dataset.dragging).toBeUndefined();
         expect(cards[0].style.transform).toBe("");
+        expect(list.dataset.folded).toBeUndefined();
       }
       expect(stored().lifts.map(l => l.id)).toEqual([other.id, draft.lifts[0].id]);
       expect(stored().timer).toEqual(draft.timer);
@@ -262,10 +271,10 @@ describe("workout logger", () => {
     try {
       openLogger();
       act(() => byLabel("Reorder exercises")!.click());
-      const list = document.querySelector<HTMLElement>(".tr-order-list")!;
+      const list = document.querySelector<HTMLElement>(".tr-logger .tr-scroll")!;
       // happy-dom has no layout or native pointer capture.
       Object.defineProperty(list, "scrollHeight", { value: 140 });
-      list.querySelectorAll("li").forEach((li, i) => {
+      list.querySelectorAll<HTMLElement>("[data-order-id]").forEach((li, i) => {
         li.getBoundingClientRect = () => new DOMRect(0, i * 70, 300, 70);
       });
       const grip = list.querySelector<HTMLElement>(".tr-order-grip")!;
@@ -277,16 +286,18 @@ describe("workout logger", () => {
       const stored = () => JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft as Draft;
       send("pointerdown", 35);
       send("pointermove", 105);
-      expect(grip.closest("li")!.style.transform).toBe("translateY(70px)");
+      expect(grip.closest<HTMLElement>("[data-order-id]")!.style.transform).toBe("translateY(70px)");
       expect(stored().lifts[0].id).toBe(draft.lifts[0].id);
       send("pointercancel", 105);
-      expect(grip.closest("li")!.style.transform).toBe("");
+      expect(grip.closest<HTMLElement>("[data-order-id]")!.style.transform).toBe("");
       expect(stored().lifts[0].id).toBe(draft.lifts[0].id);
       send("pointerdown", 35);
       send("pointermove", 105);
       send("pointerup", 105);
       expect(stored().lifts.map(l => l.id)).toEqual([other.id, draft.lifts[0].id]);
       expect(stored().timer).toEqual(draft.timer);
+      // Still folded, ready for the next move.
+      expect(list.dataset.folded).toBeTruthy();
     } finally { view.unmount(); }
   });
 
@@ -369,11 +380,12 @@ describe("workout logger", () => {
       const chip = document.querySelector<HTMLButtonElement>(".tr-lift-rest");
       expect(chip).toBeTruthy();
       act(() => chip!.click());
-      const count = document.querySelector(".tr-rest-count");
+      const count = document.querySelector(".tr-rest-pick");
       expect(count).toBeTruthy();
       expect(count!.textContent).toContain("Barbell bench press");
-      expect(count!.textContent).toContain("Skip rest");
-      expect(count!.querySelector(".tr-rest-digits")!.textContent).toMatch(/^1:(3[01]|2\d)$/);
+      expect(byLabel("Skip rest")).toBeTruthy();
+      expect(document.querySelector(".tr-sheet")).toBeNull();
+      expect(count!.querySelector('[data-testid="rest-odometer"]')!.textContent).toMatch(/^1:(3[01]|2\d)$/);
     } finally { view.unmount(); }
   });
 
@@ -547,11 +559,42 @@ describe("workout logger", () => {
       expect(rest().textContent).toBe("Rest timer1:30");
       act(() => byLabel("Set 2 actions")!.click());
       act(() => document.querySelector<HTMLButtonElement>('.tr-kind-menu [data-kind="rest"]')!.click());
-      typeInto(document.querySelector<HTMLInputElement>(".tr-sheet .tr-rest-input")!, "300");
-      act(() => { document.querySelector(".tr-sheet form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+      typeInto(document.querySelector<HTMLInputElement>(".tr-rest-pick .tr-rest-input")!, "300");
+      act(() => { document.querySelector(".tr-rest-pick form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
       const saved = JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft.lifts[0].rows;
       expect(saved.map((r: { rest: number }) => r.rest)).toEqual([90, 180]);
       expect(rest().textContent).toBe("Rest timer1:30–3:00");
+    } finally { view.unmount(); }
+  });
+
+  it("a length sets every set at once, steps by 15 seconds and never restarts a rest that kept its length", () => {
+    const draft = seed(90);
+    const view = renderLogger();
+    try {
+      openLogger();
+      const stored = () => JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft as Draft;
+      const rests = () => stored().lifts[0].rows.map(r => r.rest);
+      const chip = (text: string) => [...document.querySelectorAll<HTMLButtonElement>(".tr-rest-chip")].find(b => b.textContent === text)!;
+      act(() => document.querySelector<HTMLButtonElement>(".tr-lift-rest")!.click());
+      act(() => chip("1:30").click());
+      expect(stored().timer).toEqual(draft.timer);
+      act(() => chip("3:00").click());
+      expect(rests()).toEqual([180, 180]);
+      expect(stored().timer!.seconds).toBe(180);
+      act(() => byLabel("Skip rest")!.click());
+      expect(stored().timer).toBeUndefined();
+      // Not running: the same buttons change the length itself.
+      act(() => document.querySelector<HTMLButtonElement>(".tr-lift-rest")!.click());
+      const every = document.querySelector<HTMLButtonElement>(".tr-rest-every")!;
+      act(() => every.click());
+      expect(every.getAttribute("aria-checked")).toBe("false");
+      act(() => document.querySelector<HTMLButtonElement>('.tr-rest-pick [aria-label="Add 15 seconds"]')!.click());
+      expect(rests()).toEqual([195, 180]);
+      act(() => every.click());
+      expect(rests()).toEqual([195, 195]);
+      expect(stored().timer).toBeUndefined();
+      act(() => byLabel("Start rest")!.click());
+      expect(stored().timer).toMatchObject({ id: draft.lifts[0].rows[0].id, seconds: 195 });
     } finally { view.unmount(); }
   });
 

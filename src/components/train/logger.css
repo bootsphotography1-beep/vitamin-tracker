@@ -34,8 +34,8 @@
 
 /* ---- The list runs the full width of the screen; its rows own the gutter ---- */
 .tr.tr-logger .tr-scroll { padding-inline: 0; }
-.tr-scroll > .tr-lift-note-slot .tr-lift-note { padding-top: 12px; }
-.tr.tr-logger .tr-lift { padding: 20px 0 12px; background: var(--tr-bg); transition: background-color 200ms var(--tr-s), box-shadow 200ms var(--tr-s), border-radius 200ms var(--tr-s), scale 200ms var(--tr-s); }
+.tr-scroll > .tr-lift-note-slot .tr-lift-note { margin-top: 8px; }
+.tr.tr-logger .tr-lift { padding: 20px 0 12px; background: var(--tr-bg); }
 .tr.tr-logger .tr-collapse { transition: grid-template-rows 240ms var(--tr-s), visibility 0s 240ms; }
 .tr.tr-logger .tr-collapse[data-open=true] { transition-delay: 0s; }
 .tr.tr-logger .tr-collapse > div { transform: none; transition: opacity 200ms var(--tr-s); }
@@ -43,10 +43,39 @@
 .tr.tr-logger .tr-collapse[data-entering] { animation: tr-set-in 240ms var(--tr-s); }
 @keyframes tr-set-in { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; opacity: 1; } }
 
-/* Held by its title, a lift comes off the page as a card. */
-.tr.tr-logger [data-lifted] > div { overflow: visible; }
-.tr.tr-logger [data-lifted] .tr-lift { scale: .96; border-radius: 24px; background: var(--tr-soft); box-shadow: 0 16px 40px rgba(0, 0, 0, .28); }
-.tr.tr-logger [data-lifted] .tr-swipe-front { background: transparent; }
+/* ---- Reordering: every lift folds into one bar (useExerciseDrag.ts moves them) ---- */
+.tr-lift-bar { display: none; }
+.tr.tr-logger [data-folded] .tr-collapse > div { overflow: visible; }
+.tr.tr-logger [data-folded] .tr-lift { position: relative; padding: 2px 8px; background: transparent; }
+[data-folded] .tr-lift-head { height: 48px; padding: 0 0 0 8px; border-radius: 16px; background: var(--tr-soft); transition: scale 200ms var(--tr-s), background-color 200ms var(--tr-s), box-shadow 200ms var(--tr-s); }
+[data-folded] .tr-thumb { width: 32px !important; height: 32px !important; }
+.tr .tr-lift-head .tr-thumb { transition: width 240ms var(--tr-s), height 240ms var(--tr-s); }
+.tr [data-folded] .tr-lift .tr-title { display: block; width: 100%; min-height: 48px; font-size: 16px; font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+[data-folded] :is(.tr-lift-head > button, .tr-lift-head .mike-inline-reveal, .tr-list-actions), .tr-scroll[data-folded] > .tr-lift-note-slot { display: none; }
+[data-folded] .tr-lift-bar { display: flex; flex: none; align-items: center; font-size: 14px; font-weight: 500; color: var(--tr-muted); font-variant-numeric: tabular-nums; white-space: nowrap; animation: tr-fade 240ms var(--tr-s); }
+/* The sets are out of the way at once, and fade there while the titles travel. */
+[data-folded] .tr-lift-body { position: absolute; top: 100%; left: 0; right: 0; opacity: 0; pointer-events: none; transition: opacity 140ms var(--tr-s); }
+[data-folded=true] .tr-lift-body { display: none; }
+.tr .tr-lift-head > button, .tr-list-actions { animation: tr-fade 240ms var(--tr-s); }
+.tr-order-grip { display: grid; place-items: center; width: 44px; height: 48px; cursor: grab; }
+[data-lifted] .tr-order-grip { cursor: grabbing; color: var(--tr-ink); }
+.tr.tr-logger [data-lifted] .tr-lift-head { scale: 1.03; background: light-dark(#fff, #333336); box-shadow: 0 12px 28px rgba(0, 0, 0, .24), 0 0 0 1px light-dark(rgba(16, 17, 19, .08), rgba(255, 255, 255, .1)); }
+.tr-order-head { display: flex; align-items: center; justify-content: space-between; padding: 8px var(--tr-gutter) 4px; animation: tr-fade 240ms var(--tr-s); }
+.tr-order-head h2 { font-size: 17px; font-weight: 650; letter-spacing: -.02em; }
+.tr-order-head button { min-width: 44px; justify-content: flex-end; }
+.tr-order-moves { display: flex; }
+.tr .tr-order-moves button:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
+.tr .tr-order-moves button { width: 36px; color: var(--tr-green); }
+.tr .tr-order-moves button[aria-disabled=true] { color: var(--tr-muted); }
+
+/* ---- Notes: one quiet line under the title that grows as it is typed ---- */
+.tr-lift-note { overflow: hidden; overflow: clip; transition: height 180ms var(--tr-s); }
+.tr .tr-lift-note textarea {
+  display: block; width: 100%; padding: 6px var(--tr-gutter); border-radius: 0; background: transparent; resize: none; overflow: hidden;
+  font-size: 16px; line-height: 22px; font-weight: 450; letter-spacing: -.01em; caret-color: var(--tr-green); overflow-wrap: anywhere;
+}
+.tr .tr-lift-note textarea:focus { box-shadow: none; }
+.tr .tr-lift-note textarea::placeholder { color: var(--tr-muted); opacity: 1; }
 
 /* ---- Title, then rest and notes ---- */
 .tr-lift-head { display: flex; align-items: center; gap: 12px; padding: 0 calc(var(--tr-gutter) - 6px) 0 var(--tr-gutter); }
@@ -128,5 +157,6 @@
 @media (prefers-reduced-motion: reduce) {
   .tr-set[id]::before { transform: none; opacity: 0; }
   .tr-set[data-done=true]::before { opacity: 1; }
-  .tr.tr-logger [data-lifted] .tr-lift { scale: none; }
+  .tr.tr-logger [data-lifted] .tr-lift-head { scale: none; }
+  .tr-lift-note { transition: none; }
 }
