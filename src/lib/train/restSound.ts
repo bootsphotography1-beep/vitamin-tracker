@@ -1,5 +1,4 @@
 import { cue, preloadSfx, preloadSfxFile, previewSfx } from "../sfx";
-import { haptic } from "../haptics";
 import { playNativeRestChime } from "../nativeWorkout";
 import type { RestCue } from "./rest";
 import { restTone, type RestToneId } from "./restTones";
