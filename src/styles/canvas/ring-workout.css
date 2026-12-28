@@ -1,10 +1,4 @@
-/* The workout screen under Ring: the shipped logger with three fixes, all in here, so the app without the preview keeps its own. */
-
-/* The rest timer is the pill. What is left fills it from the left behind the time; there is no bar under the number. */
-:root[data-canvas^="ring"] .tr .tr-rest-chip:not(#_) { isolation: isolate; }
-:root[data-canvas^="ring"] .tr .tr-rest-chip:not(#_) i { inset: 0; height: auto; border-radius: 0; z-index: -1; background: color-mix(in srgb, var(--tr-ink) 14%, transparent); }
-:root[data-canvas^="ring"] .tr .tr-set[data-done="true"] .tr-rest-chip:not(#_):has(> i) { background: color-mix(in srgb, var(--tr-green) 70%, black); }
-:root[data-canvas^="ring"] .tr .tr-set[data-done="true"] .tr-rest-chip:not(#_) i { background: var(--tr-green); }
+/* The workout screen under Ring: the shipped logger with two fixes, all in here, so the app without the preview keeps its own. */
 
 /* A number that the next key replaces stands on a block of green, like selected text. The first key, or a second tap, takes it away. */
 :root[data-canvas^="ring"] .tr :is(.tr-set, .tr-load-field) input[data-keypad-fresh="true"]:not(:placeholder-shown):not(#_) { color: var(--tr-bg); caret-color: transparent; transition: none; }

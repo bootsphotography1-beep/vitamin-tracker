@@ -5,6 +5,7 @@
 .tr [data-kind="failure"] { --set-color: light-dark(#b31766,#ff76b7); }
 .tr [data-kind="myo-reps"] { --set-color: light-dark(#7036c6,#be95ff); }
 .tr [data-kind="rest-pause"] { --set-color: light-dark(#006f79,#4dd9df); }
+.tr [data-kind="rest"] { --set-color: var(--tr-muted); }
 .tr [data-kind="delete"] { --set-color: var(--tr-red); }
 
 .tr .tr-kind-trigger { font-size: 15px; font-weight: 600; border-radius: 10px; }
@@ -28,6 +29,9 @@
 }
 .tr .tr-kind-menu .tr-kind-icon { width: 34px; height: 34px; border-radius: 11px; }
 .tr-kind-menu button[aria-pressed="true"] { background: color-mix(in srgb, var(--set-color) 10%, transparent); }
+/* The set's own rest sits with the types: its length, then the way in. */
+.tr .tr-kind-menu button[data-kind="rest"] > b { margin-inline-start: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tr .tr-kind-menu button[data-kind="rest"] > svg { margin: 0 0 0 -6px; }
 .tr-kind-menu button > svg { margin-inline-start: auto; color: var(--set-color); }
 .tr-kind-menu [role="separator"] { height: 1px; background: var(--tr-line); margin: 8px 12px; }
 .tr .tr-kind-menu button[data-kind="delete"] { color: var(--tr-red); }

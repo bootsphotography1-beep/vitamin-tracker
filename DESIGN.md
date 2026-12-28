@@ -71,7 +71,12 @@ The Stone & Tide aliases in `src/styles/app.css` (`--mike-coral*`, `--mike-succe
 - **Bespoke Complete-M Mascot:**
   - Hero/Result surfaces use studio-illustrated `src/assets/mike-mascot-hero.png` (complete capital M colored across the three macronutrients — Protein, Carbs, Fat; round glasses; botanical sprout; lit-up glowing legs; micronutrient orbital pips) paired with smooth CSS leg-illumination pulse and gentle float.
   - Header uses a minimal, crisp Complete-M vector emblem (`<= 7` shapes) with lit-leg animation on save/hop.
-- **Train set rows** keep the soft green tint on completed sets, 40 pt typed weight and reps fields, a Last time column and the green done box on the right. Keep the rest timer beside the check in that box.
+- **The active workout** reads edge to edge, like a lifting log: no cards and no boxed cells (`src/components/train/logger.css`).
+  - Header: minimize, workout name, Finish, then Duration, Volume and Sets in tabular numbers. The floating rest bar is the only countdown.
+  - Each exercise: thumbnail and name with its `...` menu, one quiet line with the rest timer and Notes, then the table `Set | Previous | kg | Reps | ✓`. Every row shares `--set-cols`.
+  - Rest is set per exercise. One set gets its own from its set sheet, and the line then reads as a range (`1:30–2:00`).
+  - A completed set washes its whole row green from the check, 320 ms on the S-curve. Numbers are plain text until typed in, 48 px rows, 44 px targets.
+  - The plates or pin line shows only while there is a weight to load.
   - Fin approved the familiar set layout in [Train 314:8140](https://www.figma.com/design/qiuJYDqhPFgJT9stRGG80N/Mike?node-id=314-8140) on 2026-12-15. The stable columns let lifters compare the previous set while entering this one.
 
 ## 4. Motion

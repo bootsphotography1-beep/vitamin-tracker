@@ -427,13 +427,14 @@ describe("workout delete race conditions", () => {
       openLogger();
       // Wait for the rest-end effect to fire and set restEndedFor.
       act(() => { /* let effects flush */ });
-      // The header should show "rest is up".
-      expect(document.querySelector(".tr-logger")!.textContent).toContain("rest is up");
+      // The rest bar should show "Rest is up".
+      expect(document.querySelector("[data-testid='workout-rest-bar']")!.textContent).toContain("Rest is up");
       // Now complete a set, which starts a new rest timer.
       const check = byLabel("Complete set 2");
       act(() => { (check as HTMLElement).click(); });
-      // "rest is up" should be cleared — a new timer is running.
-      expect(document.querySelector(".tr-logger")!.textContent).not.toContain("rest is up");
+      // "Rest is up" should be cleared — a new timer is running.
+      expect(document.querySelector("[data-testid='workout-rest-bar']")!.textContent).toMatch(/\d:\d\d/);
+      expect(document.querySelector(".tr-logger")!.textContent).not.toContain("Rest is up");
     } finally { view.unmount(); }
   });
 

@@ -1,6 +1,7 @@
 import type { LoggedSet, SetKind, TypedLoad, WeightUnit, WorkoutSession } from "./types";
 import type { Draft, Hint, Lift, Row } from "./workout";
 import type { PlanSet } from "./plans";
+import { roundWhole, volumeIn } from "./units";
 
 /**
  * Next-session suggestions (board 21, Fin's change 3).
@@ -53,6 +54,14 @@ export function hintFromPlan(set: PlanSet | undefined, planUnit: WeightUnit, uni
   return { weight, reps, unit: hintUnit };
 }
 
+/** What this very set was last time, for the Previous column: null when last time had fewer sets, never a repeat or a plan's number. */
+export function previousSet(sets: readonly LoggedSet[] | null | undefined, lift: Lift, row: Row): LoggedSet | null {
+  if (!sets) return null;
+  const warm = row.kind === "warmup";
+  const index = lift.rows.filter(r => (r.kind === "warmup") === warm).findIndex(r => r.id === row.id);
+  return sets.filter(s => (s.kind === "warmup") === warm)[index] ?? null;
+}
+
 /** Attach hints to every row of a lift: last session first, then the plan's planned sets. */
 export function withHints(
   lift: Lift, sessions: readonly WorkoutSession[], unit: WeightUnit,
@@ -99,4 +108,10 @@ export function rowCounts(row: Row): boolean {
 /** Sets that count so far, for the header ("4 of 9 sets"). */
 export function countedSets(draft: Draft): number {
   return draft.lifts.reduce((n, l) => n + l.rows.filter(rowCounts).length, 0);
+}
+
+/** Weight lifted so far in the workout's unit. Warm-ups never count, as in the weekly stats. */
+export function draftVolume(draft: Draft): number {
+  return roundWhole(volumeIn(draft.lifts.flatMap(l => l.rows).filter(r => r.kind !== "warmup" && rowCounts(r) && +r.weight > 0)
+    .map(r => ({ load: { amount: +r.weight, unit: r.unit ?? draft.unit }, reps: +r.reps })), draft.unit));
 }

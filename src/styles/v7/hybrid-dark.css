@@ -218,7 +218,6 @@
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mike-today .mike-food-swipe-fg { background: var(--hd-card); border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   /* The meal card is glass with a sheen, so any flat fill on a food reads as a darker block. The card shows through instead. */
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .mike-today .mike-meal .mike-food-swipe-fg { background: transparent; }
-  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-swipe > .tr-swipe-front { background: var(--hd-card); }
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .ring-meter-list { background: var(--hd-card); }
   /* The dashed Add exercise slot stays a dashed outline. */
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-add-ex { box-shadow: none; }
@@ -248,13 +247,6 @@
     background: var(--hd-well);
     box-shadow: var(--hd-well-edge);
     --pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -4px 8px -5px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(0, 0, 0, 0.35);
-  }
-  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-set label,
-  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-set > input,
-  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-set:not([data-done="true"]) .tr-rest-chip,
-  :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-set:not([data-done="true"]) .tr-check-btn {
-    background: var(--hd-well);
-    box-shadow: var(--hd-well-edge);
   }
   :root:root:root[data-skin="bone-mono"]:not([data-theme="light"]) .tr .tr-mmap-workouts button:not([aria-pressed="true"]) {
     background: var(--hd-well);
@@ -602,7 +594,6 @@
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .mike-today .mike-food-swipe-fg { background: var(--hd-card); border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* The meal card is glass with a sheen, so any flat fill on a food reads as a darker block. The card shows through instead. */
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .mike-today .mike-meal .mike-food-swipe-fg { background: transparent; }
-:root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-swipe > .tr-swipe-front { background: var(--hd-card); }
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .ring-meter-list { background: var(--hd-card); }
 /* The dashed Add exercise slot stays a dashed outline. */
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-add-ex { box-shadow: none; }
@@ -632,13 +623,6 @@
   background: var(--hd-well);
   box-shadow: var(--hd-well-edge);
   --pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -4px 8px -5px rgba(0, 0, 0, 0.16), 0 4px 12px rgba(0, 0, 0, 0.35);
-}
-:root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-set label,
-:root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-set > input,
-:root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-set:not([data-done="true"]) .tr-rest-chip,
-:root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-set:not([data-done="true"]) .tr-check-btn {
-  background: var(--hd-well);
-  box-shadow: var(--hd-well-edge);
 }
 :root:root:root[data-skin="bone-mono"][data-theme="dark"] .tr .tr-mmap-workouts button:not([aria-pressed="true"]) {
   background: var(--hd-well);

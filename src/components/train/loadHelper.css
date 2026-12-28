@@ -1,14 +1,17 @@
-/* Plates, pin or hands under a lift's sets (LoadHelper.tsx): one quiet line that
-   opens in place. It sits on the card itself, so nothing here fills darker. */
-.tr .tr-load-wrap { margin-top: 6px; }
-.tr .tr-load {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 4px 8px;
-  border-radius: 12px; text-align: left; font-size: 14px; font-weight: 600; color: var(--tr-ink); justify-content: flex-start;
+/* Plates, pin or hands under a lift's sets (LoadHelper.tsx): one quiet line, there
+   only while a weight is, that opens in place. */
+.tr-load-slot > .mike-inline-reveal {
+  transform: none;
+  transition: grid-template-rows 240ms cubic-bezier(.65,0,.35,1), opacity 240ms cubic-bezier(.65,0,.35,1);
 }
-.tr .tr-load-still { margin-top: 6px; font-weight: 600; }
+.tr .tr-load {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 var(--tr-gutter); justify-content: flex-start;
+  text-align: left; font-size: 14px; font-weight: 550; color: var(--tr-ink);
+}
+.tr .tr-load:focus-visible { outline-offset: -2px; border-radius: 12px; }
 .tr .tr-load-still > small { margin-left: auto; text-align: right; }
 .tr .tr-load small { color: var(--tr-muted); font-size: 13px; font-weight: 500; }
-.tr-load-wrap .tr-load-art { width: 62px; }
+.tr .tr-load-art { width: 40px; height: 24px; }
 .tr-load-art { flex: none; overflow: visible; }
 .tr-load-bar { fill: var(--tr-faint); opacity: .55; }
 .tr-load-plate { fill: var(--tr-muted); transform-box: fill-box; transform-origin: center; animation: tr-load-plate 260ms cubic-bezier(.65,0,.35,1) both; }
@@ -24,7 +27,7 @@
 .tr .tr-load-wrap .tr-collapse[data-open=true] { transition-delay: 0s; }
 .tr .tr-load-wrap .tr-collapse > div { transition: opacity 220ms cubic-bezier(.65,0,.35,1), transform 280ms cubic-bezier(.65,0,.35,1); }
 
-.tr-load-options { padding: 2px 8px 8px; }
+.tr-load-options { padding: 0 var(--tr-gutter) 8px; }
 .tr .tr-load-options [role=radio] {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0; justify-content: flex-start;
   font-size: 15px; font-weight: 550; text-align: left; color: var(--tr-ink); border-radius: 10px;
@@ -48,8 +51,9 @@
 .tr .tr-lift .tr-load-note { margin: 0; padding: 0 0 4px; font-size: 13px; line-height: 1.4; color: var(--tr-muted); }
 
 /* The next target, under the lift's name. */
-.tr .tr-lift .tr-next { margin: 0; padding: 1px 0 3px; color: var(--tr-muted); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.tr .tr-lift .tr-next { margin: 0; padding: 1px 0 0; color: var(--tr-muted); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
+  .tr-load-slot > .mike-inline-reveal { transition: opacity 100ms cubic-bezier(.65,0,.35,1); }
   .tr-load-plate { animation: none; }
   .tr-load-pick svg, .tr .tr-load-options [role=radio] > svg { transition: none; }
 }

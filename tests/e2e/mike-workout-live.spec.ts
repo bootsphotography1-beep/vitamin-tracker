@@ -8,7 +8,7 @@ const lift = (id: string, exerciseId: string) => ({
   slot: { id: `slot-${id}`, exerciseId, role: "main", sets: 3, reps: { min: 6, max: 10 }, restSeconds: 90, targetRir: 2, progression: "double" },
 });
 
-async function openLogger(page: Page, { width = 390, height = 844, dark = false, locale = "en" } = {}) {
+async function openLogger(page: Page, { width = 390, height = 844, dark = false, locale = "en", rowUnit = undefined as string | undefined } = {}) {
   await page.setViewportSize({ width, height });
   await page.emulateMedia({ colorScheme: dark ? "dark" : "light" });
   await page.addInitScript(({ lifts, locale }) => {
@@ -24,7 +24,8 @@ async function openLogger(page: Page, { width = 390, height = 844, dark = false,
         equipment: ["barbell"], excludedExercises: [], restTimerSound: true },
       draft: { id: "draft-1", name: "Push day", unit: "kg", start: Date.now() - 754_000, lifts },
     }));
-  }, { lifts: [lift("a", "barbell-bench-press"), lift("b", "barbell-back-squat")], locale });
+  }, { lifts: [lift("a", "barbell-bench-press"), lift("b", "barbell-back-squat")]
+    .map(l => ({ ...l, rows: l.rows.map(r => ({ ...r, unit: rowUnit })) })), locale });
   await page.goto("/");
   await expect(page.locator(".cold-start-splash")).toHaveCount(0, { timeout: 15_000 });
   await page.locator(".tr-bubble-main").click();
@@ -106,7 +107,12 @@ for (const [locale, width, dark] of [["de", 320, false], ["fr", 375, true], ["hi
     await page.locator(".tr-check-btn").first().click();
     await page.waitForTimeout(400);
     await shot(page, `logger-${locale}`);
-    expect(await fits(page, ".tr-logger-tools")).toBeTruthy();
+    for (const part of [".tr-header", ".tr-stats", ".tr-lift-tools >> nth=0", "#a-1", ".tr-set.tr-label >> nth=0"])
+      expect(await fits(page, part), part).toBeTruthy();
+    // Every label of the header strip and the table reads in full.
+    const cut = await page.locator(".tr-stats dt, .tr-stats dd, .tr-set.tr-label > span, .tr-lift-tools button").evaluateAll(els =>
+      els.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.textContent));
+    expect(cut).toEqual([]);
     await expect(page.locator(".tr-unitswitch")).toHaveCount(0);
     expect(await fits(page, ".tr-glassbar")).toBeTruthy();
     await page.locator(".tr-glassbar-rest").click();
@@ -189,15 +195,18 @@ test.describe("number pad", () => {
     });
   }
 
-  test("the number and its unit never touch", async ({ page }) => {
-    await openLogger(page);
-    await weight(page).tap();
-    for (const key of ["2", "5", "3", "0"]) await page.getByTestId(`keypad-key-${key}`).tap();
+  test("the column names the unit, and a set in the other unit carries its own without touching the number", async ({ page }) => {
+    await openLogger(page, { rowUnit: "lb" });
+    await expect(page.locator(".tr-set.tr-label").first()).toContainText("kg");
     const gap = await weight(page).evaluate(el => {
       const unit = el.closest("label")!.querySelector("span")!.getBoundingClientRect();
       return unit.left - el.getBoundingClientRect().right;
     });
     expect(gap).toBeGreaterThanOrEqual(3);
+    // A new number is in the workout's own unit, which the column already names.
+    await weight(page).tap();
+    for (const key of ["2", "5", "3", "0"]) await page.getByTestId(`keypad-key-${key}`).tap();
+    await expect(page.locator("#a-1 label span")).toHaveCount(0);
   });
 
   test("a tap outside puts the pad away, and buttons still work on that tap", async ({ page }) => {
@@ -207,9 +216,9 @@ test.describe("number pad", () => {
     await page.locator(".tr-set.tr-label").first().tap();
     await expect(weight(page)).not.toBeFocused();
 
-    // The label's unit is part of the field, not outside it.
+    // The whole cell is the field, not just its digits.
     await weight(page).tap();
-    await page.locator(".tr-set label span").first().tap();
+    await page.locator("#a-1 label").tap({ position: { x: 5, y: 20 } });
     await expect(weight(page)).toBeFocused();
 
     await page.locator(".tr-check-btn").first().tap();

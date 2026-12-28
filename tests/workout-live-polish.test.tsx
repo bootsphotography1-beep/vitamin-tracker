@@ -262,9 +262,8 @@ describe("rest step buttons", () => {
       openLogger();
       completeSet1();
 
-      // Open the rest sheet via the rest chip on the completed row.
-      const chip = [...document.querySelectorAll<HTMLButtonElement>("button")]
-        .find(b => (b.getAttribute("aria-label") ?? "").startsWith("Rest after set 1"));
+      // Open the rest sheet from the exercise's rest timer, which follows the running set.
+      const chip = document.querySelector<HTMLButtonElement>(".tr-lift-rest");
       expect(chip, "rest chip should exist").toBeTruthy();
       act(() => chip!.click());
 
@@ -390,8 +389,7 @@ describe("native live activity sync", () => {
       cap.syncActivity.mockClear();
 
       // Open the rest sheet and skip.
-      const chip = [...document.querySelectorAll<HTMLButtonElement>("button")]
-        .find(b => (b.getAttribute("aria-label") ?? "").startsWith("Rest after set 1"));
+      const chip = document.querySelector<HTMLButtonElement>(".tr-lift-rest");
       act(() => chip!.click());
       const skip = [...document.querySelectorAll<HTMLButtonElement>("button")]
         .find(b => b.textContent?.trim() === "Skip rest");
@@ -594,8 +592,7 @@ describe("rest chime", () => {
       cap.playRestChime.mockClear();
 
       // Open the rest sheet and skip.
-      const chip = [...document.querySelectorAll<HTMLButtonElement>("button")]
-        .find(b => (b.getAttribute("aria-label") ?? "").startsWith("Rest after set 1"));
+      const chip = document.querySelector<HTMLButtonElement>(".tr-lift-rest");
       act(() => chip!.click());
       const skip = [...document.querySelectorAll<HTMLButtonElement>("button")]
         .find(b => b.textContent?.trim() === "Skip rest");
@@ -775,8 +772,7 @@ describe("removed copy", () => {
       expect(document.body.textContent).not.toContain("Add exercises as you go");
 
       // Open the rest sheet and check there too.
-      const chip = [...document.querySelectorAll<HTMLButtonElement>("button")]
-        .find(b => (b.getAttribute("aria-label") ?? "").startsWith("Rest after set 1"));
+      const chip = document.querySelector<HTMLButtonElement>(".tr-lift-rest");
       act(() => chip!.click());
       const sheet = document.querySelector(".tr-sheet");
       expect(sheet).toBeTruthy();
@@ -793,8 +789,7 @@ describe("removed copy", () => {
       openLogger();
 
       // Open the rest sheet for set 1 (not running yet).
-      const chip = [...document.querySelectorAll<HTMLButtonElement>("button")]
-        .find(b => (b.getAttribute("aria-label") ?? "").startsWith("Rest after set 1"));
+      const chip = document.querySelector<HTMLButtonElement>(".tr-lift-rest");
       act(() => chip!.click());
 
       const input = document.querySelector<HTMLInputElement>(".tr-sheet .tr-rest-input");

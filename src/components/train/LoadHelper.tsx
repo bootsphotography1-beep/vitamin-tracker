@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type Dispatch, type SetStateAction } from "react";
 import { formatNumber, useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
 import { BARBELL_PRESETS, equipmentClass, MACHINE_BRANDS, MACHINE_PRESETS, machinePresetFor, planExerciseLoading,
@@ -45,8 +45,7 @@ function WeightField({ label, value, placeholder, unit, onChange }:
     }}/><span>{unitLabel(unit)}</span></label>;
 }
 
-/** The quiet line under a lift's sets: what goes on the bar, the machine, the pin or each hand. */
-export function LoadHelper({ exercise, weight, unit, step, prefs, onChange }: {
+interface LoadHelperProps {
   exercise: Exercise;
   /** The set being worked on: what was typed, or its grey target. */
   weight: TypedLoad | null;
@@ -55,10 +54,19 @@ export function LoadHelper({ exercise, weight, unit, step, prefs, onChange }: {
   step: number;
   prefs: LoadingPreferences | undefined;
   onChange: (next: LoadingPreferences) => void;
-}) {
+}
+
+/** The quiet line under a lift's sets: what goes on the bar, the machine, the pin or each hand.
+ * It opens once there is a weight to load and leaves with it, so an empty lift stays empty. */
+export function LoadHelper(props: LoadHelperProps) {
   const t = useT();
   const id = useId();
   const [open, setOpen] = useState(false);
+  return <div className="tr-load-slot"><InlineReveal>{loadLine(props, t, id, open, setOpen)}</InlineReveal></div>;
+}
+
+function loadLine({ exercise, weight, unit, step, prefs, onChange }: LoadHelperProps, t: ReturnType<typeof useT>, id: string,
+  open: boolean, setOpen: Dispatch<SetStateAction<boolean>>) {
   const kind = equipmentClass(exercise);
   if (kind === "bodyweight" || kind === "band") return null;
   const saved: LoadingPreferences = prefs ?? { unit };
@@ -105,6 +113,8 @@ export function LoadHelper({ exercise, weight, unit, step, prefs, onChange }: {
     </div>;
   }
 
+  // An open picker stays while the weight is being retyped.
+  if (!weight && !open) return null;
   const machine = result.kind === "plate-loaded-machine";
   const toggle = () => { haptic("selection"); setOpen(o => !o); };
   const preset = machinePresetFor(saved);

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openMike, openTab } from "./trainTrendsSeed";
 
-/* The workout screen under Ring: the rest pill without its under-bar, and which numbers are highlighted before they are typed over.
+/* The workout screen under Ring: which numbers are highlighted before they are typed over.
  * Preview only (src/styles/canvas/ring-workout.css); without it the shipped screen stays as it is. */
 
 async function openLogger(page: Page, dark = false, canvas = "ring") {
@@ -98,35 +98,15 @@ test("the bar's own weight and the rest length do the same", async ({ page }) =>
   await key(page, "2");
   await expect(bar).toHaveValue("2");
   await page.getByTestId("keypad-done").click();
-  await page.locator(".tr-rest-chip").first().click();
+  await page.locator(".tr-lift-rest").first().click();
   const length = page.locator(".tr-rest-input");
   await length.click();
   expect(await length.evaluate((e: HTMLInputElement) => e.selectionStart === 0 && e.selectionEnd === e.value.length)).toBe(true);
 });
 
-for (const dark of [false, true]) test(`the rest pill counts down without a bar under the number, ${dark ? "dark" : "light"}`, async ({ page }) => {
-  await openLogger(page, dark);
-  await log(page, 1);
-  const pill = page.locator(".tr-set[data-done=true] .tr-rest-chip"), fill = pill.locator("i");
-  const read = () => fill.evaluate(i => { const chip = i.parentElement!.getBoundingClientRect(), r = i.getBoundingClientRect(); return { part: r.width / chip.width, tall: r.height / chip.height, behind: getComputedStyle(i).zIndex, top: Math.abs(r.top - chip.top) }; });
-  const start = await read();
-  expect(start.tall).toBeCloseTo(1, 1);
-  expect(start.top).toBeLessThan(1);
-  expect(start.behind).toBe("-1");
-  expect(start.part).toBeGreaterThan(.9);
-  await page.clock.runFor(45_000);
-  await expect.poll(async () => (await read()).part).toBeLessThan(.55);
-  await expect(pill).toContainText(/0:4\d/);
-  // Both halves carry the time.
-  const contrast = await pill.evaluate(chip => { const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!, light = (c: string) => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = c; paint.fillRect(0, 0, 1, 1); const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4) as [number, number, number]; return .2126 * r + .7152 * g + .0722 * b; };
-    const ink = light(getComputedStyle(chip).color); return [chip, chip.querySelector("i")!].map(e => { const [a, b] = [light(getComputedStyle(e).backgroundColor), ink].sort((x, y) => y - x) as [number, number]; return (a + .05) / (b + .05); }); });
-  for (const c of contrast) expect(c).toBeGreaterThan(4.5);
-});
-
 test("without the preview the workout screen is the shipped one", async ({ page }) => {
   await openLogger(page, false, "off");
   await log(page, 1);
-  await expect(page.locator(".tr-rest-chip i")).toHaveCSS("height", "3px");
   await cell(page, "weight", 1).click();
   await marked(cell(page, "weight", 1), false);
   await cell(page, "reps", 1).click();

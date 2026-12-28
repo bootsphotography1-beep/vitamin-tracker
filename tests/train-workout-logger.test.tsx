@@ -15,7 +15,7 @@ import {
   type Draft,
   type Training,
 } from "../src/lib/train/workout";
-import { withHints } from "../src/lib/train/suggestions";
+import { draftVolume, withHints } from "../src/lib/train/suggestions";
 import type { ExerciseSlot, WeightUnit, WorkoutSession } from "../src/lib/train/types";
 
 const BENCH = "barbell-bench-press";
@@ -361,13 +361,12 @@ describe("workout logger", () => {
     } finally { view.unmount(); }
   });
 
-  it("rest chip opens a countdown showing the seconds left", () => {
+  it("the exercise rest timer opens a countdown showing the seconds left", () => {
     seed(90);
     const view = renderLogger();
     try {
       openLogger();
-      const chip = [...document.querySelectorAll<HTMLButtonElement>("button")]
-        .find(b => (b.getAttribute("aria-label") ?? "").startsWith("Rest after set 1"));
+      const chip = document.querySelector<HTMLButtonElement>(".tr-lift-rest");
       expect(chip).toBeTruthy();
       act(() => chip!.click());
       const count = document.querySelector(".tr-rest-count");
@@ -507,6 +506,65 @@ describe("workout logger", () => {
       expect(draft.lifts[0].rows).toHaveLength(2);
       expect(draft.lifts[0].rows[0].weight).toBe("220.5");
       expect(draft.lifts[0].rows[0].unit ?? draft.unit).toBe("lb");
+    } finally { view.unmount(); }
+  });
+
+  it("the header strip counts duration, volume and sets, and leaves warm-ups out of the volume", () => {
+    const draft = seed();
+    const [first, second] = draft.lifts[0].rows;
+    Object.assign(first, { kind: "warmup", weight: "20", reps: "10", done: new Date().toISOString() });
+    Object.assign(second, { weight: "50", reps: "8", done: new Date().toISOString() });
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      const stats = [...document.querySelectorAll(".tr-stats > div")];
+      expect(stats.map(s => s.querySelector("dt")!.textContent)).toEqual(["Duration", "Volume", "Sets"]);
+      expect(stats[0].querySelector("dd")!.textContent).toMatch(/^1:0\d$/);
+      expect(stats[2].querySelector(".sr-only")!.textContent).toBe("2 of 2 sets");
+      expect(draftVolume(draft)).toBe(400);
+    } finally { view.unmount(); }
+  });
+
+  it("each row shows the same set from last time, and a dash when last time had fewer sets", () => {
+    const draft = seed();
+    draft.lifts[0].rows.push({ ...draft.lifts[0].rows[1], id: "third" });
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), sessions: [prevSession()], draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      expect([...document.querySelectorAll(".tr-prev")].map(p => p.textContent)).toEqual(["30 × 10", "28 × 8", "–"]);
+    } finally { view.unmount(); }
+  });
+
+  it("rest is set for the whole exercise, and one set can still have its own", () => {
+    seed();
+    const view = renderLogger();
+    try {
+      openLogger();
+      const rest = () => document.querySelector(".tr-lift-rest")!;
+      expect(document.querySelectorAll(".tr-lift-rest")).toHaveLength(1);
+      expect(rest().textContent).toBe("Rest timer1:30");
+      act(() => byLabel("Set 2 actions")!.click());
+      act(() => document.querySelector<HTMLButtonElement>('.tr-kind-menu [data-kind="rest"]')!.click());
+      typeInto(document.querySelector<HTMLInputElement>(".tr-sheet .tr-rest-input")!, "300");
+      act(() => { document.querySelector(".tr-sheet form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+      const saved = JSON.parse(localStorage.getItem(COACH_STORAGE_KEY)!).draft.lifts[0].rows;
+      expect(saved.map((r: { rest: number }) => r.rest)).toEqual([90, 180]);
+      expect(rest().textContent).toBe("Rest timer1:30–3:00");
+    } finally { view.unmount(); }
+  });
+
+  it("the plates line is there only while there is a weight to load", () => {
+    const draft = seed();
+    draft.lifts[0].rows = draft.lifts[0].rows.map(r => ({ id: r.id, kind: r.kind, rest: r.rest, weight: "", reps: "" }));
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), draft }));
+    const view = renderLogger();
+    try {
+      openLogger();
+      expect(document.querySelector(".tr-load")).toBeNull();
+      typeInto(byLabel<HTMLInputElement>("Barbell bench press weight 1")!, "60");
+      expect(document.querySelector(".tr-load")!.textContent).toContain("per side");
     } finally { view.unmount(); }
   });
 });

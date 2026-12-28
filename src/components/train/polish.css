@@ -17,7 +17,6 @@
 .tr .tr-hub-row strong { font-size: 26px; font-weight: 800; letter-spacing: -.045em; line-height: 1.05; }
 .tr .tr-hub-row small { font-size: 12px; font-weight: 600; }
 .tr .tr-line, button.tr.tr-line { font-weight: 650; letter-spacing: -.02em; }
-.tr .tr-lift .tr-title { font-weight: 750; letter-spacing: -.03em; }
 
 /* ---- Pill shapes ---- */
 .tr .tr-card, button.tr.tr-card { border-radius: 26px; }
@@ -27,10 +26,6 @@
 .tr-home > .tr-primary { min-height: 60px; font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
 .tr .tr-tile { border-radius: 999px; }
 .tr .tr-today-start { border-radius: 999px; min-height: 40px; padding: 0 16px; font-weight: 650; }
-.tr-header button.tr-primary { border-radius: 999px; }
-.tr .tr-lift { border-radius: 26px; }
-.tr .tr-set label, .tr .tr-set > input { border-radius: 12px; }
-.tr .tr-rest-chip { border-radius: 999px; }
 .tr .tr-avatar { box-shadow: inset 0 0 0 1px var(--tr-line); }
 
 /* ---- Sliding pill tabs (PillTabs.tsx) ---- */

@@ -1,6 +1,6 @@
 import { LiveWorkoutList } from "./LiveWorkoutList";
-import { useT } from "../../i18n";
-import { startTransition, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { formatNumber, useT } from "../../i18n";
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Icon } from "../ui/Icon";
 import { InlineReveal } from "../motion/InlineReveal";
 import { useUndoToast, type UndoToastHandle } from "../motion/UndoToast";
@@ -14,8 +14,8 @@ import { nextTarget } from "../../lib/train/progress";
 import { reorderWorkout, workoutGroups } from "../../lib/train/workoutOrder";
 import { useExerciseDrag, useOrderMotion } from "./useExerciseDrag";
 import { WorkoutOrder } from "./WorkoutOrder";
-import type { Exercise, ExerciseSlot, WorkoutSession } from "../../lib/train/types";
-import { acceptHint, countedSets, hintForNewRow, withHints } from "../../lib/train/suggestions";
+import type { Exercise, ExerciseSlot, LoggedSet, WeightUnit, WorkoutSession } from "../../lib/train/types";
+import { acceptHint, countedSets, draftVolume, hintForNewRow, lastSets, previousSet, withHints } from "../../lib/train/suggestions";
 import { isStepUp } from "../../lib/train/nextHint";
 import { exerciseLabel } from "../../lib/train/exerciseLabel";
 import { loadingForExercise, setExerciseLoading, setQuickSwap } from "../../lib/train/engines";
@@ -40,8 +40,9 @@ import { useDiscardWorkout } from "./HubDock";
 import "./workout.css";
 import "./polish.css";
 import "./heartRate.css";
+import "./logger.css";
 
-type Panel = { type: "rest" | "set"; lift: Lift; row: Row } |
+type Panel = { type: "rest"; lift: Lift; row: Row; onlySet?: boolean } | { type: "set"; lift: Lift; row: Row } |
   { type: "notes" | "detail" | "swap" | "pain" | "backup"; lift: Lift } | { type: "add" | "order" | "workoutNote" };
 
 /** Slot for an exercise added mid-workout: three planned sets at 90s rest. */
@@ -82,6 +83,20 @@ function RestBar({ open, ended, left, onOpen, onAdjust }:
 /** How wide a weight is, in digits: a point takes less than half of one. */
 const cellChars = (value = "") => Math.max(1, value.replace(".", "").length + (value.includes(".") ? .45 : 0));
 
+/** Last time's set as one short reading: "140 × 10". The column header carries the unit unless this one differs. */
+function previousText(set: LoggedSet | null, unit: WeightUnit, body: boolean) {
+  if (!set?.reps) return "–";
+  if (body) return formatNumber(set.reps);
+  const load = set.load && set.load.amount > 0 ? formatNumber(set.load.amount, { maximumFractionDigits: 2 }) + (set.load.unit === unit ? "" : " " + unitLabel(set.load.unit)) : "–";
+  return `${load} × ${formatNumber(set.reps)}`;
+}
+
+/** The lift's rest in one reading: "2:00", or "1:30–2:00" when a set has its own. */
+function restText(rows: readonly Row[]) {
+  const rests = rows.map(r => r.rest), low = Math.min(...rests), high = Math.max(...rests);
+  return low === high ? clock(low) : `${clock(low)}–${clock(high)}`;
+}
+
 /** Notes save as they are typed, so closing the sheet or leaving the app never loses them. */
 function NotesForm({ title, about, note, onSave, onDone }:
   { title: string; about?: string; note?: string; onSave: (note: string) => void; onDone: () => void }) {
@@ -95,15 +110,15 @@ function NotesForm({ title, about, note, onSave, onDone }:
 }
 
 /** Big countdown for a row's rest (change 5): ring + digits, −15 s, Skip, +15 s, typed length, Start. */
-function RestCountdown({ lift, row, timer, ended, onClose, onStart, onSkip, onAdjust, onApply }:
-  { lift: Lift; row: Row; timer?: { id: string; endAt: number; seconds: number }; ended: boolean;
+function RestCountdown({ lift, row, timer, ended, onlySet, onClose, onStart, onSkip, onAdjust, onApply }:
+  { lift: Lift; row: Row; timer?: { id: string; endAt: number; seconds: number }; ended: boolean; onlySet?: boolean;
     onClose: () => void; onStart: (seconds: number, all: boolean) => void;
     onSkip: () => void; onAdjust: (delta: number) => void; onApply: (seconds: number, all: boolean, keepOpen?: boolean) => void }) {
   const t = useT();
   const exercise = byId.get(lift.slot.exerciseId);
   const exerciseName = exercise ? t(exercise.name) : "";
   const [value, type] = useState(() => clock(row.rest));
-  const [same, toggle] = useState(true);
+  const [same, toggle] = useState(!onlySet);
   const seconds = restInput(value);
   // A typed length applies on Done, Enter, or when the field loses focus (the keyboard's ✓).
   const applied = useRef(row.rest);
@@ -283,13 +298,14 @@ export function Workout({ draft: d }: { draft: Draft }) {
     const timeout = setTimeout(() => setAgentVisible(false), remaining);
     return () => clearTimeout(timeout);
   }, [agentAt]);
-  const [accepted, setAccepted] = useState("");
   const [restEndedFor, setRestEndedFor] = useState("");
   // Visual-exit snapshot: the data is already updated when this is set; the
   // ghost is rendered non-interactive purely for the eased collapse.
   const [leaving, setLeaving] = useState<{ lift: Lift; row?: Row; liftIndex: number; rowIndex: number } | null>(null);
   const removingRef = useRef<Set<string>>(new Set());
   const leaveTimer = useRef<number | undefined>(undefined);
+  /** The set that just arrived (added, or back from Undo): it opens its own space. */
+  const [entering, setEntering] = useState("");
   const finishingRef = useRef(false);
   const scroll = useRef<HTMLDivElement>(null);
   const groups = workoutGroups(d.lifts);
@@ -307,9 +323,12 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const left = timer ? secondsLeft(timer.endAt, now) : 0;
   const elapsed = clock(Math.floor((now - d.start) / 1000));
   const rows = d.lifts.flatMap(l => l.rows);
-  const sub = t("{elapsed}  ·  {done} of {total} sets", { elapsed, done: countedSets(d), total: rows.length });
+  const doneSets = countedSets(d);
   const tier = premium ? t("Premium") : t("Free");
-  const restText = restEndedFor ? t("  ·  rest is up") : left ? t("  ·  rest {time}", { time: clock(left) }) : "";
+  // Once per lift and history change, not per row and tick: a long history is slow to search.
+  const exerciseIds = [...new Set(d.lifts.map(l => l.slot.exerciseId))].join(" ");
+  const lastTime = useMemo(() => new Map(exerciseIds.split(" ").map(id => [id, lastSets(id, data.sessions, d.sourceSessionId)])),
+    [exerciseIds, data.sessions, d.sourceSessionId]);
   const activeLift = data.settings.heartRate && heartRateTarget(d)?.lift;
   // Every mutation applies to the latest draft inside the updater, guarded by
   // draft id: a batched HR auto-log, timer change, delete or discard lands
@@ -511,15 +530,16 @@ export function Workout({ draft: d }: { draft: Draft }) {
       // One exit at a time: a previous exit's timer must never clear this one.
       window.clearTimeout(leaveTimer.current);
       setLeaving({ lift: currentLift, row: whole ? undefined : currentRow, liftIndex, rowIndex: whole ? -1 : rowIndex });
-      leaveTimer.current = window.setTimeout(() => { leaveTimer.current = undefined; setLeaving(null); }, 230);
+      leaveTimer.current = window.setTimeout(() => { leaveTimer.current = undefined; setLeaving(null); }, 250);
     }
-    workoutToast.current = showUndoToast({ variant: "train", message: whole ? t("Exercise removed") : t("Set removed"), durationMs: 6000, onUndo: () => {
+    workoutToast.current = showUndoToast({ variant: "train", message: whole ? t("Exercise removed") : t("Set removed"), durationMs: 5000, onUndo: () => {
       haptic("light");
       // Undo can land inside the exit window: drop the ghost and disarm its
       // timer at once so the restored row is interactive immediately.
       window.clearTimeout(leaveTimer.current);
       leaveTimer.current = undefined;
       setLeaving(null);
+      if (!whole && currentRow) setEntering(currentRow.id);
       setData(old => {
         if (!old.draft || old.draft.id !== draftId) return old;
         const lifts = [...old.draft.lifts];
@@ -569,8 +589,6 @@ export function Workout({ draft: d }: { draft: Draft }) {
       return { ...old, draft: completeSet(draft, lift, accepted, at) };
     });
     setRestEndedFor("");
-    setAccepted(r.id);
-    setTimeout(() => setAccepted(cur => cur === r.id ? "" : cur), 220);
     // One haptic per tap: the set's success buzz also marks the rest start.
     haptic("success");
   }
@@ -687,25 +705,20 @@ export function Workout({ draft: d }: { draft: Draft }) {
       <div className="tr-header">
         <button className="tr-grab" aria-label={t("Minimize workout")} {...handle} onClick={e => { if (e.detail === 0 || !gestureMoved.current) minimize(); }}/>
         <button aria-label={t("Minimize")} onClick={minimize}><Icon name="chevronDown" size={24}/></button>
-        <div><strong className="tr-live-title" data-visible={agentVisible}>
-          <span>{d.name} · {tier}</span>
+        <div className="tr-header-title"><strong className="tr-live-title" data-visible={agentVisible}>
+          <span>{d.name}</span>
           <span className="tr-live-update" role="status"><span aria-hidden="true">{t("Agent updated workout")}</span>
             {agentVisible && <span className="sr-only">{t("Agent updated workout")}</span>}
           </span>
-        </strong><small>{sub}{restText}{heartRateMessage && <span className="tr-hr-status" role="status">{heartRateMessage}</span>}</small></div>
+        </strong>
+          <InlineReveal>{heartRateMessage && <small className="tr-hr-status" role="status">{heartRateMessage}</small>}</InlineReveal></div>
         <button className="tr-primary" onClick={finish}>{t("Finish")}</button>
-      </div>
-      <div className="tr-logger-tools">
-        <InlineReveal>{groups.length > 1 &&
-          <button className="tr-accent tr-order-open" type="button" aria-haspopup="dialog"
-            aria-label={t("Reorder exercises")} onClick={() => { setSwiped(""); openPanel({ type: "order" }); }}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/>
-            </svg>
-            {t("Reorder")}
-          </button>}
-        </InlineReveal>
+        <dl className="tr-stats">
+          <div><dt>{t("Duration")}</dt><dd>{elapsed}</dd></div>
+          <div><dt>{t.ctx("workout", "Volume")}</dt><dd><Odometer value={formatNumber(draftVolume(d))}/><small>{unitLabel(d.unit)}</small></dd></div>
+          <div><dt>{t("Sets")}</dt><dd><span aria-hidden="true"><Odometer value={String(doneSets)}/><small>/ {rows.length}</small></span>
+            <span className="sr-only">{t("{done} of {total} sets", { done: doneSets, total: rows.length })}</span></dd></div>
+        </dl>
       </div>
       <LiveWorkoutList scroll={scroll} agentAt={agentAt} reduced={reduce}>
         <div className="tr-lift-note-slot"><InlineReveal>{d.note?.trim() &&
@@ -732,6 +745,8 @@ export function Workout({ draft: d }: { draft: Draft }) {
           const load = current?.weight ? { amount: +current.weight, unit: current.unit ?? d.unit }
             : currentHint?.weight ? { amount: +currentHint.weight, unit: currentHint.unit } : null;
           const body = exercise.loadKind === "bodyweight";
+          // The rest that is running, or the one the next ✓ starts.
+          const restRow = live.rows.find(r => r.id === timer?.id) ?? current;
           const hrActive = !!real && !!activeLift && activeLift.id === real.id;
           // The leaving row is merged into the display list for the collapse
           // visual only; it is never part of the real lift's rows.
@@ -741,9 +756,9 @@ export function Workout({ draft: d }: { draft: Draft }) {
           return <div key={l.id} className="tr-collapse" data-open={!liftLeaving}
             data-order-id={groups.find(group => group.includes(live))?.[0].id}
             data-leaving={liftLeaving || undefined} {...(liftLeaving ? { inert: "", "aria-hidden": true } : {})}><div>
-          <section className="tr-card tr-lift">
+          <section className="tr-lift" data-body={body || undefined}>
             <div className="tr-lift-head" data-order-hold>
-              <ExerciseThumb exerciseId={exercise.id} size={38}/>
+              <ExerciseThumb exerciseId={exercise.id} size={40}/>
               <div className="tr-lift-head-text">
                 <button className="tr-title" onClick={() => openPanel({ type: "detail", lift: live })}>{exerciseName}</button>
                 <InlineReveal>{step && <p className="tr-next" data-testid="next-target">{step.weight
@@ -763,36 +778,38 @@ export function Workout({ draft: d }: { draft: Draft }) {
             {/* The lifter's own note, read before the first set. Tap it to edit. */}
             <div className="tr-lift-note-slot"><InlineReveal>{live.note?.trim() && <button type="button" className="tr-lift-note"
               onClick={() => openPanel({ type: "notes", lift: live })}>{live.note.trim()}</button>}</InlineReveal></div>
-            <div className="tr-set tr-label"><span>{t.ctx("workout", "Set")}</span><span>{t("Weight")}</span><span>{t("Reps")}</span><span>{t.ctx("workout", "Rest")}</span><Icon name="check" size={16}/></div>
+            <div className="tr-lift-tools">
+              {restRow && <button type="button" className="tr-lift-rest" onClick={() => openPanel({ type: "rest", lift: live, row: restRow })}>
+                <Icon name="timer" size={16}/>{t("Rest timer")}<b>{restText(live.rows)}</b></button>}
+              <button type="button" onClick={() => openPanel({ type: "notes", lift: live })}><Icon name="edit" size={16}/>{t("Notes")}</button>
+            </div>
+            <div className="tr-set tr-label"><span>{t.ctx("workout", "Set")}</span><span>{t("Previous")}</span>
+              {!body && <span>{unitLabel(d.unit)}</span>}<span>{t("Reps")}</span><Icon name="check" size={16}/></div>
             {l.rows.map((r, i) => {
               // The display list can include the leaving ghost row; labels,
               // hints and handlers always use the latest real lift positions.
               const isGhost = !!ghostRow && r.id === ghostRow.id;
               const liveIndex = isGhost ? (leaving?.rowIndex ?? i) : real ? real.rows.findIndex(x => x.id === r.id) : i;
               const hint = rowHint(data, d, live, r, target);
-              const running = timer?.id === r.id && left > 0;
               const rowLeaving = isGhost;
-              return <div key={r.id} className="tr-collapse" data-open={!rowLeaving}
+              const unit = r.weight ? r.unit ?? d.unit : hint?.weight ? hint.unit : d.unit;
+              return <div key={r.id} className="tr-collapse" data-open={!rowLeaving} data-entering={entering === r.id || undefined}
                 data-leaving={rowLeaving || undefined} {...(rowLeaving ? { inert: "", "aria-hidden": true } : {})}><div>
               <SwipeRow open={swiped === r.id} label={t("Delete set {index}", { index: liveIndex + 1 })}
                 onOpenChange={next => setSwiped(next ? r.id : cur => (cur === r.id ? "" : cur))}
                 onDelete={() => { setSwiped(""); remove(live, r); }}>
               <div className="tr-set" id={r.id} data-done={!!r.done} data-invalid={invalid === r.id}
-                data-just-accepted={accepted === r.id} data-auto-logged={r.autoLogged}>
+                data-auto-logged={r.autoLogged}>
                 <SetNumber index={liveIndex + 1} kind={r.kind} onClick={() => openPanel({ type: "set", lift: live, row: r })}/>
-                {body ? <span>–</span> : <label><input inputMode="none" data-set-keypad="decimal" autoComplete="off"
+                <span className="tr-prev">{previousText(previousSet(lastTime.get(live.slot.exerciseId), live, r), d.unit, body)}</span>
+                {!body && <label><input inputMode="none" data-set-keypad="decimal" autoComplete="off"
                   style={{ "--chars": cellChars(r.weight || hint?.weight) } as CSSProperties} aria-label={t("{exercise} weight {index}", { exercise: exerciseName, index: liveIndex + 1 })}
-                  placeholder={hint?.weight ?? ""} value={r.weight} onFocus={() => { tapped.current = r; }} onBlur={() => leave(live, r, exercise, "weight")}
+                  placeholder={hint?.weight || "–"} value={r.weight} onFocus={() => { tapped.current = r; }} onBlur={() => leave(live, r, exercise, "weight")}
                   onChange={e => { const weight = e.target.value.replace(",", "."); if (/^\d{0,4}(\.\d{0,3})?$/.test(weight)) edit(live, r, { weight, unit: undefined }); }}/>
-                  {(!r.weight || r.weight.length <= 5) && <span>{unitLabel(r.weight ? r.unit ?? d.unit : hint?.weight ? hint.unit : d.unit)}</span>}</label>}
+                  {unit !== d.unit && <span>{unitLabel(unit)}</span>}</label>}
                 <input inputMode="none" data-set-keypad="integer" autoComplete="off" aria-label={t("{exercise} reps {index}", { exercise: exerciseName, index: liveIndex + 1 })} placeholder={hint?.reps || "–"} value={r.reps} onFocus={() => { tapped.current = r; }} onBlur={() => leave(live, r, exercise, "reps")}
                   style={{ "--chars": cellChars(r.reps) } as CSSProperties}
                   onChange={e => edit(live, r, { reps: e.target.value.replace(/\D/g, "").slice(0, 3) })}/>
-                <button type="button" className="tr-rest-chip" onClick={() => openPanel({ type: "rest", lift: live, row: r })}
-                  aria-label={t("Rest after set {index}, {time}", { index: liveIndex + 1, time: clock(running ? left : r.rest) })}>
-                  <Icon name="timer" size={16}/><Odometer value={clock(running ? left : r.rest)}/>
-                  {running && timer && <i style={{ transform: "scaleX(" + restProgress(timer.endAt, timer.seconds, now) + ")" }}/>}
-                </button>
                 <button type="button" className="tr-check-btn" data-swipe-protect aria-label={t("Complete set {index}", { index: liveIndex + 1 })} aria-pressed={!!r.done}
                   onClick={() => check(live, r, exercise)}><Icon name="check" size={20}/></button>
               </div>
@@ -805,20 +822,26 @@ export function Workout({ draft: d }: { draft: Draft }) {
             <LoadHelper exercise={exercise} weight={load && load.amount > 0 ? load : null} unit={d.unit}
               step={data.settings.unit === d.unit ? jump(exercise, data.settings) : jump(exercise, data.settings) * (d.unit === "kg" ? .5 : 2)}
               prefs={loadingForExercise(data, exercise.id)} onChange={next => setData(old => setExerciseLoading(old, exercise.id, next))}/>
-            <div className="tr-lift-actions">
-              <button onClick={() => { haptic("light"); const row = newRow(live.rows.at(-1)?.rest ?? live.slot.restSeconds); const hint = hintForNewRow(live, data.sessions, d.unit, d.sourceSessionId);
-                patch(live, l => { const rest = l.rows.at(-1)?.rest ?? l.slot.restSeconds;
-                  return { rows: [...l.rows, hint ? { ...row, rest, hint } : { ...row, rest }] }; }); }}><Icon name="plus"/>{t("Add set")}</button>
-              <button onClick={() => openPanel({ type: "notes", lift: live })}><Icon name="edit" size={16}/>{t("Notes")}</button>
-            </div>
+            <button type="button" className="tr-add-set" onClick={() => {
+              haptic("light");
+              const row = newRow(live.rows.at(-1)?.rest ?? live.slot.restSeconds), hint = hintForNewRow(live, data.sessions, d.unit, d.sourceSessionId);
+              setEntering(row.id);
+              patch(live, l => { const rest = l.rows.at(-1)?.rest ?? l.slot.restSeconds;
+                return { rows: [...l.rows, hint ? { ...row, rest, hint } : { ...row, rest }] }; });
+            }}><Icon name="plus" size={20}/>{t("Add set")}</button>
           </section>
           </div></div>;
         })}
         {/* Build 158: Add exercise is the last thing in the list, reached by scrolling to the end,
             never attached to the floating rest timer. */}
-        <button type="button" className="tr-add-exercise" data-testid="workout-add-exercise"
-          onClick={() => openPanel({ type: "add" })}>
-          <Icon name="plus"/>{t("Add exercise")}</button>
+        <div className="tr-list-actions">
+          <button type="button" className="tr-add-exercise" data-testid="workout-add-exercise"
+            onClick={() => openPanel({ type: "add" })}>
+            <Icon name="plus" size={20}/>{t("Add exercise")}</button>
+          {groups.length > 1 && <button className="tr-order-open" type="button" aria-haspopup="dialog"
+            aria-label={t("Reorder exercises")} onClick={() => { setSwiped(""); openPanel({ type: "order" }); }}>
+            <Icon name="reorder" size={20}/>{t("Reorder")}</button>}
+        </div>
       </LiveWorkoutList>
       <SetKeypad/>
       <RestBar open={!!restRowId} ended={!!restEndedFor} left={left} onAdjust={adjust}
@@ -832,6 +855,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
           onChoose: () => openPanel({ type: "backup", lift: menuLift }) }),
         { id: "detail", label: t("How to and history"), icon: "book", run: () => openPanel({ type: "detail", lift: menuLift }) },
         { id: "swap", label: t("Swap exercise"), icon: "swap", run: () => openPanel({ type: "swap", lift: menuLift }) },
+        ...(groups.length > 1 ? [{ id: "reorder", label: t("Reorder exercises"), icon: "reorder" as const, run: () => openPanel({ type: "order" }) }] : []),
         { id: "pain", label: t("This hurt"), icon: "hurt", run: () => {
           patch(menuLift, l => ({ rows: l.rows.map(r => ({ ...r, pain: true })) }));
           openPanel({ type: "pain", lift: menuLift });
@@ -848,7 +872,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
       {panel?.type === "rest" && selected && (() => {
         const row = selected.rows.find(r => r.id === panel.row.id) ?? panel.row;
         return <RestCountdown key={row.id} lift={selected} row={row}
-          timer={timer?.id === row.id ? timer : undefined} ended={restEndedFor === row.id}
+          timer={timer?.id === row.id ? timer : undefined} ended={restEndedFor === row.id} onlySet={panel.onlySet}
           onClose={close}
           onStart={(seconds, all) => applyRestLength(selected, row, seconds, all, true)}
           onSkip={() => { haptic("light"); save(draft => !timer || draft.timer?.id !== timer.id ? draft : { ...draft, timer: undefined }); close(); }}
@@ -862,6 +886,9 @@ export function Workout({ draft: d }: { draft: Draft }) {
             : r) }));
           close();
         }}
+        rest={{ index: selected.rows.findIndex(r => r.id === panel.row.id) + 1,
+          seconds: selected.rows.find(r => r.id === panel.row.id)?.rest ?? panel.row.rest,
+          open: () => openPanel({ type: "rest", lift: selected, row: panel.row, onlySet: true }) }}
         remove={() => remove(selected, panel.row)}/>}
       {selected && panel?.type === "notes" && (() => {
         const ex = byId.get(selected.slot.exerciseId);

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { msg, useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
+import { clock } from "../../lib/train/workout";
 import { SET_KINDS, type SetKind } from "../../lib/train/types";
 import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "./shared";
@@ -44,9 +45,11 @@ interface SetActions {
   kind?: SetKind;
   change: (kind: SetKind) => void;
   remove: () => void;
+  /** This set's own rest, where the page keeps one. */
+  rest?: { index: number; seconds: number; open: () => void };
 }
 
-export function SetTypeMenu({ kind = "working", change, remove }: SetActions) {
+export function SetTypeMenu({ kind = "working", change, remove, rest }: SetActions) {
   const t = useT();
   return <div className="tr-kind-menu">
     <h2>{t("Set type")}</h2>
@@ -57,6 +60,11 @@ export function SetTypeMenu({ kind = "working", change, remove }: SetActions) {
       {kind === value && <Icon name="check" size={20}/>}
     </button>)}
     <div role="separator"/>
+    {rest && <button type="button" data-kind="rest" onClick={rest.open}
+      aria-label={t("Rest after set {index}, {time}", { index: rest.index, time: clock(rest.seconds) })}>
+      <span className="tr-kind-icon"><Icon name="timer" size={20}/></span>
+      {t("Rest timer")}<b>{clock(rest.seconds)}</b><Icon name="chevronRight" size={16}/>
+    </button>}
     <button type="button" data-kind="delete" onClick={remove}>
       <span className="tr-kind-icon"><Icon name="trash" size={20}/></span>
       {t("Delete set")}
