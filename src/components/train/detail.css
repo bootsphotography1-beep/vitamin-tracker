@@ -11,6 +11,7 @@
 
 /* Exercise detail */
 .tr-ex-body { padding-top: 2px; }
+.tr-ex-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .tr-ex-subtitle { margin-top: 5px; font-size: 15px; font-weight: 450; color: var(--tr-muted); }
 .tr-ex-demo-card { margin-top: 14px; padding: 14px; border-radius: 24px; animation: tr-ex-in 240ms var(--tr-ease) both; }
 /* A short, wide stage (frame 17) with the 4:3 animation centred in it; no hairline on dark. */
@@ -25,6 +26,8 @@
 .tr-ex-paused { position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--tr-field); color: var(--tr-ink); box-shadow: 0 1px 6px rgba(0,0,0,.14); opacity: 0; transform: scale(.85); pointer-events: none; transition: opacity 220ms cubic-bezier(0.65, 0, 0.35, 1), transform 220ms cubic-bezier(0.65, 0, 0.35, 1); }
 .tr-ex-media[data-playing="false"] .tr-ex-paused { opacity: 1; transform: none; }
 @keyframes tr-ex-strip { from { background-position-x: 0%; } to { background-position-x: 100%; } }
+/* A still already sits on this surface, so it needs no ring of its own. The dark skin paints every thumbnail, hence !important. */
+.tr-ex-media-empty .tr-thumb { background: none !important; box-shadow: none; }
 .tr-ex-media-empty { display: grid; place-items: center; color: var(--tr-muted); font: 700 34px/1 Inter, sans-serif; }
 
 /* The way into the fullscreen 3D tutorial, for exercises that have one. */

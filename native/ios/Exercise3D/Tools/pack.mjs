@@ -1,6 +1,9 @@
 // Builds Mike's trimmed 3D lift bundle from a checkout of the upstream MIT data.
 //
-//   node pack.mjs <upstream checkout> <output folder>
+//   node pack.mjs <upstream checkout> <output folder> [icons.json]
+//
+// With icons.json it packs the lifts that the exercise icons are drawn from
+// (see render-icons.md). That folder is only for drawing and never ships.
 //
 // Every output file is one "MK3D" container: magic, payload offset (uint32,
 // a multiple of 16), JSON header, then the arrays. Only the correct form is
@@ -9,13 +12,13 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const [, , upstream, out] = process.argv
+const [, , upstream, out, icons] = process.argv
 if (!upstream || !out) throw new Error('usage: node pack.mjs <upstream checkout> <output folder>')
 const data = path.join(upstream, 'data')
 
 // `hero` is the opening camera in degrees. 0 looks at the chest, 180 at the
 // back, so each lift opens on the muscles it trains.
-const LIFTS = [
+const TUTORIALS = [
   { id: 'barbell-squat', name: 'Barbell squat', hero: [38, 9] },
   { id: 'barbell-bench-press', name: 'Barbell bench press', hero: [20, 38] },
   { id: 'barbell-overhead-press', name: 'Barbell overhead press', hero: [22, 4] },
@@ -25,7 +28,18 @@ const LIFTS = [
   { id: 'barbell-bent-over-row', name: 'Barbell row', hero: [132, 18] },
   { id: 'dumbbell-curl', name: 'Dumbbell curl', hero: [28, 6] },
 ]
-const SEXES = ['male', 'female']
+// Lifts without a hero open on the camera the source was made with.
+const LIFTS = icons ? iconLifts(JSON.parse(fs.readFileSync(icons, 'utf8'))) : TUTORIALS
+const SEXES = icons ? ['male'] : ['male', 'female']
+
+function iconLifts(plan) {
+  const lifts = new Map()
+  for (const { lift: id, prop } of Object.values(plan)) {
+    // The same movement with other equipment in the hands is a lift of its own.
+    lifts.set(prop ? `${id}+${prop}` : id, { ...(TUTORIALS.find((lift) => lift.id === id) ?? { id }), prop })
+  }
+  return [...lifts].map(([packed, lift]) => ({ ...lift, packed }))
+}
 
 function write(file, header, sections) {
   const layout = {}
@@ -123,11 +137,14 @@ const catalog = []
 for (const lift of LIFTS) {
   const entry = source.find((e) => e.id === lift.id)
   if (!entry) throw new Error(`No upstream exercise "${lift.id}"`)
+  let hero = lift.hero
   for (const sex of SEXES) {
     const bytes = fs.readFileSync(path.join(data, 'clips', `${lift.id}-${sex}.bin`))
     if (bytes.toString('latin1', 0, 4) !== 'TTF1') throw new Error(`${lift.id}: unknown clip format`)
     const start = bytes.readUInt32LE(4)
     const h = JSON.parse(bytes.toString('utf8', 8, start))
+    if (lift.prop === 'none') h.prop = undefined
+    else if (lift.prop) h.prop = lift.prop
     const section = (key) => {
       const [at, length] = h.layout[key]
       return bytes.subarray(start + at, start + at + length)
@@ -140,6 +157,8 @@ for (const lift of LIFTS) {
       const hash = write(file, { joints: rig.header.joints }, { ...rig.sections, indices })
       rigs.set(h.rig, { hash, added })
     }
+    const [x, y, z] = h.camera.from
+    hero ??= [Math.atan2(x, z), Math.asin(y)].map((a) => Math.round((a * 180) / Math.PI))
     const good = h.paths.good
     const sections = { depth: section('depth'), pose: section(good), faces: section('faces') }
     if (h.layout[good + 'Bar']) sections.bar = section(good + 'Bar')
@@ -160,7 +179,7 @@ for (const lift of LIFTS) {
       for (let at = 0; at < places.length; at += 7) include(bounds, h.rigid[(at / 7) % h.rigid.length], places.slice(at, at + 7))
     }
     write(
-      path.join(out, 'clips', `${lift.id}-${sex}.bin`),
+      path.join(out, 'clips', `${lift.packed ?? lift.id}-${sex}.bin`),
       {
         rig: h.rig,
         rigHash: rigs.get(h.rig).hash,
@@ -180,10 +199,10 @@ for (const lift of LIFTS) {
     )
   }
   catalog.push({
-    id: lift.id,
-    name: lift.name,
+    id: lift.packed ?? lift.id,
+    name: lift.name ?? entry.name,
     frames: entry.frames,
-    hero: { yaw: lift.hero[0], pitch: lift.hero[1] },
+    hero: { yaw: hero[0], pitch: hero[1] },
     muscles: entry.muscles,
   })
 }

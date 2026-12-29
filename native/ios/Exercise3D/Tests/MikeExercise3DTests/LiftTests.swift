@@ -225,7 +225,8 @@ private struct Golden: Decodable {
   }
 }
 
-@Suite @MainActor struct StageTests {
+// In order: stages share one shader and light cache, and the first test checks that it empties.
+@Suite(.serialized) @MainActor struct StageTests {
   @Test func closingLetsGoOfTheStage() async throws {
     weak var gone: LiftStageView?
     try await { @MainActor in

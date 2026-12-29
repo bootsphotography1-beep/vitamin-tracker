@@ -157,3 +157,11 @@ Without the mistake variants the full set is about 187 MB. That is too much for 
 - iOS 18 itself: only the iOS 27.0 runtime is installed on the Mac. The code compiles with iOS 18 as its minimum.
 - Battery, heat, VoiceOver by ear, and very large text sizes
 - Exercise form and muscle shares against a coach or a source
+
+## Exercise icons
+
+- 139 of Mike's 153 lifts now show a still of the 3D body from the Best view, in the exercise list, the picker, the workout rows, quick swaps and the exercise sheet. 129 use the same lift and 10 use a close one (marked `close` in `native/ios/Exercise3D/Tools/icons.json`).
+- The other 14 keep what they had. Seven keep the 2D picture: kettlebell front squat, landmine press, single-leg extension, reverse nordic, hip thrust, ab wheel rollout and band pull-apart. Seven keep the initial: assisted dip, band chest press, seated band row, band triceps pushdown, standing cable leg curl, overhead carry and front rack carry.
+- 278 WebP pictures, one per theme for each lift, 1.31 MB in total (1,312,254 bytes). A row fetches only the picture for the theme in use.
+- Nothing live runs in lists or in the workout. The 3D player still opens only from "Fullscreen tutorial".
+- To redraw them, follow `native/ios/Exercise3D/Tools/render-icons.md`.

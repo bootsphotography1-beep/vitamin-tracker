@@ -2,6 +2,7 @@ import { useContext, useMemo, useState, type CSSProperties } from "react";
 import { msg, t, useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
 import { hasTutorial, openTutorial } from "../../lib/nativeTutorial";
+import { EXERCISE_ICONS } from "../../lib/train/exerciseIcons";
 import { EXERCISE_MEDIA, type ExerciseMediaEntry } from "../../lib/train/exerciseMedia";
 import { muscleName } from "../../lib/train/muscleMap";
 import { sessionPoints } from "../../lib/train/sessionSeries";
@@ -10,7 +11,7 @@ import { byId } from "../../lib/train/workout";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { Icon } from "../ui/Icon";
 import { useReducedMotion } from "../motion/useReducedMotion";
-import { mediaUrl } from "./ExerciseThumb";
+import { ExerciseThumb, mediaUrl } from "./ExerciseThumb";
 import { TrainNavContext, useTrainNav } from "./nav";
 import { SessionGraph } from "./SessionGraph";
 import { useTraining } from "./TrainingContext";
@@ -114,6 +115,7 @@ export function ExerciseDetail({ exerciseId, embedded }: { exerciseId: string; e
   const nav = useContext(TrainNavContext);
   const exercise = byId.get(exerciseId);
   const media = EXERCISE_MEDIA[exerciseId];
+  const icon = EXERCISE_ICONS.has(exerciseId);
   const unit = data.settings.unit;
   const custom = exerciseId.startsWith("custom-");
   const name = exercise ? (custom ? exercise.name : t(exercise.name)) : t("Exercise");
@@ -122,11 +124,18 @@ export function ExerciseDetail({ exerciseId, embedded }: { exerciseId: string; e
   const history = useMemo(() => sessionPoints(data.sessions, exerciseId, unit), [data.sessions, exerciseId, unit]);
 
   return <div className="tr-ex-body">
-    <h1>{name}</h1>
-    {exercise ? <p className="tr-ex-subtitle">{subtitle(exercise.primary, exercise.equipment)}</p> : null}
+    <div className="tr-ex-head">
+      <div>
+        <h1>{name}</h1>
+        {exercise ? <p className="tr-ex-subtitle">{subtitle(exercise.primary, exercise.equipment)}</p> : null}
+      </div>
+      {media && icon ? <ExerciseThumb exerciseId={exerciseId} size={56} /> : null}
+    </div>
 
     {media ? <ExerciseDemo media={media} name={name} /> : <div className="tr-ex-demo-card tr-card">
-      <div className="tr-ex-media tr-ex-media-empty" aria-hidden="true"><span>{name.slice(0, 1)}</span></div>
+      <div className="tr-ex-media tr-ex-media-empty" aria-hidden="true">
+        {icon ? <ExerciseThumb exerciseId={exerciseId} size={160} /> : <span>{name.slice(0, 1)}</span>}
+      </div>
     </div>}
 
     {hasTutorial(exerciseId) ? <TutorialButton exerciseId={exerciseId} name={name} /> : null}

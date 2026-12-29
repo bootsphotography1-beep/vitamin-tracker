@@ -5,7 +5,7 @@ import UIKit
 /// highlighted muscle changes, and the rest never.
 @available(iOS 18, *)
 @MainActor
-private final class BodyMesh {
+final class BodyMesh {
   let entity: ModelEntity
   private let mesh: LowLevelMesh
   private let weld: [UInt16]
@@ -55,7 +55,7 @@ private final class BodyMesh {
 /// Everything about the lift on screen.
 @available(iOS 18, *)
 @MainActor
-private struct Scene {
+struct Scene {
   let lift: Lift
   let skinner: Skinner
   let solver: PoseSolver
@@ -86,15 +86,16 @@ public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
   /// Highest number of pictures and poses per second.
   public var frameRate = 60 { didSet { clock?.preferredFrameRateRange = rates } }
 
-  private static let lens: Float = 16
-  private let view = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
+  static let lens: Float = 16
+  // The icon renderer in the tests reaches into these.
+  let view = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
   private let world = AnchorEntity(world: .zero)
-  private let camera = PerspectiveCamera()
-  private let lightRig = Entity()
-  private var dotFloor: Entity?
+  let camera = PerspectiveCamera()
+  let lightRig = Entity()
+  var dotFloor: Entity?
   private var look: StudioLook
   private var orbit = OrbitCamera(.init(yaw: 0.6, pitch: 0.15))
-  private var scene: Scene?
+  private(set) var scene: Scene?
   /// The id of the lift on the stage.
   var shown: String? { scene?.lift.id }
   private var clock: CADisplayLink?
@@ -271,7 +272,7 @@ public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
     world.addChild(next.root)
   }
 
-  private static let contactName = "contact"
+  static let contactName = "contact"
   private var shadowSpots: [[Float]] = []
 
   /// Remembers the source colour in the entity name, so a theme change can repaint it.
@@ -478,7 +479,7 @@ public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
     }
   }
 
-  private func show(_ frame: PoseFrame) {
+  func show(_ frame: PoseFrame) {
     guard let scene else { return }
     scene.body.show(frame)
     if frame.hands.isEmpty {

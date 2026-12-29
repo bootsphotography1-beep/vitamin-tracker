@@ -1,4 +1,7 @@
 .tr-qs-idea .tr-thumb { background: #fff; border-radius: 50%; overflow: hidden; display: grid; place-items: center; color: #1c1712; }
+/* These rows keep a white circle in both themes, so they keep the light picture too. */
+.tr-qs-idea .tr-thumb-3d img[data-for=light] { display: block !important; }
+.tr-qs-idea .tr-thumb-3d img[data-for=dark] { display: none !important; }
 .tr-qs-fold > .tr-exmenu-item { padding-block: 6px; }
 .tr-qs-caret { flex: none; opacity: .66; transition: transform 240ms var(--exmenu-ease); }
 [aria-expanded="true"] > .tr-qs-caret { transform: rotate(180deg); }

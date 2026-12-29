@@ -261,6 +261,13 @@
         "components/train/Acknowledgements.tsx:55"
       ]
     },
+    "3D icons and tutorials": {
+      "part": "core",
+      "refs": [
+        "components/train/Acknowledgements.tsx:52",
+        "components/train/Acknowledgements.tsx:53"
+      ]
+    },
     "3M": {
       "part": "core",
       "refs": [
@@ -3705,7 +3712,7 @@
         "components/train/Acknowledgements.tsx:38"
       ]
     },
-    "Changes made: reduced to eight lifts, small gaps closed, and new materials, lighting and camera.": {
+    "Changes made: only the movements Mike needs are kept, small gaps closed, some equipment swapped, new materials, lighting and camera, and icons saved as still pictures.": {
       "part": "core",
       "refs": [
         "components/train/Acknowledgements.tsx:59"
@@ -9366,13 +9373,6 @@
       "part": "core",
       "refs": [
         "components/train/ExerciseDetail.tsx:106"
-      ]
-    },
-    "Fullscreen tutorials": {
-      "part": "core",
-      "refs": [
-        "components/train/Acknowledgements.tsx:52",
-        "components/train/Acknowledgements.tsx:53"
       ]
     },
     "Functional strength": {
