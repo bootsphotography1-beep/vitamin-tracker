@@ -165,7 +165,6 @@ describe("Completion summary safety", () => {
       difficulty: "beginner",
       compound: false,
       cues: [],
-      media: null,
     };
     const session = liveSession({
       exercises: [

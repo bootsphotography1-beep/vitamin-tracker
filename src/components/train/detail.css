@@ -14,20 +14,24 @@
 .tr-ex-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .tr-ex-subtitle { margin-top: 5px; font-size: 15px; font-weight: 450; color: var(--tr-muted); }
 .tr-ex-demo-card { margin-top: 14px; padding: 14px; border-radius: 24px; animation: tr-ex-in 240ms var(--tr-ease) both; }
-/* A short, wide stage (frame 17) with the 4:3 animation centred in it; no hairline on dark. */
+/* A short, wide stage (frame 17). The hairline lies over the loop, and there is none on dark. */
 .tr-ex-media {
-  position: relative; display: flex; justify-content: center; align-items: stretch; width: 100%; padding: 0;
+  position: relative; width: 100%; padding: 0;
   background:var(--tr-media); border-radius: 18px; aspect-ratio: 16 / 9; overflow: hidden;
-  box-shadow: inset 0 0 0 1px light-dark(rgba(16,17,19,.05), transparent);
 }
+.tr-ex-media::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px light-dark(rgba(16,17,19,.05), transparent); pointer-events: none; }
 .tr button.tr-ex-media:active { scale: .99; }
-.tr-ex-strip { display: block; height: 100%; aspect-ratio: 4 / 3; background-repeat: no-repeat; }
+/* The still waits under the loop, and the two blur into each other once the loop moves. */
+.tr-ex-still, .tr-ex-loop { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 360ms cubic-bezier(0.65, 0, 0.35, 1), filter 360ms cubic-bezier(0.65, 0, 0.35, 1); }
+.tr-ex-still { display: grid; place-items: center; }
+.tr-ex-loop { display: block; object-fit: cover; opacity: 0; filter: blur(12px); pointer-events: none; }
+.tr-ex-media[data-moving="true"] .tr-ex-loop { opacity: 1; filter: none; }
+.tr-ex-media[data-moving="true"] .tr-ex-still { opacity: 0; filter: blur(12px); }
 /* Shown only while the loop rests: the cue that a tap plays it. */
 .tr-ex-paused { position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--tr-field); color: var(--tr-ink); box-shadow: 0 1px 6px rgba(0,0,0,.14); opacity: 0; transform: scale(.85); pointer-events: none; transition: opacity 220ms cubic-bezier(0.65, 0, 0.35, 1), transform 220ms cubic-bezier(0.65, 0, 0.35, 1); }
 .tr-ex-media[data-playing="false"] .tr-ex-paused { opacity: 1; transform: none; }
-@keyframes tr-ex-strip { from { background-position-x: 0%; } to { background-position-x: 100%; } }
 /* A still already sits on this surface, so it needs no ring of its own. The dark skin paints every thumbnail, hence !important. */
-.tr-ex-media-empty .tr-thumb { background: none !important; box-shadow: none; }
+.tr-ex-still .tr-thumb { background: none !important; box-shadow: none; }
 .tr-ex-media-empty { display: grid; place-items: center; color: var(--tr-muted); font: 700 34px/1 Inter, sans-serif; }
 
 /* The way into the fullscreen 3D tutorial, for exercises that have one. */
@@ -162,9 +166,8 @@ button.tr-ex-footer:active { scale: .975; }
 @media (prefers-reduced-motion: reduce) {
   .tr-ex-demo-card, .tr-ex-step, .tr .tr-ex-tutorial { animation: tr-fade 160ms linear both !important; transform: none !important; }
   .tr-detail-page { animation: tr-fade 160ms linear both !important; }
-  /* app.css and train.css stop every animation here; a tap on the demo is an explicit ask to play it. */
-  .tr .tr-ex-strip { animation: tr-ex-strip var(--tr-ex-ms) steps(var(--tr-ex-frames), jump-none) infinite paused !important; }
-  .tr .tr-ex-strip[data-playing="true"] { animation-play-state: running !important; }
+  /* The still and the loop trade places with a short fade, no blur. */
+  .tr-ex-still, .tr-ex-loop { filter: none !important; transition: opacity 120ms linear !important; }
   .tr-ex-paused, .tr-graph-mark, .tr-graph-dot, .tr-graph-point { transition: none; }
   .tr-tset-seg-thumb { transition: none; }
   .tr-tset-thumb { transition: none; }

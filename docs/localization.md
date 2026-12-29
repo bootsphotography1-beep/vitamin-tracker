@@ -77,7 +77,7 @@ stay untouched; screens must show the values through `t(value)`:
 | File | Properties |
 | --- | --- |
 | `src/lib/train/catalog.ts` | `name`, `summary`, `cues` |
-| `src/lib/train/exerciseMedia.ts` | `steps` |
+| `src/lib/train/exerciseSteps.ts` | `steps` |
 | `src/data/nutrients.ts` | `label`, `definition`, `derived`, `referenceFormNote`, `driFormNote` |
 | `src/data/micronutrientEducation.ts` | `role`, `lowIntake`, `foodSources` |
 | `src/data/measuringGuides.ts` | `tabLabel`, `title`, `subtitle`, `body` |

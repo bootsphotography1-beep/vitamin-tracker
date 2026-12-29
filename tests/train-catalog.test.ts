@@ -73,7 +73,7 @@ const ALL_LOAD_KINDS: LoadKind[] = [
 const ALL_DIFFICULTIES: Difficulty[] = ["beginner", "intermediate", "advanced"];
 
 describe("train exercise catalogue", () => {
-  it("bundles the expanded catalog of unique lifts with required stable ids and null media", () => {
+  it("bundles the expanded catalog of unique lifts with required stable ids", () => {
     expect(exercises.length).toBeGreaterThanOrEqual(151);
 
     const ids = new Set<string>();
@@ -87,8 +87,6 @@ describe("train exercise catalogue", () => {
       expect(exercise.name.trim().length).toBeGreaterThan(0);
       expect(names.has(exercise.name)).toBe(false);
       names.add(exercise.name);
-
-      expect(exercise.media).toBeNull();
     }
 
     expect(ids.has("leg-press")).toBe(true);

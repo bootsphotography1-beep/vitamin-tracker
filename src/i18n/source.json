@@ -261,11 +261,11 @@
         "components/train/Acknowledgements.tsx:55"
       ]
     },
-    "3D icons and tutorials": {
+    "3D pictures, animations and tutorials": {
       "part": "core",
       "refs": [
-        "components/train/Acknowledgements.tsx:52",
-        "components/train/Acknowledgements.tsx:53"
+        "components/train/Acknowledgements.tsx:51",
+        "components/train/Acknowledgements.tsx:52"
       ]
     },
     "3M": {
@@ -1188,7 +1188,7 @@
     "Adjust the leg curl seat so your knees align with the machine pivots and your back rests against the pad.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:994"
+        "lib/train/exerciseSteps.ts:521"
       ]
     },
     "Adjust the seat so the handles line up with the middle of your chest and pin your shoulder blades to the pad.": {
@@ -1212,25 +1212,25 @@
     "Adjust the seat so your shoulders align with the pivots, then rest your outer upper arms against the pads.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1444"
+        "lib/train/exerciseSteps.ts:761"
       ]
     },
     "Adjust the seat so your upper arms are near shoulder height, then sit against the backrest with your feet flat.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1474"
+        "lib/train/exerciseSteps.ts:777"
       ]
     },
     "Adjust the seat until the handles are level with the middle of your chest, then sit with your feet flat.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:368"
+        "lib/train/exerciseSteps.ts:189"
       ]
     },
     "Adjust the thigh pad, grasp the bar overhand just outside shoulder width and sit with your thighs secured beneath the pad.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:714"
+        "lib/train/exerciseSteps.ts:374"
       ]
     },
     "Advanced settings": {
@@ -1452,7 +1452,7 @@
     "Allow the handles to rise slowly back to the starting position without letting your shoulders shrug upward.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:979"
+        "lib/train/exerciseSteps.ts:513"
       ]
     },
     "Allow the handles to rise smoothly until your forearms press gently against your biceps.": {
@@ -1632,7 +1632,7 @@
     "Anchor your ankles securely in a hyperextension bench with the top edge of the pad resting just below your hip creases.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1145"
+        "lib/train/exerciseSteps.ts:602"
       ]
     },
     "Anchor your chest squarely on the pad and take a grip that lets your elbows track comfortably past your ribs.": {
@@ -1650,7 +1650,7 @@
     "Angle your upper arms slightly back behind vertical so tension stays on your triceps at the top.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:949"
+        "lib/train/exerciseSteps.ts:497"
       ]
     },
     "Another app connected to your band can hide it. Close that app, or turn its heart rate sharing off and back on.": {
@@ -2131,25 +2131,25 @@
     "Attach a rope to a cable set near eye level and grip one end in each hand with thumbs pointing back.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:699"
+        "lib/train/exerciseSteps.ts:366"
       ]
     },
     "Attach a rope to a high pulley and kneel facing the machine a short distance back.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1295"
+        "lib/train/exerciseSteps.ts:682"
       ]
     },
     "Attach a rope to a high pulley and stand facing away from the machine in a staggered stance.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:934"
+        "lib/train/exerciseSteps.ts:489"
       ]
     },
     "Attach a rope to a low pulley, straddle the cable facing away, and hold an end in each hand.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1160"
+        "lib/train/exerciseSteps.ts:610"
       ]
     },
     "Attach an ankle cuff to a low pulley and stand facing the stack with a soft knee.": {
@@ -2598,7 +2598,7 @@
     "Begin from straight arms with your shoulder blades drawn slightly down and your abs braced.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:774"
+        "lib/train/exerciseSteps.ts:406"
       ]
     },
     "Begin with the dumbbells in front of your face and palms turned toward you.": {
@@ -2610,7 +2610,7 @@
     "Begin with your arms extended down the pad with a slight unlock at the elbows.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:862"
+        "lib/train/exerciseSteps.ts:452"
       ]
     },
     "Below": {
@@ -2661,19 +2661,19 @@
     "Bend both elbows to lift the dumbbells toward the fronts of your shoulders.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:804"
+        "lib/train/exerciseSteps.ts:422"
       ]
     },
     "Bend both elbows under control to lower the dumbbell behind your head.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:964"
+        "lib/train/exerciseSteps.ts:505"
       ]
     },
     "Bend both knees to lower your hips until your rear knee approaches the floor.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:308"
+        "lib/train/exerciseSteps.ts:157"
       ]
     },
     "Bend both knees until your back knee hovers just above the floor.": {
@@ -2685,31 +2685,31 @@
     "Bend your elbows at a slight angle from your ribs to lower the dumbbells beside your chest.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:413"
+        "lib/train/exerciseSteps.ts:213"
       ]
     },
     "Bend your elbows at roughly a 45-degree angle from your ribs to lower your chest smoothly until it hovers just above the floor.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:459"
+        "lib/train/exerciseSteps.ts:238"
       ]
     },
     "Bend your elbows to curl both dumbbells toward your shoulders without swinging your upper arms forward.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:832"
+        "lib/train/exerciseSteps.ts:436"
       ]
     },
     "Bend your elbows to draw the bar toward your shoulders.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:877"
+        "lib/train/exerciseSteps.ts:460"
       ]
     },
     "Bend your elbows to guide the bar just behind the crown of your head.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:949"
+        "lib/train/exerciseSteps.ts:497"
       ]
     },
     "Bend your elbows to lower the bar smoothly toward the crown of your head.": {
@@ -2727,49 +2727,49 @@
     "Bend your elbows to lower your chest between the bars until you feel a comfortable chest stretch.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:474"
+        "lib/train/exerciseSteps.ts:246"
       ]
     },
     "Bend your elbows under control to return your hands behind your head.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:934"
+        "lib/train/exerciseSteps.ts:489"
       ]
     },
     "Bend your hips and knees to grasp the middle of each handle with your arms straight.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:216"
+        "lib/train/exerciseSteps.ts:107"
       ]
     },
     "Bend your hips and knees to lower the sled, stopping before your pelvis rolls off the pad.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:36"
+        "lib/train/exerciseSteps.ts:11"
       ]
     },
     "Bend your hips and knees together and descend as far as you can with your feet planted and your trunk steady.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:66"
+        "lib/train/exerciseSteps.ts:27"
       ]
     },
     "Bend your hips and knees together and sit between your feet as far as you can keep your heels down and torso steady.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:141"
+        "lib/train/exerciseSteps.ts:67"
       ]
     },
     "Bend your hips and knees until you reach a depth you can control with your heels and back supported.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:96"
+        "lib/train/exerciseSteps.ts:43"
       ]
     },
     "Bend your knees and hips to descend as far as you can while keeping your elbows lifted and your feet flat.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:81"
+        "lib/train/exerciseSteps.ts:35"
       ]
     },
     "Bend your knees under control and stop before the weight stack touches down.": {
@@ -2994,115 +2994,115 @@
     "Brace your abdomen and bend your hips and knees, lowering between your feet as far as you can keep your heels grounded.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:51"
+        "lib/train/exerciseSteps.ts:19"
       ]
     },
     "Brace your abdomen and press through your feet to drive your hips upward against the pad.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1130"
+        "lib/train/exerciseSteps.ts:594"
       ]
     },
     "Brace your abdomen and secure the bar against your upper back with an even grip.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:232"
+        "lib/train/exerciseSteps.ts:116"
       ]
     },
     "Brace your abs and glutes tightly with your knees slightly soft.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1400"
+        "lib/train/exerciseSteps.ts:738"
       ]
     },
     "Brace your abs and squeeze your glutes tightly so your torso and thighs form a single straight line from knees to head.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1024"
+        "lib/train/exerciseSteps.ts:537"
       ]
     },
     "Brace your abs and squeeze your glutes tightly to keep your torso rigid.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:459"
+        "lib/train/exerciseSteps.ts:238"
       ]
     },
     "Brace your abs firmly, squeeze your glutes, and gently pull your elbows toward your toes without moving them to create full-body tension.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1280"
+        "lib/train/exerciseSteps.ts:674"
       ]
     },
     "Brace your core and keep your chest lifted.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:141"
+        "lib/train/exerciseSteps.ts:67"
       ]
     },
     "Brace your core and keep your elbows tucked close to your sides with your shoulders pressed down.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:979"
+        "lib/train/exerciseSteps.ts:513"
       ]
     },
     "Brace your core and lower your hips by bending your front knee until your front thigh approaches parallel.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:278"
+        "lib/train/exerciseSteps.ts:141"
       ]
     },
     "Brace your core tightly and keep your chest proud.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:81"
+        "lib/train/exerciseSteps.ts:35"
       ]
     },
     "Brace your core with a flat spine so the bar hangs straight down beneath your shoulders.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:609"
+        "lib/train/exerciseSteps.ts:318"
       ]
     },
     "Brace your core with a slight forward lean and open your arms wide with softly bent elbows.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1459"
+        "lib/train/exerciseSteps.ts:769"
       ]
     },
     "Brace your core with elbows tucked in front of your ribs and wrists neutral.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:549"
+        "lib/train/exerciseSteps.ts:286"
       ]
     },
     "Brace your core, drive through your feet to stand tall, and pack your shoulders back and down.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1265"
+        "lib/train/exerciseSteps.ts:666"
       ]
     },
     "Brace your core, keep your chest upright, and sit down between your hips by bending your hips and knees together.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:126"
+        "lib/train/exerciseSteps.ts:59"
       ]
     },
     "Brace your core, level your shoulders, and pack your loaded shoulder blade back and down.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1250"
+        "lib/train/exerciseSteps.ts:658"
       ]
     },
     "Brace your core, press your top leg firmly into the bench, and lift your hips until your body forms a straight line.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1355"
+        "lib/train/exerciseSteps.ts:714"
       ]
     },
     "Brace your core, set your shoulders back, and push your hips straight backward with a flat spine.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:156"
+        "lib/train/exerciseSteps.ts:75"
       ]
     },
     "Brace your free hand on the bench with a flat back and square shoulders.": {
@@ -3120,7 +3120,7 @@
     "Brace your hips into the seat and extend your working knee smoothly until your leg is fully straight.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1070"
+        "lib/train/exerciseSteps.ts:562"
       ]
     },
     "Brace your midsection against the urge to lean back as you move.": {
@@ -3132,19 +3132,19 @@
     "Brace your trunk and draw the bar gently against your thighs with straight arms.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:171"
+        "lib/train/exerciseSteps.ts:83"
       ]
     },
     "Brace your trunk and drive the bar up and forward with that arm.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:564"
+        "lib/train/exerciseSteps.ts:294"
       ]
     },
     "Brace your trunk and straighten your legs enough to release the safety handles.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:96"
+        "lib/train/exerciseSteps.ts:43"
       ]
     },
     "Brand": {
@@ -3208,7 +3208,7 @@
     "Bring the handles slowly back toward your chest until you feel a comfortable stretch across your pecs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:368"
+        "lib/train/exerciseSteps.ts:189"
       ]
     },
     "Bring the handles together smoothly by squeezing your inner elbows toward each other.": {
@@ -3232,13 +3232,13 @@
     "Bring your hands back up with control.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:920"
+        "lib/train/exerciseSteps.ts:482"
       ]
     },
     "Bring your hands forward without letting the band snap back.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1519"
+        "lib/train/exerciseSteps.ts:801"
       ]
     },
     "Bring your past workouts": {
@@ -3706,16 +3706,16 @@
         "components/language/LanguageSettings.tsx:14"
       ]
     },
-    "Changes made: animations resized and re-encoded for mobile, white backgrounds made transparent for dark mode, dark equipment lightened for dark mode, frame 1 extracted as thumbnails, and steps formatted for display.": {
+    "Changes made: only the movements Mike needs are kept, some movements and equipment adapted or combined, small gaps closed, new materials, lighting and camera, and saved as pictures and clips.": {
+      "part": "core",
+      "refs": [
+        "components/train/Acknowledgements.tsx:58"
+      ]
+    },
+    "Changes made: steps formatted for display.": {
       "part": "core",
       "refs": [
         "components/train/Acknowledgements.tsx:38"
-      ]
-    },
-    "Changes made: only the movements Mike needs are kept, small gaps closed, some equipment swapped, new materials, lighting and camera, and icons saved as still pictures.": {
-      "part": "core",
-      "refs": [
-        "components/train/Acknowledgements.tsx:59"
       ]
     },
     "Changes sync as soon as you're back online.": {
@@ -4365,7 +4365,7 @@
     "Clean two kettlebells into the front rack position with your wrists straight, elbows tucked tight in front of your ribs, and feet shoulder-width apart.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:126"
+        "lib/train/exerciseSteps.ts:59"
       ]
     },
     "Clear": {
@@ -4729,13 +4729,13 @@
     "Come to a controlled stop and hinge down with a flat spine to set the bar back on the floor.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1265"
+        "lib/train/exerciseSteps.ts:666"
       ]
     },
     "Come to a controlled stop and hinge with bent knees to set both dumbbells down safely.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1235"
+        "lib/train/exerciseSteps.ts:650"
       ]
     },
     "Commit to logging a meal each day to keep your streak going.": {
@@ -4789,7 +4789,7 @@
     "Complete the working leg, then switch sides and repeat.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:278"
+        "lib/train/exerciseSteps.ts:141"
       ]
     },
     "Completed": {
@@ -5021,7 +5021,7 @@
     "Continue alternating legs with each step while maintaining an upright torso and steady rhythm.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:293"
+        "lib/train/exerciseSteps.ts:149"
       ]
     },
     "Continue as guest": {
@@ -5064,13 +5064,13 @@
     "Contract your hamstring smoothly to curl your working heel straight up toward your glute while keeping your working knee pointing straight down.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1040"
+        "lib/train/exerciseSteps.ts:546"
       ]
     },
     "Contract your quadriceps powerfully to pull your straight body cleanly back to the tall kneeling start.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1085"
+        "lib/train/exerciseSteps.ts:570"
       ]
     },
     "Control the arms wide into a comfortable chest stretch without letting your shoulders roll forward.": {
@@ -5088,7 +5088,7 @@
     "Control the bar slowly back overhead until your arms are fully extended and your lats feel stretched.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:714"
+        "lib/train/exerciseSteps.ts:374"
       ]
     },
     "Control the descent to a deep hip fold without bouncing off the bottom stop.": {
@@ -5118,25 +5118,25 @@
     "Control the handles slowly back overhead to full arm extension without letting the stack slam.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:729"
+        "lib/train/exerciseSteps.ts:382"
       ]
     },
     "Control the handles slowly back to full arm extension before starting the next repetition.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:639"
+        "lib/train/exerciseSteps.ts:334"
       ]
     },
     "Control the handles slowly back to the starting position without letting the weight stack touch down.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1504"
+        "lib/train/exerciseSteps.ts:793"
       ]
     },
     "Control the lever slowly back to near full leg extension without letting the weight stack bang.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:994"
+        "lib/train/exerciseSteps.ts:521"
       ]
     },
     "Control the pad all the way back to straight legs to feel a deep hamstring stretch.": {
@@ -5833,7 +5833,7 @@
     "Cross your arms over your chest or rest your fingertips behind your ears with your spine neutral.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1145"
+        "lib/train/exerciseSteps.ts:602"
       ]
     },
     "Cube the avocado into a small bowl and toss lightly with lime juice and flaky sea salt.": {
@@ -5869,7 +5869,7 @@
     "Curl both dumbbells toward your shoulders while keeping your palms facing each other.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:818"
+        "lib/train/exerciseSteps.ts:429"
       ]
     },
     "Curl both hands toward your shoulders while keeping your elbows pinned to your sides.": {
@@ -5893,13 +5893,13 @@
     "Curl the EZ bar smoothly upward toward your shoulders while keeping your upper arms pressed into the pad.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:862"
+        "lib/train/exerciseSteps.ts:452"
       ]
     },
     "Curl the bar smoothly up toward your shoulders by flexing at the elbows without shifting your upper arms forward.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:847"
+        "lib/train/exerciseSteps.ts:444"
       ]
     },
     "Curl the bar toward the underside of the bench without lifting your chest off the pad.": {
@@ -5911,7 +5911,7 @@
     "Curl the bar upward toward your shoulders while keeping your palms facing down and wrists neutral.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:891"
+        "lib/train/exerciseSteps.ts:467"
       ]
     },
     "Curl the dumbbells smoothly toward your shoulders without swinging your torso back.": {
@@ -6623,19 +6623,19 @@
     "Descend as far as you can keep your feet flat and your pelvis steady.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:111"
+        "lib/train/exerciseSteps.ts:51"
       ]
     },
     "Descend only as far as you can keep your heels down, the bells steady and your back braced.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:126"
+        "lib/train/exerciseSteps.ts:59"
       ]
     },
     "Descend until your front thigh is roughly parallel to the floor and your back knee hovers just above the ground.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:323"
+        "lib/train/exerciseSteps.ts:165"
       ]
     },
     "Details": {
@@ -6953,7 +6953,7 @@
     "Draw both limbs back to center with control and alternate sides.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1340"
+        "lib/train/exerciseSteps.ts:706"
       ]
     },
     "Draw the levers toward your lower ribs while keeping your chest on the pad.": {
@@ -6965,19 +6965,19 @@
     "Draw your elbows behind your ribs until your chest approaches the underside of the bar.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:684"
+        "lib/train/exerciseSteps.ts:358"
       ]
     },
     "Draw your hands back to your sternum.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1385"
+        "lib/train/exerciseSteps.ts:730"
       ]
     },
     "Draw your hands slowly back to your chest, then turn around and switch sides after completing one side.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1400"
+        "lib/train/exerciseSteps.ts:738"
       ]
     },
     "Dress for it, drink water either way, and let the weather pick your meal: something warm when it is cold, something fresh when it is hot. Tell me what sounds good and I will help you shape it.": {
@@ -7007,43 +7007,43 @@
     "Drive evenly through your full feet to extend your legs and press the sled back up to the starting position.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:96"
+        "lib/train/exerciseSteps.ts:43"
       ]
     },
     "Drive evenly through your midfoot and heels to extend your hips and knees back to standing.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:141"
+        "lib/train/exerciseSteps.ts:67"
       ]
     },
     "Drive evenly through your midfoot and heels to extend your legs smoothly back to standing.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:111"
+        "lib/train/exerciseSteps.ts:51"
       ]
     },
     "Drive evenly through your midfoot and heels to stand tall while keeping your elbows elevated.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:81"
+        "lib/train/exerciseSteps.ts:35"
       ]
     },
     "Drive evenly through your midfoot and heels to stand tall with the bar balanced over your center of foot.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:66"
+        "lib/train/exerciseSteps.ts:27"
       ]
     },
     "Drive forcefully through your midfoot and heels to extend your hips and knees together until you stand tall with shoulders aligned over your hips.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:216"
+        "lib/train/exerciseSteps.ts:107"
       ]
     },
     "Drive forcefully through your midfoot and heels to stand straight back up to the starting position.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:126"
+        "lib/train/exerciseSteps.ts:59"
       ]
     },
     "Drive high onto your big toes and pause briefly at peak contraction.": {
@@ -7055,7 +7055,7 @@
     "Drive off the bent leg to return to standing and alternate sides.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:353"
+        "lib/train/exerciseSteps.ts:181"
       ]
     },
     "Drive one knee toward your chest while the other leg stays extended.": {
@@ -7109,7 +7109,7 @@
     "Drive the bar up and slightly back over your shoulders until your arms extend fully.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:383"
+        "lib/train/exerciseSteps.ts:197"
       ]
     },
     "Drive the bell straight overhead until your bicep sits beside your ear without leaning sideways.": {
@@ -7133,31 +7133,31 @@
     "Drive through the heel and midfoot of your elevated leg to lift your body straight up until that hip and knee are fully extended.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:338"
+        "lib/train/exerciseSteps.ts:173"
       ]
     },
     "Drive through your feet to stand tall, setting your shoulders down and bracing your core.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1235"
+        "lib/train/exerciseSteps.ts:650"
       ]
     },
     "Drive through your front foot to stand tall again and alternate the stepping leg.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:308"
+        "lib/train/exerciseSteps.ts:157"
       ]
     },
     "Drive through your heels to lift your hips until your torso and thighs form a straight line.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1100"
+        "lib/train/exerciseSteps.ts:578"
       ]
     },
     "Drive through your heels to raise your hips until your torso and thighs form a horizontal line with shins vertical.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1115"
+        "lib/train/exerciseSteps.ts:586"
       ]
     },
     "Drive through your heels while pivoting your ribcage and pelvis together as one unit.": {
@@ -7175,7 +7175,7 @@
     "Drive through your whole feet to stand tall, keeping your chest upright.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:51"
+        "lib/train/exerciseSteps.ts:19"
       ]
     },
     "Drive up and through your front heel to step cleanly into the next stride.": {
@@ -7187,7 +7187,7 @@
     "Drive your elbows back to pull the handles toward your torso while squeezing your shoulder blades firmly together.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:639"
+        "lib/train/exerciseSteps.ts:334"
       ]
     },
     "Drive your elbows back toward your hips and squeeze your shoulder blades together at the top.": {
@@ -7199,7 +7199,7 @@
     "Drive your elbows back toward your hips until the dumbbells reach the sides of your ribs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:624"
+        "lib/train/exerciseSteps.ts:326"
       ]
     },
     "Drive your elbows down toward your hips without swinging back.": {
@@ -7211,7 +7211,7 @@
     "Drive your elbows smoothly behind you to pull the bar toward your lower ribs while squeezing your shoulder blades together.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:609"
+        "lib/train/exerciseSteps.ts:318"
       ]
     },
     "Drive your elbows straight down in front of your torso until the handle nears your collarbones.": {
@@ -7223,19 +7223,19 @@
     "Drive your hips forward and squeeze your glute to return upright, and switch legs after completing one side.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:263"
+        "lib/train/exerciseSteps.ts:133"
       ]
     },
     "Drive your hips forward and squeeze your glutes to stand tall again.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:156"
+        "lib/train/exerciseSteps.ts:75"
       ]
     },
     "Drive your hips forward and squeeze your glutes to stand tall while keeping your arms straight.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1160"
+        "lib/train/exerciseSteps.ts:610"
       ]
     },
     "Drive your hips forward smoothly to return to standing without losing upper-back tension.": {
@@ -7259,13 +7259,13 @@
     "Drive your hips powerfully forward and squeeze your glutes to return upright.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:232"
+        "lib/train/exerciseSteps.ts:116"
       ]
     },
     "Drive your hips powerfully forward and squeeze your glutes to stand tall again.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:171"
+        "lib/train/exerciseSteps.ts:83"
       ]
     },
     "Drive your hips smoothly to full extension with your gaze forward and ribs braced down.": {
@@ -7771,19 +7771,19 @@
     "Engage your lats by drawing your shoulder blades slightly down and brace your core with your legs steady beneath you.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:744"
+        "lib/train/exerciseSteps.ts:390"
       ]
     },
     "Engage your lats slightly to stabilize your torso and brace your core.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1310"
+        "lib/train/exerciseSteps.ts:690"
       ]
     },
     "Engage your shoulder blades downward and brace your core with legs straight or ankles crossed.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:759"
+        "lib/train/exerciseSteps.ts:398"
       ]
     },
     "Enter a cooked weight greater than 0, or leave it blank.": {
@@ -8036,12 +8036,6 @@
         "components/MealDetail.tsx:47"
       ]
     },
-    "Estimated strength trend": {
-      "part": "core",
-      "refs": [
-        "components/train/Exercises.tsx:72"
-      ]
-    },
     "Estimated. Check the plate on your machine and type its number.": {
       "part": "core",
       "refs": [
@@ -8131,18 +8125,6 @@
       ],
       "more": 6
     },
-    "Exercise animations & steps": {
-      "part": "core",
-      "refs": [
-        "components/train/Acknowledgements.tsx:22"
-      ]
-    },
-    "Exercise animations and steps": {
-      "part": "core",
-      "refs": [
-        "components/train/Acknowledgements.tsx:21"
-      ]
-    },
     "Exercise name": {
       "part": "core",
       "refs": [
@@ -8162,10 +8144,17 @@
         "components/train/PastLifts.tsx:628"
       ]
     },
+    "Exercise steps": {
+      "part": "core",
+      "refs": [
+        "components/train/Acknowledgements.tsx:21",
+        "components/train/Acknowledgements.tsx:22"
+      ]
+    },
     "Exhale and curl your ribs down toward your pelvis, rounding your upper and middle back.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1295"
+        "lib/train/exerciseSteps.ts:682"
       ]
     },
     "Exhale as you reach opposite arm and leg long without letting your ribs flare upward.": {
@@ -8183,7 +8172,7 @@
     "Exhale gently and press your lower back firmly against the floor to brace your core.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1340"
+        "lib/train/exerciseSteps.ts:706"
       ]
     },
     "Export": {
@@ -8253,13 +8242,13 @@
     "Extend both elbows and let the ends separate beside your thighs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:920"
+        "lib/train/exerciseSteps.ts:482"
       ]
     },
     "Extend both knees smoothly until your legs are nearly straight, squeezing your quadriceps firmly at the top.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1055"
+        "lib/train/exerciseSteps.ts:554"
       ]
     },
     "Extend only as far as you can keep your lower back flat and ribs pulled down.": {
@@ -8277,7 +8266,7 @@
     "Extend your arms straight ahead while keeping your chest facing forward.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1385"
+        "lib/train/exerciseSteps.ts:730"
       ]
     },
     "Extend your elbows completely and pull the ends slightly apart beside your thighs.": {
@@ -8289,25 +8278,25 @@
     "Extend your elbows slowly until your hands return to your thighs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:804"
+        "lib/train/exerciseSteps.ts:422"
       ]
     },
     "Extend your elbows smoothly to lift the dumbbell back overhead.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:964"
+        "lib/train/exerciseSteps.ts:505"
       ]
     },
     "Extend your elbows to press the bar back up to the starting position while keeping your upper arms fixed.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:949"
+        "lib/train/exerciseSteps.ts:497"
       ]
     },
     "Extend your legs, plant your heels and lift your hips until your body forms a straight line.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:684"
+        "lib/train/exerciseSteps.ts:358"
       ]
     },
     "Ez bar": {
@@ -8334,19 +8323,19 @@
     "Face a bar secured at its far end and hold the free end at one shoulder.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:564"
+        "lib/train/exerciseSteps.ts:294"
       ]
     },
     "Face a high cable bar and grasp it overhand with your elbows bent beside your ribs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:906"
+        "lib/train/exerciseSteps.ts:475"
       ]
     },
     "Face a high cable rope and grasp an end in each hand with your elbows bent beside your ribs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:920"
+        "lib/train/exerciseSteps.ts:482"
       ]
     },
     "Face away from a waist-high pulley in a staggered stance with elbows pointing forward overhead.": {
@@ -8687,7 +8676,7 @@
     "Fit parallel handles to the high pulley and adjust the thigh pads to hold your legs in place.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:729"
+        "lib/train/exerciseSteps.ts:382"
       ]
     },
     "Fit the barcode inside the frame.": {
@@ -8729,13 +8718,13 @@
     "Flex your knees smoothly to curl the roller up toward your glutes, squeezing your hamstrings firmly at the top.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1009"
+        "lib/train/exerciseSteps.ts:529"
       ]
     },
     "Flex your knees smoothly to pull the roller down and back underneath the seat as far as comfortable, squeezing your hamstrings strongly.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:994"
+        "lib/train/exerciseSteps.ts:521"
       ]
     },
     "Fluid ounces": {
@@ -9746,13 +9735,13 @@
     "Grip a pull-up bar slightly wider than shoulder-width with your palms facing away from you and hang with straight arms.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:744"
+        "lib/train/exerciseSteps.ts:390"
       ]
     },
     "Grip a pull-up bar with palms facing you about shoulder-width apart and hang with arms straight.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:759"
+        "lib/train/exerciseSteps.ts:398"
       ]
     },
     "Grip a single handle overhead and sit with your thigh pinned under the pad.": {
@@ -9782,25 +9771,25 @@
     "Grip the handles lightly and sit tall against the backrest.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1444"
+        "lib/train/exerciseSteps.ts:761"
       ]
     },
     "Grip the handles with palms facing each other and sit tall with your arms overhead and a slight backward lean.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:729"
+        "lib/train/exerciseSteps.ts:382"
       ]
     },
     "Grip the parallel bars and press up to support yourself with arms straight and shoulders set down.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:474"
+        "lib/train/exerciseSteps.ts:246"
       ]
     },
     "Grip the side handles firmly to keep your hips planted down in the seat.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1055"
+        "lib/train/exerciseSteps.ts:554"
       ]
     },
     "Grip the side handles to lock your hips down and extend smoothly to straight knees.": {
@@ -9818,13 +9807,13 @@
     "Guide the dumbbells close to your legs until your hamstrings feel taut and you can still keep your back neutral.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:156"
+        "lib/train/exerciseSteps.ts:75"
       ]
     },
     "Guide your hands down along the same arcs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1429"
+        "lib/train/exerciseSteps.ts:753"
       ]
     },
     "Guide: learn to weigh and measure": {
@@ -9880,7 +9869,7 @@
     "Hang from a pull-up bar with a shoulder-width overhand grip, straight arms, and your legs extended straight down together.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1310"
+        "lib/train/exerciseSteps.ts:690"
       ]
     },
     "Hang under a low bar with your heels planted and body locked in a straight line from ankles to shoulders.": {
@@ -10217,25 +10206,25 @@
     "Hike the kettlebell firmly back between your upper thighs while packing your lats down.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:247"
+        "lib/train/exerciseSteps.ts:124"
       ]
     },
     "Hinge back at your hips and bend your knees smoothly to lower the trap bar back to the floor under control.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:216"
+        "lib/train/exerciseSteps.ts:107"
       ]
     },
     "Hinge back at your hips and bend your knees to lower the bar smoothly back to the floor.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:201"
+        "lib/train/exerciseSteps.ts:99"
       ]
     },
     "Hinge back at your hips first, then bend your knees once the bar clears them to return it gently to the floor.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:186"
+        "lib/train/exerciseSteps.ts:91"
       ]
     },
     "Hinge back down by sending your hips behind you while the bell stays close to your legs.": {
@@ -10247,7 +10236,7 @@
     "Hinge forward at the hips while extending your free leg straight behind you, lowering the weight close to your standing shin.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:263"
+        "lib/train/exerciseSteps.ts:133"
       ]
     },
     "Hinge forward with a flat back and let the dumbbells hang beneath your chest.": {
@@ -10265,13 +10254,13 @@
     "Hinge smoothly back at your hips to incline your torso forward until you feel a clear hamstring stretch.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:232"
+        "lib/train/exerciseSteps.ts:116"
       ]
     },
     "Hinge smoothly forward at your hips to lower your torso down toward the floor while keeping your back flat.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1145"
+        "lib/train/exerciseSteps.ts:602"
       ]
     },
     "Hinge to roughly a forty-five-degree torso angle and lock your spine in place before pulling.": {
@@ -10303,31 +10292,31 @@
     "Hold a band in front of your chest with straight arms and hands about shoulder-width apart.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1519"
+        "lib/train/exerciseSteps.ts:801"
       ]
     },
     "Hold a dumbbell beside each shoulder with palms facing forward and forearms vertical.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:504"
+        "lib/train/exerciseSteps.ts:262"
       ]
     },
     "Hold a dumbbell beside each side of your upper chest with palms forward and forearms vertical.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:428"
+        "lib/train/exerciseSteps.ts:221"
       ]
     },
     "Hold a dumbbell in each hand palms forward, letting your arms hang vertically behind your torso.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:832"
+        "lib/train/exerciseSteps.ts:436"
       ]
     },
     "Hold a dumbbell in each hand with palms facing each other and arms hanging beneath your shoulders.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:624"
+        "lib/train/exerciseSteps.ts:326"
       ]
     },
     "Hold a soft bend in your elbows and open the dumbbells in a wide arc until they align with your chest.": {
@@ -10351,7 +10340,7 @@
     "Hold one dumbbell vertically against your chest by cupping its upper end with both palms.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:51"
+        "lib/train/exerciseSteps.ts:19"
       ]
     },
     "Hold one heavy kettlebell at your side and brace your obliques so your shoulders stay dead level.": {
@@ -10363,13 +10352,13 @@
     "Hold one rope end in each hand behind your head with your torso leaned slightly forward and elbows pointing up.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:934"
+        "lib/train/exerciseSteps.ts:489"
       ]
     },
     "Hold steadily for the target duration, lower your hips gently, and switch sides.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1355"
+        "lib/train/exerciseSteps.ts:714"
       ]
     },
     "Hold steady breathing without letting your top hip roll forward or back.": {
@@ -10399,7 +10388,7 @@
     "Hold the bar steady with both hands, tuck your chin slightly, and brace your core tightly.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1115"
+        "lib/train/exerciseSteps.ts:586"
       ]
     },
     "Hold the dumbbell in the hand opposite your working leg and keep your pelvis square to the floor.": {
@@ -10417,13 +10406,13 @@
     "Hold the dumbbell in your opposite hand and let that arm hang beneath your shoulder, palm inward.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:654"
+        "lib/train/exerciseSteps.ts:342"
       ]
     },
     "Hold the dumbbells at your sides and rest the top of your rear foot on the bench behind you.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:278"
+        "lib/train/exerciseSteps.ts:141"
       ]
     },
     "Hold the dumbbells close to the front of your thighs with soft knees and shoulders pulled back.": {
@@ -10441,13 +10430,13 @@
     "Hold the position steadily while breathing evenly for the target duration, then lower your knees gently to finish.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1280"
+        "lib/train/exerciseSteps.ts:674"
       ]
     },
     "Hold the rope ends beside your temples and hinge slightly at the hips to create tension.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1295"
+        "lib/train/exerciseSteps.ts:682"
       ]
     },
     "Hold the rope near the knots with a slight hip hinge and elbows anchored beside your ribs.": {
@@ -10465,7 +10454,7 @@
     "Hold two dumbbells above your chest with palms facing each other and a soft bend in your elbows.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1489"
+        "lib/train/exerciseSteps.ts:785"
       ]
     },
     "Hold two dumbbells on the floor in a plank position with your feet wide for balance.": {
@@ -10950,7 +10939,7 @@
     "Incline the bench and position it so the bar tracks over your upper chest.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:443"
+        "lib/train/exerciseSteps.ts:229"
       ]
     },
     "Include": {
@@ -11350,7 +11339,7 @@
     "Keep your thighs aligned side by side and lift your working foot slightly off the floor.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1040"
+        "lib/train/exerciseSteps.ts:546"
       ]
     },
     "Keep your torso tall and drive up evenly through both feet.": {
@@ -11362,7 +11351,7 @@
     "Keep your torso upright, brace your core, and bend both knees to lower your back knee straight down toward the floor.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:323"
+        "lib/train/exerciseSteps.ts:165"
       ]
     },
     "Keep your trailing leg straight with its foot anchored flat to load the inner thigh.": {
@@ -11455,13 +11444,13 @@
     "Kneel on the floor holding the ab wheel handles directly beneath your shoulders with straight arms.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1325"
+        "lib/train/exerciseSteps.ts:698"
       ]
     },
     "Kneel on the floor with your knees hip-width apart and have a partner hold your ankles firmly down.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1024"
+        "lib/train/exerciseSteps.ts:537"
       ]
     },
     "Kneel tall on a padded mat with glutes squeezed so your thighs and torso form one straight plank.": {
@@ -11479,7 +11468,7 @@
     "Kneel upright on a padded surface with your knees hip-width apart, tops of your feet flat behind you, and arms crossed over your chest.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1085"
+        "lib/train/exerciseSteps.ts:570"
       ]
     },
     "Kneel with the pressing-side knee down and brace your glute and abs so your torso stays still.": {
@@ -11706,7 +11695,7 @@
     "Lean smoothly backward from your knees under strict control as far as your quadriceps and knees allow without pain.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1085"
+        "lib/train/exerciseSteps.ts:570"
       ]
     },
     "Lean surplus": {
@@ -11724,7 +11713,7 @@
     "Lean your torso forward slightly and bend your knees behind you to align your chest over the bars.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:474"
+        "lib/train/exerciseSteps.ts:246"
       ]
     },
     "Lean your torso slightly forward and bend your elbows until your shoulders dip just below your elbows.": {
@@ -11816,13 +11805,13 @@
     "Let the bar rise until your forearms return near horizontal.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:906"
+        "lib/train/exerciseSteps.ts:475"
       ]
     },
     "Let the bell fall and hinge as it reaches your thighs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:247"
+        "lib/train/exerciseSteps.ts:124"
       ]
     },
     "Let the handle rise slowly until your arm is fully extended overhead.": {
@@ -11840,7 +11829,7 @@
     "Let your hands rest near the opposite thighs with your elbows softly bent.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1429"
+        "lib/train/exerciseSteps.ts:753"
       ]
     },
     "Let your hands travel deep behind your head under control for a full triceps stretch.": {
@@ -11876,19 +11865,19 @@
     "Lie back with feet planted and grasp the bar just outside shoulder width.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:443"
+        "lib/train/exerciseSteps.ts:229"
       ]
     },
     "Lie beneath a waist-high bar and grasp it overhand just outside shoulder width.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:684"
+        "lib/train/exerciseSteps.ts:358"
       ]
     },
     "Lie chest-down on a T-bar row machine with your feet planted firmly on the footplates and grasp either the wide or neutral handles firmly.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:669"
+        "lib/train/exerciseSteps.ts:350"
       ]
     },
     "Lie chest-down on a thirty-degree bench with your sternum planted firmly on the pad.": {
@@ -11906,7 +11895,7 @@
     "Lie face down on the floor, place your forearms flat on the ground with your elbows directly under your shoulders, and tuck your toes under.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1280"
+        "lib/train/exerciseSteps.ts:674"
       ]
     },
     "Lie face down on the pad with your hips at the edge and grip the handles firmly.": {
@@ -11918,25 +11907,25 @@
     "Lie face down with your knees aligned with the machine pivot and the roller against your lower calves, just above your heels.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1009"
+        "lib/train/exerciseSteps.ts:529"
       ]
     },
     "Lie flat on a bench with feet planted and your shoulder blades set back against the pad.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1489"
+        "lib/train/exerciseSteps.ts:785"
       ]
     },
     "Lie on a flat bench, plant your feet and hold the EZ bar above your chest with a close overhand grip.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:949"
+        "lib/train/exerciseSteps.ts:497"
       ]
     },
     "Lie on the bench with both feet planted and grasp the bar at about shoulder width.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:489"
+        "lib/train/exerciseSteps.ts:254"
       ]
     },
     "Lie on the bench with your eyes under the bar and grip slightly wider than shoulder-width.": {
@@ -11948,7 +11937,7 @@
     "Lie on the bench with your feet planted and take a full overhand grip just outside shoulder width.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:383"
+        "lib/train/exerciseSteps.ts:197"
       ]
     },
     "Lie on the floor with knees bent and hold the dumbbells above your chest.": {
@@ -11966,7 +11955,7 @@
     "Lie on your back with arms extended toward the ceiling and hips and knees bent at right angles.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1340"
+        "lib/train/exerciseSteps.ts:706"
       ]
     },
     "Lie on your back with knees bent and feet flat, arms resting by your sides.": {
@@ -12002,7 +11991,7 @@
     "Lie on your side perpendicular to a sturdy bench with your bottom forearm beneath your shoulder and your top inner ankle or knee resting on the bench.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1355"
+        "lib/train/exerciseSteps.ts:714"
       ]
     },
     "Lie on your side with your elbow directly under your shoulder and legs stacked.": {
@@ -12039,13 +12028,13 @@
     "Lift the foot on your unloaded side slightly off the floor so all your weight rests on the working leg.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1220"
+        "lib/train/exerciseSteps.ts:642"
       ]
     },
     "Lift the lever off its rest so your arms hang straight down with a slight stretch across your upper back.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:669"
+        "lib/train/exerciseSteps.ts:350"
       ]
     },
     "Lift within your limits. Stop if a movement hurts.": {
@@ -12057,7 +12046,7 @@
     "Lift your body off the floor so you balance on your forearms and toes in a straight line from head to heels.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1280"
+        "lib/train/exerciseSteps.ts:674"
       ]
     },
     "Lift your hips into a straight side plank and drive your top inner thigh firmly into the bench.": {
@@ -12821,7 +12810,7 @@
     "Lower both dumbbells slowly under control back to shoulder level.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:504"
+        "lib/train/exerciseSteps.ts:262"
       ]
     },
     "Lower both levers smoothly while keeping your ribs over your pelvis.": {
@@ -12941,49 +12930,49 @@
     "Lower the bar slowly back down to the bottom stretch under full control.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:862"
+        "lib/train/exerciseSteps.ts:452"
       ]
     },
     "Lower the bar slowly back to arm's length with full control.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:891"
+        "lib/train/exerciseSteps.ts:467"
       ]
     },
     "Lower the bar slowly back to full arm extension without changing your torso angle.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:609"
+        "lib/train/exerciseSteps.ts:318"
       ]
     },
     "Lower the bar slowly to your lower chest while keeping your elbows tucked close to your ribs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:489"
+        "lib/train/exerciseSteps.ts:254"
       ]
     },
     "Lower the bar smoothly down in front of your face back to your front shoulders.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:519"
+        "lib/train/exerciseSteps.ts:270"
       ]
     },
     "Lower the bar smoothly down toward your upper chest while keeping your elbows angled roughly 45 degrees from your torso.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:443"
+        "lib/train/exerciseSteps.ts:229"
       ]
     },
     "Lower the bar smoothly to your mid-to-lower chest with your elbows angled roughly 45 degrees from your torso.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:383"
+        "lib/train/exerciseSteps.ts:197"
       ]
     },
     "Lower the bar smoothly to your upper chest while keeping your wrists stacked over your elbows.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:398"
+        "lib/train/exerciseSteps.ts:205"
       ]
     },
     "Lower the bar to full arm length under control while keeping your hips back.": {
@@ -13007,7 +12996,7 @@
     "Lower the bell smoothly back into the front rack position, and switch arms after completing one side.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:579"
+        "lib/train/exerciseSteps.ts:302"
       ]
     },
     "Lower the bells slightly wider than your chest until you feel a strong pec stretch with vertical forearms.": {
@@ -13019,7 +13008,7 @@
     "Lower the dumbbell smoothly to full arm extension, and switch sides after completing one arm.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:654"
+        "lib/train/exerciseSteps.ts:342"
       ]
     },
     "Lower the dumbbells deep beside your upper chest with elbows slightly forward of your shoulders.": {
@@ -13031,13 +13020,13 @@
     "Lower the dumbbells slowly under control back to the sides of your upper chest.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:428"
+        "lib/train/exerciseSteps.ts:221"
       ]
     },
     "Lower the dumbbells slowly until your arms hang straight at your sides again.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:832"
+        "lib/train/exerciseSteps.ts:436"
       ]
     },
     "Lower the dumbbells slowly until your shoulders stretch forward around the bench.": {
@@ -13049,19 +13038,19 @@
     "Lower the dumbbells under control, rotating your palms back toward your face at shoulder level.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:549"
+        "lib/train/exerciseSteps.ts:286"
       ]
     },
     "Lower the dumbbells until your elbows straighten.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:818"
+        "lib/train/exerciseSteps.ts:429"
       ]
     },
     "Lower the handles slowly back down to shoulder level without letting the weight stack touch down.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:534"
+        "lib/train/exerciseSteps.ts:278"
       ]
     },
     "Lower the pad for two controlled seconds until your knees nearly straighten.": {
@@ -13073,25 +13062,25 @@
     "Lower the pad slowly back to the start without letting the stack slam, then switch legs after completing one side.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1070"
+        "lib/train/exerciseSteps.ts:562"
       ]
     },
     "Lower the pad slowly back toward full leg extension without letting the weight stack drop abruptly.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1009"
+        "lib/train/exerciseSteps.ts:529"
       ]
     },
     "Lower the pads slowly back to your sides under control without letting the weight stack bang.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1444"
+        "lib/train/exerciseSteps.ts:761"
       ]
     },
     "Lower the roller slowly back to the starting bend without letting the weight stack bang down.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1055"
+        "lib/train/exerciseSteps.ts:554"
       ]
     },
     "Lower the sled until your knees bend deeply without your pelvis curling off the seat.": {
@@ -13103,7 +13092,7 @@
     "Lower them along the same path.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1415"
+        "lib/train/exerciseSteps.ts:746"
       ]
     },
     "Lower under control all the way across your hip before starting the next rep.": {
@@ -13193,7 +13182,7 @@
     "Lower your body forward toward the floor as slowly as possible by resisting gravity with your hamstrings while keeping your hips straight.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1024"
+        "lib/train/exerciseSteps.ts:537"
       ]
     },
     "Lower your chest between your hands while keeping your elbows tucked close to your ribs.": {
@@ -13217,13 +13206,13 @@
     "Lower your foot slowly back down just short of the floor, and switch legs after completing one side.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1040"
+        "lib/train/exerciseSteps.ts:546"
       ]
     },
     "Lower your heel slowly back to the floor, and switch legs and hands after finishing one side.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1220"
+        "lib/train/exerciseSteps.ts:642"
       ]
     },
     "Lower your heel slowly below the step edge and pause for a beat at the bottom.": {
@@ -13247,31 +13236,31 @@
     "Lower your heels gradually until you feel a comfortable calf stretch without losing contact through your forefeet.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1205"
+        "lib/train/exerciseSteps.ts:634"
       ]
     },
     "Lower your heels until you feel a comfortable stretch through your calves.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1190"
+        "lib/train/exerciseSteps.ts:626"
       ]
     },
     "Lower your heels until you feel comfortable tension through both calves.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1175"
+        "lib/train/exerciseSteps.ts:618"
       ]
     },
     "Lower your hips smoothly and settle the machine into its resting position before releasing the pad.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1130"
+        "lib/train/exerciseSteps.ts:594"
       ]
     },
     "Lower your legs slowly back to the starting hang with full control.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1310"
+        "lib/train/exerciseSteps.ts:690"
       ]
     },
     "Lower your legs under control to a dead stop before lifting again.": {
@@ -13295,7 +13284,7 @@
     "Lower your trailing foot slowly back to the floor under control, and switch legs after completing one side.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:338"
+        "lib/train/exerciseSteps.ts:173"
       ]
     },
     "Lower yourself all the way back to straight arms without kicking your knees.": {
@@ -13307,7 +13296,7 @@
     "Lower yourself slowly back down to a full straight-arm hang.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:744"
+        "lib/train/exerciseSteps.ts:390"
       ]
     },
     "Lower yourself under control until your arms are straight without dropping your hips.": {
@@ -13319,7 +13308,7 @@
     "Lower yourself under control until your arms straighten back into a full hang.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:759"
+        "lib/train/exerciseSteps.ts:398"
       ]
     },
     "Lower yourself until your shoulders dip below your elbows without shrugging.": {
@@ -13331,7 +13320,7 @@
     "Lower yourself with control until your arms return to full extension without bouncing the pad.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:774"
+        "lib/train/exerciseSteps.ts:406"
       ]
     },
     "Lowest <b>{bpm}</b>": {
@@ -14813,12 +14802,6 @@
       "part": "core",
       "refs": [
         "components/DiaryMealDrag.tsx:374"
-      ]
-    },
-    "Movement guide · {pattern}": {
-      "part": "core",
-      "refs": [
-        "components/train/Exercises.tsx:66"
       ]
     },
     "Muscle focus": {
@@ -16670,7 +16653,7 @@
     "Open your arms in wide arcs until your upper arms are roughly level with your torso.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1489"
+        "lib/train/exerciseSteps.ts:785"
       ]
     },
     "Open your arms slowly until you feel a deep stretch across your pecs.": {
@@ -17016,7 +16999,7 @@
     "Pause briefly at peak contraction, then uncurl slowly back to the starting position.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1295"
+        "lib/train/exerciseSteps.ts:682"
       ]
     },
     "Pause briefly at peak tension before extending your legs back under control.": {
@@ -17034,13 +17017,13 @@
     "Pause briefly at the top to contract your quadriceps hard while keeping the opposite leg relaxed.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1070"
+        "lib/train/exerciseSteps.ts:562"
       ]
     },
     "Pause briefly at the top, then lower your body slowly back to full arm extension.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:684"
+        "lib/train/exerciseSteps.ts:358"
       ]
     },
     "Pause briefly in the stretched position while keeping your shoulder blades anchored on the bench.": {
@@ -17052,7 +17035,7 @@
     "Pause briefly to contract your biceps at the top, then lower the bar with control back to the start.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:847"
+        "lib/train/exerciseSteps.ts:444"
       ]
     },
     "Pause briefly with arms straight before pulling your hands smoothly back to your chest.": {
@@ -17076,7 +17059,7 @@
     "Pause briefly with your shoulder blades squeezed, then extend your arms forward under control.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:699"
+        "lib/train/exerciseSteps.ts:366"
       ]
     },
     "Pause briefly, then drive up through your mid-foot without relaxing onto the box.": {
@@ -17348,13 +17331,13 @@
     "Pin your elbows to your sides, brace your core, and keep your chest upright.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:847"
+        "lib/train/exerciseSteps.ts:444"
       ]
     },
     "Place a dumbbell across your hip crease and hold both ends securely with your hands.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1100"
+        "lib/train/exerciseSteps.ts:578"
       ]
     },
     "Place one hand on a bench and hinge forward with a flat back and the bell hanging below your shoulder.": {
@@ -17372,7 +17355,7 @@
     "Place your entire working foot firmly on top of the box.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:338"
+        "lib/train/exerciseSteps.ts:173"
       ]
     },
     "Place your feet hip-width apart near the lower-middle of the sled and keep your lower back glued to the pad.": {
@@ -17602,7 +17585,7 @@
     "Position the roller just above your heels, secure the thigh pad and hold the side handles.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:994"
+        "lib/train/exerciseSteps.ts:521"
       ]
     },
     "Possible duplicate food": {
@@ -17775,25 +17758,25 @@
     "Press both dumbbells overhead until your arms extend without clanking them together.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:504"
+        "lib/train/exerciseSteps.ts:262"
       ]
     },
     "Press both dumbbells smoothly back above your shoulders until your arms straighten.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:413"
+        "lib/train/exerciseSteps.ts:213"
       ]
     },
     "Press both dumbbells upward until your arms straighten above your shoulders.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:428"
+        "lib/train/exerciseSteps.ts:221"
       ]
     },
     "Press both handles straight downward until your arms are extended and your triceps are firmly contracted.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:979"
+        "lib/train/exerciseSteps.ts:513"
       ]
     },
     "Press down firmly into the bars to keep your shoulders away from your ears throughout the set.": {
@@ -17811,19 +17794,19 @@
     "Press downward through the handles and contract your abs and lats to pull the wheel smoothly back beneath your shoulders.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1325"
+        "lib/train/exerciseSteps.ts:698"
       ]
     },
     "Press firmly through the bars to straighten your arms while maintaining your slight forward lean.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:474"
+        "lib/train/exerciseSteps.ts:246"
       ]
     },
     "Press firmly through your palms to extend your elbows back to the starting plank position.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:459"
+        "lib/train/exerciseSteps.ts:238"
       ]
     },
     "Press slightly back toward your shoulders while keeping your hips anchored to the bench.": {
@@ -17865,19 +17848,19 @@
     "Press the bar straight back up along the rails to full arm extension.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:443"
+        "lib/train/exerciseSteps.ts:229"
       ]
     },
     "Press the bar straight back up over your shoulders until your arms extend fully.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:398"
+        "lib/train/exerciseSteps.ts:205"
       ]
     },
     "Press the bar straight back up until your elbows are fully extended.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:489"
+        "lib/train/exerciseSteps.ts:254"
       ]
     },
     "Press the bar straight down until your elbows lock smoothly without rolling your shoulders forward.": {
@@ -17889,7 +17872,7 @@
     "Press the bar straight overhead until your elbows lock out and the bar balances directly over your midfoot.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:519"
+        "lib/train/exerciseSteps.ts:270"
       ]
     },
     "Press the bar up and forward along its natural arc until your shoulder blade reaches cleanly forward.": {
@@ -17901,13 +17884,13 @@
     "Press the bell overhead until your elbow straightens and your wrist is stacked above your shoulder.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:579"
+        "lib/train/exerciseSteps.ts:302"
       ]
     },
     "Press the dumbbell straight overhead with your core braced and elbows pointing forward.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:964"
+        "lib/train/exerciseSteps.ts:505"
       ]
     },
     "Press the dumbbells overhead to full extension without shrugging your traps toward your ears.": {
@@ -17925,13 +17908,13 @@
     "Press the handles forward smoothly until your arms are extended without locking your elbows hard.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:368"
+        "lib/train/exerciseSteps.ts:189"
       ]
     },
     "Press the handles smoothly overhead until your arms are extended without forcefully locking your elbows.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:534"
+        "lib/train/exerciseSteps.ts:278"
       ]
     },
     "Press the sled away smoothly through your ankles and pause briefly at the top.": {
@@ -17943,25 +17926,25 @@
     "Press the sled slightly upward to release the safety catches while keeping your knees softly unlocked.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:36"
+        "lib/train/exerciseSteps.ts:11"
       ]
     },
     "Press through both feet to straighten your legs, then engage the catches before stepping off.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:36"
+        "lib/train/exerciseSteps.ts:11"
       ]
     },
     "Press through the ball of your standing foot to raise your heel as high as possible, squeezing your calf at the top.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1220"
+        "lib/train/exerciseSteps.ts:642"
       ]
     },
     "Press through the balls of your feet to raise your heels, then lower them under control and secure the sled to finish.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1205"
+        "lib/train/exerciseSteps.ts:634"
       ]
     },
     "Press through the handles to rise, keeping the assistance smooth and even.": {
@@ -17973,7 +17956,7 @@
     "Press through your front foot to rise, then switch legs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:323"
+        "lib/train/exerciseSteps.ts:165"
       ]
     },
     "Press through your palms to rise without letting your shoulders roll forward.": {
@@ -18021,7 +18004,7 @@
     "Press your hands straight out in front of your chest until your arms extend fully while resisting the sideways pull.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1400"
+        "lib/train/exerciseSteps.ts:738"
       ]
     },
     "Press your hands straight out in front of your chest while resisting the cable's pull to twist.": {
@@ -18264,7 +18247,7 @@
     "Pull the bar smoothly down toward your upper chest by driving your elbows downward and squeezing your lats and shoulder blades together.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:714"
+        "lib/train/exerciseSteps.ts:374"
       ]
     },
     "Pull the bell back down into the rack with active lat tension before the next rep.": {
@@ -18276,7 +18259,7 @@
     "Pull the dumbbell back toward your hip by driving your elbow close to your ribs and squeezing your lat and upper back.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:654"
+        "lib/train/exerciseSteps.ts:342"
       ]
     },
     "Pull the handle down to your shoulder by driving your elbow toward your hip.": {
@@ -18294,19 +18277,19 @@
     "Pull the handle toward your lower ribs by driving your elbows straight back beside your torso.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:594"
+        "lib/train/exerciseSteps.ts:310"
       ]
     },
     "Pull the handles smoothly down toward your upper chest by driving your elbows straight downward beside your ribs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:729"
+        "lib/train/exerciseSteps.ts:382"
       ]
     },
     "Pull the handles smoothly up toward your chest by driving your elbows back and squeezing your shoulder blades tightly together.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:669"
+        "lib/train/exerciseSteps.ts:350"
       ]
     },
     "Pull the roller pad smoothly underneath the seat until your hamstrings squeeze fully.": {
@@ -18318,7 +18301,7 @@
     "Pull the rope toward your face while driving your elbows wide and rotating your hands beside your ears.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:699"
+        "lib/train/exerciseSteps.ts:366"
       ]
     },
     "Pull the sleeve back to shoulder level with control instead of letting it drop.": {
@@ -18338,13 +18321,13 @@
     "Pull your chest slightly up, engage your lats to take slack out of the bar, and brace your core tightly.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:186"
+        "lib/train/exerciseSteps.ts:91"
       ]
     },
     "Pull your chest smoothly upward toward the bar by driving your elbows down and back until your chin clears the bar.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:744"
+        "lib/train/exerciseSteps.ts:390"
       ]
     },
     "Pull your chest up toward the bar by driving your elbows behind you.": {
@@ -18356,19 +18339,19 @@
     "Pull your chest upright, engage your lats to remove slack, and drive your knees outward over your toes.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:201"
+        "lib/train/exerciseSteps.ts:99"
       ]
     },
     "Pull your elbows down and back toward your sides until your chin clears handle height.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:774"
+        "lib/train/exerciseSteps.ts:406"
       ]
     },
     "Pull your elbows down toward your ribs until your chin clears the top of the bar.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:759"
+        "lib/train/exerciseSteps.ts:398"
       ]
     },
     "Pull your elbows down toward your sides until the bar reaches your upper chest with a slight lean back.": {
@@ -18458,7 +18441,7 @@
     "Push gently with your hands and draw yourself upright with your hamstrings.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1024"
+        "lib/train/exerciseSteps.ts:537"
       ]
     },
     "Push straight through your front mid-foot to stand without bouncing off the bottom.": {
@@ -18470,7 +18453,7 @@
     "Push the floor apart smoothly through both feet to extend your hips and knees until standing tall.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:201"
+        "lib/train/exerciseSteps.ts:99"
       ]
     },
     "Push the floor away and drive your hips forward to stand tall with the bell at your thighs.": {
@@ -18482,7 +18465,7 @@
     "Push the floor away smoothly through your feet, extending your hips and knees together until you stand tall.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:186"
+        "lib/train/exerciseSteps.ts:91"
       ]
     },
     "Push the floor away to full arm extension and let your shoulder blades spread naturally at the top.": {
@@ -18500,7 +18483,7 @@
     "Push through the balls of both feet to lift your heels, then lower them under control.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1175"
+        "lib/train/exerciseSteps.ts:618"
       ]
     },
     "Push through your front foot to return, alternating sides with control.": {
@@ -18512,13 +18495,13 @@
     "Push through your front foot to stand up and smoothly step your rear foot forward into the next lunge.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:293"
+        "lib/train/exerciseSteps.ts:149"
       ]
     },
     "Push through your front foot to straighten that leg and rise.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:278"
+        "lib/train/exerciseSteps.ts:141"
       ]
     },
     "Push through your mid-foot and lead the ascent with your elbows so the bar stays balanced.": {
@@ -18542,7 +18525,7 @@
     "Push your hips straight back as you slide the bar down close to your legs until you feel a firm hamstring stretch.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:171"
+        "lib/train/exerciseSteps.ts:83"
       ]
     },
     "Push your hips straight back until you feel a deep hamstring stretch around mid-shin.": {
@@ -18554,7 +18537,7 @@
     "Push your hips straight back with soft knees and a flat back as your hands travel between your thighs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1160"
+        "lib/train/exerciseSteps.ts:610"
       ]
     },
     "Push-up": {
@@ -18769,7 +18752,7 @@
     "Rack a barbell across your front shoulders with a clean or cross-arm grip, step back with feet shoulder-width apart, and lift your elbows high.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:81"
+        "lib/train/exerciseSteps.ts:35"
       ]
     },
     "Rack both bells in the crook of your forearms with straight wrists and knuckles near your chin.": {
@@ -18787,13 +18770,13 @@
     "Raise both arms smoothly out to the sides until your elbows reach roughly shoulder height.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1444"
+        "lib/train/exerciseSteps.ts:761"
       ]
     },
     "Raise both legs together toward horizontal, curling your pelvis upward only as far as you can control without swinging.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1310"
+        "lib/train/exerciseSteps.ts:690"
       ]
     },
     "Raise goal": {
@@ -18811,25 +18794,25 @@
     "Raise the dumbbells out to the sides and slightly forward until your upper arms approach horizontal.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1415"
+        "lib/train/exerciseSteps.ts:746"
       ]
     },
     "Raise your heels enough to take pressure off the catch, then release the safety lever.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1190"
+        "lib/train/exerciseSteps.ts:626"
       ]
     },
     "Raise your heels smoothly and reengage the catch before removing your legs when finished.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1190"
+        "lib/train/exerciseSteps.ts:626"
       ]
     },
     "Raise your lower leg slightly off the floor to hover beneath the bench while keeping your pelvis stacked.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1355"
+        "lib/train/exerciseSteps.ts:714"
       ]
     },
     "Range": {
@@ -18869,13 +18852,13 @@
     "Reach forward to grasp the handles with a neutral or overhand grip and keep a slight bend in your elbows.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1504"
+        "lib/train/exerciseSteps.ts:793"
       ]
     },
     "Reach forward to grip the handle with both hands, keeping your spine tall and shoulders set.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:594"
+        "lib/train/exerciseSteps.ts:310"
       ]
     },
     "Reach one arm forward and the opposite leg back while keeping your hips level.": {
@@ -18893,7 +18876,7 @@
     "Reach your hands toward the floor and bend your elbows to cushion the landing.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1024"
+        "lib/train/exerciseSteps.ts:537"
       ]
     },
     "Reached": {
@@ -19155,7 +19138,7 @@
     "Release the hooks, brace your trunk and bend your hips and knees together.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:111"
+        "lib/train/exerciseSteps.ts:51"
       ]
     },
     "Reload Mike": {
@@ -19479,7 +19462,7 @@
     "Rest a barbell securely across your upper back, stand with feet shoulder-width apart, and unlock your knees slightly.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:232"
+        "lib/train/exerciseSteps.ts:116"
       ]
     },
     "Rest after set {index}, {time}": {
@@ -19497,7 +19480,7 @@
     "Rest bent forearms on the pads or grasp the handles with elbows slightly bent, depending on the machine.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1474"
+        "lib/train/exerciseSteps.ts:777"
       ]
     },
     "Rest countdown": {
@@ -19582,7 +19565,7 @@
     "Rest your back against the pad and grasp the handles with your wrists stacked over your elbows.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:534"
+        "lib/train/exerciseSteps.ts:278"
       ]
     },
     "Rest your shoulder blades across the bench edge with a dumbbell cushioned squarely over your hips.": {
@@ -19795,13 +19778,13 @@
     "Return the arms slowly back to a comfortable chest stretch without letting the weight stack bang.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1474"
+        "lib/train/exerciseSteps.ts:777"
       ]
     },
     "Return the end of the bar to your shoulder.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:564"
+        "lib/train/exerciseSteps.ts:294"
       ]
     },
     "Reuse these ingredients quickly next time": {
@@ -19861,7 +19844,7 @@
     "Reverse the turn to guide your hands back up.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1370"
+        "lib/train/exerciseSteps.ts:722"
       ]
     },
     "Review": {
@@ -19990,7 +19973,7 @@
     "Roll the wheel slowly forward while letting your hips and shoulders move together as far as you can hold a flat lower back.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1325"
+        "lib/train/exerciseSteps.ts:698"
       ]
     },
     "Rope triceps pushdown": {
@@ -20008,7 +19991,7 @@
     "Rotate your palms forward and open your elbows as you press both dumbbells smoothly overhead.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:549"
+        "lib/train/exerciseSteps.ts:286"
       ]
     },
     "Rotate your palms forward smoothly as you press overhead rather than twisting late at the top.": {
@@ -20702,7 +20685,7 @@
     "Select the counterweight on an assisted pull-up machine, take a wider-than-shoulder overhand grip, and kneel smoothly on the assistance pad.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:774"
+        "lib/train/exerciseSteps.ts:406"
       ]
     },
     "Select today’s Apple Health session to add your sets without logging another workout.": {
@@ -20866,7 +20849,7 @@
     "Set a barbell securely across your upper traps, step back with feet shoulder-width apart, and turn your toes slightly out.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:66"
+        "lib/train/exerciseSteps.ts:27"
       ]
     },
     "Set a clear liquid cup on a flat counter and check the mark at eye level.": {
@@ -20896,19 +20879,19 @@
     "Set an adjustable bench to a moderate incline and lie face down with your feet planted firmly.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:624"
+        "lib/train/exerciseSteps.ts:326"
       ]
     },
     "Set an adjustable bench to a moderate incline, lie back, and plant both feet flat on the floor.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:428"
+        "lib/train/exerciseSteps.ts:221"
       ]
     },
     "Set an adjustable bench to a moderate incline, sit back, and plant both feet flat.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:832"
+        "lib/train/exerciseSteps.ts:436"
       ]
     },
     "Set by Apple Health": {
@@ -20962,7 +20945,7 @@
     "Set the bar across your upper back, take an even grip and stand with feet shoulder-width apart slightly ahead of the rails.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:111"
+        "lib/train/exerciseSteps.ts:51"
       ]
     },
     "Set the bar at hip height, grip it, and walk your feet forward so your body hangs at an angle.": {
@@ -21004,7 +20987,7 @@
     "Set the bell down safely with a hip hinge after covering the target distance, then switch hands.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1250"
+        "lib/train/exerciseSteps.ts:658"
       ]
     },
     "Set the bells down with control when your grip or shoulder position fades.": {
@@ -21028,7 +21011,7 @@
     "Set the bench to a moderate incline, lie back with feet planted and grip the bar just outside shoulder width.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:398"
+        "lib/train/exerciseSteps.ts:205"
       ]
     },
     "Set the chest pad so you can reach the handles comfortably with a full stretch in your upper back.": {
@@ -21046,7 +21029,7 @@
     "Set the handles for a reverse fly and sit facing the pad with your chest supported and handles at shoulder height.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1504"
+        "lib/train/exerciseSteps.ts:793"
       ]
     },
     "Set the hip pad just below your hip bones so your pelvis can hinge freely over the edge.": {
@@ -21076,7 +21059,7 @@
     "Set the safety stops and sit with your hips supported and the balls of your feet secure on the footplate, heels clear.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1205"
+        "lib/train/exerciseSteps.ts:634"
       ]
     },
     "Set the seat height so the handles start right at ear level with your elbows under your wrists.": {
@@ -21088,7 +21071,7 @@
     "Set the seat so the handles are near shoulder height and sit with both feet planted.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:534"
+        "lib/train/exerciseSteps.ts:278"
       ]
     },
     "Set the seat so the handles sit level with your mid-chest and keep your shoulder blades pinned back.": {
@@ -21132,7 +21115,7 @@
     "Set your back against the hack squat pad, position your shoulders beneath the supports and plant both feet on the platform.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:96"
+        "lib/train/exerciseSteps.ts:43"
       ]
     },
     "Set your feet slightly wider than hip-width with toes turned out slightly.": {
@@ -21150,7 +21133,7 @@
     "Set your lats down, lift your chest slightly, and brace your core tightly to take slack out of the handles.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:216"
+        "lib/train/exerciseSteps.ts:107"
       ]
     },
     "Set your own daily calories": {
@@ -21168,32 +21151,32 @@
     "Set your shoulder blades against the bench, brace your trunk and unrack the bar over your shoulders.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:383",
-        "lib/train/exerciseMedia.ts:489"
+        "lib/train/exerciseSteps.ts:197",
+        "lib/train/exerciseSteps.ts:254"
       ]
     },
     "Set your shoulder blades against the pad before releasing the hooks.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:443"
+        "lib/train/exerciseSteps.ts:229"
       ]
     },
     "Set your shoulder blades against the pad, brace your trunk and bring the bar over your shoulders.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:398"
+        "lib/train/exerciseSteps.ts:205"
       ]
     },
     "Set your shoulder blades back and hold both dumbbells above your shoulders with palms facing forward.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:413"
+        "lib/train/exerciseSteps.ts:213"
       ]
     },
     "Set your shoulders under the pads and place the balls of your feet on the footplate with your heels free.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1175"
+        "lib/train/exerciseSteps.ts:618"
       ]
     },
     "Set your targets": {
@@ -21206,7 +21189,7 @@
     "Set your upper back against the pad and grip the handles with straight wrists and elbows slightly below shoulder height.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:368"
+        "lib/train/exerciseSteps.ts:189"
       ]
     },
     "Set {index} actions": {
@@ -21264,7 +21247,7 @@
     "Settle your upper back against the support, plant both feet on the platform and secure the pad across your hip creases.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1130"
+        "lib/train/exerciseSteps.ts:594"
       ]
     },
     "Setup": {
@@ -21825,19 +21808,19 @@
     "Sit against the back pad with your knees level with the machine pivot and the roller just above your ankles.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1055"
+        "lib/train/exerciseSteps.ts:554"
       ]
     },
     "Sit against the backrest and place both feet near the middle of the footplate, about shoulder-width apart.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:36"
+        "lib/train/exerciseSteps.ts:11"
       ]
     },
     "Sit at the preacher bench with your upper arms supported on the pad and hold the EZ bar with an underhand grip.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:862"
+        "lib/train/exerciseSteps.ts:452"
       ]
     },
     "Sit back under control until your glutes touch the box, keeping your shins near vertical.": {
@@ -21855,19 +21838,19 @@
     "Sit firmly against the backrest with your knees aligned to the machine pivot, grip the side handles, and hook one ankle behind the shin pad.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1070"
+        "lib/train/exerciseSteps.ts:562"
       ]
     },
     "Sit in a seated row machine with your chest braced squarely against the pad, feet flat on the footrests or floor, and hands gripping the handles.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:639"
+        "lib/train/exerciseSteps.ts:334"
       ]
     },
     "Sit on a flat bench with dumbbells on your thighs, then lie back and plant your feet flat.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:413"
+        "lib/train/exerciseSteps.ts:213"
       ]
     },
     "Sit on the edge of a bench with your hands gripping the edge beside your hips.": {
@@ -21879,25 +21862,25 @@
     "Sit on the floor with your upper back against a sturdy bench and knees bent, feet planted flat.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1100"
+        "lib/train/exerciseSteps.ts:578"
       ]
     },
     "Sit on the floor with your upper back braced across a flat bench, feet planted hip-width apart, and a barbell centered over your hip creases.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1115"
+        "lib/train/exerciseSteps.ts:586"
       ]
     },
     "Sit tall on a bench with feet planted flat and your core braced.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:504"
+        "lib/train/exerciseSteps.ts:262"
       ]
     },
     "Sit tall with a slight natural lean back and start with your arms fully extended overhead.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:714"
+        "lib/train/exerciseSteps.ts:374"
       ]
     },
     "Sit tall with soft knees against the footplate and let your shoulder blades glide forward at the start.": {
@@ -21909,25 +21892,25 @@
     "Sit upright against the backrest with your feet planted and grip the handles beside your torso.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:979"
+        "lib/train/exerciseSteps.ts:513"
       ]
     },
     "Sit upright at a low cable row station with knees slightly bent and feet braced on the footplates.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:594"
+        "lib/train/exerciseSteps.ts:310"
       ]
     },
     "Sit upright on a bench with feet flat and hold a dumbbell in front of each shoulder, palms facing you.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:549"
+        "lib/train/exerciseSteps.ts:286"
       ]
     },
     "Sit upright on a bench with feet planted flat and cup one end of a dumbbell with both palms.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:964"
+        "lib/train/exerciseSteps.ts:505"
       ]
     },
     "Sit upright with your back against the pad and shoulders pressed down away from your ears.": {
@@ -21939,7 +21922,7 @@
     "Sit with the balls of your feet on the footplate and your heels free, then secure the pads just above your knees.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1190"
+        "lib/train/exerciseSteps.ts:626"
       ]
     },
     "Sit with your knees bent and lean back slightly while keeping your spine long.": {
@@ -21963,7 +21946,7 @@
     "Sit your hips back over the stepping foot, bending that knee while keeping the trailing leg straight.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:353"
+        "lib/train/exerciseSteps.ts:181"
       ]
     },
     "Skiing": {
@@ -22125,7 +22108,7 @@
     "Slowly reach one arm behind you while extending the opposite leg toward the floor.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1340"
+        "lib/train/exerciseSteps.ts:706"
       ]
     },
     "Small": {
@@ -22223,7 +22206,7 @@
     "Snap your hips powerfully forward and squeeze your glutes and abs to project the kettlebell forward up to roughly chest height with straight arms.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:247"
+        "lib/train/exerciseSteps.ts:124"
       ]
     },
     "Snap your hips upright forcefully so the bell floats to chest height without lifting it with your arms.": {
@@ -22512,7 +22495,7 @@
     "Spread your hands until your arms open to either side and the band approaches your chest.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1519"
+        "lib/train/exerciseSteps.ts:801"
       ]
     },
     "Spreadsheet": {
@@ -22549,25 +22532,25 @@
     "Squeeze your chest briefly, then open your arms back under control until your elbows align with your torso.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1459"
+        "lib/train/exerciseSteps.ts:769"
       ]
     },
     "Squeeze your chest muscles to sweep both arms smoothly forward in a wide arc until the handles nearly meet in front of your sternum.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1474"
+        "lib/train/exerciseSteps.ts:777"
       ]
     },
     "Squeeze your glutes and brace your abs tightly so your torso and thighs stay aligned in one straight line.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1085"
+        "lib/train/exerciseSteps.ts:570"
       ]
     },
     "Squeeze your glutes and lower back to raise your torso back until it forms a straight line with your legs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1145"
+        "lib/train/exerciseSteps.ts:602"
       ]
     },
     "Squeeze your glutes at the top for a beat before lowering slowly.": {
@@ -22579,13 +22562,13 @@
     "Squeeze your glutes briefly at the top, then lower your hips back down under control.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1100"
+        "lib/train/exerciseSteps.ts:578"
       ]
     },
     "Squeeze your glutes firmly at the top, then hinge at your hips to lower your pelvis smoothly back down.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1115"
+        "lib/train/exerciseSteps.ts:586"
       ]
     },
     "Squeeze your glutes hard at the top without arching your lower back.": {
@@ -22609,31 +22592,31 @@
     "Squeeze your glutes, brace your abs tightly, and tuck your chin slightly back to clear the bar path.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:519"
+        "lib/train/exerciseSteps.ts:270"
       ]
     },
     "Squeeze your glutes, brace your abs, and make a firm fist with your free hand out to the side to build full-body tension.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:579"
+        "lib/train/exerciseSteps.ts:302"
       ]
     },
     "Squeeze your lats briefly at the bottom, then raise the bar back overhead under control.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:789"
+        "lib/train/exerciseSteps.ts:414"
       ]
     },
     "Squeeze your shoulder blades briefly, then lower the dumbbells fully under control.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:624"
+        "lib/train/exerciseSteps.ts:326"
       ]
     },
     "Squeeze your shoulder blades together briefly, then extend your arms forward under control.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:594"
+        "lib/train/exerciseSteps.ts:310"
       ]
     },
     "Stack your elbows directly beneath your shoulders, squeeze your glutes, and gently tuck your pelvis.": {
@@ -22663,31 +22646,31 @@
     "Stand behind a chair or face a wall, touch it lightly for balance and shift onto one leg.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1040"
+        "lib/train/exerciseSteps.ts:546"
       ]
     },
     "Stand beside a heavy kettlebell, hinge down with a flat back, and lift it to standing in one hand at your side.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1250"
+        "lib/train/exerciseSteps.ts:658"
       ]
     },
     "Stand between two dumbbells, hinge your hips and bend your knees with a flat back to grip them.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1235"
+        "lib/train/exerciseSteps.ts:650"
       ]
     },
     "Stand between two low pulleys and take the opposite handle in each hand so the cables cross in front of you.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1429"
+        "lib/train/exerciseSteps.ts:753"
       ]
     },
     "Stand centered ahead of two chest-height pulleys in a staggered stance with one handle in each hand.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1459"
+        "lib/train/exerciseSteps.ts:769"
       ]
     },
     "Stand close to a high pulley, pin your upper arms to your sides, and brace your torso upright.": {
@@ -22699,43 +22682,43 @@
     "Stand facing a high pulley with feet hip-width apart and grip the bar overhand above shoulder height.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:789"
+        "lib/train/exerciseSteps.ts:414"
       ]
     },
     "Stand facing a low pulley and hold its bar palms up in front of your thighs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:877"
+        "lib/train/exerciseSteps.ts:460"
       ]
     },
     "Stand facing a sturdy box holding a dumbbell in each hand at your sides with your chest tall.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:338"
+        "lib/train/exerciseSteps.ts:173"
       ]
     },
     "Stand holding dumbbells alongside your thighs with your thumbs pointing forward.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:818"
+        "lib/train/exerciseSteps.ts:429"
       ]
     },
     "Stand in a split stance with your rear heel lifted and a dumbbell in each hand.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:323"
+        "lib/train/exerciseSteps.ts:165"
       ]
     },
     "Stand in the center of the trap bar with feet hip-width apart.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:216"
+        "lib/train/exerciseSteps.ts:107"
       ]
     },
     "Stand just behind the bell with your feet outside hip width and hinge at the hips to grasp the handle with both hands.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:247"
+        "lib/train/exerciseSteps.ts:124"
       ]
     },
     "Stand on the band with feet hip-width and hold the ends at your sides.": {
@@ -22765,13 +22748,13 @@
     "Stand side-on to a chest-height pulley and hold its handle against your sternum with both hands.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1385"
+        "lib/train/exerciseSteps.ts:730"
       ]
     },
     "Stand sideways to a chest-height band anchor with your feet shoulder-width apart, clasping the band against your sternum until it holds firm tension.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1400"
+        "lib/train/exerciseSteps.ts:738"
       ]
     },
     "Stand sideways to a chest-high pulley and hold the handle centered against your sternum.": {
@@ -22783,7 +22766,7 @@
     "Stand sideways to a high pulley with both hands on its handle near the shoulder closest to the machine.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1370"
+        "lib/train/exerciseSteps.ts:722"
       ]
     },
     "Stand sideways to the cable column with wide feet and arms extended cleanly away from your chest.": {
@@ -22795,7 +22778,7 @@
     "Stand straight up with your knees softly unlocked, core braced, and hands resting lightly on the shoulder pad handles.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1175"
+        "lib/train/exerciseSteps.ts:618"
       ]
     },
     "Stand tall and step one foot behind and across your body like a curtsy.": {
@@ -22813,7 +22796,7 @@
     "Stand tall holding a dumbbell in each hand at your sides with your shoulders back and core braced.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:293"
+        "lib/train/exerciseSteps.ts:149"
       ]
     },
     "Stand tall holding a dumbbell in each hand with the balls of your feet on a step edge.": {
@@ -22825,7 +22808,7 @@
     "Stand tall holding a dumbbell in one hand or both hands in front of your thighs, shifting your weight onto one slightly bent standing leg.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:263"
+        "lib/train/exerciseSteps.ts:133"
       ]
     },
     "Stand tall holding a support and rise onto the balls of your feet.": {
@@ -22843,25 +22826,25 @@
     "Stand tall with feet hip-width apart holding a dumbbell at each side.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:308"
+        "lib/train/exerciseSteps.ts:157"
       ]
     },
     "Stand tall with feet hip-width apart, holding a barbell overhand against your thighs with a slight bend in your knees.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:171"
+        "lib/train/exerciseSteps.ts:83"
       ]
     },
     "Stand tall with feet hip-width apart, knees slightly bent, holding dumbbells in front of your thighs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:156"
+        "lib/train/exerciseSteps.ts:75"
       ]
     },
     "Stand tall with feet together and hold a dumbbell at each side.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:353"
+        "lib/train/exerciseSteps.ts:181"
       ]
     },
     "Stand tall with glutes braced and curl the bar smoothly toward your upper chest.": {
@@ -22879,19 +22862,19 @@
     "Stand tall with your feet shoulder-width apart and hold an EZ bar in front of your thighs with an overhand palms-down grip on the outer angles.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:891"
+        "lib/train/exerciseSteps.ts:467"
       ]
     },
     "Stand tall with your feet shoulder-width apart and hold one kettlebell in the front rack position with your forearm vertical and wrist straight.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:579"
+        "lib/train/exerciseSteps.ts:302"
       ]
     },
     "Stand tall with your feet shoulder-width apart, toes turned slightly out, and arms ready in front for balance.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:141"
+        "lib/train/exerciseSteps.ts:67"
       ]
     },
     "Stand up by pressing through the top foot while keeping your trailing toes light on the floor.": {
@@ -22903,43 +22886,43 @@
     "Stand with a dumbbell beside each thigh and your elbows slightly bent.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1415"
+        "lib/train/exerciseSteps.ts:746"
       ]
     },
     "Stand with a dumbbell beside one thigh and steady yourself against a wall with your free hand if needed.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1220"
+        "lib/train/exerciseSteps.ts:642"
       ]
     },
     "Stand with a wide stance over a barbell, turn your toes outward roughly 45 degrees, and grip the bar straight down inside your knees.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:201"
+        "lib/train/exerciseSteps.ts:99"
       ]
     },
     "Stand with feet hip-width apart and the barbell over your midfoot, then hinge and bend your knees to grip outside your shins.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:186"
+        "lib/train/exerciseSteps.ts:91"
       ]
     },
     "Stand with feet hip-width apart, grasp a barbell just outside shoulder width with an overhand grip, and hinge forward at the hips with soft knees.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:609"
+        "lib/train/exerciseSteps.ts:318"
       ]
     },
     "Stand with feet shoulder-width apart, rest a barbell across your front shoulders, and grip it just outside shoulder width with vertical forearms.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:519"
+        "lib/train/exerciseSteps.ts:270"
       ]
     },
     "Stand with feet slightly wider than shoulder width and toes angled gently outward.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:51"
+        "lib/train/exerciseSteps.ts:19"
       ]
     },
     "Stand with the balls of your feet on the edge of the block and keep your knees gently straight.": {
@@ -22951,7 +22934,7 @@
     "Stand with your feet hip-width apart and hold a dumbbell at each side with your palms forward.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:804"
+        "lib/train/exerciseSteps.ts:422"
       ]
     },
     "Stand with your feet much wider than hip-width and toes pointed slightly outward.": {
@@ -22963,7 +22946,7 @@
     "Stand with your feet shoulder-width apart and hold the EZ bar in front of your thighs with a comfortable underhand grip.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:847"
+        "lib/train/exerciseSteps.ts:444"
       ]
     },
     "Standing cable leg curl": {
@@ -23037,7 +23020,7 @@
     "Start on the floor in a high plank with your hands slightly wider than shoulder-width, fingers spread, and body aligned straight from head to heels.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:459"
+        "lib/train/exerciseSteps.ts:238"
       ]
     },
     "Start on your knees with glutes squeezed and pelvis tucked slightly under before rolling forward.": {
@@ -23097,7 +23080,7 @@
     "Start with your arms extended straight in front of you and your shoulders relaxed forward into a mild stretch.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:639"
+        "lib/train/exerciseSteps.ts:334"
       ]
     },
     "Start workout": {
@@ -23179,19 +23162,19 @@
     "Step back into a staggered or athletic stance until the cable is taut with your arms extended forward.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:699"
+        "lib/train/exerciseSteps.ts:366"
       ]
     },
     "Step back slightly and hinge mildly at your hips until the cable is taut and your torso is braced.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:789"
+        "lib/train/exerciseSteps.ts:414"
       ]
     },
     "Step forward and bend both knees, bringing your rear knee toward the floor with the front foot flat.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:293"
+        "lib/train/exerciseSteps.ts:149"
       ]
     },
     "Step forward into a staggered stance with chest proud and a soft, fixed bend in both elbows.": {
@@ -23209,13 +23192,13 @@
     "Step inside a loaded trap bar, hinge with a flat back, and grip the center of both side handles firmly.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1265"
+        "lib/train/exerciseSteps.ts:666"
       ]
     },
     "Step one foot straight back, landing lightly on the ball of that foot.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:308"
+        "lib/train/exerciseSteps.ts:157"
       ]
     },
     "Step smoothly backward onto the ball of your rear foot while keeping your front foot flat.": {
@@ -23227,7 +23210,7 @@
     "Step wide to one side with toes pointing mostly forward.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:353"
+        "lib/train/exerciseSteps.ts:181"
       ]
     },
     "Step your feet slightly ahead of the bar path so you can lean gently back into the rail.": {
@@ -23311,13 +23294,13 @@
     "Stop when your hips are extended and your torso lines up with your thighs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1130"
+        "lib/train/exerciseSteps.ts:594"
       ]
     },
     "Stop when your torso is nearly parallel to the floor or you feel a firm stretch in your standing hamstring with a flat back.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:263"
+        "lib/train/exerciseSteps.ts:133"
       ]
     },
     "Stopped after": {
@@ -23353,19 +23336,19 @@
     "Straighten both elbows to bring the bar down in front of your thighs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:906"
+        "lib/train/exerciseSteps.ts:475"
       ]
     },
     "Straighten both elbows to press the rope forward and overhead until your arms extend.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:934"
+        "lib/train/exerciseSteps.ts:489"
       ]
     },
     "Straighten your arms under control and return the lever to its rest when you finish.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:669"
+        "lib/train/exerciseSteps.ts:350"
       ]
     },
     "Straighten your elbow to sweep the dumbbell back until your arm is fully extended.": {
@@ -23626,7 +23609,7 @@
     "Support the sled with your legs nearly straight and keep your knees slightly bent.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1205"
+        "lib/train/exerciseSteps.ts:634"
       ]
     },
     "Supports cell membranes and brain signaling; soy or sunflower lecithin offers a gentle food-derived form.": {
@@ -23738,13 +23721,13 @@
     "Sweep both dumbbells back together above your chest along the same arc.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1489"
+        "lib/train/exerciseSteps.ts:785"
       ]
     },
     "Sweep both handles forward in wide arcs until your hands meet in front of your chest.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1459"
+        "lib/train/exerciseSteps.ts:769"
       ]
     },
     "Sweep the bar down in a wide arc to your thighs by squeezing your lats rather than bending your arms.": {
@@ -23756,7 +23739,7 @@
     "Sweep the bar down in a wide arc toward your thighs while holding a slight bend in your elbows.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:789"
+        "lib/train/exerciseSteps.ts:414"
       ]
     },
     "Sweep the bells back over your chest and stop just before they lose tension straight overhead.": {
@@ -23780,7 +23763,7 @@
     "Sweep your arms out and slightly forward until they reach shoulder height.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1429"
+        "lib/train/exerciseSteps.ts:753"
       ]
     },
     "Sweep your arms out to shoulder height with soft elbows and relaxed traps.": {
@@ -23792,7 +23775,7 @@
     "Sweep your arms smoothly backward in a wide arc until they align with your torso, squeezing your rear delts and upper back.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1504"
+        "lib/train/exerciseSteps.ts:793"
       ]
     },
     "Sweep your arms wide in a smooth arc without pinching your shoulder blades hard together.": {
@@ -23840,14 +23823,14 @@
     "Switch sides after finishing this side.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:564"
+        "lib/train/exerciseSteps.ts:294"
       ]
     },
     "Switch sides and repeat the movement.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1370",
-        "lib/train/exerciseMedia.ts:1385"
+        "lib/train/exerciseSteps.ts:722",
+        "lib/train/exerciseSteps.ts:730"
       ]
     },
     "Switch the meal back on in Your meal rhythm to see ideas for it.": {
@@ -23964,7 +23947,7 @@
     "Take a deep breath into your belly, brace your core tightly, and keep your chest tall.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:66"
+        "lib/train/exerciseSteps.ts:27"
       ]
     },
     "Take a picture": {
@@ -23982,7 +23965,7 @@
     "Take a staggered stance, hinge at your hips and brace a forearm on your front thigh.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:654"
+        "lib/train/exerciseSteps.ts:342"
       ]
     },
     "Take a wide side step with both feet pointing mostly forward and sit your hips back over the bent knee.": {
@@ -24038,7 +24021,7 @@
     "Take the handles and keep your hips against the pad.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1009"
+        "lib/train/exerciseSteps.ts:529"
       ]
     },
     "Take the natural angled grip on the bar so your wrists stay relaxed and aligned.": {
@@ -25209,7 +25192,7 @@
     "To finish, guide the bell forward onto the floor after the backswing.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:247"
+        "lib/train/exerciseSteps.ts:124"
       ]
     },
     "To get nudges, allow notifications for Mike in iOS Settings. Everything else in Mike keeps working.": {
@@ -25672,13 +25655,13 @@
     "Tuck your elbows close to your sides and brace your core.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:891"
+        "lib/train/exerciseSteps.ts:467"
       ]
     },
     "Tuck your pelvis slightly, brace your abs tightly, and squeeze your glutes to lock your spine neutral.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1325"
+        "lib/train/exerciseSteps.ts:698"
       ]
     },
     "Tuesday": {
@@ -25752,7 +25735,7 @@
     "Turn your chest and hips away from the pulley and draw the handle diagonally toward the opposite hip.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1370"
+        "lib/train/exerciseSteps.ts:722"
       ]
     },
     "Turning that into a few meal ideas": {
@@ -25911,7 +25894,7 @@
     "Unbend your elbows slowly to return the bar to thigh level.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:877"
+        "lib/train/exerciseSteps.ts:460"
       ]
     },
     "Under Data, tap <b>Spreadsheet Export</b> and pick <b>Workout data</b>.": {
@@ -26792,25 +26775,25 @@
     "Walk forward a couple of steps into a shoulder-width stance so the cable pulls taut between your legs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1160"
+        "lib/train/exerciseSteps.ts:610"
       ]
     },
     "Walk forward with crisp, steady steps while holding the dumbbells calmly beside your thighs.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1235"
+        "lib/train/exerciseSteps.ts:650"
       ]
     },
     "Walk forward with quick, controlled steps while keeping your torso upright and preventing the bar from swaying.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1265"
+        "lib/train/exerciseSteps.ts:666"
       ]
     },
     "Walk forward with steady, controlled steps while resisting any side lean toward or away from the kettlebell.": {
       "part": "content",
       "refs": [
-        "lib/train/exerciseMedia.ts:1250"
+        "lib/train/exerciseSteps.ts:658"
       ]
     },
     "Walk in small, steady steps while keeping your ribs down and arms vertical.": {
@@ -28172,12 +28155,6 @@
       "refs": [
         "components/firstmeal/FirstMealFlow.tsx:108",
         "components/firstmeal/FirstMealNameStep.tsx:103"
-      ]
-    },
-    "Your first session will appear here.": {
-      "part": "core",
-      "refs": [
-        "components/train/Exercises.tsx:71"
       ]
     },
     "Your food · per serving": {
@@ -32196,12 +32173,6 @@
       "part": "core",
       "refs": [
         "lib/train/stats.ts:147"
-      ]
-    },
-    "{pattern} movement guide": {
-      "part": "core",
-      "refs": [
-        "components/train/Exercises.tsx:46"
       ]
     },
     "{pct}% of kcal": {

@@ -5,11 +5,12 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ExerciseThumb } from "../src/components/train/ExerciseThumb";
 import { EXERCISE_ICONS } from "../src/lib/train/exerciseIcons";
-import { EXERCISE_MEDIA } from "../src/lib/train/exerciseMedia";
+import { exercises } from "../src/lib/train/catalog";
 import { byId } from "../src/lib/train/workout";
 
 const FOLDER = "public/exercises/icons";
-const plan = JSON.parse(readFileSync("native/ios/Exercise3D/Tools/icons.json", "utf8")) as Record<string, { lift: string; match: string }>;
+const LOOPS = "public/exercises/loops";
+const plan = JSON.parse(readFileSync("native/ios/Exercise3D/Tools/icons.json", "utf8")) as Record<string, { lift: string; match: string; from?: string[] }>;
 
 let root: Root | null = null;
 function show(exerciseId: string): HTMLElement {
@@ -21,11 +22,15 @@ function show(exerciseId: string): HTMLElement {
 }
 afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHTML = ""; });
 
-describe("3D exercise icons", () => {
-  it("belong to real Mike exercises and follow the drawing plan", () => {
-    for (const id of EXERCISE_ICONS) expect(byId.has(id), id).toBe(true);
+describe("3D exercise art", () => {
+  it("cover every exercise Mike ships and follow the drawing plan", () => {
+    expect([...EXERCISE_ICONS].sort()).toEqual(exercises.map(e => e.id).sort());
     expect([...EXERCISE_ICONS].sort()).toEqual(Object.keys(plan).sort());
-    for (const [id, icon] of Object.entries(plan)) expect(["exact", "close"], id).toContain(icon.match);
+    for (const [id, icon] of Object.entries(plan)) {
+      expect(["exact", "close", "made"], id).toContain(icon.match);
+      // A lift built from other movements says which.
+      expect(Boolean(icon.from?.length), id).toBe(icon.match === "made");
+    }
   });
 
   it("ship one small picture per theme, nothing else but the licences", () => {
@@ -34,11 +39,24 @@ describe("3D exercise icons", () => {
     const sizes = wanted.map(file => statSync(`${FOLDER}/${file}`).size);
     expect(Math.min(...sizes)).toBeGreaterThan(500);
     expect(Math.max(...sizes)).toBeLessThan(12_000);
-    expect(sizes.reduce((a, b) => a + b)).toBeLessThan(1_500_000);
+    expect(sizes.reduce((a, b) => a + b)).toBeLessThan(1_600_000);
   });
 
-  it("keep both MIT notices and no upstream branding", () => {
-    const notices = readFileSync(`${FOLDER}/THIRD-PARTY-NOTICES.txt`, "utf8");
+  it("ship one small loop per theme, nothing else but the licences", () => {
+    const wanted = [...EXERCISE_ICONS].flatMap(id => [`${id}-dark.mp4`, `${id}-light.mp4`]);
+    expect(readdirSync(LOOPS).sort()).toEqual([...wanted, "THIRD-PARTY-NOTICES.txt"].sort());
+    const sizes = wanted.map(file => statSync(`${LOOPS}/${file}`).size);
+    expect(Math.min(...sizes)).toBeGreaterThan(2_000);
+    expect(Math.max(...sizes)).toBeLessThan(150_000);
+    expect(sizes.reduce((a, b) => a + b)).toBeLessThan(10_000_000);
+  });
+
+  it("have no old exercise pictures left beside them", () => {
+    expect(readdirSync("public/exercises").sort()).toEqual(["icons", "loops"]);
+  });
+
+  it.each([FOLDER, LOOPS])("keep both MIT notices and no upstream branding in %s", folder => {
+    const notices = readFileSync(`${folder}/THIRD-PARTY-NOTICES.txt`, "utf8");
     expect(notices).toContain("Mustafa Cihat Aykaş");
     expect(notices).toContain("devteamdrew");
     expect(notices.match(/Permission is hereby granted/g)).toHaveLength(2);
@@ -55,10 +73,12 @@ describe("3D exercise icons", () => {
     expect(thumb.querySelector("canvas, model, video")).toBeNull();
   });
 
-  it("leave exercises without a match as they were", () => {
-    expect(EXERCISE_ICONS.has("hip-thrust")).toBe(false);
-    expect(show("hip-thrust").querySelector("img")!.getAttribute("src")).toBe(`/${EXERCISE_MEDIA["hip-thrust"].thumb}`);
-    act(() => root?.unmount());
-    expect(show("assisted-dip").textContent).toBe("A");
+  it("fall back to the initial for an exercise someone added", () => {
+    byId.set("custom-test", { ...byId.get("leg-press")!, id: "custom-test", name: "Zercher squat" });
+    try {
+      const thumb = show("custom-test");
+      expect(thumb.textContent).toBe("Z");
+      expect(thumb.querySelector("img")).toBeNull();
+    } finally { byId.delete("custom-test"); }
   });
 });

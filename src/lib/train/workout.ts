@@ -93,7 +93,7 @@ export interface Training {
   resets: Record<string, number>; quick?: string; chat?: string;
   /** Custom plans the person built. Stored with the rest of Train; leave the device only through workoutSync (opt-in). */
   plans: CustomPlan[];
-  /** Exercises the person added from the picker. Ids start with "custom-"; no media. */
+  /** Exercises the person added from the picker. Ids start with "custom-". */
   customExercises?: Exercise[];
   /** Device-local choices: bar, machine and quick swap per exercise or plan slot. Never synced. */
   loadingByExercise?: Record<string, LoadingPreferences>;
@@ -408,8 +408,7 @@ export const isCustomExercise = (e: unknown): e is Exercise => {
     && Array.isArray(x.secondary) && x.secondary.every(m => typeof m === "string")
     && Array.isArray(x.equipment) && x.equipment.length > 0 && x.equipment.every(q => typeof q === "string")
     && typeof x.loadKind === "string" && typeof x.difficulty === "string" && typeof x.compound === "boolean"
-    && Array.isArray(x.cues) && x.cues.every(c => typeof c === "string")
-    && (x.media === null || x.media === undefined || typeof x.media === "object");
+    && Array.isArray(x.cues) && x.cues.every(c => typeof c === "string");
 };
 /** Makes custom exercises resolvable everywhere `byId` is used. Catalog ids are never overwritten. */
 export function registerCustomExercises(list: readonly unknown[] = []) {
@@ -448,7 +447,7 @@ export function customExercise(input: { name: string; primary: MuscleGroup; equi
   if (!name) return null;
   return { id, name: name[0].toUpperCase() + name.slice(1), pattern: PATTERN_FOR[input.primary],
     primary: [input.primary], secondary: [], equipment: [input.equipment], loadKind: LOAD_FOR[input.equipment],
-    difficulty: "beginner", compound: false, cues: [], media: null };
+    difficulty: "beginner", compound: false, cues: [] };
 }
 /** Adds a custom exercise to Train and registers it for lookups. */
 export function addCustomExercise(t: Training, e: Exercise): Training {

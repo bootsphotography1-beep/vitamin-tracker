@@ -1,13 +1,12 @@
-/* Exercise media surfaces. Light: clean white. Dark: the art's transparent
-   background shows the raised dark surface, so there is never a white box. */
+/* Exercise pictures. Light: clean white. Dark: the raised dark surface. The
+   loops are drawn on the same two colours (LOOKS in Exercise3D/Tools/page/stage.js). */
 .tr { --tr-media:light-dark(#fff,#1c1c1e); }
 .tr-thumb {
   display:inline-grid; place-items:center; flex:none; overflow:hidden; border-radius:50%;
   background:var(--tr-media); box-shadow:0 0 0 1px light-dark(rgba(16,17,19,.06),rgba(255,255,255,.06));
 }
-.tr-thumb img {width:130%; height:130%; object-fit:contain; margin:-15%; display:block}
-/* The 3D pictures are framed for the circle already. One per theme, only one shown. */
-.tr-thumb.tr-thumb-3d img { width: 100%; height: 100%; margin: 0; }
+/* One picture per theme, only one shown. */
+.tr-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .tr-thumb-3d img[data-for=dark] { display: none; }
 :root[data-theme=dark] .tr-thumb-3d img[data-for=dark] { display: block; }
 :root[data-theme=dark] .tr-thumb-3d img[data-for=light] { display: none; }

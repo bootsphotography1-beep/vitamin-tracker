@@ -2,81 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } fro
 import { msg, t, useT } from "../../i18n";
 import { useTraining } from "./TrainingContext";
 import { addCustomExercise, allExercises, byId, customExercise, equipment } from "../../lib/train/workout";
-import { trend, toKg, epleyE1rm } from "../../lib/train/progress";
-import type { Equipment, Exercise, MovementPattern, MuscleGroup } from "../../lib/train/types";
+import type { Equipment, Exercise, MuscleGroup } from "../../lib/train/types";
 import "./picker.css";
 import { addDays } from "../../lib/dates";
 import { Icon } from "../ui/Icon";
-import { useReducedMotion } from "../motion/useReducedMotion";
 import { nextSheetPhase } from "../motion/sheetPresence";
 import { haptic } from "../../lib/haptics";
 import { ExerciseThumb } from "./ExerciseThumb";
-
-// Side-view movement guides. Joint pairs are hip, shoulder, elbow, wrist, knee and ankle.
-// These original illustrations explain the movement family while offline.
-const stand = [90,93,90,45,94,70,96,94,90,128,90,163];
-const squat = [68,120,88,76,113,78,99,57,104,122,90,155];
-const seat = [80,120,75,72,82,95,100,83,115,120,115,155];
-const press = [80,120,75,72,98,75,122,72,115,120,115,155];
-const overhead = [90,93,90,45,97,21,93,2,90,128,90,163];
-const hinge = [68,99,110,75,110,100,110,125,94,130,90,164];
-const plank = [103,94,58,77,52,101,51,125,136,108,167,123];
-const kneesTogether = [90,112,90,62,100,90,103,116,101,127,101,158];
-const kneesApart = [90,112,90,62,100,90,103,116,132,117,132,148];
-const poses:Record<MovementPattern,number[][]> = {
-  squat:[stand,squat], hinge:[stand,hinge],
-  lunge:[stand,[82,118,84,70,91,94,92,118,117,118,117,153]],
-  "horizontal-push":[seat,press], "horizontal-pull":[press,seat],
-  "vertical-push":[[90,93,90,45,110,55,108,31,90,128,90,163],overhead],
-  "vertical-pull":[overhead,[90,93,90,45,103,66,108,42,90,128,90,163]],
-  "elbow-flexion":[stand,[90,93,90,45,94,70,105,48,90,128,90,163]],
-  "elbow-extension":[[90,93,90,45,94,70,118,70,90,128,90,163],stand],
-  "knee-flexion":[stand,[90,93,90,45,94,70,96,94,90,128,55,130]],
-  "knee-extension":[seat,[80,120,75,72,82,95,100,83,115,120,150,120]],
-  "hip-adduction":[kneesApart,kneesTogether], "hip-abduction":[kneesTogether,kneesApart],
-  "hip-extension":[[92,151,46,151,66,165,90,165,113,123,132,152],[82,120,46,151,66,165,90,165,117,120,125,154]],
-  "calf-raise":[stand,[90,86,90,38,94,63,96,87,90,121,90,156]],
-  carry:[stand,[90,93,90,45,94,70,96,94,106,124,117,157]],
-  "core-anti-extension":[plank,plank], "core-rotation":[seat,[80,120,70,73,49,87,27,76,115,120,115,155]],
-  "lateral-raise":[stand,[90,93,90,45,114,50,138,50,90,128,90,163]],
-  fly:[press,[80,120,75,72,54,83,32,72,115,120,115,155]]
-};
-function Movement({exercise:e}:{exercise:Exercise}) {
-  const t = useT();
-  const reduced=useReducedMotion();
-  const [a,b] = e.id==="leg-press" ? [[74,133,40,99,53,119,76,126,107,120,133,95],[74,133,40,99,53,119,76,126,74,98,109,96]]
-    : e.id==="push-up" ? [plank,[103,115,55,104,75,119,51,125,138,121,173,125]] : poses[e.pattern];
-  return <svg className="tr-demo" viewBox="0 0 200 180" aria-label={t("{pattern} movement guide", { pattern: e.pattern })} role="img">
-    {[ [0,2],[2,4],[4,6],[0,8],[8,10],[2,2] ].map(([i,j],n)=>{
-      const line=(p:number[])=>"M"+p[i]+" "+(p[i+1]-(n===5?14:0))+"L"+p[j]+" "+(p[j+1]-(n===5?14:0));
-      return <path key={i+"-"+j} d={line(a)} stroke={n===2 || n===3?"#139b67":"#535960"} strokeWidth={[22,12,10,17,12,22][n]} strokeLinecap="round">
-        {!reduced && <animate attributeName="d" values={[a,b,a].map(line).join(";")} dur="3.2s" calcMode="spline" keyTimes="0;0.5;1" keySplines=".45 0 .55 1;.45 0 .55 1" repeatCount="indefinite"/>}
-      </path>;
-    })}
-  </svg>;
-}
-
-export function HowTo({exercise:e,swap}:{exercise:Exercise;swap?:()=>void}) {
-  const t = useT();
-  const {data,coaching}=useTraining();
-  const reduced=useReducedMotion();
-  const custom = e.id.startsWith("custom-");
-  // Deleted sessions are kept for undo, but they are not history.
-  const history=data.sessions.filter(s=>!s.deletedAt).flatMap(s=>s.exercises.filter(x=>x.exerciseId===e.id).map(x=>({...x,date:s.date})));
-  const values=history.map(x=>Math.max(0,...x.sets.map(s=>s.kind==="working" && s.load ? epleyE1rm(toKg(s.load),s.reps)??0 : 0)));
-  return <>
-    <h2>{custom ? e.name : t(e.name)}</h2><p>{e.primary.join(", ")} · {e.equipment.join(", ")}</p>
-    {e.media ? <video playsInline muted autoPlay={!reduced} loop={!reduced} controls={reduced} poster={e.media.poster} src={e.media.clip}/> : <><Movement exercise={e}/><small>{t("Movement guide · {pattern}", { pattern: e.pattern.replaceAll("-", " ") })}</small></>}
-    {e.cues.map(c=><p key={c}>{custom ? c : t(c)}</p>)}
-    {swap && <button className="tr-primary" onClick={swap}>{t("Swap exercise")}</button>}
-    <h3>{t("Progress")}</h3>
-    {coaching && <p>{trend(e.id,data.sessions,3,data.resets[e.id]??0)}</p>}
-    {!history.length ? <small>{t("Your first session will appear here.")}</small> : <>
-      <div className="tr-chart" aria-label={t("Estimated strength trend")}>{values.slice(-20).map((v,i)=><i key={i} style={{height:100*v/Math.max(1,...values)+"%"}}/>)}</div>
-      {history.reverse().map((x,i)=><div className="tr-detail" key={i}>{x.date}<span>{x.sets.map(s=>s.load ? t("{amount} {unit} × {reps}", { amount: s.load.amount, unit: s.load.unit, reps: s.reps }) : String(s.reps)).join(", ")}</span></div>)}
-    </>}
-  </>;
-}
 
 function prettify(s: string) {
   return s.replaceAll("-", " ").replace(/^\w/, c => c.toUpperCase());

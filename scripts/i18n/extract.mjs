@@ -33,7 +33,7 @@ const EXCLUDED_DIRS = [path.join(SRC, "components", "desktop"), path.join(SRC, "
 export const DATA_SOURCES = [
   { file: "src/lib/train/additionalExercises.ts", props: { name: "core", cues: "content" } },
   { file: "src/lib/train/catalog.ts", props: { name: "core", summary: "core", cues: "content" } },
-  { file: "src/lib/train/exerciseMedia.ts", props: { steps: "content" } },
+  { file: "src/lib/train/exerciseSteps.ts", props: { steps: "content" } },
   { file: "src/data/nutrients.ts", props: { label: "core", definition: "content", derived: "content", referenceFormNote: "content", driFormNote: "content" } },
   { file: "src/data/micronutrientEducation.ts", props: { role: "content", lowIntake: "content", foodSources: "content" } },
   { file: "src/data/measuringGuides.ts", props: { tabLabel: "core", title: "core", subtitle: "core", body: "core" } },

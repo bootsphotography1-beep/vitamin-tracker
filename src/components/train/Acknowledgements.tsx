@@ -18,8 +18,8 @@ export function AcknowledgementsPage() {
       <p className="tr-detail-sub">{t("Open-source datasets and licenses used in Mike.")}</p>
     </header>
     <div className="tr-scroll">
-      <section className="tr-card tr-ack-card" aria-label={t("Exercise animations and steps")}>
-        <small className="tr-ack-eyebrow">{t("Exercise animations & steps")}</small>
+      <section className="tr-card tr-ack-card" aria-label={t("Exercise steps")}>
+        <small className="tr-ack-eyebrow">{t("Exercise steps")}</small>
         <div className="tr-ack-titleline">
           <h2>Open Exercises Dataset</h2>
           <span className="tr-ack-licence-green">CC BY 4.0</span>
@@ -35,7 +35,7 @@ export function AcknowledgementsPage() {
           <a href={DATASET_URL} target="_blank" rel="noopener noreferrer"><span>{t("View the dataset on GitHub")}</span><Icon name="external" size={16} /></a>
           <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer"><span>{t("Read the CC BY 4.0 license")}</span><Icon name="external" size={16} /></a>
         </div>
-        <p className="tr-ack-changes">{t("Changes made: animations resized and re-encoded for mobile, white backgrounds made transparent for dark mode, dark equipment lightened for dark mode, frame 1 extracted as thumbnails, and steps formatted for display.")}</p>
+        <p className="tr-ack-changes">{t("Changes made: steps formatted for display.")}</p>
       </section>
 
       <section className="tr-card tr-ack-card" aria-label={t("Instruction text fallback")}>
@@ -47,15 +47,15 @@ export function AcknowledgementsPage() {
         <p className="tr-ack-body">Copyright (c) 2026 Hasan Emir Yıldırım. {t("Used only as MIT-licensed instruction text fallback where needed. No third-party media from that repo is bundled.")}</p>
       </section>
 
-      {/* The full licence texts ship next to the 3D files and the icons, in THIRD-PARTY-NOTICES.txt. */}
-      <section className="tr-card tr-ack-card" aria-label={t("3D icons and tutorials")}>
-        <small className="tr-ack-eyebrow">{t("3D icons and tutorials")}</small>
+      {/* The full licence texts ship next to the 3D files, the icons and the loops, in THIRD-PARTY-NOTICES.txt. */}
+      <section className="tr-card tr-ack-card" aria-label={t("3D pictures, animations and tutorials")}>
+        <small className="tr-ack-eyebrow">{t("3D pictures, animations and tutorials")}</small>
         <div className="tr-ack-titleline">
           <h2>{t("3D bodies, movements and equipment")}</h2>
           <span className="tr-ack-licence">MIT License</span>
         </div>
         <p className="tr-ack-body">Copyright (c) 2026 Mustafa Cihat Aykaş<br />gym3d: Copyright (c) 2026 devteamdrew</p>
-        <p className="tr-ack-changes">{t("Changes made: only the movements Mike needs are kept, small gaps closed, some equipment swapped, new materials, lighting and camera, and icons saved as still pictures.")}</p>
+        <p className="tr-ack-changes">{t("Changes made: only the movements Mike needs are kept, some movements and equipment adapted or combined, small gaps closed, new materials, lighting and camera, and saved as pictures and clips.")}</p>
       </section>
     </div>
   </div>;

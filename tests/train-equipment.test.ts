@@ -31,7 +31,6 @@ function customLift(id: string, equipment: Exercise["equipment"], loadKind: Exer
     difficulty: "beginner",
     compound: false,
     cues: [],
-    media: null,
   };
 }
 

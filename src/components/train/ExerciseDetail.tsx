@@ -1,17 +1,17 @@
-import { useContext, useMemo, useState, type CSSProperties } from "react";
+import { useContext, useMemo, useState } from "react";
 import { msg, t, useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
 import { hasTutorial, openTutorial } from "../../lib/nativeTutorial";
 import { EXERCISE_ICONS } from "../../lib/train/exerciseIcons";
-import { EXERCISE_MEDIA, type ExerciseMediaEntry } from "../../lib/train/exerciseMedia";
+import { EXERCISE_STEPS } from "../../lib/train/exerciseSteps";
 import { muscleName } from "../../lib/train/muscleMap";
 import { sessionPoints } from "../../lib/train/sessionSeries";
 import type { Equipment, MuscleGroup } from "../../lib/train/types";
 import { byId } from "../../lib/train/workout";
 import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { Icon } from "../ui/Icon";
-import { useReducedMotion } from "../motion/useReducedMotion";
-import { ExerciseThumb, mediaUrl } from "./ExerciseThumb";
+import { ExerciseDemo } from "./ExerciseDemo";
+import { ExerciseThumb } from "./ExerciseThumb";
 import { TrainNavContext, useTrainNav } from "./nav";
 import { SessionGraph } from "./SessionGraph";
 import { useTraining } from "./TrainingContext";
@@ -57,36 +57,6 @@ function subtitle(primary: MuscleGroup[], equipment: Equipment[]): string {
   return [...primary.map(muscleLabel), ...firstEquipment].join(" · ");
 }
 
-/** The looping demo. No transport controls: tapping the animation pauses or
- *  plays it, and under Reduce Motion it rests on its first frame until tapped. */
-function ExerciseDemo({ media, name }: { media: ExerciseMediaEntry; name: string }) {
-  const t = useT();
-  const reduced = useReducedMotion();
-  const { frames, durationMs } = media;
-  const [choice, setChoice] = useState<boolean | null>(null);
-  const playing = choice ?? !reduced;
-
-  const stripStyle = {
-    backgroundImage: `url("${mediaUrl(media.strip)}")`,
-    backgroundSize: `${frames * 100}% 100%`,
-    // jump-none lands on every frame exactly, first to last (0%..100% spans frames - 1 widths).
-    animation: frames > 1 ? `tr-ex-strip ${durationMs}ms steps(${frames}, jump-none) infinite` : "none",
-    animationPlayState: playing ? "running" : "paused",
-    "--tr-ex-ms": `${durationMs}ms`,
-    "--tr-ex-frames": frames,
-  } as CSSProperties;
-
-  return <div className="tr-ex-demo-card tr-card">
-    <button type="button" className="tr-ex-media" aria-label={playing ? t("Pause demo") : t("Play demo")}
-      aria-describedby="tr-ex-demo-name" data-playing={playing}
-      onClick={() => { haptic("selection"); setChoice(!playing); }}>
-      <span className="tr-ex-strip" style={stripStyle} data-playing={playing} />
-      <span className="tr-ex-paused" aria-hidden="true"><Icon name="play" size={16} /></span>
-      <span id="tr-ex-demo-name" hidden>{t("{name} demo", { name })}</span>
-    </button>
-  </div>;
-}
-
 /** Opens the 3D tutorial. The only way in: nothing 3D loads until this is tapped. */
 function TutorialButton({ exerciseId, name }: { exerciseId: string; name: string }) {
   const t = useT();
@@ -114,12 +84,11 @@ export function ExerciseDetail({ exerciseId, embedded }: { exerciseId: string; e
   const { data } = useTraining();
   const nav = useContext(TrainNavContext);
   const exercise = byId.get(exerciseId);
-  const media = EXERCISE_MEDIA[exerciseId];
-  const icon = EXERCISE_ICONS.has(exerciseId);
+  const drawn = EXERCISE_ICONS.has(exerciseId);
   const unit = data.settings.unit;
   const custom = exerciseId.startsWith("custom-");
   const name = exercise ? (custom ? exercise.name : t(exercise.name)) : t("Exercise");
-  const steps = media?.steps?.length ? media.steps : exercise?.cues ?? [];
+  const steps = EXERCISE_STEPS[exerciseId]?.steps ?? exercise?.cues ?? [];
 
   const history = useMemo(() => sessionPoints(data.sessions, exerciseId, unit), [data.sessions, exerciseId, unit]);
 
@@ -129,13 +98,11 @@ export function ExerciseDetail({ exerciseId, embedded }: { exerciseId: string; e
         <h1>{name}</h1>
         {exercise ? <p className="tr-ex-subtitle">{subtitle(exercise.primary, exercise.equipment)}</p> : null}
       </div>
-      {media && icon ? <ExerciseThumb exerciseId={exerciseId} size={56} /> : null}
+      {drawn ? <ExerciseThumb exerciseId={exerciseId} size={56} /> : null}
     </div>
 
-    {media ? <ExerciseDemo media={media} name={name} /> : <div className="tr-ex-demo-card tr-card">
-      <div className="tr-ex-media tr-ex-media-empty" aria-hidden="true">
-        {icon ? <ExerciseThumb exerciseId={exerciseId} size={160} /> : <span>{name.slice(0, 1)}</span>}
-      </div>
+    {drawn ? <ExerciseDemo exerciseId={exerciseId} name={name} /> : <div className="tr-ex-demo-card tr-card">
+      <div className="tr-ex-media tr-ex-media-empty" aria-hidden="true"><span>{name.slice(0, 1)}</span></div>
     </div>}
 
     {hasTutorial(exerciseId) ? <TutorialButton exerciseId={exerciseId} name={name} /> : null}

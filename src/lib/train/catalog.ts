@@ -18,7 +18,6 @@ export const exercises: Exercise[] = [
       "Lower the sled until your knees bend deeply without your pelvis curling off the seat.",
       "Drive smoothly through the middle of your foot and stop just short of snapping your knees locked.",
     ],
-    media: null,
   },
   {
     id: "goblet-squat",
@@ -35,7 +34,6 @@ export const exercises: Exercise[] = [
       "Sit between your heels while letting your knees track over your toes.",
       "Keep your torso tall and drive up evenly through both feet.",
     ],
-    media: null,
   },
   {
     id: "barbell-back-squat",
@@ -52,7 +50,6 @@ export const exercises: Exercise[] = [
       "Break at the hips and knees together until your hip crease drops below the top of your knees.",
       "Drive your upper back straight into the bar as you stand so your hips do not shoot up first.",
     ],
-    media: null,
   },
   {
     id: "barbell-front-squat",
@@ -69,7 +66,6 @@ export const exercises: Exercise[] = [
       "Descend almost vertically while keeping your chest lifted and elbows pointing forward.",
       "Push through your mid-foot and lead the ascent with your elbows so the bar stays balanced.",
     ],
-    media: null,
   },
   {
     id: "hack-squat",
@@ -86,7 +82,6 @@ export const exercises: Exercise[] = [
       "Lower under control until your hamstrings meet your calves with your heels staying flat.",
       "Drive straight up through the full foot without letting your knees cave inward.",
     ],
-    media: null,
   },
   {
     id: "smith-machine-squat",
@@ -103,7 +98,6 @@ export const exercises: Exercise[] = [
       "Control the descent to full knee flexion while keeping your heels anchored.",
       "Drive evenly through both legs and keep your brace tight through the sticking point.",
     ],
-    media: null,
   },
   {
     id: "kettlebell-front-squat",
@@ -120,7 +114,6 @@ export const exercises: Exercise[] = [
       "Pull yourself down between your hips while keeping your ribs stacked over your pelvis.",
       "Exhale forcefully through the top half of the stand to stay upright.",
     ],
-    media: null,
   },
   {
     id: "bodyweight-squat",
@@ -137,7 +130,6 @@ export const exercises: Exercise[] = [
       "Lower smoothly for two full seconds until your thighs drop past parallel.",
       "Stand tall by pushing the floor away evenly through your heels and big toes.",
     ],
-    media: null,
   },
 
   /* ── Hinge ──────────────────────────────────────────────────────────── */
@@ -156,7 +148,6 @@ export const exercises: Exercise[] = [
       "Push your hips straight back until you feel a deep hamstring stretch around mid-shin.",
       "Squeeze your glutes to bring your hips forward without leaning back at the top.",
     ],
-    media: null,
   },
   {
     id: "barbell-rdl",
@@ -173,7 +164,6 @@ export const exercises: Exercise[] = [
       "Hinge your hips backward while holding a slight, fixed knee bend until your hips stop moving back.",
       "Drive your hips through to a tall stand rather than pulling with your lower back.",
     ],
-    media: null,
   },
   {
     id: "barbell-deadlift",
@@ -190,7 +180,6 @@ export const exercises: Exercise[] = [
       "Push the floor away with your legs to break the bar off the ground while keeping it close to your shins.",
       "Finish tall with hips locked and shoulders stacked over the bar rather than hyperextending your spine.",
     ],
-    media: null,
   },
   {
     id: "sumo-deadlift",
@@ -207,7 +196,6 @@ export const exercises: Exercise[] = [
       "Drop your hips close to the bar, wedge your chest upright, and take the slack out before pulling.",
       "Spread the floor apart with your feet as you drive up to a crisp lockout.",
     ],
-    media: null,
   },
   {
     id: "trap-bar-deadlift",
@@ -224,7 +212,6 @@ export const exercises: Exercise[] = [
       "Pack your lats, brace your torso, and push straight through the floor with your legs.",
       "Lower under control back to a dead stop before resetting your brace for the next rep.",
     ],
-    media: null,
   },
   {
     id: "good-morning",
@@ -241,7 +228,6 @@ export const exercises: Exercise[] = [
       "Send your hips back with softly bent knees until your torso nears parallel with a neutral spine.",
       "Drive your hips forward smoothly to return to standing without losing upper-back tension.",
     ],
-    media: null,
   },
   {
     id: "kettlebell-swing",
@@ -258,7 +244,6 @@ export const exercises: Exercise[] = [
       "Snap your hips upright forcefully so the bell floats to chest height without lifting it with your arms.",
       "Wait until your forearms nearly touch your hips before hinging into the next backswing.",
     ],
-    media: null,
   },
   {
     id: "single-leg-dumbbell-rdl",
@@ -275,7 +260,6 @@ export const exercises: Exercise[] = [
       "Reach your free heel straight back as your torso tips forward over a softly bent standing knee.",
       "Drive through your standing heel to return upright without letting your back hip open outward.",
     ],
-    media: null,
   },
 
   /* ── Lunge ──────────────────────────────────────────────────────────── */
@@ -294,7 +278,6 @@ export const exercises: Exercise[] = [
       "Lower your back knee toward the floor with a slight forward torso lean so your front heel stays planted.",
       "Push straight through your front mid-foot to stand without bouncing off the bottom.",
     ],
-    media: null,
   },
   {
     id: "walking-lunge",
@@ -311,7 +294,6 @@ export const exercises: Exercise[] = [
       "Touch your back knee lightly to the floor while keeping your front shin near vertical.",
       "Drive up and through your front heel to step cleanly into the next stride.",
     ],
-    media: null,
   },
   {
     id: "reverse-lunge",
@@ -328,7 +310,6 @@ export const exercises: Exercise[] = [
       "Drop your rear knee straight down with a slight forward lean over the working hip.",
       "Pull yourself back to standing through the front foot instead of pushing off the back toes.",
     ],
-    media: null,
   },
   {
     id: "split-squat",
@@ -345,7 +326,6 @@ export const exercises: Exercise[] = [
       "Lower straight down until your back knee kisses the floor and your front knee tracks over your toes.",
       "Drive evenly through the front foot to finish all reps on one side before switching.",
     ],
-    media: null,
   },
   {
     id: "step-up",
@@ -362,7 +342,6 @@ export const exercises: Exercise[] = [
       "Stand up by pressing through the top foot while keeping your trailing toes light on the floor.",
       "Lower your back foot slowly for two seconds instead of dropping straight down.",
     ],
-    media: null,
   },
   {
     id: "lateral-lunge",
@@ -379,7 +358,6 @@ export const exercises: Exercise[] = [
       "Keep your trailing leg straight with its foot anchored flat to load the inner thigh.",
       "Push forcefully off the bent leg to glide back to the starting stance.",
     ],
-    media: null,
   },
 
   /* ── Horizontal Push ────────────────────────────────────────────────── */
@@ -398,7 +376,6 @@ export const exercises: Exercise[] = [
       "Press smoothly forward until your arms are nearly straight without letting your shoulders roll off the pad.",
       "Control the handles back until you feel a comfortable stretch across your chest.",
     ],
-    media: null,
   },
   {
     id: "barbell-bench-press",
@@ -415,7 +392,6 @@ export const exercises: Exercise[] = [
       "Lower the bar under control to your lower sternum with elbows tucked roughly forty-five degrees.",
       "Press slightly back toward your shoulders while keeping your hips anchored to the bench.",
     ],
-    media: null,
   },
   {
     id: "incline-barbell-bench-press",
@@ -432,7 +408,6 @@ export const exercises: Exercise[] = [
       "Lower the bar cleanly to your upper chest just below the collarbone.",
       "Drive the bar straight up over your shoulders without flaring your elbows out to ninety degrees.",
     ],
-    media: null,
   },
   {
     id: "dumbbell-bench-press",
@@ -449,7 +424,6 @@ export const exercises: Exercise[] = [
       "Lower the bells slightly wider than your chest until you feel a strong pec stretch with vertical forearms.",
       "Press upward in a gentle arc without clanging the dumbbells together at the top.",
     ],
-    media: null,
   },
   {
     id: "incline-dumbbell-press",
@@ -466,7 +440,6 @@ export const exercises: Exercise[] = [
       "Lower the dumbbells deep beside your upper chest with elbows slightly forward of your shoulders.",
       "Drive smoothly upward while keeping your wrists neutral and shoulder blades steady.",
     ],
-    media: null,
   },
   {
     id: "smith-machine-incline-press",
@@ -483,7 +456,6 @@ export const exercises: Exercise[] = [
       "Lower with a brief pause near your chest to eliminate bounce off the bottom.",
       "Press straight up through the fixed track while keeping your elbows stacked under the bar.",
     ],
-    media: null,
   },
   {
     id: "push-up",
@@ -500,7 +472,6 @@ export const exercises: Exercise[] = [
       "Lower your chest to hover just above the floor with elbows angled slightly back like an arrow.",
       "Push the floor away to full arm extension and let your shoulder blades spread naturally at the top.",
     ],
-    media: null,
   },
   {
     id: "parallel-bar-dip",
@@ -517,7 +488,6 @@ export const exercises: Exercise[] = [
       "Lean your torso slightly forward and bend your elbows until your shoulders dip just below your elbows.",
       "Drive smoothly back to lockout without swinging your legs for momentum.",
     ],
-    media: null,
   },
   {
     id: "close-grip-bench-press",
@@ -534,7 +504,6 @@ export const exercises: Exercise[] = [
       "Keep your elbows tucked close to your ribs as you lower the bar to your lower chest.",
       "Drive straight through to lockout by squeezing your triceps hard at the top.",
     ],
-    media: null,
   },
 
   /* ── Vertical Push ──────────────────────────────────────────────────── */
@@ -553,7 +522,6 @@ export const exercises: Exercise[] = [
       "Start with elbows slightly in front of your torso rather than flared straight out to the sides.",
       "Press the dumbbells overhead to full extension without shrugging your traps toward your ears.",
     ],
-    media: null,
   },
   {
     id: "barbell-overhead-press",
@@ -570,7 +538,6 @@ export const exercises: Exercise[] = [
       "Tuck your chin back to clear a straight vertical path, then push your head gently through once the bar passes.",
       "Lock out directly over your mid-foot without leaning your ribs back.",
     ],
-    media: null,
   },
   {
     id: "machine-shoulder-press",
@@ -587,7 +554,6 @@ export const exercises: Exercise[] = [
       "Press smoothly overhead while keeping your back flat against the pad.",
       "Lower under control until the handles nearly touch the bottom stop without dropping the stack.",
     ],
-    media: null,
   },
   {
     id: "arnold-press",
@@ -604,7 +570,6 @@ export const exercises: Exercise[] = [
       "Rotate your palms forward smoothly as you press overhead rather than twisting late at the top.",
       "Reverse the rotation on the way down while keeping your ribs stacked over your hips.",
     ],
-    media: null,
   },
   {
     id: "landmine-press",
@@ -621,7 +586,6 @@ export const exercises: Exercise[] = [
       "Press the bar up and forward along its natural arc until your shoulder blade reaches cleanly forward.",
       "Pull the sleeve back to shoulder level with control instead of letting it drop.",
     ],
-    media: null,
   },
   {
     id: "kettlebell-overhead-press",
@@ -638,7 +602,6 @@ export const exercises: Exercise[] = [
       "Drive the bell straight overhead until your bicep sits beside your ear without leaning sideways.",
       "Pull the bell back down into the rack with active lat tension before the next rep.",
     ],
-    media: null,
   },
 
   /* ── Horizontal Pull ────────────────────────────────────────────────── */
@@ -657,7 +620,6 @@ export const exercises: Exercise[] = [
       "Pull the handle smoothly toward your lower ribs while driving your elbows back.",
       "Pause briefly with your chest proud before controlling the cable back to a full stretch.",
     ],
-    media: null,
   },
   {
     id: "barbell-bent-over-row",
@@ -674,7 +636,6 @@ export const exercises: Exercise[] = [
       "Row the bar firmly into your lower ribcage without jerking your chest upright.",
       "Lower the bar to full arm length under control while keeping your hips back.",
     ],
-    media: null,
   },
   {
     id: "chest-supported-dumbbell-row",
@@ -691,7 +652,6 @@ export const exercises: Exercise[] = [
       "Drive your elbows back toward your hips and squeeze your shoulder blades together at the top.",
       "Lower the dumbbells slowly until your shoulders stretch forward around the bench.",
     ],
-    media: null,
   },
   {
     id: "chest-supported-machine-row",
@@ -708,7 +668,6 @@ export const exercises: Exercise[] = [
       "Keep your ribs pressed into the pad as you pull your elbows behind your torso.",
       "Control the return smoothly without letting your chest lift away from the support.",
     ],
-    media: null,
   },
   {
     id: "one-arm-dumbbell-row",
@@ -725,7 +684,6 @@ export const exercises: Exercise[] = [
       "Sweep the dumbbell back in an arc toward your hip rather than pulling straight up to your armpit.",
       "Reach down into a long lat stretch at the bottom without twisting your lower back.",
     ],
-    media: null,
   },
   {
     id: "t-bar-row",
@@ -742,7 +700,6 @@ export const exercises: Exercise[] = [
       "Lead with your elbows and pause for a beat at peak contraction across your mid-back.",
       "Lower smoothly into a deep shoulder-blade stretch before starting the next pull.",
     ],
-    media: null,
   },
   {
     id: "inverted-row",
@@ -759,7 +716,6 @@ export const exercises: Exercise[] = [
       "Pull your sternum all the way to the bar while squeezing your shoulder blades together.",
       "Lower under control to straight arms without letting your hips sag.",
     ],
-    media: null,
   },
   {
     id: "face-pull",
@@ -776,7 +732,6 @@ export const exercises: Exercise[] = [
       "Spread the ends of the rope apart so your hands finish beside your ears with thumbs pointing back.",
       "Keep your ribs down and pause briefly in external rotation before extending your arms.",
     ],
-    media: null,
   },
 
   /* ── Vertical Pull ──────────────────────────────────────────────────── */
@@ -795,7 +750,6 @@ export const exercises: Exercise[] = [
       "Pull your elbows down toward your sides until the bar reaches your upper chest with a slight lean back.",
       "Control the bar all the way up until your lats stretch overhead without shrugging wildly.",
     ],
-    media: null,
   },
   {
     id: "neutral-grip-lat-pulldown",
@@ -812,7 +766,6 @@ export const exercises: Exercise[] = [
       "Drive your elbows straight down in front of your torso until the handle nears your collarbones.",
       "Reach back up smoothly to full arm length while keeping your ribs steady.",
     ],
-    media: null,
   },
   {
     id: "pull-up",
@@ -829,7 +782,6 @@ export const exercises: Exercise[] = [
       "Depress your shoulder blades and drive your elbows down until your chin clears the bar cleanly.",
       "Lower yourself all the way back to straight arms without kicking your knees.",
     ],
-    media: null,
   },
   {
     id: "chin-up",
@@ -846,7 +798,6 @@ export const exercises: Exercise[] = [
       "Pull your upper chest toward the bar while keeping your elbows pointed forward and down.",
       "Control the full descent until your arms extend without dropping hard into your shoulders.",
     ],
-    media: null,
   },
   {
     id: "assisted-pull-up",
@@ -863,7 +814,6 @@ export const exercises: Exercise[] = [
       "Lead with your chest toward the handles while pulling your elbows down toward your pockets.",
       "Lower under control to straight arms so the knee pad never bounces at the bottom.",
     ],
-    media: null,
   },
   {
     id: "straight-arm-pulldown",
@@ -880,7 +830,6 @@ export const exercises: Exercise[] = [
       "Sweep the bar down in a wide arc to your thighs by squeezing your lats rather than bending your arms.",
       "Raise the bar back overhead until you feel a clean stretch along your sides.",
     ],
-    media: null,
   },
 
   /* ── Elbow Flexion ──────────────────────────────────────────────────── */
@@ -899,7 +848,6 @@ export const exercises: Exercise[] = [
       "Curl the dumbbells smoothly toward your shoulders without swinging your torso back.",
       "Lower all the way to full elbow extension under control before starting the next rep.",
     ],
-    media: null,
   },
   {
     id: "hammer-curl",
@@ -916,7 +864,6 @@ export const exercises: Exercise[] = [
       "Flex your elbows to lift the bells toward the front of your shoulders while keeping elbows tucked.",
       "Lower steadily for two seconds to keep tension on the outer arm and forearm.",
     ],
-    media: null,
   },
   {
     id: "incline-dumbbell-curl",
@@ -933,7 +880,6 @@ export const exercises: Exercise[] = [
       "Curl with palms up while keeping your elbows anchored back instead of drifting forward.",
       "Open your elbows all the way at the bottom to load the long head in a full stretch.",
     ],
-    media: null,
   },
   {
     id: "ez-bar-curl",
@@ -950,7 +896,6 @@ export const exercises: Exercise[] = [
       "Stand tall with glutes braced and curl the bar smoothly toward your upper chest.",
       "Lower under full control until your arms straighten without letting the bar crash into your thighs.",
     ],
-    media: null,
   },
   {
     id: "preacher-curl",
@@ -967,7 +912,6 @@ export const exercises: Exercise[] = [
       "Curl cleanly without lifting your elbows off the pad or leaning your torso backward.",
       "Lower slowly into the bottom stretch and reverse smoothly without snapping your elbows.",
     ],
-    media: null,
   },
   {
     id: "cable-bicep-curl",
@@ -984,7 +928,6 @@ export const exercises: Exercise[] = [
       "Keep your elbows locked by your sides as you curl the handle smoothly toward your shoulders.",
       "Resist the cable on the way down so the weight stack stays slightly off the rest.",
     ],
-    media: null,
   },
   {
     id: "reverse-ez-bar-curl",
@@ -1001,7 +944,6 @@ export const exercises: Exercise[] = [
       "Curl smoothly toward your chest while keeping your elbows tucked close to your ribs.",
       "Lower slowly with active grip pressure to build forearm and elbow-flexor control.",
     ],
-    media: null,
   },
 
   /* ── Elbow Extension ────────────────────────────────────────────────── */
@@ -1020,7 +962,6 @@ export const exercises: Exercise[] = [
       "Press the bar straight down until your elbows lock smoothly without rolling your shoulders forward.",
       "Let your forearms rise until they pass parallel before driving into the next rep.",
     ],
-    media: null,
   },
   {
     id: "rope-triceps-pushdown",
@@ -1037,7 +978,6 @@ export const exercises: Exercise[] = [
       "Extend your elbows completely and pull the ends slightly apart beside your thighs.",
       "Control the rope back up to a deep elbow bend while keeping your upper arms still.",
     ],
-    media: null,
   },
   {
     id: "overhead-cable-triceps-extension",
@@ -1054,7 +994,6 @@ export const exercises: Exercise[] = [
       "Keep your upper arms steady as you extend your forearms forward to a clean lockout.",
       "Let your hands travel deep behind your head under control for a full triceps stretch.",
     ],
-    media: null,
   },
   {
     id: "ez-bar-skullcrusher",
@@ -1071,7 +1010,6 @@ export const exercises: Exercise[] = [
       "Bend your elbows to lower the bar smoothly toward the crown of your head.",
       "Extend back along the same arc while keeping your elbows pointed mostly forward.",
     ],
-    media: null,
   },
   {
     id: "dumbbell-overhead-triceps-extension",
@@ -1088,7 +1026,6 @@ export const exercises: Exercise[] = [
       "Lower the bell slowly behind your head while keeping your elbows pointing upward.",
       "Drive the dumbbell back overhead until your arms straighten cleanly.",
     ],
-    media: null,
   },
   {
     id: "machine-triceps-dip",
@@ -1105,7 +1042,6 @@ export const exercises: Exercise[] = [
       "Drive the handles down to full elbow extension while keeping your elbows close to your sides.",
       "Allow the handles to rise smoothly until your forearms press gently against your biceps.",
     ],
-    media: null,
   },
 
   /* ── Knee Flexion ───────────────────────────────────────────────────── */
@@ -1124,7 +1060,6 @@ export const exercises: Exercise[] = [
       "Pull the roller pad smoothly underneath the seat until your hamstrings squeeze fully.",
       "Control the pad all the way back to straight legs to feel a deep hamstring stretch.",
     ],
-    media: null,
   },
   {
     id: "lying-leg-curl",
@@ -1141,7 +1076,6 @@ export const exercises: Exercise[] = [
       "Curl the roller smoothly toward your glutes with your ankles lightly flexed.",
       "Lower the pad for two controlled seconds until your knees nearly straighten.",
     ],
-    media: null,
   },
   {
     id: "nordic-hamstring-curl",
@@ -1158,7 +1092,6 @@ export const exercises: Exercise[] = [
       "Lower your torso toward the floor as slowly as possible by fighting gravity with your hamstrings.",
       "Catch yourself softly with your hands and use a light push to return to upright.",
     ],
-    media: null,
   },
   {
     id: "banded-leg-curl",
@@ -1175,7 +1108,6 @@ export const exercises: Exercise[] = [
       "Pull your heels smoothly toward your glutes without letting your lower back arch.",
       "Pause briefly at peak tension before extending your legs back under control.",
     ],
-    media: null,
   },
 
   /* ── Knee Extension ─────────────────────────────────────────────────── */
@@ -1194,7 +1126,6 @@ export const exercises: Exercise[] = [
       "Grip the side handles to lock your hips down and extend smoothly to straight knees.",
       "Pause for a half-second at the top before lowering slowly back under the seat.",
     ],
-    media: null,
   },
   {
     id: "single-leg-extension",
@@ -1211,7 +1142,6 @@ export const exercises: Exercise[] = [
       "Kick smoothly to full knee extension without jerking the pad off the bottom stop.",
       "Match reps and tempo evenly between left and right sides.",
     ],
-    media: null,
   },
   {
     id: "reverse-nordic",
@@ -1228,7 +1158,6 @@ export const exercises: Exercise[] = [
       "Lean backward slowly as far as you can control without bending at the hips.",
       "Pull yourself back upright by driving your shins into the floor and contracting your quads.",
     ],
-    media: null,
   },
 
   /* ── Hip Extension ──────────────────────────────────────────────────── */
@@ -1247,7 +1176,6 @@ export const exercises: Exercise[] = [
       "Keep your chin tucked and shins near vertical at the top as you drive your hips to full lockout.",
       "Pause briefly with glutes squeezed and ribs down before lowering smoothly.",
     ],
-    media: null,
   },
   {
     id: "barbell-hip-thrust",
@@ -1264,7 +1192,6 @@ export const exercises: Exercise[] = [
       "Drive through your heels while pivoting your ribcage and pelvis together as one unit.",
       "Squeeze your glutes hard at the top without arching your lower back.",
     ],
-    media: null,
   },
   {
     id: "machine-hip-thrust",
@@ -1281,7 +1208,6 @@ export const exercises: Exercise[] = [
       "Drive your hips smoothly to full extension with your gaze forward and ribs braced down.",
       "Control the descent to a deep hip fold without bouncing off the bottom stop.",
     ],
-    media: null,
   },
   {
     id: "back-extension",
@@ -1298,7 +1224,6 @@ export const exercises: Exercise[] = [
       "Lower your torso under control until you feel a hamstring stretch, keeping your chin neutral.",
       "Squeeze your glutes to rise until your body forms a straight line rather than overarching.",
     ],
-    media: null,
   },
   {
     id: "cable-pull-through",
@@ -1315,7 +1240,6 @@ export const exercises: Exercise[] = [
       "Push your hips far back with softly bent knees while keeping your spine neutral.",
       "Drive your hips forward to stand tall and squeeze your glutes without yanking with your arms.",
     ],
-    media: null,
   },
 
   /* ── Calf Raise ─────────────────────────────────────────────────────── */
@@ -1334,7 +1258,6 @@ export const exercises: Exercise[] = [
       "Lower your heels all the way into a deep stretch and pause for one second at the bottom.",
       "Drive high onto your big toes and pause briefly at peak contraction.",
     ],
-    media: null,
   },
   {
     id: "seated-calf-raise",
@@ -1351,7 +1274,6 @@ export const exercises: Exercise[] = [
       "Drop your heels slowly to a full bottom stretch to remove bounce from the Achilles tendon.",
       "Press straight up through the balls of your feet without rocking your torso.",
     ],
-    media: null,
   },
   {
     id: "leg-press-calf-raise",
@@ -1368,7 +1290,6 @@ export const exercises: Exercise[] = [
       "Keep your knees softly locked and let the sled push your toes back into a full stretch.",
       "Press the sled away smoothly through your ankles and pause briefly at the top.",
     ],
-    media: null,
   },
   {
     id: "single-leg-dumbbell-calf-raise",
@@ -1385,7 +1306,6 @@ export const exercises: Exercise[] = [
       "Lower your heel slowly below the step edge and pause for a beat at the bottom.",
       "Rise as high as possible over your big toe before controlling the descent.",
     ],
-    media: null,
   },
 
   /* ── Carry ──────────────────────────────────────────────────────────── */
@@ -1404,7 +1324,6 @@ export const exercises: Exercise[] = [
       "Take brisk, steady steps while keeping your ribs stacked over your hips and head level.",
       "Grip the handles firmly and avoid swaying side to side as fatigue builds.",
     ],
-    media: null,
   },
   {
     id: "suitcase-carry",
@@ -1421,7 +1340,6 @@ export const exercises: Exercise[] = [
       "Walk smoothly in a straight line without leaning away from the loaded hand.",
       "Keep your free arm relaxed and match distance evenly on both sides.",
     ],
-    media: null,
   },
   {
     id: "trap-bar-carry",
@@ -1438,7 +1356,6 @@ export const exercises: Exercise[] = [
       "Take short, quick steps so the bar stays steady without swinging into your shins.",
       "Set the bar down with a controlled hip hinge when you finish each pass.",
     ],
-    media: null,
   },
 
   /* ── Core Anti-Extension ────────────────────────────────────────────── */
@@ -1457,7 +1374,6 @@ export const exercises: Exercise[] = [
       "Press your forearms into the floor so your upper back stays broad rather than sagging.",
       "Count slow five-second exhales as reps while holding a straight line from ears to ankles.",
     ],
-    media: null,
   },
   {
     id: "cable-crunch",
@@ -1474,7 +1390,6 @@ export const exercises: Exercise[] = [
       "Curl your ribcage down toward your pelvis by rounding your upper spine rather than bowing at the hips.",
       "Return smoothly until your abs lengthen before starting the next crunch.",
     ],
-    media: null,
   },
   {
     id: "hanging-leg-raise",
@@ -1491,7 +1406,6 @@ export const exercises: Exercise[] = [
       "Curl your pelvis upward at the top of each rep so your abs flex instead of only your hip flexors.",
       "Lower your legs under control to a dead stop before lifting again.",
     ],
-    media: null,
   },
   {
     id: "ab-wheel-rollout",
@@ -1508,7 +1422,6 @@ export const exercises: Exercise[] = [
       "Extend only as far as you can keep your lower back flat and ribs pulled down.",
       "Pull yourself back by pressing down through your lats and crunching your abs hard.",
     ],
-    media: null,
   },
   {
     id: "dead-bug",
@@ -1525,7 +1438,6 @@ export const exercises: Exercise[] = [
       "Exhale as you reach opposite arm and leg long without letting your ribs flare upward.",
       "Return smoothly to the start and alternate sides at a deliberate tempo.",
     ],
-    media: null,
   },
   {
     id: "copenhagen-plank",
@@ -1542,7 +1454,6 @@ export const exercises: Exercise[] = [
       "Lift your hips into a straight side plank and drive your top inner thigh firmly into the bench.",
       "Hold steady for slow controlled breaths without letting your top hip roll forward.",
     ],
-    media: null,
   },
 
   /* ── Core Rotation ──────────────────────────────────────────────────── */
@@ -1561,7 +1472,6 @@ export const exercises: Exercise[] = [
       "Rotate through your torso and pivot your back foot smoothly as you drive the handle across your body.",
       "Control the return slowly so the cable never yanks your shoulders back.",
     ],
-    media: null,
   },
   {
     id: "pallof-press",
@@ -1578,7 +1488,6 @@ export const exercises: Exercise[] = [
       "Press your hands straight out in front of your chest while resisting the cable's pull to twist.",
       "Hold extended for a full breath before drawing your hands back under control.",
     ],
-    media: null,
   },
   {
     id: "banded-pallof-press",
@@ -1595,7 +1504,6 @@ export const exercises: Exercise[] = [
       "Brace your glutes and ribs, then press the band straight ahead along your midline.",
       "Pause briefly with arms straight before pulling your hands smoothly back to your chest.",
     ],
-    media: null,
   },
 
   /* ── Lateral Raise ──────────────────────────────────────────────────── */
@@ -1614,7 +1522,6 @@ export const exercises: Exercise[] = [
       "Sweep the dumbbells outward slightly ahead of your body until your arms reach shoulder height.",
       "Lower slowly for two seconds without letting the weights swing off your hips.",
     ],
-    media: null,
   },
   {
     id: "cable-lateral-raise",
@@ -1631,7 +1538,6 @@ export const exercises: Exercise[] = [
       "Sweep your working arm out and slightly forward to shoulder level while keeping your traps relaxed.",
       "Lower under control all the way across your hip before starting the next rep.",
     ],
-    media: null,
   },
   {
     id: "machine-lateral-raise",
@@ -1648,7 +1554,6 @@ export const exercises: Exercise[] = [
       "Drive outward through your elbows rather than gripping tightly with your hands.",
       "Pause briefly at shoulder level and control the pads back down without dropping the stack.",
     ],
-    media: null,
   },
 
   /* ── Fly ────────────────────────────────────────────────────────────── */
@@ -1667,7 +1572,6 @@ export const exercises: Exercise[] = [
       "Sweep your hands together in a wide hug in front of your sternum without shrugging.",
       "Open your arms slowly until you feel a deep stretch across your pecs.",
     ],
-    media: null,
   },
   {
     id: "pec-deck-fly",
@@ -1684,7 +1588,6 @@ export const exercises: Exercise[] = [
       "Bring the handles together smoothly by squeezing your inner elbows toward each other.",
       "Control the arms wide into a comfortable chest stretch without letting your shoulders roll forward.",
     ],
-    media: null,
   },
   {
     id: "dumbbell-chest-fly",
@@ -1701,7 +1604,6 @@ export const exercises: Exercise[] = [
       "Pause briefly in the stretched position while keeping your shoulder blades anchored on the bench.",
       "Sweep the bells back over your chest and stop just before they lose tension straight overhead.",
     ],
-    media: null,
   },
   {
     id: "reverse-pec-deck",
@@ -1718,7 +1620,6 @@ export const exercises: Exercise[] = [
       "Sweep your arms wide in a smooth arc without pinching your shoulder blades hard together.",
       "Control the return slowly so your rear delts stay under tension throughout the set.",
     ],
-    media: null,
   },
   {
     id: "band-pull-apart",
@@ -1735,7 +1636,6 @@ export const exercises: Exercise[] = [
       "Pull the band cleanly across your chest by driving your hands wide apart.",
       "Pause for a beat with the band touching your sternum before returning smoothly.",
     ],
-    media: null,
   },
   ...additionalExercises,
 ];

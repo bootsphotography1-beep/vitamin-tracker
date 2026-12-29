@@ -11,6 +11,8 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { MADE, makeLift } from './made-lifts.mjs'
+import { reader } from './poser.mjs'
 
 const [, , upstream, out, icons] = process.argv
 if (!upstream || !out) throw new Error('usage: node pack.mjs <upstream checkout> <output folder>')
@@ -128,27 +130,36 @@ function include(bounds, name, place = [0, 0, 0, 0, 0, 0, 1]) {
   }
 }
 
+/** What made-lifts.mjs has to know about a body: how many corners it draws, and which leg a triangle is on. */
+function bodyOf(name) {
+  const { header, sections } = pair('rigs', name)
+  const indices = typed(sections.indices, Uint16Array), weld = typed(sections.weld, Uint16Array)
+  const spans = sections.spans, bones = sections.bones, bind = typed(sections.bind, Float32Array), main = []
+  for (let i = 0, k = 0; i < spans.length; i++) {
+    let best = k
+    for (const end = k + spans[i]; k < end; k++) if (bind[4 * k + 3] > bind[4 * best + 3]) best = k
+    main.push(header.joints[bones[best]])
+  }
+  return { indices: indices.length, side: (face) => main[weld[indices[3 * face]]].at(-1) }
+}
+
 fs.rmSync(out, { recursive: true, force: true })
 const source = JSON.parse(fs.readFileSync(path.join(data, 'catalog.json'), 'utf8'))
+const read = Object.assign(reader(upstream), { catalog: (id) => source.find((e) => e.id === id) })
 const gear = new Set()
 const rigs = new Map()
 const catalog = []
 
 for (const lift of LIFTS) {
-  const entry = source.find((e) => e.id === lift.id)
+  const made = lift.id in MADE ? makeLift(lift.id, read, bodyOf) : null
+  const entry = made?.entry ?? source.find((e) => e.id === lift.id)
   if (!entry) throw new Error(`No upstream exercise "${lift.id}"`)
   let hero = lift.hero
   for (const sex of SEXES) {
-    const bytes = fs.readFileSync(path.join(data, 'clips', `${lift.id}-${sex}.bin`))
-    if (bytes.toString('latin1', 0, 4) !== 'TTF1') throw new Error(`${lift.id}: unknown clip format`)
-    const start = bytes.readUInt32LE(4)
-    const h = JSON.parse(bytes.toString('utf8', 8, start))
+    const { header, arrays } = made ?? read(lift.id, sex)
+    const h = { ...header }
     if (lift.prop === 'none') h.prop = undefined
     else if (lift.prop) h.prop = lift.prop
-    const section = (key) => {
-      const [at, length] = h.layout[key]
-      return bytes.subarray(start + at, start + at + length)
-    }
     if (!rigs.has(h.rig)) {
       const rig = pair('rigs', h.rig)
       if (rig.hash !== h.rigHash) throw new Error(`${lift.id}: rig does not match its clip`)
@@ -159,11 +170,10 @@ for (const lift of LIFTS) {
     }
     const [x, y, z] = h.camera.from
     hero ??= [Math.atan2(x, z), Math.asin(y)].map((a) => Math.round((a * 180) / Math.PI))
-    const good = h.paths.good
-    const sections = { depth: section('depth'), pose: section(good), faces: section('faces') }
-    if (h.layout[good + 'Bar']) sections.bar = section(good + 'Bar')
-    if (h.layout[good + 'Parts']) sections.parts = section(good + 'Parts')
-    if (h.layout[good + 'Rigid']) sections.rigid = section(good + 'Rigid')
+    const sections = {}
+    for (const key of ['depth', 'pose', 'faces', 'bar', 'parts', 'rigid']) {
+      if (arrays[key]) sections[key] = Buffer.from(arrays[key].buffer)
+    }
     const pieces = (h.pieces ?? []).map(([name, ...place]) => ({ name, place }))
     for (const n of [h.prop, h.stationary, ...pieces.map((p) => p.name), ...(h.rigid ?? [])]) if (n) gear.add(n)
     // The source bounds leave out the machines and the ends of the bar.

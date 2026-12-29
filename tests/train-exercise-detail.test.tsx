@@ -12,7 +12,6 @@ import { TrainSettingsPage } from "../src/components/train/TrainSettings";
 import { AcknowledgementsPage } from "../src/components/train/Acknowledgements";
 import { initialTraining, type Training } from "../src/lib/train/workout";
 import type { WorkoutSession } from "../src/lib/train/types";
-import { EXERCISE_MEDIA } from "../src/lib/train/exerciseMedia";
 import { COACH_STORAGE_KEY } from "../src/lib/coach/types";
 import { DEFAULT_INCREMENTS } from "../src/lib/coach/rules";
 
@@ -130,45 +129,94 @@ describe("Train exercise detail, settings and acknowledgements", () => {
       expect(all).not.toMatch(/Last time/i);
       expect(all).not.toMatch(/this iPhone|this device|on this device/i);
 
-      const media = EXERCISE_MEDIA["incline-dumbbell-press"]!;
-      const strip = view.host.querySelector<HTMLElement>(".tr-ex-strip");
-      expect(strip).toBeTruthy();
-      expect(strip!.style.backgroundSize).toBe(`${media.frames * 100}% 100%`);
-      expect(strip!.style.animation).toContain(`steps(${media.frames}, jump-none)`);
-      expect(view.host.querySelector(".tr-ex-media")).toBeTruthy();
+      const loop = view.host.querySelector<HTMLVideoElement>(".tr-ex-media video")!;
+      expect(loop.getAttribute("src")).toBe("/exercises/loops/incline-dumbbell-press-light.mp4");
+      expect(view.host.querySelector(".tr-ex-media .tr-ex-still img")).toBeTruthy();
     } finally { view.unmount(); }
   });
 
-  it("has no time bar under the demo; a tap on the animation pauses and plays it", () => {
+  it("has no time bar under the demo; a tap on the loop pauses and plays it", () => {
     seed({ sessions: [] });
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
     const view = detail();
     try {
       expect(view.host.querySelector("[role=slider], .tr-ex-scrub, .tr-ex-controls, .tr-ex-time")).toBeNull();
-      expect(view.host.textContent).not.toMatch(/\d \/ \d+\.\d+ s/);
       const media = view.host.querySelector<HTMLButtonElement>("button.tr-ex-media")!;
-      const strip = view.host.querySelector<HTMLElement>(".tr-ex-strip")!;
-      expect(strip.style.animationPlayState).toBe("running");
+      const loop = media.querySelector("video")!;
+      expect([loop.muted, loop.loop, loop.hasAttribute("playsinline"), loop.controls]).toEqual([true, true, true, false]);
+      expect(play).toHaveBeenCalled();
       expect(media.getAttribute("aria-label")).toBe("Pause demo");
+      pause.mockClear();
       click(media);
-      expect(strip.style.animationPlayState).toBe("paused");
+      expect(pause).toHaveBeenCalled();
       expect(media.getAttribute("aria-label")).toBe("Play demo");
+      play.mockClear();
       click(media);
-      expect(strip.style.animationPlayState).toBe("running");
+      expect(play).toHaveBeenCalled();
+      expect(media.getAttribute("aria-label")).toBe("Pause demo");
     } finally { view.unmount(); }
+  });
+
+  it("shows the still until the loop moves", () => {
+    seed({ sessions: [] });
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    const view = detail();
+    try {
+      const media = view.host.querySelector<HTMLElement>(".tr-ex-media")!;
+      expect(media.dataset.moving).toBe("false");
+      act(() => { media.querySelector("video")!.dispatchEvent(new Event("playing")); });
+      expect(media.dataset.moving).toBe("true");
+      act(() => { media.querySelector("video")!.dispatchEvent(new Event("error")); });
+      expect(view.host.querySelector("video")).toBeNull();
+      expect(view.host.querySelector(".tr-ex-still img")).toBeTruthy();
+    } finally { view.unmount(); }
+  });
+
+  it("offers a tap when the phone refuses to play by itself (Low Power Mode)", async () => {
+    seed({ sessions: [] });
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValue(new DOMException("no", "NotAllowedError"));
+    const view = detail();
+    try {
+      await act(async () => {});
+      const media = view.host.querySelector<HTMLButtonElement>("button.tr-ex-media")!;
+      expect(media.getAttribute("aria-label")).toBe("Play demo");
+      play.mockResolvedValue(undefined);
+      click(media);
+      await act(async () => {});
+      expect(media.getAttribute("aria-label")).toBe("Pause demo");
+    } finally { view.unmount(); }
+  });
+
+  it("changes the loop with the theme, and plays only while it can be seen", () => {
+    seed({ sessions: [] });
+    let report: (entries: { isIntersecting: boolean }[]) => void = () => {};
+    vi.stubGlobal("IntersectionObserver", class { constructor(cb: typeof report) { report = cb; } observe() {} disconnect() {} });
+    document.documentElement.dataset.theme = "dark";
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    const view = detail();
+    try {
+      expect(view.host.querySelector("video")!.getAttribute("src")).toBe("/exercises/loops/incline-dumbbell-press-dark.mp4");
+      pause.mockClear();
+      act(() => report([{ isIntersecting: false }]));
+      expect(pause).toHaveBeenCalled();
+      expect(view.host.querySelector("button.tr-ex-media")!.getAttribute("aria-label")).toBe("Pause demo");
+    } finally { view.unmount(); delete document.documentElement.dataset.theme; vi.unstubAllGlobals(); }
   });
 
   it("rests the demo under Reduce Motion until it is tapped", () => {
     reduceMotion();
     seed({ sessions: [] });
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     const view = detail();
     try {
-      const strip = view.host.querySelector<HTMLElement>(".tr-ex-strip")!;
-      expect(strip.dataset.playing).toBe("false");
-      click(view.host.querySelector("button.tr-ex-media")!);
-      expect(strip.dataset.playing).toBe("true");
-      // The app-wide reduced-motion rule kills animations, so the tap needs its own override.
-      const css = readFileSync(process.cwd() + "/src/components/train/detail.css", "utf8");
-      expect(css).toContain('.tr .tr-ex-strip[data-playing="true"] { animation-play-state: running !important; }');
+      const media = view.host.querySelector<HTMLElement>("button.tr-ex-media")!;
+      expect(play).not.toHaveBeenCalled();
+      expect(media.dataset.playing).toBe("false");
+      click(media);
+      expect(play).toHaveBeenCalled();
+      expect(media.dataset.playing).toBe("true");
     } finally { view.unmount(); }
   });
 
@@ -261,7 +309,7 @@ describe("Train exercise detail, settings and acknowledgements", () => {
     const css = readFileSync(process.cwd() + "/src/components/train/detail.css", "utf8");
     expect(css).toContain(".tr-ex-media");
     expect(css).toContain("background:var(--tr-media)");
-    const mediaRule = css.slice(css.indexOf(".tr-ex-media"), css.indexOf(".tr-ex-strip"));
+    const mediaRule = css.slice(css.indexOf(".tr-ex-media"), css.indexOf(".tr-ex-paused {"));
     expect(mediaRule).not.toMatch(/background:\s*(#fff|#ffffff|white)/i);
   });
 

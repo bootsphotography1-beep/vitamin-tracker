@@ -68,20 +68,8 @@ export interface Exercise {
   difficulty: Difficulty;
   /** Compound lifts anchor a session and get the heavier rep ranges. */
   compound: boolean;
-  /** Short form cues shown under the demo. Plain sentences, sentence case. */
+  /** Short form cues, shown under the 3D demo when there are no longer steps (exerciseSteps.ts). Plain sentences, sentence case. */
   cues: string[];
-  /** Licensed demo media, bundled on the device. Null until a licensed clip exists. */
-  media: ExerciseMedia | null;
-}
-
-export interface ExerciseMedia {
-  /** Bundled path, e.g. "coach/media/barbell-back-squat.mp4". */
-  clip: string;
-  poster: string;
-  /** Licence record, e.g. "movekit-gym-pack-2026-12". Shown on the credits screen when a licence needs it. */
-  licence: string;
-  /** The vendor's own id for audits and re-downloads. */
-  vendorId: string;
 }
 
 /* ── Programs (preloaded templates) ───────────────────────────────────── */

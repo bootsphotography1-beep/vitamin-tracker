@@ -308,9 +308,9 @@ Mike already reads a workout **summary** (`appleHealth.ts`, 14 days). Phase 2 ca
 
 ## 7. Exercise library
 
-- **Catalogue:** about 100 exercises for MVP (enough for three programs plus 2–3 swaps per slot), growing to about 200 in phase 2. It is a bundled static file (`src/data/coachExercises.ts`) using the `Exercise` type: id, name, movement pattern, primary/secondary muscles, equipment, load kind, difficulty, compound flag, cues, and media.
+- **Catalogue:** about 100 exercises for MVP (enough for three programs plus 2–3 swaps per slot), growing to about 200 in phase 2. It is a bundled static file (`src/data/coachExercises.ts`) using the `Exercise` type: id, name, movement pattern, primary/secondary muscles, equipment, load kind, difficulty, compound flag, and cues.
 - **Text data:** written in-house, or seeded from **free-exercise-db JSON**, which is public domain (Unlicense). **Do not ship its JPGs**: the maintainer now warns their copyright is unclear.
-- **Media:** keyed by our exercise id, with the vendor id and the licence record stored for audits (`ExerciseMedia`).
+- **Pictures:** every exercise has a 3D icon and a 3D loop, found by our exercise id (`public/exercises`, since 2026-12-29). How they are drawn: `native/ios/Exercise3D/Tools/render-icons.md`.
 
 ---
 
@@ -347,7 +347,7 @@ The full sourced comparison (10 vendors, read 2026-12-15, every claim with its U
 
 **Decision (Fin, 2026-12-15; follow-up 11:55 AM CT):** Coach and Train data stay **on the device only**. There is no account sync for now, and **no new Supabase table is planned**. Whether to add sync later will be decided from user feedback. The single new network path is the **stateless Coach/Quick Log proxy** for Claude Haiku (below): it is not storage — the proxy keeps no payloads, writes no Coach data anywhere, and receives only the allowed fields. Workout and PR data in particular never leave the device. Export stays.
 
-**Types:** `src/lib/coach/types.ts`: `Exercise`, `ExerciseMedia`, `Program`, `ProgramDay`, `ExerciseSlot`, `Enrollment`, `WorkoutSession`, `SessionExercise`, `LoggedSet`, `TypedLoad`, `PersonalRecord`, `Exposure`, `NextTarget`, `CoachFeedback`, `SwapCandidate`, `CoachSettings`, `CoachMealSuggestion`, `CoachNutritionInput` and `CoachStore`.
+**Types:** `src/lib/coach/types.ts`: `Exercise`, `Program`, `ProgramDay`, `ExerciseSlot`, `Enrollment`, `WorkoutSession`, `SessionExercise`, `LoggedSet`, `TypedLoad`, `PersonalRecord`, `Exposure`, `NextTarget`, `CoachFeedback`, `SwapCandidate`, `CoachSettings`, `CoachMealSuggestion`, `CoachNutritionInput` and `CoachStore`.
 
 **How it fits Mike's architecture**
 - **Store:** one `localStorage` envelope, `mike:coach:v1` (`CoachStore`). Guests get Train too, with no account wall, matching Mike's guest-first rule. At about 2 KB per session, a year of 4 sessions a week is about 400 KB, well inside WKWebView's localStorage. If history grows past about 2 MB, move sessions to IndexedDB behind the same store API.

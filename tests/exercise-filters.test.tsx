@@ -15,7 +15,7 @@ vi.mock("../src/components/train/TrainingContext", () => ({
   useTraining: () => training.current,
 }));
 
-import { ExercisePicker, HowTo } from "../src/components/train/Exercises";
+import { ExercisePicker } from "../src/components/train/Exercises";
 
 type PickerProps = Parameters<typeof ExercisePicker>[0];
 
@@ -86,19 +86,6 @@ function renderPicker(props: PickerProps, options: {
     </UndoToastProvider>;
   }
   return mount(<Harness />);
-}
-
-function renderHowTo(exercise: Exercise, options: { sessions?: WorkoutSession[] } = {}): View {
-  const base = initialTraining();
-  training.current = {
-    data: { ...base, sessions: options.sessions ?? [], settings: { ...base.settings, unit: "kg" } },
-    setData: vi.fn(),
-    show: vi.fn(),
-    page: null,
-    today: TODAY,
-    coaching: false,
-  };
-  return mount(<HowTo exercise={exercise} />);
 }
 
 async function flush(ms = 0) {
@@ -285,33 +272,7 @@ describe("FilterMenu keyboard, dismiss and focus", () => {
   });
 });
 
-describe("deleted sessions stay out of suggestions and history", () => {
-  it("HowTo history skips deleted sessions", () => {
-    const exercise = byId.get("leg-press")!;
-    const view = renderHowTo(exercise, {
-      sessions: [
-        makeSession({ id: "live", date: "2026-12-10" }),
-        makeSession({ id: "deleted", date: "2026-12-11", deletedAt: "2026-12-12T09:00:00" }),
-      ],
-    });
-    try {
-      expect(view.host.textContent).toContain("2026-12-10");
-      expect(view.host.textContent).not.toContain("2026-12-11");
-      expect(view.host.querySelectorAll(".tr-detail")).toHaveLength(1);
-    } finally { view.unmount(); }
-  });
-
-  it("HowTo shows the first-session note when every session is deleted", () => {
-    const exercise = byId.get("leg-press")!;
-    const view = renderHowTo(exercise, {
-      sessions: [makeSession({ id: "deleted", date: "2026-12-11", deletedAt: "2026-12-12T09:00:00" })],
-    });
-    try {
-      expect(view.host.textContent).toContain("Your first session will appear here.");
-      expect(view.host.querySelectorAll(".tr-detail")).toHaveLength(0);
-    } finally { view.unmount(); }
-  });
-
+describe("deleted sessions stay out of suggestions", () => {
   it("painful suggestions skip deleted sessions", async () => {
     const painSession = (deletedAt: string | null) =>
       [makeSession({ id: "pain", date: "2026-12-10", pain: true, deletedAt })];
@@ -327,38 +288,5 @@ describe("deleted sessions stay out of suggestions and history", () => {
       await flush();
       expect(rowByName(deleted.host, "Leg press")).toBeTruthy();
     } finally { deleted.unmount(); }
-  });
-});
-
-describe("HowTo video honors reduced motion", () => {
-  const mediaExercise = (): Exercise => ({
-    ...byId.get("leg-press")!,
-    media: {
-      clip: "coach/media/leg-press.mp4",
-      poster: "coach/media/leg-press.jpg",
-      licence: "test-licence",
-      vendorId: "test-vendor",
-    },
-  });
-
-  it("autoplays and loops normally, and holds still with reduced motion", () => {
-    let restore = stubReducedMotion(false);
-    const normal = renderHowTo(mediaExercise());
-    try {
-      const video = normal.host.querySelector("video")!;
-      expect(video.hasAttribute("autoplay")).toBe(true);
-      expect(video.hasAttribute("loop")).toBe(true);
-      expect(video.hasAttribute("controls")).toBe(false);
-    } finally { normal.unmount(); restore(); }
-
-    restore = stubReducedMotion(true);
-    const reduced = renderHowTo(mediaExercise());
-    try {
-      const video = reduced.host.querySelector("video")!;
-      expect(video.hasAttribute("autoplay")).toBe(false);
-      expect(video.hasAttribute("loop")).toBe(false);
-      // Still playable on demand.
-      expect(video.hasAttribute("controls")).toBe(true);
-    } finally { reduced.unmount(); restore(); }
   });
 });

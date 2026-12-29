@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<script type="importmap">{ "imports": { "three": "/three/three.module.js" } }</script>
+<script type="module">
+  import { Stage, TUNE } from '/page/stage.js'
+  window.TUNE = TUNE
+  const catalog = await (await fetch('/job/lifts/catalog.json')).json()
+  const lifts = new Map(catalog.map((lift) => [lift.id, lift]))
+  const stages = {}
+  const stage = (w, h) => (stages[`${w}x${h}`] ??= new Stage(w, h))
+  const send = (url, bytes) => fetch(url, { method: 'POST', body: bytes }).then((r) => { if (!r.ok) throw new Error(url) })
+
+  /** The moment farthest from the start, as the icons use it. */
+  const farthest = (skinner) => {
+    skinner.solve(0)
+    const start = skinner.points.slice()
+    let best = 0, most = -1
+    for (let step = 0; step < 24; step++) {
+      skinner.solve((step / 24) * skinner.frames)
+      let sum = 0
+      for (let i = 0; i < start.length; i++) sum += (start[i] - skinner.points[i]) ** 2
+      if (sum > most) [best, most] = [step / 24, sum]
+    }
+    return best
+  }
+
+  /** One round icon, see-through around the lifter. */
+  window.icon = async (id, plan, theme, size = 512) => {
+    const s = stage(size, size), lift = lifts.get(plan.packed), skinner = await s.load(lift, theme)
+    s.show((plan.at ?? farthest(skinner)) * skinner.frames)
+    s.aimIcon(plan.yaw ?? lift.hero.yaw, plan.pitch ?? lift.hero.pitch, plan.fill)
+    await send(`/icon/${id}-${theme}`, await s.draw({ clear: true, floor: false }))
+  }
+
+  /** A whole rep, or only the pictures at `moments` (0 to 1). Returns the number of pictures. */
+  window.loop = async (id, plan, theme, [w, h], fps, moments) => {
+    const s = stage(w, h), lift = lifts.get(plan.packed), skinner = await s.load(lift, theme)
+    s.aimLoop(plan.loopYaw ?? plan.yaw ?? lift.hero.yaw, plan.loopPitch ?? plan.pitch ?? lift.hero.pitch, plan.loopFit)
+    const count = Math.round((skinner.frames / skinner.fps) * fps)
+    const times = moments ?? Array.from({ length: count }, (_, i) => i / count)
+    // Many small uploads are slow, so the pictures travel in bundles while the next ones are drawn.
+    let bundle = [], sent = Promise.resolve()
+    for (const [i, at] of times.entries()) {
+      s.show(at * skinner.frames)
+      bundle.push(await s.draw())
+      if (bundle.length < 32 && i < times.length - 1) continue
+      const blob = new Blob(bundle)
+      await sent
+      sent = send(`/frame/${id}-${theme}`, blob)
+      bundle = []
+    }
+    await sent
+    return times.length
+  }
+  window.ready = true
+</script>

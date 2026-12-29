@@ -8,7 +8,7 @@ describe("custom exercises", () => {
   it("builds one from a typed name, muscle and equipment", () => {
     const e = customExercise({ name: "  landmine   row ", primary: "upper-back", equipment: "barbell" }, "custom-abc")!;
     expect(e).toMatchObject({ id: "custom-abc", name: "Landmine row", primary: ["upper-back"], equipment: ["barbell"],
-      pattern: "horizontal-pull", loadKind: "barbell", media: null, cues: [] });
+      pattern: "horizontal-pull", loadKind: "barbell", cues: [] });
   });
 
   it("refuses a blank name", () => {
