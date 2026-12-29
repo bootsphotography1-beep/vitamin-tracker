@@ -1,11 +1,13 @@
 import Foundation
 
+@available(iOS 18, *)
 public enum LiftBody: String, CaseIterable, Sendable, Identifiable {
   case male, female
   public var id: Self { self }
 }
 
 /// One entry of `catalog.json`.
+@available(iOS 18, *)
 public struct Lift: Decodable, Identifiable, Hashable, Sendable {
   public struct Muscle: Decodable, Hashable, Sendable {
     public let name: String
@@ -23,6 +25,7 @@ public struct Lift: Decodable, Identifiable, Hashable, Sendable {
 }
 
 /// A folder of packed lifts: the one in this package, or later a downloaded pack.
+@available(iOS 18, *)
 public struct LiftLibrary: Sendable {
   public let folder: URL
   public init(folder: URL) { self.folder = folder }

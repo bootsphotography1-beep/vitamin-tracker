@@ -1,11 +1,13 @@
 import { useContext, useMemo, useState, type CSSProperties } from "react";
 import { msg, t, useT } from "../../i18n";
 import { haptic } from "../../lib/haptics";
+import { hasTutorial, openTutorial } from "../../lib/nativeTutorial";
 import { EXERCISE_MEDIA, type ExerciseMediaEntry } from "../../lib/train/exerciseMedia";
 import { muscleName } from "../../lib/train/muscleMap";
 import { sessionPoints } from "../../lib/train/sessionSeries";
 import type { Equipment, MuscleGroup } from "../../lib/train/types";
 import { byId } from "../../lib/train/workout";
+import { useNutritionProfile } from "../reference/useNutritionProfile";
 import { Icon } from "../ui/Icon";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { mediaUrl } from "./ExerciseThumb";
@@ -84,6 +86,28 @@ function ExerciseDemo({ media, name }: { media: ExerciseMediaEntry; name: string
   </div>;
 }
 
+/** Opens the 3D tutorial. The only way in: nothing 3D loads until this is tapped. */
+function TutorialButton({ exerciseId, name }: { exerciseId: string; name: string }) {
+  const t = useT();
+  const { profile } = useNutritionProfile();
+  const [state, setState] = useState<"idle" | "open" | "failed">("idle");
+  const open = async () => {
+    if (state === "open") return;
+    haptic("light");
+    setState("open");
+    try {
+      await openTutorial(exerciseId, name, profile.sex);
+      setState("idle");
+    } catch {
+      setState("failed");
+    }
+  };
+  return <>
+    <button type="button" className="tr-secondary tr-ex-tutorial" onClick={() => void open()}>{t("Fullscreen tutorial")}</button>
+    {state === "failed" ? <p className="tr-ex-tutorial-error" role="alert">{t("The tutorial did not open. Try again.")}</p> : null}
+  </>;
+}
+
 export function ExerciseDetail({ exerciseId, embedded }: { exerciseId: string; embedded?: boolean }) {
   const t = useT();
   const { data } = useTraining();
@@ -104,6 +128,8 @@ export function ExerciseDetail({ exerciseId, embedded }: { exerciseId: string; e
     {media ? <ExerciseDemo media={media} name={name} /> : <div className="tr-ex-demo-card tr-card">
       <div className="tr-ex-media tr-ex-media-empty" aria-hidden="true"><span>{name.slice(0, 1)}</span></div>
     </div>}
+
+    {hasTutorial(exerciseId) ? <TutorialButton exerciseId={exerciseId} name={name} /> : null}
 
     {steps.length ? <section className="tr-ex-card tr-card" aria-label={t("How to do it")}>
       <h2>{t("How to do it")}</h2>

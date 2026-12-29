@@ -2,6 +2,7 @@ import Foundation
 import simd
 
 /// `cubic-bezier(x1, y1, x2, y2)`, as in CSS.
+@available(iOS 18, *)
 struct CubicBezier: Sendable {
   let x1, y1, x2, y2: Double
   /// Mike's S-curve: slow out, quick middle, slow in.
@@ -24,22 +25,16 @@ struct CubicBezier: Sendable {
   }
 }
 
+@available(iOS 18, *)
 public enum StageAngle: String, CaseIterable, Sendable, Identifiable {
   /// The lift's own best view of the working muscles.
   case best, front, side, back
   public var id: Self { self }
-  public var title: String {
-    switch self {
-    case .best: "Best"
-    case .front: "Front"
-    case .side: "Side"
-    case .back: "Back"
-    }
-  }
 }
 
 /// The camera on its track around the lifter. A plain value driven by time,
 /// so every move can be tested and interrupted.
+@available(iOS 18, *)
 struct OrbitCamera: Sendable {
   struct Pose: Equatable, Sendable {
     /// Radians. Yaw 0 faces the chest.

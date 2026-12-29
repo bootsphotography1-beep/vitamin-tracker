@@ -1,6 +1,7 @@
 import Foundation
 import RealityKit
 import Testing
+import UIKit
 import simd
 @testable import MikeExercise3D
 
@@ -215,7 +216,39 @@ private struct Golden: Decodable {
   }
 }
 
+@Suite struct WordsTests {
+  @Test func keepsEnglishForMissingWords() {
+    let words = LiftWords(["title": "Kniebeuge", "close": "Schließen", "muscles": ["Quads": "Quadrizeps"], "extra": 1])
+    #expect(words.title == "Kniebeuge" && words.close == "Schließen" && words.muscles["Quads"] == "Quadrizeps")
+    #expect(words.play == "Play")
+    #expect(LiftWords(["close": 3]).close == "Close")
+  }
+}
+
 @Suite @MainActor struct StageTests {
+  @Test func closingLetsGoOfTheStage() async throws {
+    weak var gone: LiftStageView?
+    try await { @MainActor in
+      let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 600)), stage = LiftStageView(dark: true)
+      stage.frame = window.bounds
+      window.addSubview(stage)
+      window.isHidden = false
+      let lift = try #require(LiftLibrary.bundled.lifts().first)
+      await withCheckedContinuation { done in
+        stage.onReady = { done.resume() }
+        stage.load(lift, .male, from: .bundled)
+      }
+      gone = stage
+      #expect(LiftStageView.holdsShared)
+      stage.tearDown()
+      stage.removeFromSuperview()
+      LiftStageView.dropShared()
+    }()
+    for _ in 0..<40 where gone != nil { try await Task.sleep(for: .milliseconds(50)) }
+    #expect(gone == nil)
+    #expect(!LiftStageView.holdsShared)
+  }
+
   @Test func loadsTheBodyMaterial() async throws {
     let material = try await StudioLook.bodyMaterial()
     for name in ["Fibre", "BodyTint", "RimTint", "RimStrength", "MuscleGlow", "FibreDepth", "BodyRoughness"] {
@@ -234,7 +267,7 @@ private struct Golden: Decodable {
         view.onError = { done.resume(throwing: $0) }
         view.load(lift, body, from: library)
       }
-      #expect(view.accessibilityLabel == "\(lift.name), 3D demonstration")
+      #expect(view.shown == lift.id)
       view.isDark.toggle()
     }
   }

@@ -2,6 +2,7 @@ import Foundation
 import simd
 
 /// A position and a turn.
+@available(iOS 18, *)
 struct Placement: Sendable, Equatable {
   var position = SIMD3<Float>.zero
   var turn = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
@@ -16,6 +17,7 @@ struct Placement: Sendable, Equatable {
 }
 
 /// What the body mesh stores for each drawn vertex. 24 packed bytes.
+@available(iOS 18, *)
 struct BodyVertex: BitwiseCopyable {
   var x, y, z, nx, ny, nz: Float
 }
@@ -24,6 +26,7 @@ struct BodyVertex: BitwiseCopyable {
 ///
 /// `@unchecked Sendable`: a frame has one owner at a time. The stage hands it
 /// to the solver, does not touch it, and gets it back when the solve ends.
+@available(iOS 18, *)
 final class PoseFrame: @unchecked Sendable {
   let vertices: UnsafeMutableBufferPointer<BodyVertex>
   let points: UnsafeMutableBufferPointer<SIMD3<Float>>
@@ -55,6 +58,7 @@ final class PoseFrame: @unchecked Sendable {
 /// Limbs blend with dual quaternions so shoulders and elbows keep their
 /// volume. Everything else adds up `matrix × weighted rest point`.
 /// Knows nothing about RealityKit, so tests and profiling can run it alone.
+@available(iOS 18, *)
 struct Skinner: Sendable {
   private typealias Matrix = simd_float4x4
 
@@ -325,6 +329,7 @@ struct Skinner: Sendable {
 }
 
 /// Runs the skinner away from the main thread, one solve at a time.
+@available(iOS 18, *)
 actor PoseSolver {
   private let skinner: Skinner
   init(_ skinner: Skinner) { self.skinner = skinner }

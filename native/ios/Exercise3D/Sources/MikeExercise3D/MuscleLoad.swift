@@ -3,10 +3,11 @@ import simd
 
 /// Mike's muscle colours, the same yellow, lime and green as the muscle map.
 /// The harder a muscle works, the greener it is.
+@available(iOS 18, *)
 public enum MuscleTone {
-  /// Plain words for a share, for lists and VoiceOver.
-  public static func role(_ share: Float) -> String {
-    share >= 0.85 ? "Main" : share >= 0.55 ? "Helps a lot" : "Helps a little"
+  enum Role { case main, helpsALot, helpsALittle }
+  static func role(_ share: Float) -> Role {
+    share >= 0.85 ? .main : share >= 0.55 ? .helpsALot : .helpsALittle
   }
 
   public static func color(_ share: Float, dark: Bool) -> Color {
@@ -28,6 +29,7 @@ public enum MuscleTone {
   static func linear(_ share: Float, dark: Bool) -> SIMD3<Float> { sRGB(share, dark: dark).linearized }
 }
 
+@available(iOS 18, *)
 extension SIMD3<Float> {
   init(rgb: UInt32) {
     self.init(Float(rgb >> 16 & 255) / 255, Float(rgb >> 8 & 255) / 255, Float(rgb & 255) / 255)
@@ -39,6 +41,7 @@ extension SIMD3<Float> {
 }
 
 /// How strongly each point of the skin is lit up, and in which tone.
+@available(iOS 18, *)
 struct MuscleLoad: Sendable {
   /// Coverage from 0 to 1 and the share it stands for, per seamless vertex.
   let coverage, share: [Float]

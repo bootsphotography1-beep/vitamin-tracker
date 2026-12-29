@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import simd
 
+@available(iOS 18, *)
 public enum LiftError: Error, Equatable {
   case damaged(String)
   case missing(String)
@@ -9,6 +10,7 @@ public enum LiftError: Error, Equatable {
 
 /// One "MK3D" container: magic, payload offset, JSON header, arrays.
 /// `Tools/pack.mjs` writes them.
+@available(iOS 18, *)
 struct LiftFile<Header: Decodable & Sendable>: Sendable {
   let header: Header
   private let layout: [String: [Int]]
@@ -62,6 +64,7 @@ struct LiftFile<Header: Decodable & Sendable>: Sendable {
   }
 }
 
+@available(iOS 18, *)
 struct ClipHeader: Decodable, Sendable {
   struct Piece: Decodable, Sendable {
     let name: String
@@ -86,6 +89,8 @@ struct ClipHeader: Decodable, Sendable {
   var gear: Set<String> { Set([prop, stationary].compactMap { $0 } + pieces.map(\.name) + rigid) }
 }
 
+@available(iOS 18, *)
 struct RigHeader: Decodable, Sendable { let joints: [String] }
 
+@available(iOS 18, *)
 struct GearHeader: Decodable, Sendable { let groups, colors: [Int] }

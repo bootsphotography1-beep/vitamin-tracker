@@ -255,6 +255,12 @@
         "components/reference/referenceState.ts:52"
       ]
     },
+    "3D bodies, movements and equipment": {
+      "part": "core",
+      "refs": [
+        "components/train/Acknowledgements.tsx:55"
+      ]
+    },
     "3M": {
       "part": "core",
       "refs": [
@@ -3477,6 +3483,12 @@
         "components/BarcodeScan.tsx:496"
       ]
     },
+    "Camera angle": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:72"
+      ]
+    },
     "Camera is off": {
       "part": "core",
       "refs": [
@@ -3691,6 +3703,12 @@
       "part": "core",
       "refs": [
         "components/train/Acknowledgements.tsx:38"
+      ]
+    },
+    "Changes made: reduced to eight lifts, small gaps closed, and new materials, lighting and camera.": {
+      "part": "core",
+      "refs": [
+        "components/train/Acknowledgements.tsx:59"
       ]
     },
     "Changes sync as soon as you're back online.": {
@@ -9244,6 +9262,12 @@
         "components/train/Muscles.tsx:63"
       ]
     },
+    "Front delts": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:50"
+      ]
+    },
     "Front of the package": {
       "part": "core",
       "refs": [
@@ -9330,6 +9354,25 @@
         "components/PortionScreen.tsx:953",
         "components/PortionScreen.tsx:955",
         "components/orbit/OrbitDetail.tsx:453"
+      ]
+    },
+    "Full speed": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:68"
+      ]
+    },
+    "Fullscreen tutorial": {
+      "part": "core",
+      "refs": [
+        "components/train/ExerciseDetail.tsx:106"
+      ]
+    },
+    "Fullscreen tutorials": {
+      "part": "core",
+      "refs": [
+        "components/train/Acknowledgements.tsx:52",
+        "components/train/Acknowledgements.tsx:53"
       ]
     },
     "Functional strength": {
@@ -9808,6 +9851,12 @@
         "lib/train/catalog.ts:76"
       ]
     },
+    "Half speed": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:68"
+      ]
+    },
     "Half-kneeling landmine press": {
       "part": "core",
       "refs": [
@@ -9989,6 +10038,18 @@
       "part": "core",
       "refs": [
         "components/HelpFaqScreen.tsx:177"
+      ]
+    },
+    "Helps a little": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:73"
+      ]
+    },
+    "Helps a lot": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:73"
       ]
     },
     "Here are fresh recipe ideas tailored to your request and preferences.": {
@@ -12190,6 +12251,12 @@
         "components/SleepAnalysisScreen.tsx:152"
       ]
     },
+    "Loading the tutorial": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:74"
+      ]
+    },
     "Loading…": {
       "part": "core",
       "refs": [
@@ -12737,6 +12804,12 @@
       "part": "content",
       "refs": [
         "lib/train/catalog.ts:897"
+      ]
+    },
+    "Lower back": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:54"
       ]
     },
     "Lower body barbell": {
@@ -16928,6 +17001,12 @@
         "data/mealRecipes.ts:263"
       ]
     },
+    "Pause": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:67"
+      ]
+    },
     "Pause at the top with your body straight, then lower under control without swinging.": {
       "part": "content",
       "refs": [
@@ -17441,6 +17520,12 @@
       "part": "core",
       "refs": [
         "lib/train/additionalExercises.ts:852"
+      ]
+    },
+    "Play": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:67"
       ]
     },
     "Play demo": {
@@ -21386,6 +21471,12 @@
         "components/SearchScreen.tsx:1209"
       ]
     },
+    "Shows only this muscle": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:72"
+      ]
+    },
     "Shows when there is something to show": {
       "part": "core",
       "refs": [
@@ -21396,6 +21487,12 @@
       "part": "core",
       "refs": [
         "lib/bodyMetrics.ts:60"
+      ]
+    },
+    "Side delts": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:57"
       ]
     },
     "Side plank": {
@@ -24586,6 +24683,18 @@
         "data/micronutrientEducation.ts:325"
       ]
     },
+    "The tutorial did not load": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:74"
+      ]
+    },
+    "The tutorial did not open. Try again.": {
+      "part": "core",
+      "refs": [
+        "components/train/ExerciseDetail.tsx:107"
+      ]
+    },
     "Then log the weight and I’ll work out the nutrients.": {
       "part": "core",
       "refs": [
@@ -25459,6 +25568,12 @@
       "part": "core",
       "refs": [
         "lib/train/catalog.ts:214"
+      ]
+    },
+    "Traps": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:58"
       ]
     },
     "Travel": {
@@ -28702,6 +28817,34 @@
       "refs": [
         "components/train/Completion.tsx:28"
       ]
+    },
+    "camera angle\u0004Back": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:71"
+      ],
+      "context": "camera angle"
+    },
+    "camera angle\u0004Best": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:70"
+      ],
+      "context": "camera angle"
+    },
+    "camera angle\u0004Front": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:70"
+      ],
+      "context": "camera angle"
+    },
+    "camera angle\u0004Side": {
+      "part": "core",
+      "refs": [
+        "lib/nativeTutorial.ts:71"
+      ],
+      "context": "camera angle"
     },
     "carbohydrates - fiber": {
       "part": "content",

@@ -1,6 +1,7 @@
 import Foundation
 
 /// What the stage costs, over the time since `reset()`.
+@available(iOS 18, *)
 public struct StageReport: Codable, Sendable {
   public var seconds = 0.0
   /// Display link callbacks and new body poses per second.
@@ -18,6 +19,7 @@ public struct StageReport: Codable, Sendable {
   public var loadMilliseconds = 0.0
 }
 
+@available(iOS 18, *)
 @MainActor
 final class StageMeter {
   private var started = CFTimeInterval(0), cpuAtStart = 0.0

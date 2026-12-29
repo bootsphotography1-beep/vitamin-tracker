@@ -485,6 +485,8 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(MikeOrientationPlugin())
         bridge?.registerPluginInstance(MikeRevenueCatPlugin())
         bridge?.registerPluginInstance(MikeDiagnosticsPlugin())
+        // The web layer only offers "Fullscreen tutorial" when this plugin is there.
+        if #available(iOS 18, *) { bridge?.registerPluginInstance(MikeTutorialPlugin()) }
     }
 
     func currentSafeAreaInsets() -> UIEdgeInsets {

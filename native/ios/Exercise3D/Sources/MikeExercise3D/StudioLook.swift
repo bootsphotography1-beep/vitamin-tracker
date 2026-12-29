@@ -3,6 +3,7 @@ import UIKit
 
 /// Mike's studio: a flat page, a satin body, a dotted floor and soft boxes
 /// that stay with the camera, so every angle is lit like the first.
+@available(iOS 18, *)
 @MainActor
 struct StudioLook {
   let dark: Bool
@@ -178,6 +179,7 @@ struct StudioLook {
   }
 }
 
+@available(iOS 18, *)
 extension UIColor {
   convenience init(rgb: UInt32) {
     self.init(red: CGFloat(rgb >> 16 & 255) / 255, green: CGFloat(rgb >> 8 & 255) / 255,

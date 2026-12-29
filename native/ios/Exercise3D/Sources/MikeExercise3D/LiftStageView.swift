@@ -3,6 +3,7 @@ import UIKit
 
 /// The body mesh. Positions change every pose, the paint only when the
 /// highlighted muscle changes, and the rest never.
+@available(iOS 18, *)
 @MainActor
 private final class BodyMesh {
   let entity: ModelEntity
@@ -52,6 +53,7 @@ private final class BodyMesh {
 }
 
 /// Everything about the lift on screen.
+@available(iOS 18, *)
 @MainActor
 private struct Scene {
   let lift: Lift
@@ -69,6 +71,7 @@ private struct Scene {
 }
 
 /// Plays one lift in 3D. Drag to turn, pinch to come closer, tap a muscle to see only that one.
+@available(iOS 18, *)
 public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
   public var onReady: (() -> Void)?
   public var onError: ((any Error) -> Void)?
@@ -92,6 +95,8 @@ public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
   private var look: StudioLook
   private var orbit = OrbitCamera(.init(yaw: 0.6, pitch: 0.15))
   private var scene: Scene?
+  /// The id of the lift on the stage.
+  var shown: String? { scene?.lift.id }
   private var clock: CADisplayLink?
   private var lastTick: CFTimeInterval?
   private var time = 0.0
@@ -137,6 +142,28 @@ public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
 
   // MARK: Loading
 
+  /// Lets go of everything on the stage. The view is finished after this.
+  func tearDown() {
+    loading?.cancel()
+    relighting?.cancel()
+    clock?.invalidate()
+    clock = nil
+    (onReady, onError, onMuscle, onTurn) = (nil, nil, nil, nil)
+    scene = nil
+    view.environment.lighting.resource = nil
+    view.scene.anchors.removeAll()
+    view.removeFromSuperview()
+  }
+
+  static var holdsShared: Bool { materialCache != nil || !lightCache.isEmpty }
+
+  /// Drops the shader and the light that every stage shares. The next lift loads them again.
+  /// RealityKit keeps its own engine loaded for the life of the app, so the first lift leaves some memory in use.
+  static func dropShared() {
+    materialCache = nil
+    lightCache = [:]
+  }
+
   /// Shows a lift. A second call replaces the first.
   public func load(_ lift: Lift, _ body: LiftBody, from library: LiftLibrary, at angle: StageAngle = .best) {
     loading?.cancel()
@@ -145,7 +172,11 @@ public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
       do {
         let (assets, skinner, first) = try await Self.prepare(lift.id, body, library)
         let fibre = try await TextureResource(contentsOf: library.fibre(body), options: .init(semantic: .raw))
-        if Self.materialCache == nil { Self.materialCache = try await StudioLook.bodyMaterial() }
+        if Self.materialCache == nil {
+          let material = try await StudioLook.bodyMaterial()
+          try Task.checkCancellation()
+          Self.materialCache = material
+        }
         guard let self, !Task.isCancelled, let material = Self.materialCache else { return }
         try self.build(lift, assets, skinner, first, material, fibre)
         if !keepsAngle { self.orbit = OrbitCamera(OrbitCamera.pose(angle, for: lift.hero)) }
@@ -238,7 +269,6 @@ public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
     repaint(animated: false)
     show(first)
     world.addChild(next.root)
-    accessibilityLabel = "\(lift.name), 3D demonstration"
   }
 
   private static let contactName = "contact"
@@ -326,7 +356,11 @@ public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
     let look = look
     relighting?.cancel()
     relighting = Task { [weak self] in
-      if Self.lightCache[look.dark] == nil { Self.lightCache[look.dark] = try? await look.surroundings() }
+      if Self.lightCache[look.dark] == nil {
+        let light = try? await look.surroundings()
+        if Task.isCancelled { return }
+        Self.lightCache[look.dark] = light
+      }
       guard let self, !Task.isCancelled else { return }
       self.view.environment.lighting.resource = Self.lightCache[look.dark]
       self.view.environment.lighting.intensityExponent = look.surroundingsExponent
@@ -529,6 +563,7 @@ public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
   }
 }
 
+@available(iOS 18, *)
 @MainActor
 private final class WeakTick: NSObject {
   weak var view: LiftStageView?
@@ -538,6 +573,7 @@ private final class WeakTick: NSObject {
   }
 }
 
+@available(iOS 18, *)
 extension Skinner {
   /// The muscle a ray meets first, or 0. Only runs on a tap.
   func muscle(under origin: SIMD3<Float>, _ direction: SIMD3<Float>, in frame: PoseFrame) -> Int {

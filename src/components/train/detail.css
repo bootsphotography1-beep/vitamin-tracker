@@ -27,6 +27,10 @@
 @keyframes tr-ex-strip { from { background-position-x: 0%; } to { background-position-x: 100%; } }
 .tr-ex-media-empty { display: grid; place-items: center; color: var(--tr-muted); font: 700 34px/1 Inter, sans-serif; }
 
+/* The way into the fullscreen 3D tutorial, for exercises that have one. */
+.tr .tr-ex-tutorial { margin-top: 12px; animation: tr-ex-in 240ms cubic-bezier(0.65, 0, 0.35, 1) both; transition: scale 160ms cubic-bezier(0.65, 0, 0.35, 1); }
+.tr .tr-ex-tutorial-error { margin-top: 8px; text-align: center; font-size: 14px; color: var(--tr-red); }
+
 .tr-ex-card { margin-top: 12px; padding: 18px; border-radius: 24px; }
 .tr-ex-card h2 { font-size: 17px; font-weight: 650; line-height: 1.25; }
 .tr-ex-steps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 14px; }
@@ -153,7 +157,7 @@ button.tr-ex-footer:active { scale: .975; }
 .tr-ack-changes { margin-top: 12px; font-size: 13.5px; font-weight: 450; line-height: 1.5; color: var(--tr-muted); }
 
 @media (prefers-reduced-motion: reduce) {
-  .tr-ex-demo-card, .tr-ex-step { animation: tr-fade 160ms linear both !important; transform: none !important; }
+  .tr-ex-demo-card, .tr-ex-step, .tr .tr-ex-tutorial { animation: tr-fade 160ms linear both !important; transform: none !important; }
   .tr-detail-page { animation: tr-fade 160ms linear both !important; }
   /* app.css and train.css stop every animation here; a tap on the demo is an explicit ask to play it. */
   .tr .tr-ex-strip { animation: tr-ex-strip var(--tr-ex-ms) steps(var(--tr-ex-frames), jump-none) infinite paused !important; }

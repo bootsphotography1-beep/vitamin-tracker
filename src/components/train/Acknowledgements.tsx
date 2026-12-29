@@ -1,4 +1,5 @@
 import { useT } from "../../i18n";
+import { hasTutorials } from "../../lib/nativeTutorial";
 import { Icon } from "../ui/Icon";
 import { useTrainNav } from "./nav";
 import "./detail.css";
@@ -46,6 +47,17 @@ export function AcknowledgementsPage() {
         </div>
         <p className="tr-ack-body">Copyright (c) 2026 Hasan Emir Yıldırım. {t("Used only as MIT-licensed instruction text fallback where needed. No third-party media from that repo is bundled.")}</p>
       </section>
+
+      {/* The full licence texts ship next to the 3D files, in THIRD-PARTY-NOTICES.txt. */}
+      {hasTutorials() ? <section className="tr-card tr-ack-card" aria-label={t("Fullscreen tutorials")}>
+        <small className="tr-ack-eyebrow">{t("Fullscreen tutorials")}</small>
+        <div className="tr-ack-titleline">
+          <h2>{t("3D bodies, movements and equipment")}</h2>
+          <span className="tr-ack-licence">MIT License</span>
+        </div>
+        <p className="tr-ack-body">Copyright (c) 2026 Mustafa Cihat Aykaş<br />gym3d: Copyright (c) 2026 devteamdrew</p>
+        <p className="tr-ack-changes">{t("Changes made: reduced to eight lifts, small gaps closed, and new materials, lighting and camera.")}</p>
+      </section> : null}
     </div>
   </div>;
 }

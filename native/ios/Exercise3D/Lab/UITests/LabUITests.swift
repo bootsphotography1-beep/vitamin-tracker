@@ -8,7 +8,7 @@ final class LabUITests: XCTestCase {
     let app = XCUIApplication()
     app.launch()
     app.staticTexts["Barbell deadlift"].tap()
-    let stage = app.descendants(matching: .any)["Barbell deadlift, 3D demonstration"].firstMatch
+    let stage = app.descendants(matching: .any)["tutorial-stage"].firstMatch
     XCTAssertTrue(stage.waitForExistence(timeout: 20))
     for view in ["Front", "Side", "Back", "Best"] {
       app.buttons[view].tap()

@@ -2,20 +2,37 @@
 
 2026-12-28. Branch `feat/mike-3d-exercise-prototype-2026-12-28`, cut from `origin/staging` at `f9883159`. Local commit only.
 
+## In Mike: the fullscreen tutorial
+
+- Tapping an exercise opens its detail sheet. If the exercise has a 3D model, the sheet shows a **Fullscreen tutorial** button, and only that button opens the 3D player. The workout screen and the exercise lists never show or preload it.
+- `src/lib/nativeTutorial.ts` lists the eight exercises and calls `MikeTutorialPlugin.swift`, which presents `LiftTutorial` over the web view. The workout and rest timer keep running underneath.
+- The button needs iOS 18. Mike still supports iOS 15: RealityKit is weak-linked and the plugin is not registered below iOS 18, so the button does not appear there, on Android or on the web.
+- The package now declares iOS 15 so the app can link it. Run its tests with `IPHONEOS_DEPLOYMENT_TARGET=18.0` on the `xcodebuild` command line.
+
+### Memory (Release build, iOS 27 Simulator)
+
+| Moment | Mike's memory |
+| --- | ---: |
+| Exercise detail, before the first tutorial | 35 MB |
+| Tutorial open | 101–117 MB |
+| After closing, rounds 1 to 4 | 93–95 MB |
+
+Closing frees the stage, model, textures and light: a heap listing shows none of them left, and a test checks it. Memory does not grow with repeats, but it does not fall back to 35 MB. The rest is RealityKit's own engine, which stays loaded until the app quits. In a separate control, opening and closing a bare RealityKit view with one box left 15–20 MB behind, loading and dropping a shader brought that to 35 MB, and four lifts in a row then stayed at 79–81 MB from a start of 27 MB.
+
 ## Result
 
 - Eight lifts play in 3D in Mike's own look, in dark and light, with a male and a female body.
-- All of it is in `native/ios/Exercise3D/`. Mike's app project does not link it, so the App Store build grows by **0 MB**.
-- Linking it later would add about **10.5 MB** (both bodies included; the target was 20–25 MB).
+- The 3D code is in `native/ios/Exercise3D/`. Milestone 1 left Mike's app alone. The app now links it for the fullscreen tutorial (see above).
+- Its lifts, bodies and textures add about **10.5 MB** to the app (the target was 20–25 MB).
 - It holds 60 fps in the Simulator. **No physical iPhone has been measured yet.**
 
 ## What is in the folder
 
 | Path | What it is |
 | --- | --- |
-| `Package.swift`, `Sources/` | The `MikeExercise3D` Swift package: iOS 18+, Swift 6 language mode |
+| `Package.swift`, `Sources/` | The `MikeExercise3D` Swift package: runs on iOS 18+, Swift 6 language mode |
 | `Lab/MikeLiftLab.xcodeproj` | A small separate app to try the lifts |
-| `Tests/`, `Lab/UITests/` | 15 package tests and 2 UI tests |
+| `Tests/`, `Lab/UITests/` | 17 package tests and 2 UI tests |
 | `Tools/pack.mjs` | Builds the eight-lift bundle from an upstream checkout |
 
 Lifts: barbell squat, barbell bench press, barbell overhead press, barbell deadlift, machine leg press, lat pulldown, barbell row, dumbbell curl.
@@ -129,7 +146,7 @@ Without the mistake variants the full set is about 187 MB. That is too much for 
 ### Before the first production use (milestone 2)
 
 1. Measure on a real iPhone: GPU time, heat, battery and memory, including the oldest supported model.
-2. Decide on availability. Mike's app supports iOS 15 and this package needs iOS 18. Weak-link it behind `@available(iOS 18, *)` and keep the present pictures below that.
+2. Availability is done: weak-linked behind `@available(iOS 18, *)`, with the present pictures below that.
 3. Try GPU skinning if the phone numbers call for it. That needs the Metal toolchain, which is not installed on the build Mac.
 4. Have someone who knows the lifts review the form and the muscle shares. They come from upstream and have not been checked by us.
 5. Trim data: quantise the bind weights, and drop the second body until the user picks it.

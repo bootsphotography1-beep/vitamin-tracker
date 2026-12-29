@@ -3,6 +3,7 @@ import SwiftUI
 /// The 3D stage for SwiftUI.
 ///
 ///     LiftStage(lift, body: .female, angle: $angle, muscle: $muscle)
+@available(iOS 18, *)
 public struct LiftStage: UIViewRepresentable {
   private let lift: Lift
   private let body3D: LiftBody
@@ -41,6 +42,8 @@ public struct LiftStage: UIViewRepresentable {
     LiftStageView(dark: context.environment.colorScheme == .dark)
   }
 
+  public static func dismantleUIView(_ view: LiftStageView, coordinator: Coordinator) { view.tearDown() }
+
   public func updateUIView(_ view: LiftStageView, context: Context) {
     let memory = context.coordinator
     view.isDark = context.environment.colorScheme == .dark
@@ -67,6 +70,7 @@ public struct LiftStage: UIViewRepresentable {
   }
 }
 
+@available(iOS 18, *)
 extension LiftStageView {
   /// Measures the running stage for a while.
   public func profile(for seconds: Double) async -> StageReport {
