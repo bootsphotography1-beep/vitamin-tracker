@@ -1,0 +1,71 @@
+# Benches, mats, bands and other small gear. Metres, Z up; the lifter faces -Y.
+# The floor is z=0 unless a note says the part moves with the lifter.
+
+def P(x, h, z) = (x, -z, h)
+def bar(a, b, r) = tube([a, b], r=r, segs=24)
+def beam(sx, sy, sz, at) = box(sx, sy, sz) | bevel(all, 0.006, segs=3) | move(at[0], at[1], at[2])
+
+# The mat for everything on the knees or seated.
+mat_floor__pad = box(0.62, 1.7, 0.014) | bevel(vertical, 0.035, segs=8) | bevel(top_rim, 0.004, segs=3) | align_z0(0) | smooth()
+
+# A step for calf raises: rubber tread with grooves, on a wooden-box frame.
+step__pad = box(0.46, 0.27, 0.018) | bevel(vertical, 0.012, segs=5) | bevel(top_rim, 0.006, segs=4) | align_z0(0.082)
+ | cut(box(0.42, 0.006, 0.02, at=[(0, y, 0.104) for y in (-0.10,-0.075,-0.05,-0.025,0,0.025,0.05,0.075,0.10)])) | move(0,-0.05,0) | smooth()
+step__frame = box(0.44, 0.25, 0.078) | bevel(vertical, 0.01, segs=4) | cut(box(0.36, 0.4, 0.05, at=(0,0,-0.02))) | align_z0(0.006) | move(0,-0.05,0)
+step__rubber = box(0.05, 0.25, 0.012, at=[(-0.19,-0.05,0.006),(0.19,-0.05,0.006)])
+
+# A flat bench, across the shoulder blades of a hip thrust.
+bench__pad = box(1.12, 0.32, 0.078) | bevel(vertical, 0.035, segs=8) | bevel(top_rim, 0.024, segs=6) | bevel(bottom_rim, 0.008, segs=3) | align_z0(0.307) | move(0,0.546,0) | smooth()
+bench__rubber = box(1.09, 0.29, 0.018) | bevel(vertical, 0.03, segs=6) | align_z0(0.293) | move(0,0.546,0)
+ | add(box(0.05, 0.40, 0.012, at=[(-0.42,0.546,0.006),(0.42,0.546,0.006)]))
+bench__frame = beam(0.95, 0.055, 0.055, (0,0.546,0.267)) | add(beam(0.055, 0.055, 0.25, (-0.42,0.546,0.15))) | add(beam(0.055, 0.055, 0.25, (0.42,0.546,0.15)))
+ | add(beam(0.055, 0.42, 0.05, (-0.42,0.546,0.034))) | add(beam(0.055, 0.42, 0.05, (0.42,0.546,0.034))) | smooth()
+
+# The ab wheel turns about X at the origin: twin treads on one hub, foam grips.
+def ringx(ro, ri, x0, x1, e) = revolve([(ri,x0),(ro-2*e,x0),(ro-0.5*e,x0+0.7*e),(ro,x0+2*e),(ro,x1-2*e),(ro-0.5*e,x1-0.7*e),(ro-2*e,x1),(ri,x1),(ri,x0)], segs=80) | rot(0,90,0)
+_tread = ringx(0.095, 0.074, 0.004, 0.036, 0.004) | smooth()
+wheel__rubber = join(_tread, [_tread | rot(0,0,180)])
+_spokes = ringx(0.075, 0.066, 0.006, 0.034, 0.001) | add(ringx(0.03, 0.0125, 0.002, 0.038, 0.002))
+ | add(box(0.02, 0.014, 0.05) | move(0.02,0,0.047)) | add(box(0.02, 0.014, 0.05) | move(0.02,0,0.047) | rot(72,0,0)) | add(box(0.02, 0.014, 0.05) | move(0.02,0,0.047) | rot(144,0,0))
+ | add(box(0.02, 0.014, 0.05) | move(0.02,0,0.047) | rot(216,0,0)) | add(box(0.02, 0.014, 0.05) | move(0.02,0,0.047) | rot(288,0,0)) | smooth()
+wheel__frame = join(_spokes, [_spokes | rot(0,0,180)])
+wheel__steel = cyl(0.012, 0.36, axis="x", segs=32)
+def foam(x0, x1) = revolve([(0,x0),(0.019,x0),(0.0215,x0+0.004),(0.0185,x0+0.02),(0.0175,(x0+x1)/2),(0.0185,x1-0.02),(0.0225,x1-0.005),(0.019,x1),(0,x1)], segs=36) | rot(0,90,0) | smooth()
+wheel__pad = join(foam(0.055,0.187), [foam(0.055,0.187) | rot(0,0,180)])
+
+# One metre of band and of cable along Z, from 0 to 1. The studio stretches them between two points.
+band__rubber = box(0.036, 0.0065, 1) | bevel(vertical, 0.003, segs=3) | align_z0(0) | smooth()
+cable__rubber = cyl(0.0035, 1, z0=0, segs=14) | smooth()
+
+# A band handle. The grip is at the origin along X, and the band pulls it towards +Z.
+handle__pad = foam(-0.058, 0.058)
+handle__steel = cyl(0.009, 0.136, axis="x", segs=28) | add(tube([(-0.066,0,0),(-0.064,0,0.03),(-0.045,0,0.075),(-0.014,0,0.105)], r=0.0045, segs=14)) | add(tube([(0.066,0,0),(0.064,0,0.03),(0.045,0,0.075),(0.014,0,0.105)], r=0.0045, segs=14)) | smooth()
+handle__rubber = box(0.044, 0.016, 0.03) | bevel(all, 0.005, segs=3) | move(0,0,0.112) | smooth()
+
+# An anchor post behind the lifter, with the band looped at chest height.
+def post(z, top) = beam(0.07, 0.07, top, P(0, top/2+0.02, z)) | cut([cyl(0.011, 0.3, axis="y", at=[P(0,h,z) for h in linspace(0.5,top-0.15,12)])][0]) | add(beam(0.5, 0.055, 0.045, P(0,0.036,z))) | add(beam(0.055, 0.5, 0.045, P(0,0.036,z)))
+ | add(tube([P(0,0.36,z), P(0,0.05,z+0.2)], r=0.016, segs=16)) | add(tube([P(0,0.36,z), P(0,0.05,z-0.2)], r=0.016, segs=16))
+def pads(z) = box(0.07, 0.07, 0.014, at=[P(-0.23,0.007,z),P(0.23,0.007,z),P(0,0.007,z-0.23),P(0,0.007,z+0.23)])
+def eye(x, h, z) = torus(0.022, 0.006, segs=32, rings=14) | rot(90,0,0) | move(x,-z,h)
+anchor_low__frame = post(-0.75, 1.72) | smooth()
+anchor_low__rubber = pads(-0.75) | add(box(0.06,0.06,0.02,at=P(0,1.74,-0.75)) )
+anchor_low__steel = cyl(0.02, 0.05, axis="y", at=P(0,1.3,-0.71), segs=28) | add(cyl(0.012, 0.09, axis="x", at=P(0,1.3,-0.69), segs=24)) | smooth()
+# The same post with an arm, for a band that hangs from above.
+anchor_high__frame = post(0.42, 2.12) | add(beam(0.06, 0.56, 0.06, P(0,2.13,0.18))) | add(tube([P(0,1.86,0.41), P(0,2.12,0.16)], r=0.016, segs=16)) | smooth()
+anchor_high__rubber = pads(0.42) | add(box(0.05,0.012,0.05,at=P(0,2.13,-0.105)))
+anchor_high__steel = cyl(0.014, 0.10, axis="x", at=P(0,2.085,-0.06), segs=24) | add(box(0.012,0.03,0.06,at=[P(-0.045,2.1,-0.06),P(0.045,2.1,-0.06)])) | smooth()
+
+# The landmine: a plate on the floor with a swivel. The bar runs from the swivel (origin) along +Z.
+landmine_base__rubber = box(0.42, 0.42, 0.026) | bevel(vertical, 0.05, segs=8) | bevel(top_rim, 0.006, segs=3) | align_z0(0) | smooth()
+landmine_base__frame = cyl(0.062, 0.022, z0=0.02, segs=48) | bevel(top_rim, 0.004, segs=2) | add(box(0.016, 0.07, 0.075, at=[(-0.044,0,0.06),(0.044,0,0.06)])) | smooth()
+landmine_base__steel = cyl(0.011, 0.12, axis="x", at=(0,0,0.075), segs=24) | add(cyl(0.012, 0.012, at=[(0.15,0.15,0.03),(-0.15,0.15,0.03),(0.15,-0.15,0.03),(-0.15,-0.15,0.03)], segs=6))
+def discz(r, a, b, e) = revolve([(0,a),(r-3*e,a),(r-e,a+0.6*e),(r,a+2*e),(r,b-2*e),(r-e,b-0.6*e),(r-3*e,b),(0,b)], segs=64)
+def ringz(ro, ri, a, b) = revolve([(ri,a),(ro-0.002,a),(ro,a+0.002),(ro,b-0.002),(ro-0.002,b),(ri,b),(ri,a)], segs=64)
+landmine_bar__frame = cyl(0.031, 0.16, z0=-0.03, segs=36) | bevel(rim, 0.003, segs=2) | add(ringz(0.041,0.0252,1.584,1.612)) | smooth()
+landmine_bar__steel = cyl(0.0142, 1.42, z0=0.1, segs=32) | add(discz(0.0365,1.478,1.512,0.002)) | add(discz(0.025,1.5,1.93,0.002)) | smooth()
+landmine_bar__rubber = discz(0.17,1.53,1.575,0.005) | cut(ringz(0.146,0.062,1.51,1.536)) | cut(ringz(0.146,0.062,1.569,1.6)) | cut(cyl(0.0255,1,z0=1.2,segs=40)) | smooth()
+
+# A cuff around the ankle: the leg runs along Z through the origin, the ring points to -Y.
+cuff__pad = revolve([(0.047,-0.036),(0.057,-0.036),(0.06,-0.03),(0.06,0.03),(0.057,0.036),(0.047,0.036),(0.047,-0.036)], segs=56) | smooth()
+cuff__rubber = revolve([(0.0585,-0.012),(0.0625,-0.012),(0.0625,0.012),(0.0585,0.012),(0.0585,-0.012)], segs=56) | smooth()
+cuff__steel = torus(0.017, 0.0032, segs=32, rings=12) | rot(0,90,0) | move(0,-0.077,0) | smooth()

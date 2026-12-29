@@ -164,6 +164,6 @@ Since 2026-12-29 every one of Mike's 153 lifts is drawn from the 3D body, everyw
 
 - **Icons** (stills, Best view) in every list and row: library, picker, search, workout rows, quick swap, plans, past lifts, trends, import.
 - **Loops** (the rep on repeat) on the exercise page. They are clips drawn from the 3D model, not live 3D: the phone only decodes a small video, and only while it is on screen. The live player still opens only from "Fullscreen tutorial", for the 8 lifts in this package.
-- 129 lifts use the same upstream movement and 6 use an equivalent one: `dumbbell-rdl`, `reverse-ez-bar-curl`, `curtsy-lunge`, `kettlebell-deadlift`, `spider-curl`, `dumbbell-standing-calf-raise`.
-- 18 lifts are posed by us from upstream movements (`made-lifts.mjs`). 14 had no match before. The other 4 had a close still, but the wrong movement once it played: `split-squat`, `renegade-row`, `barbell-push-press`, `smith-machine-rdl`.
+- 129 lifts use the same upstream movement and equipment.
+- 24 lifts are made by us (`made-lifts.mjs`): the shared body in a movement of its own, with equipment modelled in Bob (`Tools/gear/*.pipe`). They replace 14 lifts without any match, 4 whose close match moved wrongly, and 6 that borrowed a close lift. The curtsy lunge has no equipment.
 - To redraw them, follow `native/ios/Exercise3D/Tools/render-icons.md`.

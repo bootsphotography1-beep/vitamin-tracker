@@ -59,6 +59,16 @@ export class Pose {
   step(s, goal, pole) { return this.reach(goal, pole, leg(s), () => this.hip(s), () => this.knee(s), () => this.ankle(s)) }
   /** The same for shoulder, elbow and the middle of the hand. */
   grab(s, goal, pole) { return this.reach(goal, pole, arm(s), () => this.shoulder(s), () => this.elbow(s), () => this.hand(s)) }
+  /** Lets the arm hang nearly straight, with the hand at `x` and `z`. */
+  hang(s, x, z, length = 0.603) {
+    const from = this.shoulder(s)
+    return this.grab(s, v(x, from.y - Math.sqrt(length ** 2 - (x - from.x) ** 2 - (z - from.z) ** 2), z), v(x, 0, -1))
+  }
+  /** Sets a foot down with its ankle at `ankle`, tipped forwards by `degrees`. */
+  plant(s, ankle, degrees) {
+    this.joints[`foot${s}`] = about(ankle, X, degrees).multiply(shift(ankle.clone().sub(REST.ankle(s))))
+    return this
+  }
   reach(goal, pole, names, root, middle, end) {
     const a = root(), upper = middle().distanceTo(a), lower = end().distanceTo(middle())
     const far = goal.clone().sub(a), d = Math.min(far.length(), (upper + lower) * 0.9995), way = far.normalize()

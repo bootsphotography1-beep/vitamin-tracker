@@ -1,0 +1,59 @@
+# Free weights. Metres, Z up, bars and handles along X. The grip is at the origin.
+# A part is named gear__finish. bob.mjs joins the finishes of one gear, and the
+# studio gives steel, frame, pad and rubber Mike's own materials.
+
+def disc(r, x0, x1, e) = revolve([(0,x0),(r-3*e,x0),(r-e,x0+0.6*e),(r,x0+2*e),(r,x1-2*e),(r-e,x1-0.6*e),(r-3*e,x1),(0,x1)], segs=72) | rot(0,90,0)
+def ring(ro, ri, x0, x1) = revolve([(ri,x0),(ro-0.002,x0),(ro,x0+0.002),(ro,x1-0.002),(ro-0.002,x1),(ri,x1),(ri,x0)], segs=64) | rot(0,90,0)
+def rod(r, x0, x1) = cyl(r, x1-x0, axis="x", at=((x0+x1)/2,0,0), segs=40)
+
+# A round urethane dumbbell: heads from a to b, radius r.
+def heads(a, b, r) = disc(r,a,b,0.005) | cut(disc(r*0.62,b-0.004,b+0.02,0.0005)) | add(disc(r,-b,-a,0.005) | cut(disc(r*0.62,-b-0.02,-b+0.004,0.0005)))
+def grip(a, b, r) = revolve([(0,-a-0.01),(0.0135,-a-0.01),(0.0135,-a*0.8),(0.0165,-a*0.4),(0.0175,0),(0.0165,a*0.4),(0.0135,a*0.8),(0.0135,a+0.01),(0,a+0.01)], segs=40) | rot(0,90,0)
+ | add(disc(0.03,a-0.014,a+0.006,0.002)) | add(disc(0.03,-a-0.006,-a+0.014,0.002))
+def caps(b, r) = disc(r*0.58,b-0.008,b-0.0005,0.0012) | cut(disc(r*0.2,b-0.0025,b+0.01,0.0004)) | smooth()
+
+dumbbell__rubber = heads(0.064, 0.122, 0.076) | smooth()
+dumbbell__steel = join(grip(0.064,0.122,0.076) | smooth(), [caps(0.122,0.076), caps(0.122,0.076) | rot(0,0,180)])
+dumbbell_long__rubber = heads(0.07, 0.162, 0.076) | smooth()
+dumbbell_long__steel = join(grip(0.07,0.162,0.076) | smooth(), [caps(0.162,0.076), caps(0.162,0.076) | rot(0,0,180)])
+
+# Six flat sides, so it stands still on the floor under a plank.
+_hex = polygon(6, 0.083, 0.062) | rot(0,0,30) | bevel(all, 0.007, segs=3) | rot(0,90,0)
+dumbbell_hex__rubber = _hex | move(0.092,0,0) | add(_hex | move(-0.092,0,0)) | smooth()
+dumbbell_hex__steel = grip(0.064,0.12,0.076) | smooth()
+
+# A cast kettlebell with a flat foot, hanging from its handle.
+_horn = [(0.062,0,-0.112),(0.083,0,-0.075),(0.0885,0,-0.04),(0.077,0,-0.012),(0.05,0,0),(0,0,0.0015),(-0.05,0,0),(-0.077,0,-0.012),(-0.0885,0,-0.04),(-0.083,0,-0.075),(-0.062,0,-0.112)]
+_bell = sphere(0.102, segs=64, rings=40) | cut(box(0.4,0.4,0.2,at=(0,0,-0.19))) | move(0,0,-0.182) | add(tube(spline(_horn,n=8), r=0.0165, segs=24)) | smooth(angle=50)
+_badge = cyl(0.036,0.02,axis="y",at=(0,-0.093,-0.182),segs=48) | bevel(rim,0.002,segs=2)
+_foot = cyl(0.058,0.008,at=(0,0,-0.271),segs=48)
+kettlebell__rubber = _bell
+kettlebell__steel = _badge
+kettlebell__pad = _foot
+# The same bell racked: it rests on the outside of the forearm.
+kettlebell_rack__rubber = _bell | rot(55,0,0)
+kettlebell_rack__steel = _badge | rot(55,0,0)
+kettlebell_rack__pad = _foot | rot(55,0,0)
+
+# An Olympic bar with a rubber plate on each side.
+def plate(x) = disc(0.225,x,x+0.05,0.006)
+ | cut(ring(0.196,0.088,x-0.02,x+0.007)) | cut(ring(0.196,0.088,x+0.043,x+0.07))
+ | cut([box(0.2,0.11,0.042) | bevel(all,0.012,segs=4) | move(x+0.025,0,0.142) | rot(a,0,0) for a in (0,120,240)][0])
+ | cut([box(0.2,0.11,0.042) | bevel(all,0.012,segs=4) | move(x+0.025,0,0.142) | rot(a,0,0) for a in (0,120,240)][1])
+ | cut([box(0.2,0.11,0.042) | bevel(all,0.012,segs=4) | move(x+0.025,0,0.142) | rot(a,0,0) for a in (0,120,240)][2])
+ | cut(rod(0.0255,x-0.1,x+0.1)) | smooth()
+def hub(x) = ring(0.052,0.0252,x-0.0015,x+0.0515)
+def clip(x) = ring(0.041,0.0252,x,x+0.028)
+def sleeve(a, b) = disc(0.0365,a-0.03,a,0.002) | add(disc(0.025,a-0.01,b,0.002))
+_shaft = rod(0.0142,-0.66,0.66) | add(sleeve(0.655,1.09)) | add(sleeve(0.655,1.09) | rot(0,0,180)) | smooth()
+barbell__steel = join(_shaft, [hub(0.66), hub(-0.71)])
+barbell__rubber = join(plate(0.66), [plate(-0.71)])
+barbell__frame = join(clip(0.714), [clip(-0.742)])
+
+# An EZ bar. Its outer grips rise 18 degrees towards the plates; palms press along +Z.
+_wave = [(0,0,0),(0.045,0,0),(0.12,0,-0.043),(0.262,0,0.003),(0.295,0,0),(0.35,0,0)]
+_half = tube(resample(_wave,segs=60,cubic=false,smooth=0.5), r=0.0142, segs=28)
+def small(x) = disc(0.145,x,x+0.034,0.005) | cut(ring(0.122,0.06,x-0.02,x+0.005)) | cut(ring(0.122,0.06,x+0.029,x+0.06)) | cut(rod(0.0255,x-0.1,x+0.1)) | smooth()
+ez_bar__steel = join(_half | smooth(), [_half | rot(0,0,180) | smooth(), sleeve(0.37,0.62) | smooth(), sleeve(0.37,0.62) | rot(0,0,180) | smooth(), hub(0.375) , hub(-0.425)])
+ez_bar__rubber = join(small(0.383), [small(-0.417)])
+ez_bar__frame = join(clip(0.428), [clip(-0.456)])

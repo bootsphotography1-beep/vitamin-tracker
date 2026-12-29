@@ -1,13 +1,14 @@
-// The 18 Mike exercises that the source has no true movement for, posed from ones it has.
+// The 24 Mike exercises that the source has no movement of its own for. The body is
+// posed from movements it has; the equipment (`bob-...`) is modelled for them in gear/.
 //
 // Each entry returns a clip in the source's own layout, so pack.mjs treats it like
 // any other. `from` in icons.json names the movements it is built from.
+import { Matrix4, Quaternion } from 'three'
 import { ARMS, LEGS, Movement, TORSO, X, Y, about, leg, mix, shift, smooth, v } from './poser.mjs'
 
 const SIDES = ['L', 'R'], out = (s) => (s === 'L' ? -1 : 1)
-const BAND = [1, 0.03, 0.007, 0xd9a441], RUBBER = 0x30353b, FRAME = 0xb4bbbf, STEEL = 0xd4dcde
-const MAT = 'set-602ed9891b9b'
-const UPPER = [...TORSO, ...ARMS]
+const BAND = ['bob-band', 1, 1, 0], CABLE = ['bob-cable', 1, 1, 0], MAT = 'bob-mat_floor'
+const UPPER = [...TORSO, ...ARMS], GRIPS = ['gripL', 'gripR']
 
 /** Down, a short stop, and back: 0 to 1 to 0 over one rep. */
 function rep(t) {
@@ -39,11 +40,17 @@ function film(base, frames, frame, header) {
 }
 
 const piece = (name, x = 0, y = 0, z = 0) => [name, x, y, z, 0, 0, 0, 1]
-const fixed = (shape, a, b, color, from, to) => [shape, a, b, color, ...from, ...to]
-/** A plain upright with a foot, to tie a band to. */
-const post = (z, height) => [
-  fixed(0, 0.07, 0.07, FRAME, [0, 0.02, z], [0, height, z]), fixed(1, 0.6, 0.5, RUBBER, [0, 0, z], [0, 0.03, z]),
-]
+/** Where a moving gear stands: its place, and optionally which ways its own X and Y point. */
+const stands = (p, x, y) => {
+  const q = new Quaternion()
+  if (x) {
+    const side = x.clone().normalize(), up = y.clone().addScaledVector(side, -y.dot(side)).normalize()
+    q.setFromRotationMatrix(new Matrix4().makeBasis(side, up, side.clone().cross(up)))
+  }
+  return [p.x, p.y, p.z, q.x, q.y, q.z, q.w]
+}
+/** The way a hand holds something, from its thumb side to the other. */
+const held = (pose, s) => X.clone().transformDirection(pose.joints[`grip${s}`])
 /** Turns only the hand. What it held along `was` in the pose `before` lies along `to` afterwards. */
 const twist = (pose, s, before, was, to) => {
   const h = pose.hand(s), grip = `grip${s}`
@@ -51,18 +58,94 @@ const twist = (pose, s, before, was, to) => {
   return pose.swing([grip], h, h.clone().add(now), h.clone().add(to))
 }
 
+/** Both hands on the outer, slanted grips of an EZ bar. Returns where the bar is. */
+function holdEz(pose, under) {
+  const middle = pose.hand('L').add(pose.hand('R')).multiplyScalar(0.5), slant = (18 * Math.PI) / 180
+  const fore = SIDES.reduce((sum, s) => sum.add(pose.hand(s)).sub(pose.elbow(s)), v(0, 0, 0)).setX(0).normalize()
+  const palm = fore.cross(X).multiplyScalar(under ? 1 : -1), before = pose.copy()
+  for (const s of SIDES) {
+    pose.grab(s, middle.clone().add(v(out(s) * 0.19, 0, 0)).addScaledVector(palm, -0.0203), pose.elbow(s).sub(pose.shoulder(s)).lerp(v(0, 0, -1), 0.02))
+    twist(pose, s, before, X, X.clone().multiplyScalar(Math.cos(slant)).addScaledVector(palm, out(s) * Math.sin(slant)))
+  }
+  return stands(middle, X, palm)
+}
+
 export const MADE = {
+  /** The hinge of the barbell lift, with a bell in front of each thigh. */
+  'dumbbell-romanian-deadlift': { name: 'Dumbbell Romanian deadlift', make(read) {
+    const clip = read('barbell-romanian-deadlift'), hinge = new Movement(clip)
+    return film(clip, 114, (w) => {
+      const pose = between(hinge, w * (hinge.poses.length >> 1))
+      for (const s of SIDES) pose.hang(s, out(s) * 0.2, pose.hand(s).z + mix(0.05, 0.075, w))
+      return { pose }
+    }, { prop: 'bob-dumbbell', propJoints: GRIPS })
+  }, muscles: [['barbell-romanian-deadlift', 'Hamstrings', 1], ['barbell-romanian-deadlift', 'Glutes', 0.9]] },
+
+  /** Palms down on the slanted grips. */
+  'reverse-ez-bar-curl': { name: 'Reverse EZ-bar curl', make(read) {
+    const clip = read('reverse-grip-barbell-curl'), curl = new Movement(clip)
+    return film(clip, 96, (w) => {
+      const pose = between(curl, w * (curl.poses.length >> 1))
+      return { rigid: [holdEz(pose, false)], pose }
+    }, { rigid: ['bob-ez_bar'] })
+  }, muscles: [['reverse-grip-barbell-curl', 'Forearms', 1], ['reverse-grip-barbell-curl', 'Biceps', 0.7]] },
+
+  /** The same steps with nothing to hold: the hands meet in front of the chest. */
+  'curtsy-lunge': { name: 'Curtsy lunge', make(read) {
+    const clip = read('dumbbell-goblet-alternating-curtsy-lunge'), lunge = new Movement(clip)
+    for (const pose of lunge.poses) {
+      const middle = pose.hand('L').add(pose.hand('R')).multiplyScalar(0.5)
+      for (const s of SIDES) pose.grab(s, middle.clone().add(v(out(s) * 0.036, -0.02, 0.01)), v(out(s) * 0.7, -1, -0.2))
+    }
+    return keep(clip, lunge, { prop: undefined, propJoints: undefined })
+  }, muscles: [['dumbbell-goblet-alternating-curtsy-lunge', 'Glutes', 1], ['dumbbell-goblet-alternating-curtsy-lunge', 'Quads', 0.85]] },
+
+  /** Feet at the width of the hips and the bell between them, not a sumo stance. */
+  'kettlebell-deadlift': { name: 'Kettlebell deadlift', make(read) {
+    const clip = read('barbell-deadlift'), lift = new Movement(clip), feet = lift.at(0)
+    return film(clip, 108, (w) => {
+      const pose = between(lift, w * (lift.poses.length >> 1))
+      pose.move([...UPPER, ...LEGS], shift(v(0, mix(0.03, 0, w), 0)))
+      stand(pose, feet, { L: v(-0.12, 0, 1), R: v(0.12, 0, 1) })
+      for (const s of SIDES) {
+        const from = pose.copy()
+        pose.hang(s, out(s) * 0.044, mix(0.085, 0.175, smooth(Math.min(1, 1.6 * w))))
+        twist(pose, s, from, X, X)
+      }
+      return { pose, bar: [pose.hand('L').add(pose.hand('R')).multiplyScalar(0.5)] }
+    }, { prop: 'bob-kettlebell' })
+  }, muscles: [['barbell-deadlift', 'Glutes', 1], ['barbell-deadlift', 'Hamstrings', 0.9]] },
+
+  /** Chest down on a high incline, legs long behind, upper arms hanging. */
+  'spider-curl': { name: 'Spider curl', make(read) {
+    const clip = read('spider-curl'), curl = new Movement(clip)
+    return film(clip, 96, (w) => {
+      const pose = between(curl, w * (curl.poses.length >> 1))
+      for (const s of SIDES) {
+        const ankle = v(out(s) * 0.17, 0.165, -0.895)
+        pose.step(s, ankle, v(out(s) * 0.2, -1, 0.4)).plant(s, ankle, 50)
+      }
+      return { rigid: [holdEz(pose, true)], pose }
+    }, { rigid: ['bob-ez_bar'], pieces: [piece('bob-prone')], shadows: [[0, -0.35, 0.2, 0.1], [0, 0.42, 0.24, 0.12], [-0.17, -0.8, 0.14, 0.1], [0.17, -0.8, 0.14, 0.1]] })
+  }, muscles: [['spider-curl', 'Biceps', 1]] },
+
+  /** Heels sink below the edge of a step, with a dumbbell in each hand. */
+  'dumbbell-standing-calf-raise': { name: 'Dumbbell standing calf raise', make(read) {
+    const clip = read('kettlebell-calf-raise')
+    return keep(clip, new Movement(clip), { prop: 'bob-dumbbell', propJoints: GRIPS, stationary: undefined, pieces: [piece('bob-step')] })
+  }, muscles: [['kettlebell-calf-raise', 'Calves', 1]] },
+
   /** The first half of a kettlebell thruster is a double front squat. */
   'kettlebell-front-squat': { name: 'Double kettlebell front squat', make(read) {
     const clip = read('kettlebell-thruster'), from = new Movement(clip)
     const heights = from.poses.slice(0, from.poses.length >> 1).map((p) => p.waist().y), low = heights.indexOf(Math.min(...heights))
-    return film(clip, 108, (w) => ({ pose: between(from, w * low) }), { prop: clip.header.prop, propJoints: clip.header.propJoints })
+    return film(clip, 108, (w) => ({ pose: between(from, w * low) }), { prop: 'bob-kettlebell_rack', propJoints: clip.header.propJoints })
   }, muscles: [['kettlebell-thruster', 'Quads', 1], ['kettlebell-thruster', 'Glutes', 0.85]] },
 
   /** Kneeling legs of a hip flexor rock under the arm and trunk of a landmine press. */
   'half-kneeling-landmine-press': { name: 'Half-kneeling landmine press', make(read) {
     const clip = read('single-arm-landmine-press'), press = new Movement(clip), rock = read('half-kneeling-hip-flexor-rock')
-    const kneel = new Movement(rock).at(0), back = -0.87, pivot = v(0, 0.06, 0.84), grip = 1.8
+    const kneel = new Movement(rock).at(0), back = -0.87, pivot = v(0, 0.075, 0.84), grip = 1.8
     kneel.move(Object.keys(kneel.joints), shift(v(0, 0, back)))
     return film(clip, 96, (w) => {
       const from = between(press, w * 24), pose = kneel.copy(), old = from.hand('L').sub(pivot)
@@ -72,16 +155,21 @@ export const MADE = {
       const way = pose.hand('L').sub(pivot).normalize()
       pose.grab('L', pivot.clone().addScaledVector(way, grip), v(-0.6, -1, mix(-0.2, 0.2, w)))
       twist(pose, 'L', from, old, way)
-      const at = (d) => pivot.clone().addScaledVector(way, d)
-      return { pose, parts: [pivot, at(1.5), at(1.5), at(1.93), at(1.53), at(1.575)] }
-    }, { parts: clip.header.parts, stationary: clip.header.stationary, pieces: [piece(MAT, 0, 0, back)], shadows: [[0, back, 0.4, 0.16]] })
+      return { pose, rigid: [stands(pivot, X.clone().addScaledVector(way, -way.x), way)] }
+    }, { rigid: ['bob-landmine_bar'], pieces: [piece('bob-landmine_base', 0, 0, 0.84), piece(MAT, 0, 0, back)], shadows: [[0, back, 0.4, 0.16], [0, 0.84, 0.3, 0.2]] })
   }, muscles: [['single-arm-landmine-press', 'Front Delts', 1], ['single-arm-landmine-press', 'Chest', 0.9]] },
 
   /** One leg stays down while the other does the leg extension. */
   'single-leg-extension': { name: 'Single-leg extension', side: 'R', make(read) {
-    const clip = read('machine-leg-extension'), from = new Movement(clip), rest = from.at(0)
-    from.poses.forEach((pose) => { for (const n of leg('L')) pose.joints[n] = rest.joints[n].clone() })
-    return keep(clip, from)
+    const clip = read('machine-leg-extension'), from = new Movement(clip), rest = from.at(0), axis = v(0, 0.78, 0.239)
+    const bend = (pose) => { const d = pose.ankle('R').sub(pose.knee('R')); return Math.atan2(d.z, -d.y) }
+    return film(clip, 102, (w) => {
+      const pose = between(from, w * (from.poses.length >> 1)), turned = bend(rest) - bend(pose), up = 0.17 * w
+      for (const n of leg('L')) pose.joints[n] = rest.joints[n].clone()
+      return { pose, rigid: [stands(axis, X, v(0, Math.cos(turned), Math.sin(turned))), stands(v(0, up, 0))],
+        parts: [v(-0.63, 0.52 + up, -0.16), v(-0.63, 1.44, -0.16), v(-0.63, 1.425, -0.105), v(-0.63, 0.07, -0.105), v(-0.335, 0.78, 0.354), v(-0.335, 0.07, 0.3)] }
+    }, { rigid: ['bob-legext_arm', 'bob-legext_lift'], pieces: [piece('bob-legext')], parts: [CABLE, CABLE, CABLE],
+      shadows: [[0, -0.15, 0.4, 0.14], [-0.63, -0.15, 0.3, 0.14]] })
   }, muscles: [['machine-leg-extension', 'Quads', 1]] },
 
   /** A nordic curl's tall kneel, leaning back from the knees in one line. */
@@ -89,23 +177,21 @@ export const MADE = {
     const clip = read('nordic-hamstring-curl'), tall = new Movement(clip).at(0)
     const knee = tall.knee('L').add(tall.knee('R')).multiplyScalar(0.5)
     return film(clip, 120, (w) => ({ pose: tall.copy().move([...UPPER, 'thighL', 'thighR'], about(knee, X, -48 * w)) }),
-      { pieces: [piece(MAT, 0, 0, -0.4)], shadows: [[0, -0.4, 0.4, 0.16]] })
+      { pieces: [piece(MAT, 0, 0, -0.35)], shadows: [[0, -0.4, 0.4, 0.16]] })
   }, muscles: [['machine-leg-extension', 'Quads', 1]] },
 
   /** The hip thrust with a dumbbell in the crease of the hips. */
   'dumbbell-hip-thrust': { name: 'Hip thrust', make(read) {
     const clip = read('kettlebell-hip-thrust'), thrust = new Movement(clip)
     const held = read('dumbbell-heels-elevated-hip-thrust'), other = new Movement(held), middle = other.poses.length >> 1
-    const [a, b] = other.part(middle, 0), spot = a.add(b).multiplyScalar(0.5).applyMatrix4(other.at(0.5).joints.pelvis.clone().invert())
     return film(clip, 102, (w) => {
       const pose = between(thrust, w * middle), from = between(other, w * middle)
-      // Folded hips leave less room, so the bell rides a little higher at the bottom.
-      const bell = pose.at('pelvis', spot).add(v(0, mix(0.075, -0.035, w), mix(0.03, 0, w)))
+      // The bell stays in the crease between belly and thighs, which opens on the way up.
+      const bell = pose.hip('L').add(pose.hip('R')).multiplyScalar(0.5).add(v(0, mix(0.272, 0.182, w), mix(-0.012, 0.022, w)))
       pose.graft(ARMS, from, 'chest')
-      const line = (x1, x2) => [bell.clone().add(v(x1, 0, 0)), bell.clone().add(v(x2, 0, 0))]
-      for (const s of SIDES) pose.grab(s, bell.clone().add(v(out(s) * 0.21, -0.015, -0.005)), v(out(s) * 1, 0.05, -0.35))
-      return { pose, parts: [...line(-0.08, 0.08), ...line(-0.07, -0.16), ...line(0.07, 0.16)] }
-    }, { parts: held.header.parts, stationary: clip.header.stationary })
+      for (const s of SIDES) pose.grab(s, bell.clone().add(v(out(s) * 0.205, -0.01, -0.015)), v(out(s) * 1, 0.05, -0.35))
+      return { pose, rigid: [stands(bell)] }
+    }, { rigid: ['bob-dumbbell_long'], pieces: [piece('bob-bench')] })
   }, muscles: [['kettlebell-hip-thrust', 'Glutes', 1], ['kettlebell-hip-thrust', 'Hamstrings', 0.7]] },
 
   /** Knees stay, hips and shoulders open together, straight arms follow the wheel. */
@@ -124,10 +210,10 @@ export const MADE = {
         pose.grab(s, axle.clone().add(v(out(s) * 0.12, 0, 0)), v(out(s) * 1, 0.25, 0))
         twist(pose, s, tall, X, X)
       }
-      const line = (x) => [axle.clone().add(v(-x, 0, 0)), axle.clone().add(v(x, 0, 0))]
-      return { pose, parts: [...line(0.02), ...line(0.032), ...line(0.18)] }
-    }, { parts: [[0, 2 * radius, 2 * radius, RUBBER], [0, 0.09, 0.09, FRAME], [0, 0.032, 0.032, STEEL]],
-      pieces: [piece(MAT, 0, 0, -0.45)], shadows: [[0, -0.4, 0.4, 0.16]] })
+      // It rolls as far as it travels.
+      const rolled = axle.z / radius
+      return { pose, rigid: [stands(axle, X, v(0, Math.cos(rolled), Math.sin(rolled)))] }
+    }, { rigid: ['bob-wheel'], pieces: [piece(MAT, 0, 0, -0.71)], shadows: [[0, -0.4, 0.4, 0.16]] })
   }, muscles: [['suspension-kneeling-rollout', 'Core', 1], ['suspension-kneeling-rollout', 'Lats', 0.6]] },
 
   /** Straight arms open from the front to the sides. */
@@ -143,17 +229,18 @@ export const MADE = {
       const [l, r] = SIDES.map((s) => pose.hand(s)), front = 0.085
       // The band wraps the chest once the hands are beside it.
       const near = SIDES.map((s) => v(out(s) * 0.11, l.y, Math.max(front, mix(l.z, r.z, 0.5))))
-      return { pose, parts: [l, near[0], near[0], near[1], near[1], r] }
-    }, { parts: [BAND, BAND, BAND] })
+      const tail = SIDES.flatMap((s) => { const h = pose.hand(s); return [h, h.clone().addScaledVector(h.clone().sub(pose.elbow(s)).normalize(), 0.05).add(v(0, -0.07, 0))] })
+      return { pose, parts: [l, near[0], near[0], near[1], near[1], r, ...tail] }
+    }, { parts: [BAND, BAND, BAND, BAND, BAND] })
   }, muscles: [['band-high-face-pull', 'Rear Delts', 1], ['band-high-face-pull', 'Upper Back', 0.9]] },
 
   /** A dip on the assistance machine: the pad under the knees rises and sinks with the body. */
   'assisted-dip': { name: 'Assisted dip', make(read) {
-    const clip = read('parallel-bar-dips'), dip = new Movement(clip), machine = read('machine-assisted-pull-up'), pull = new Movement(machine)
-    const low = dip.poses.length >> 1, high = pull.poses.length >> 1, size = 7 * machine.header.rigid.length
+    const clip = read('parallel-bar-dips'), dip = new Movement(clip), knees = new Movement(read('machine-assisted-pull-up')).at(0)
+    const low = dip.poses.length >> 1, highest = 0.868
     return film(clip, 102, (w) => {
-      const pose = between(dip, w * low), knees = pull.at(0)
-      let drop = 0
+      const pose = between(dip, w * low)
+      let height = 0
       for (const s of SIDES) {
         const hip = pose.hip(s), old = knees.knee(s), side = Math.hypot(old.x - hip.x, 0.3 - hip.z)
         const knee = v(old.x, hip.y - Math.sqrt(0.4274 ** 2 - side ** 2), 0.3)
@@ -161,24 +248,27 @@ export const MADE = {
         pose.move(leg(s), shift(hip.clone().sub(pose.hip(s)))).swing(leg(s), hip, pose.knee(s), knee)
         const by = shift(pose.knee(s).sub(old))
         for (const n of [`shin${s}`, `foot${s}`]) pose.joints[n] = knees.joints[n].clone().premultiply(by)
-        drop = pose.knee(s).y - old.y
+        height = pose.knee(s).y
       }
-      const [a, b] = pull.part(0, 0), [c, d] = pull.part(0, 1), key = Math.round((1 - w) * high), move = v(0, drop, 0)
-      return { pose, parts: [a, b, c, d].map((p) => p.add(move)), rigid: [Array.from(machine.arrays.rigid.subarray(size * key, size * (key + 1)))] }
-    }, { parts: machine.header.parts, rigid: machine.header.rigid, pieces: machine.header.pieces, stationary: clip.header.stationary })
+      // The weights that help rise as far as the pad sinks.
+      const up = highest - height, pad = height - 0.056
+      return { pose, rigid: [stands(v(0, pad, 0)), stands(v(0, up, 0))],
+        parts: [v(0, 0.69 + up, -0.76), v(0, 1.54, -0.775), v(0, 1.54, -0.665), v(0, pad - 0.14, -0.645)] }
+    }, { rigid: ['bob-dipper_knee', 'bob-dipper_lift'], pieces: [piece('bob-dipper')], parts: [CABLE, CABLE], shadows: [[0, -0.6, 0.45, 0.16], [0, 0.4, 0.4, 0.1]] })
   }, muscles: [['parallel-bar-dips', 'Chest', 1], ['parallel-bar-dips', 'Triceps', 0.9]] },
 
   /** The standing chest press, pulling on a band from a post behind the back. */
   'band-chest-press': { name: 'Band chest press', make(read) {
-    const clip = read('cable-chest-press'), press = new Movement(clip), z = -0.75
-    const handles = clip.header.parts.map((p, i) => (i % 4 === 3 ? BAND : p))
+    const clip = read('cable-chest-press'), press = new Movement(clip)
     return film(clip, 96, (w) => {
-      const key = w * (press.poses.length >> 1)
-      return { pose: between(press, key), parts: [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => {
-        const [a, b] = partAt(press, key, i)
-        return i % 4 === 3 ? [v(Math.sign(a.x) * 0.04, 1.3, z), b] : [a, b]
-      }) }
-    }, { parts: [...handles, ...post(z, 1.75)] })
+      const pose = between(press, w * (press.poses.length >> 1)), rigid = [], parts = []
+      for (const s of SIDES) {
+        const hand = pose.hand(s), anchor = v(out(s) * 0.035, 1.3, -0.69), way = anchor.clone().sub(hand), x = held(pose, s)
+        rigid.push(stands(hand, x, way))
+        parts.push(hand.clone().addScaledVector(way.addScaledVector(x, -way.dot(x)).normalize(), 0.12), anchor)
+      }
+      return { pose, rigid, parts }
+    }, { rigid: ['bob-handle', 'bob-handle'], parts: [BAND, BAND], pieces: [piece('bob-anchor_low')], shadows: [...clip.header.shadows.filter(([, z]) => z > -0.3), [0, -0.75, 0.32, 0.16]] })
   }, muscles: [['cable-chest-press', 'Chest', 1]] },
 
   /** The seated row on the floor, with the band around the soles. */
@@ -203,31 +293,31 @@ export const MADE = {
 
   /** The rope pushdown with a band from a high anchor. */
   'band-triceps-pushdown': { name: 'Band triceps pushdown', make(read) {
-    const clip = read('cable-rope-pushdown'), push = new Movement(clip), top = v(0, 2.12, -0.06)
+    const clip = read('cable-rope-pushdown'), push = new Movement(clip), top = (s) => v(out(s) * 0.016, 2.09, -0.06)
     return film(clip, 90, (w) => {
       const pose = between(push, w * (push.poses.length >> 1))
-      return { pose, parts: SIDES.flatMap((s) => [top, pose.hand(s), pose.hand(s), pose.hand(s).add(v(out(s) * 0.03, -0.07, -0.02))]) }
-    }, { parts: [BAND, BAND, BAND, BAND, ...post(0.4, 2.16), fixed(0, 0.06, 0.06, FRAME, [0, 2.13, 0.43], [0, 2.13, -0.1])] })
+      return { pose, parts: SIDES.flatMap((s) => [top(s), pose.hand(s), pose.hand(s), pose.hand(s).add(v(out(s) * 0.03, -0.08, -0.02))]) }
+    }, { parts: [BAND, BAND, BAND, BAND], pieces: [piece('bob-anchor_high')], shadows: [...clip.header.shadows.filter(([, z]) => z < 0), [0, 0.42, 0.32, 0.16]] })
   }, muscles: [['cable-rope-pushdown', 'Triceps', 1]] },
 
   /** Facing the stack like a kickback, but only the knee bends. */
   'standing-cable-leg-curl': { name: 'Standing cable leg curl', side: 'L', make(read) {
-    const clip = read('cable-kickback'), kick = new Movement(clip), stand = kick.at(0), size = 7 * clip.header.rigid.length
-    const count = clip.header.parts.filter((p) => p.length === 4).length, half = kick.poses.length >> 1
-    const pulled = Array.from({ length: half + 1 }, (_, k) => { const [a, b] = kick.part(k, 1); return a.distanceTo(b) })
+    const clip = read('cable-kickback'), stand = new Movement(clip).at(0), pulley = v(0.004, 0.27, 0.62)
     stand.move(leg('L'), about(stand.hip('L'), X, 14))
+    let shortest
     return film(clip, 96, (w) => {
       const pose = stand.copy(), knee = pose.knee('L')
       pose.move(['shinL', 'footL'], about(knee, X, 98 * w))
-      const ankle = pose.ankle('L'), up = knee.clone().sub(ankle).normalize()
-      const cuff = [ankle.clone().addScaledVector(up, 0.075), ankle.clone().addScaledVector(up, 0.015)]
-      const [pulley] = kick.part(0, 1), eye = cuff[0].clone().lerp(cuff[1], 0.5), length = pulley.distanceTo(eye)
-      // The stack rises as far as the cable is pulled out.
-      let key = pulled.findIndex((d) => d >= length)
-      if (key < 0) key = half
-      const rest = Array.from({ length: count - 2 }, (_, i) => kick.part(key, i + 2)).flat()
-      return { pose, parts: [...cuff, pulley, eye, ...rest], rigid: [Array.from(clip.arrays.rigid.subarray(size * key, size * (key + 1)))] }
-    }, { parts: clip.header.parts, rigid: clip.header.rigid, pieces: clip.header.pieces, stationary: clip.header.stationary })
+      const ankle = pose.ankle('L'), up = knee.clone().sub(ankle).normalize(), cuff = ankle.clone().addScaledVector(up, 0.045)
+      const way = pulley.clone().sub(cuff)
+      way.addScaledVector(up, -way.dot(up)).normalize()
+      const ring = cuff.clone().addScaledVector(way, 0.09), length = ring.distanceTo(pulley)
+      shortest ??= length
+      const lift = length - shortest // The plates rise as far as the cable is pulled out.
+      return { pose, rigid: [stands(cuff, up.clone().cross(way), up), stands(v(0, lift, 0))],
+        parts: [ring, pulley, v(0, 0.76 + lift, 0.85), v(0, 1.79, 0.853), v(0, 1.79, 0.747), v(0, 0.27, 0.655)] }
+    }, { rigid: ['bob-cuff', 'bob-lowpulley_lift'], pieces: [piece('bob-lowpulley')], parts: [CABLE, CABLE, CABLE],
+      shadows: [...clip.header.shadows.filter(([, z]) => z < 0), [0, 0.85, 0.42, 0.16]] })
   }, muscles: [['lying-leg-curl', 'Hamstrings', 1]] },
 
   /** The farmer's walk under a locked-out dumbbell press. */
@@ -235,14 +325,14 @@ export const MADE = {
     const clip = read('dumbbell-farmer-carry'), walk = new Movement(clip), press = read('standing-neutral-grip-dumbbell-overhead-press')
     const top = new Movement(press).at(0.5)
     walk.poses.forEach((pose) => pose.graft(ARMS, top, 'chest'))
-    return keep(clip, walk, { rig: press.header.rig, rigHash: press.header.rigHash })
+    return keep(clip, walk, { prop: 'bob-dumbbell', rig: press.header.rig, rigHash: press.header.rigHash })
   }, muscles: [['standing-neutral-grip-dumbbell-overhead-press', 'Front Delts', 1], ['standing-neutral-grip-dumbbell-overhead-press', 'Side Delts', 0.9], ['dumbbell-farmer-carry', 'Core', 0.85]] },
 
   /** The farmer's walk with the dumbbells racked as in a front squat. */
   'front-rack-carry': { name: 'Front-rack carry', make(read) {
     const clip = read('dumbbell-farmer-carry'), walk = new Movement(clip), rack = new Movement(read('dumbbell-front-squat')).at(0)
     walk.poses.forEach((pose) => pose.graft(ARMS, rack, 'chest'))
-    return keep(clip, walk)
+    return keep(clip, walk, { prop: 'bob-dumbbell' })
   }, muscles: [['dumbbell-farmer-carry', 'Core', 1], ['band-row', 'Upper Back', 0.9]] },
 
   /** The bottom of a reverse lunge, going up and down on feet that stay where they are. */
@@ -252,14 +342,14 @@ export const MADE = {
     return film(clip, 102, (w) => {
       const pose = low.copy().move([...UPPER, ...LEGS], shift(v(0, mix(0.34, 0, w), mix(0.03, 0, w))))
       return { pose: stand(pose, low, { L: back, R: front }) }
-    }, { prop: clip.header.prop, propJoints: clip.header.propJoints })
+    }, { prop: 'bob-dumbbell', propJoints: clip.header.propJoints })
   }, muscles: [['dumbbell-reverse-lunge', 'Quads', 1], ['dumbbell-reverse-lunge', 'Glutes', 0.9]] },
 
   /** The plank and rows of a man-maker, without its squat and press. */
   'renegade-row': { name: 'Renegade row', make(read) {
     const clip = read('man-maker'), from = new Movement(clip), plank = 55, left = 45.5, right = 64.5
     return film(clip, 168, (_, t) => ({ pose: between(from, t < 0.5 ? mix(plank, left, rep(2 * t)) : mix(plank, right, rep(2 * t - 1))) }),
-      { prop: clip.header.prop, propJoints: clip.header.propJoints })
+      { prop: 'bob-dumbbell_hex', propJoints: clip.header.propJoints })
   }, muscles: [['man-maker', 'Upper Back', 1], ['man-maker', 'Lats', 0.9]] },
 
   /** The overhead press, started by a short dip and drive of the legs. */
@@ -272,29 +362,26 @@ export const MADE = {
       pose.move([...UPPER, ...LEGS], shift(v(0, -0.1 * dip, -0.02 * dip)))
       stand(pose, was, { L: v(-0.25, 0, 1), R: v(0.25, 0, 1) })
       return { pose, bar: [pose.hand('L').add(pose.hand('R')).multiplyScalar(0.5)] }
-    }, { prop: clip.header.prop })
+    }, { prop: 'bob-barbell' })
   }, muscles: [['barbell-overhead-press', 'Front Delts', 1]] },
 
   /** The barbell RDL, with the hands following the slanted rails of the Smith machine. */
   'smith-machine-romanian-deadlift': { name: 'Smith machine RDL', make(read) {
-    const clip = read('barbell-romanian-deadlift'), hinge = new Movement(clip), rack = read('smith-machine-sumo-romanian-deadlift'), old = new Movement(rack)
+    const clip = read('barbell-romanian-deadlift'), hinge = new Movement(clip), rest = v(0, 1.0758, 0.2238)
     const feet = hinge.at(0).move(leg('L').concat(leg('R')), shift(v(0, 0, 0.2)))
     return film(clip, 108, (w) => {
       const pose = between(hinge, w * (hinge.poses.length >> 1)), y = pose.hand('L').y - 1.0758
-      // The bar and its counterweight run on slanted rails.
-      const bar = [0, y, 0.0363 - 0.1228 * (y + 0.2972)], weight = [0, -y, 0.0259 - 0.0875 * (y + 0.2972)]
+      // The bar runs on slanted rails.
+      const bar = rest.clone().add(v(0, y, 0.0363 - 0.1228 * (y + 0.2972)))
       pose.move([...UPPER, ...LEGS], shift(v(0, 0, mix(0.19, 0.24, w))))
       stand(pose, feet, { L: v(-0.12, 0, 1), R: v(0.12, 0, 1) })
       for (const s of SIDES) {
         const from = pose.copy(), hand = pose.hand(s)
-        pose.grab(s, v(hand.x, 1.0758 + y, 0.2238 + bar[2]), v(out(s) * 1, 0, -0.4))
+        pose.grab(s, v(hand.x, bar.y, bar.z), v(out(s) * 1, 0, -0.4))
         twist(pose, s, from, X, X)
       }
-      // Its cables, for this height of the bar.
-      const down = (-0.2972 - y) / 0.2686
-      const parts = [0, 1, 2, 3].flatMap((i) => { const a = old.part(0, i), b = old.part(30, i); return a.map((p, k) => p.lerp(b[k], down)) })
-      return { pose, parts, rigid: [[...bar, 0, 0, 0, 1], [...weight, 0, 0, 0, 1]] }
-    }, { parts: rack.header.parts, rigid: rack.header.rigid, pieces: rack.header.pieces, stationary: rack.header.stationary })
+      return { pose, rigid: [stands(bar)] }
+    }, { rigid: ['bob-smith_bar'], pieces: [piece('bob-smith')] })
   }, muscles: [['barbell-romanian-deadlift', 'Hamstrings', 1], ['barbell-romanian-deadlift', 'Glutes', 0.9]] },
 }
 

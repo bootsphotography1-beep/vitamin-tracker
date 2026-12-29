@@ -175,6 +175,13 @@ export class Stage {
     for (const name of h.rigid) this.machines.push(await this.gear(name, theme))
     this.rods = []
     for (const [shape, width, deep, color, ...fixed] of h.parts) {
+      if (typeof shape === 'string') { // One metre of band or cable, stretched between two points.
+        const strip = await this.gear(shape, theme)
+        strip.geometry.translate(0, -0.5, 0)
+        strip.scale.set(width, 1, deep)
+        this.rods.push(strip)
+        continue
+      }
       const shapes = [new THREE.CylinderGeometry(0.5, 0.5, 1, 32), new THREE.BoxGeometry(1, 1, 1), new THREE.SphereGeometry(0.5, 32, 24)]
       const rod = this.add(new THREE.Mesh(shapes[Math.min(2, shape)], this.gearMaterial(color, theme)))
       rod.scale.set(width, 1, deep)

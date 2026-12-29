@@ -1,0 +1,84 @@
+# Machines, each built around one lift. Metres, Z up; the lifter faces -Y, so
+# P(x, h, z) takes the lifter's own axes: x to the side, h up, z forwards.
+
+def P(x, h, z) = (x, -z, h)
+def beam(sx, sz, sh, x, h, z) = box(sx, sz, sh) | bevel(all, 0.007, segs=3) | move(x, -z, h)
+def rod(r, a, b) = tube([a, b], r=r, segs=24)
+def cushion(sx, sy, t) = box(sx, sy, t) | bevel(vertical, 0.035, segs=8) | bevel(top_rim, 0.02, segs=6) | bevel(bottom_rim, 0.008, segs=3) | smooth()
+def slab(sx, sy, h) = box(sx, sy, 0.03) | bevel(vertical, 0.008, segs=3) | bevel(top_rim, 0.003, segs=2) | bevel(bottom_rim, 0.003, segs=2) | move(0, 0, h)
+def wheelx(r, w) = revolve([(0,-w/2),(r,-w/2),(r,-w/4),(r-0.008,0),(r,w/4),(r,w/2),(0,w/2)], segs=48) | rot(0,90,0) | smooth()
+def roll(x0, x1, r) = revolve([(0,x0),(r-0.012,x0),(r-0.003,x0+0.004),(r,x0+0.014),(r,x1-0.014),(r-0.003,x1-0.004),(r-0.012,x1),(0,x1)], segs=48) | rot(0,90,0) | smooth()
+# A stack of weights standing at x, z: n plates from the height h.
+def stack(n, h) = join(slab(0.26, 0.115, h), [slab(0.26, 0.115, h+0.034*i) for i in range(1, n)])
+
+# ---------- Leg extension. The arm turns about the knees; one shin stays behind the roller.
+_foot = box(0.07, 0.07, 0.012)
+legext__frame = beam(0.06, 0.95, 0.055, -0.19, 0.04, -0.16) | add(beam(0.06, 0.95, 0.055, 0.19, 0.04, -0.16)) | add(beam(0.44, 0.06, 0.055, 0, 0.04, -0.58)) | add(beam(0.80, 0.06, 0.055, -0.20, 0.04, 0.08))
+ | add(beam(0.075, 0.09, 0.52, 0, 0.30, 0.08)) | add(beam(0.07, 0.40, 0.05, 0, 0, 0) | rot(-14,0,0) | move(0, 0.02, 0.545))
+ | add(beam(0.06, 0.05, 0.86, 0, 0, 0) | rot(-36.7,0,0) | move(0, 0.485, 0.745)) | add(rod(0.022, P(0,0.62,-0.42), P(0,0.05,-0.56)))
+ | add(rod(0.016, P(-0.25,0.508,-0.40), P(-0.25,0.508,-0.16))) | add(rod(0.016, P(0.25,0.508,-0.40), P(0.25,0.508,-0.16)))
+ | add(rod(0.016, P(-0.25,0.508,-0.17), P(0,0.53,-0.05))) | add(rod(0.016, P(0.25,0.508,-0.17), P(0,0.53,-0.05)))
+ | add(beam(0.05, 0.075, 0.74, -0.375, 0.41, 0.239)) | add(beam(0.10, 0.075, 0.05, -0.40, 0.065, 0.16) ) | add(beam(0.36, 0.05, 0.05, -0.19, 0.50, 0.15))
+ | add(beam(0.05, 0.10, 1.50, -0.80, 0.77, -0.16)) | add(beam(0.05, 0.10, 1.50, -0.46, 0.77, -0.16)) | add(beam(0.39, 0.10, 0.06, -0.63, 1.50, -0.16)) | add(beam(0.39, 0.30, 0.05, -0.63, 0.04, -0.16))
+ | add(beam(0.05, 0.36, 0.05, -0.46, 0.04, 0.05)) | smooth()
+legext__pad = cushion(0.46, 0.41, 0.08) | rot(-14,0,0) | move(0, 0.02, 0.598) | add(cushion(0.40, 0.60, 0.08) | rot(90,0,0) | rot(-36.7,0,0) | move(0, 0.475, 0.831)) | smooth()
+legext__rubber = join(stack(6, 0.115) | move(-0.63, 0.16, 0), [roll(-0.055,0.055,0.0195) | rot(0,0,90) | move(-0.25,0.34,0.508), roll(-0.055,0.055,0.0195) | rot(0,0,90) | move(0.25,0.34,0.508),
+ _foot | move(0.19,0.59,0.007), _foot | move(-0.19,0.59,0.007), _foot | move(0.19,-0.26,0.007), _foot | move(-0.19,-0.26,0.007), wheelx(0.055,0.03) | move(-0.63,0.16,1.425), wheelx(0.115,0.03) | move(-0.335,-0.239,0.78)])
+legext__steel = join(cyl(0.011, 1.40, at=[(-0.72,0.16,0.78),(-0.54,0.16,0.78)], segs=20), [cyl(0.022, 0.10, axis="x", at=(-0.35,-0.239,0.78), segs=32), cyl(0.009, 0.30, axis="x", at=(-0.63,0.16,1.425), segs=16)])
+# Turns with the shin; the knee joint is the origin.
+legext_arm__frame = beam(0.036, 0.055, 0.40, 0, 0, 0) | move(0,0,-0.165) | rot(-33.7,0,0) | move(-0.29,0,0) | add(cyl(0.046, 0.045, axis="x", at=(-0.29,0,0), segs=40)) | smooth()
+legext_arm__steel = cyl(0.012, 0.53, axis="x", at=(-0.035,-0.189,-0.283), segs=24) | add(cyl(0.018, 0.012, axis="x", at=(0.226,-0.189,-0.283), segs=24))
+legext_arm__pad = join(roll(-0.21,-0.008,0.055) | move(0,-0.189,-0.283), [roll(0.008,0.21,0.055) | move(0,-0.189,-0.283)])
+# The plates that rise.
+legext_lift__rubber = stack(5, 0.319) | move(-0.63, 0.16, 0)
+legext_lift__steel = join(cyl(0.02, 0.06, at=(-0.63,0.16,0.495), segs=24), [cyl(0.006, 0.09, axis="y", at=(-0.63,0.09,0.319), segs=16), sphere(0.014, at=(-0.63,0.045,0.319))])
+
+# ---------- Assisted dip. The knee pad and the counterweight move against each other.
+_side = beam(0.06, 1.42, 0.055, 0.31, 0.04, -0.20) | add(beam(0.055, 0.055, 1.17, 0.31, 0.63, 0.47)) | add(beam(0.07, 0.10, 1.60, 0.24, 0.82, -0.74)) | add(rod(0.0235, P(0.255,1.2,-0.74), P(0.285,1.2,0.10))) | add(rod(0.0235, P(0.285,1.2,0.10), P(0.31,1.2,0.49)))
+dipper__frame = _side | add(_side | scale(-1,1,1)) | add(beam(0.55, 0.10, 0.07, 0, 1.60, -0.74)) | add(beam(0.60, 0.07, 0.055, 0, 0.04, -0.74)) | add(beam(0.60, 0.05, 0.05, 0, 0.24, 0.47)) | smooth()
+dipper__rubber = join(stack(12, 0.115) | move(0,0.76,0), [box(0.40,0.085,0.016,at=P(0,0.272,0.47)), roll(-0.09,0.09,0.0265) | rot(0,0,90-4) | move(0.287,-0.265,1.2), roll(-0.09,0.09,0.0265) | rot(0,0,90+4) | move(-0.287,-0.265,1.2), wheelx(0.06,0.03) | move(0,0.72,1.52),
+ _foot | move(0.31,0.88,0.007), _foot | move(-0.31,0.88,0.007), _foot | move(0.31,-0.47,0.007), _foot | move(-0.31,-0.47,0.007)])
+dipper__steel = join(cyl(0.011, 1.5, at=[(-0.09,0.76,0.82),(0.09,0.76,0.82)], segs=20), [cyl(0.015, 1.5, at=[(-0.17,0.63,0.82),(0.17,0.63,0.82)], segs=24), cyl(0.009, 0.44, axis="x", at=(0,0.72,1.52), segs=16)])
+dipper__pad = box(0.42, 0.03, 0.05, at=[P(0,0.10,-0.63),P(0,1.545,-0.63)])
+# The pad: its top is the origin, under the knees.
+dipper_knee__pad = cushion(0.40, 0.50, 0.07) | move(0,-0.09,-0.035)
+dipper_knee__frame = beam(0.30, 0.40, 0.025, 0, -0.08, 0.09) | add(beam(0.06, 0.06, 0.12, 0, -0.13, 0.02)) | add(beam(0.06, 0.66, 0.06, 0, -0.18, -0.28)) | add(beam(0.42, 0.045, 0.11, 0, -0.18, -0.625)) | smooth()
+dipper_lift__rubber = stack(4, 0.523) | move(0,0.76,0)
+dipper_lift__steel = join(cyl(0.02, 0.06, at=(0,0.76,0.665), segs=24), [cyl(0.006, 0.09, axis="y", at=(0,0.69,0.523), segs=16), sphere(0.014, at=(0,0.645,0.523))])
+
+# ---------- Low pulley for a standing leg curl, with a rail to hold on to.
+_post = beam(0.07, 0.10, 1.86, 0.23, 0.95, 0.80) | add(beam(0.06, 0.80, 0.055, 0.23, 0.04, 0.80)) | add(rod(0.0165, P(0.23,1.14,0.76), P(0.23,1.14,0.22))) | add(rod(0.0165, P(0.23,1.14,0.23), P(0.20,1.14,0.171)))
+lowpulley__frame = _post | add(_post | scale(-1,1,1)) | add(beam(0.53, 0.10, 0.07, 0, 1.85, 0.80)) | add(beam(0.53, 0.07, 0.055, 0, 0.04, 1.12)) | add(beam(0.53, 0.07, 0.055, 0, 0.04, 0.72)) | add(rod(0.0165, P(-0.202,1.14,0.171), P(0.202,1.14,0.171)))
+ | add(beam(0.40, 0.03, 0.06, 0, 0.225, 0.70)) | smooth()
+lowpulley__rubber = join(stack(14, 0.115) | move(0,-0.85,0), [roll(-0.075,0.075,0.0185) | move(-0.115,-0.171,1.14), roll(-0.075,0.075,0.0185) | move(0.115,-0.171,1.14), wheelx(0.045,0.024) | move(0.004,-0.625,0.225), wheelx(0.055,0.03) | move(0,-0.80,1.77),
+ _foot | move(0.23,-0.43,0.007), _foot | move(-0.23,-0.43,0.007), _foot | move(0.23,-1.17,0.007), _foot | move(-0.23,-1.17,0.007)])
+lowpulley__steel = join(cyl(0.011, 1.76, at=[(-0.09,-0.85,0.94),(0.09,-0.85,0.94)], segs=20), [box(0.006,0.11,0.07,at=[P(-0.016,0.225,0.65),P(0.024,0.225,0.65)]) , cyl(0.01, 0.06, axis="x", at=(0.004,-0.625,0.225), segs=16), cyl(0.009, 0.42, axis="x", at=(0,-0.80,1.77), segs=16)])
+lowpulley__pad = box(0.135, 0.36, 0.06) | bevel(vertical, 0.015, segs=5) | bevel(top_rim, 0.006, segs=3) | align_z0(0) | move(0.062, 0.345, 0) | smooth()
+lowpulley_lift__rubber = stack(4, 0.591) | move(0,-0.85,0)
+lowpulley_lift__steel = join(cyl(0.02, 0.06, at=(0,-0.85,0.735), segs=24), [cyl(0.006, 0.09, axis="y", at=(0,-0.92,0.591), segs=16), sphere(0.014, at=(0,-0.965,0.591))])
+
+# ---------- Smith machine. The rails lean back by 7 degrees.
+def lean(h) = 0.2601 - 0.1228*(h - 0.7786)
+def disc(r, x0, x1, e) = revolve([(0,x0),(r-3*e,x0),(r-e,x0+0.6*e),(r,x0+2*e),(r,x1-2*e),(r-e,x1-0.6*e),(r-3*e,x1),(0,x1)], segs=64) | rot(0,90,0)
+def ring(ro, ri, x0, x1) = revolve([(ri,x0),(ro-0.002,x0),(ro,x0+0.002),(ro,x1-0.002),(ro-0.002,x1),(ri,x1),(ri,x0)], segs=64) | rot(0,90,0)
+def plate(r, x) = disc(r,x,x+0.045,0.006) | cut(ring(r-0.03,0.075,x-0.02,x+0.006)) | cut(ring(r-0.03,0.075,x+0.039,x+0.07)) | smooth()
+_wing = beam(0.075, 1.24, 0.06, 0.70, 0.045, 0.0) | add(box(0.07, 0.09, 2.18) | bevel(all, 0.007, segs=3) | rot(-7,0,0) | move(0.70, -lean(1.12)+0.115, 1.12)) | add(beam(0.07, 0.07, 2.12, 0.70, 1.10, -0.50))
+ | add(beam(0.07, 0.62, 0.07, 0.70, 2.17, -0.24)) | add(rod(0.02, P(0.70,1.62,-0.49), P(0.70,2.14,-0.12))) | add(beam(0.05, 0.13, 0.06, 0.675, 2.13, lean(2.13)-0.03)) | add(beam(0.05, 0.13, 0.06, 0.675, 0.09, lean(0.09)-0.03))
+smith__frame = _wing | add(_wing | scale(-1,1,1)) | add(beam(1.36, 0.07, 0.07, 0, 2.17, -0.50)) | add(beam(1.36, 0.07, 0.07, 0, 2.17, 0.03)) | add(beam(1.36, 0.06, 0.06, 0, 0.045, -0.55)) | smooth()
+_pegs = cyl(0.009, 0.05, axis="y", at=[(0.70, -lean(h)+0.05, h) for h in linspace(0.45,1.85,11)], segs=16)
+_horns = cyl(0.024, 0.24, axis="x", at=[(0.83,0.50,0.55),(0.83,0.50,1.05),(0.83,0.50,1.55)], segs=28)
+smith__steel = join(tube([P(0.655,0.08,lean(0.08)),P(0.655,2.16,lean(2.16))], r=0.0155, segs=28), [tube([P(-0.655,0.08,lean(0.08)),P(-0.655,2.16,lean(2.16))], r=0.0155, segs=28), _pegs, _pegs | scale(-1,1,1), _horns, _horns | scale(-1,1,1)])
+smith__rubber = join(plate(0.225,0.75) | move(0,0.50,0.55), [plate(0.225,-0.795) | move(0,0.50,0.55), plate(0.17,0.75) | move(0,0.50,1.05), plate(0.17,-0.795) | move(0,0.50,1.05), box(0.08,0.08,0.015,at=[P(0.70,0.008,0.57),P(-0.70,0.008,0.57),P(0.70,0.008,-0.57),P(-0.70,0.008,-0.57)])])
+# The bar with its carriages; the middle of the bar is the origin.
+_block = box(0.07, 0.075, 0.17) | bevel(all, 0.01, segs=4) | rot(-7,0,0) | move(0.655,0,0)
+smith_bar__steel = cyl(0.0145, 1.5, axis="x", segs=32) | add(disc(0.025,0.735,1.02,0.002)) | add(disc(0.025,-1.02,-0.735,0.002)) | add(disc(0.036,0.725,0.745,0.002)) | add(disc(0.036,-0.745,-0.725,0.002)) | smooth()
+smith_bar__pad = join(_block | smooth(), [_block | scale(-1,1,1) | smooth()])
+smith_bar__rubber = join(plate(0.225,0.752) | cut(cyl(0.0255,3,axis="x",segs=40)), [plate(0.225,-0.797) | cut(cyl(0.0255,3,axis="x",segs=40))])
+smith_bar__frame = join(ring(0.041,0.0252,0.80,0.828), [ring(0.041,0.0252,-0.828,-0.80), box(0.012,0.09,0.03,at=(0.60,0.045,0.03)) , box(0.012,0.09,0.03,at=(-0.60,0.045,0.03))])
+
+# ---------- A high incline bench without a seat, to lie on with the chest.
+prone__pad = cushion(0.25, 0.58, 0.075) | rot(-38,0,0) | move(0, -0.02, 0.641)
+prone__frame = beam(0.07, 0.46, 0.045, 0, 0, 0) | rot(-38,0,0) | move(0, 0.017, 0.593) | add(beam(0.07, 0.07, 0.52, 0, 0.30, 0.02)) | add(beam(0.07, 0.86, 0.055, 0, 0.042, 0.03)) | add(beam(0.50, 0.06, 0.055, 0, 0.042, 0.44)) | add(beam(0.42, 0.06, 0.055, 0, 0.042, -0.38))
+ | add(rod(0.018, P(0,0.08,0.38), P(0,0.68,0.16))) | smooth()
+prone__rubber = join(_foot | move(0.22,-0.44,0.007), [_foot | move(-0.22,-0.44,0.007), _foot | move(0.18,0.38,0.007), _foot | move(-0.18,0.38,0.007)])
+prone__steel = cyl(0.012, 0.10, axis="x", at=P(0,0.36,0.02), segs=20) | add(sphere(0.018, at=P(0.058,0.36,0.02)))

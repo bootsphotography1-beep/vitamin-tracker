@@ -4,6 +4,7 @@
 //
 // With icons.json it packs the lifts that the exercise icons are drawn from
 // (see render-icons.md). That folder is only for drawing and never ships.
+// Gear named `bob-...` is built from gear/*.pipe into <output folder>/../glb.
 //
 // Every output file is one "MK3D" container: magic, payload offset (uint32,
 // a multiple of 16), JSON header, then the arrays. Only the correct form is
@@ -11,12 +12,16 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { build, gearIn } from './bob.mjs'
 import { MADE, makeLift } from './made-lifts.mjs'
 import { reader } from './poser.mjs'
 
 const [, , upstream, out, icons] = process.argv
 if (!upstream || !out) throw new Error('usage: node pack.mjs <upstream checkout> <output folder>')
 const data = path.join(upstream, 'data')
+const glb = path.join(out, '../glb')
+if (icons) await build(glb)
+const own = icons ? gearIn(glb) : new Map()
 
 // `hero` is the opening camera in degrees. 0 looks at the chest, 180 at the
 // back, so each lift opens on the muscles it trains.
@@ -64,6 +69,7 @@ function write(file, header, sections) {
 }
 
 function pair(folder, name) {
+  if (own.has(name)) return own.get(name)
   const header = JSON.parse(fs.readFileSync(path.join(data, folder, `${name}.json`), 'utf8'))
   const bytes = fs.readFileSync(path.join(data, folder, `${name}.bin`))
   const sections = Object.fromEntries(
@@ -175,7 +181,7 @@ for (const lift of LIFTS) {
       if (arrays[key]) sections[key] = Buffer.from(arrays[key].buffer)
     }
     const pieces = (h.pieces ?? []).map(([name, ...place]) => ({ name, place }))
-    for (const n of [h.prop, h.stationary, ...pieces.map((p) => p.name), ...(h.rigid ?? [])]) if (n) gear.add(n)
+    for (const n of [h.prop, h.stationary, ...pieces.map((p) => p.name), ...(h.rigid ?? []), ...(h.parts ?? []).map(([shape]) => shape)]) if (typeof n === 'string') gear.add(n)
     // The source bounds leave out the machines and the ends of the bar.
     const bounds = h.bounds.map((v) => [...v])
     if (h.stationary) include(bounds, h.stationary)

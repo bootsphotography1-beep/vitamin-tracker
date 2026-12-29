@@ -12,23 +12,32 @@ They share the tutorial's body, shader and lights, with only the hardest working
 | Field | Meaning |
 | --- | --- |
 | `lift` | The movement: an upstream exercise, or one from `made-lifts.mjs` |
-| `match` | `exact`; `close` when the stance or the equipment differs a little; `made` when upstream has no true movement and we posed it |
+| `match` | `exact`, or `made` when upstream has no true movement or equipment for it and we made them |
 | `from` | For `made`: the upstream movements it is built from |
 | `yaw`, `pitch` | The camera in degrees, 0 faces the chest. Without them, the lift's own Best view |
 | `at` | Moment of the rep for the icon, from 0 to 1. Without it, the pose farthest from the start |
 | `loopYaw`, `loopPitch` | Another camera for the loop, where the icon's hides the movement |
+| `loopFit` | The loop's framing: `reach` lets a machine make the body smaller, up to that many times; `fill` is the share of the picture used |
 | `prop` | Other equipment in the hands, or `none` |
 
-A close lift has to show the same movement when it plays, not only in a still. Where it did not, the lift is made.
+There are 129 exact lifts and 24 made ones. A lift that is only close to an upstream one is made: it needs the right movement and the right equipment, and it has to hold up when it plays.
 
 ## Files
 
 | File | What it does |
 | --- | --- |
 | `pack.mjs` | Packs movements, bodies and equipment from an upstream checkout |
-| `poser.mjs`, `made-lifts.mjs` | Pose the 18 lifts that upstream does not have |
+| `gear/*.pipe` | Our equipment, modelled as closed solids in [Bob](https://github.com/Bndrwe/bob) |
+| `bob.mjs` | Builds `gear/` into GLB files and reads them back. `pack.mjs` runs it |
+| `poser.mjs`, `made-lifts.mjs` | Pose the 24 lifts that upstream does not have, around that equipment |
 | `draw.mjs`, `page/` | Draw icons and loops on a PC, in Chrome with the GPU (three.js), then ffmpeg |
 | `ship.mjs` | Puts the drawings into `public/exercises` and writes `src/lib/train/exerciseIcons.ts` |
+
+## The made lifts
+
+The body is the same mesh in all 153 exercises; Bob does not model it. A made lift is that body in a movement of our own, with equipment from `gear/`. The curtsy lunge needs no equipment.
+
+A part in a `.pipe` file is named `gear__finish`. The finish (`steel`, `frame`, `pad` or `rubber`) picks one of the materials that the upstream equipment gets, so both look alike. Lengths are in metres, Z is up and the lifter faces −Y. Look at one script with `node bob.mjs <folder> small-gear`. On Windows, Bob runs through WSL.
 
 ## Drawing them again
 
@@ -40,4 +49,4 @@ A close lift has to show the same movement when it plays, not only in a still. W
    `CRF=29 PAGES=10 node draw.mjs <job> loops [exercise ...]` and `node draw.mjs <job> icons [exercise ...]`
 4. `node ship.mjs <job>`. It takes what was drawn and leaves the other files alone.
 
-The icons of the 135 lifts that upstream has were drawn on a Mac by `Tests/MikeExercise3DTests/IconRenderer.swift`, before `draw.mjs` existed. The two renderers match closely, so either can replace a picture.
+The icons of the exact lifts were drawn on a Mac by `Tests/MikeExercise3DTests/IconRenderer.swift`, before `draw.mjs` existed. The two renderers match closely, so either can replace a picture.
