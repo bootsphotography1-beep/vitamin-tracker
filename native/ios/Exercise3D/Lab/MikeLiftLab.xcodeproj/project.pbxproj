@@ -1,0 +1,284 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		A3D000000000000000000001 = {isa = PBXBuildFile; productRef = A3D000000000000000000002; };
+		A3D000000000000000000003 /* MikeLiftLab.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MikeLiftLab.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A3D000000000000000000004 /* MikeLiftLabUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MikeLiftLabUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A3D000000000000000000005 /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+		A3D000000000000000000006 /* UITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = UITests; sourceTree = "<group>"; };
+		A3D000000000000000000007 = {
+			isa = PBXGroup;
+			children = (
+				A3D000000000000000000005,
+				A3D000000000000000000006,
+				A3D000000000000000000008,
+			);
+			sourceTree = "<group>";
+		};
+		A3D000000000000000000008 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A3D000000000000000000003,
+				A3D000000000000000000004,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A3D000000000000000000009 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A3D00000000000000000000A = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A3D000000000000000000001,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A3D00000000000000000000B = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A3D00000000000000000000C = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A3D00000000000000000000D = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A3D00000000000000000000E = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A3D00000000000000000000F /* MikeLiftLab */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A3D000000000000000000010;
+			buildPhases = (
+				A3D000000000000000000009,
+				A3D00000000000000000000A,
+				A3D00000000000000000000B,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A3D000000000000000000005,
+			);
+			name = MikeLiftLab;
+			packageProductDependencies = (
+				A3D000000000000000000002,
+			);
+			productName = MikeLiftLab;
+			productReference = A3D000000000000000000003;
+			productType = "com.apple.product-type.application";
+		};
+		A3D000000000000000000012 /* MikeLiftLabUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A3D000000000000000000013;
+			buildPhases = (
+				A3D00000000000000000000C,
+				A3D00000000000000000000D,
+				A3D00000000000000000000E,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A3D000000000000000000011,
+			);
+			fileSystemSynchronizedGroups = (
+				A3D000000000000000000006,
+			);
+			name = MikeLiftLabUITests;
+			packageProductDependencies = (
+			);
+			productName = MikeLiftLabUITests;
+			productReference = A3D000000000000000000004;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		A3D000000000000000000011 = {
+			isa = PBXTargetDependency;
+			target = A3D00000000000000000000F;
+			targetProxy = A3D000000000000000000014;
+		};
+		A3D000000000000000000014 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A3D000000000000000000015;
+			proxyType = 1;
+			remoteGlobalIDString = A3D00000000000000000000F;
+			remoteInfo = MikeLiftLab;
+		};
+		A3D000000000000000000015 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				TargetAttributes = {
+					A3D000000000000000000012 = {
+						TestTargetID = A3D00000000000000000000F;
+					};
+				};
+			};
+			buildConfigurationList = A3D000000000000000000016;
+			developmentRegion = en;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A3D000000000000000000007;
+			packageReferences = (
+				A3D000000000000000000017,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A3D000000000000000000008;
+			targets = (
+				A3D00000000000000000000F,
+				A3D000000000000000000012,
+			);
+		};
+		A3D000000000000000000018 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1;
+				INFOPLIST_KEY_CFBundleDisplayName = "Lift Lab";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				PRODUCT_BUNDLE_IDENTIFIER = com.bootsphotography.Mike.liftlab;
+			};
+			name = Debug;
+		};
+		A3D000000000000000000019 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1;
+				INFOPLIST_KEY_CFBundleDisplayName = "Lift Lab";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				PRODUCT_BUNDLE_IDENTIFIER = com.bootsphotography.Mike.liftlab;
+			};
+			name = Release;
+		};
+		A3D00000000000000000001A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.bootsphotography.Mike.liftlab.uitests;
+				TEST_TARGET_NAME = MikeLiftLab;
+			};
+			name = Debug;
+		};
+		A3D00000000000000000001B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.bootsphotography.Mike.liftlab.uitests;
+				TEST_TARGET_NAME = MikeLiftLab;
+			};
+			name = Release;
+		};
+		A3D00000000000000000001C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				SDKROOT = iphoneos;
+				ONLY_ACTIVE_ARCH = YES;
+				ENABLE_TESTABILITY = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A3D00000000000000000001D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		A3D000000000000000000010 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A3D000000000000000000018,
+				A3D000000000000000000019,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A3D000000000000000000013 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A3D00000000000000000001A,
+				A3D00000000000000000001B,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A3D000000000000000000016 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A3D00000000000000000001C,
+				A3D00000000000000000001D,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A3D000000000000000000017 /* XCLocalSwiftPackageReference ".." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ..;
+		};
+		A3D000000000000000000002 /* MikeExercise3D */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MikeExercise3D;
+		};
+	};
+	rootObject = A3D000000000000000000015 /* Project object */;
+}

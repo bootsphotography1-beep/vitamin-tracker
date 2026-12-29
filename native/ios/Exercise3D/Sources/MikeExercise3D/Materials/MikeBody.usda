@@ -1,0 +1,190 @@
+#usda 1.0
+(
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "Root"
+{
+    # Satin skin with carved fibres. The vertex colour carries the muscle:
+    # rgb is the tone, alpha how far this point belongs to a working muscle.
+    def Material "MikeBody"
+    {
+        asset inputs:Fibre
+        color3f inputs:BodyTint = (0.45, 0.42, 0.38)
+        color3f inputs:RimTint = (1, 0.95, 0.88)
+        float inputs:RimStrength = 0.3
+        float inputs:MuscleGlow = 0.16
+        float inputs:FibreDepth = 0.85
+        float inputs:BodyRoughness = 0.52
+        token outputs:mtlx:surface.connect = </Root/MikeBody/Surface.outputs:out>
+
+        def Shader "UV"
+        {
+            uniform token info:id = "ND_texcoord_vector2"
+            int inputs:index = 0
+            float2 outputs:out
+        }
+        def Shader "FibreMap"
+        {
+            uniform token info:id = "ND_image_float"
+            asset inputs:file.connect = </Root/MikeBody.inputs:Fibre>
+            float2 inputs:texcoord.connect = </Root/MikeBody/UV.outputs:out>
+            float outputs:out
+        }
+        def Shader "Carve"
+        {
+            uniform token info:id = "ND_mix_float"
+            float inputs:fg.connect = </Root/MikeBody/FibreMap.outputs:out>
+            float inputs:bg = 1
+            float inputs:mix.connect = </Root/MikeBody.inputs:FibreDepth>
+            float outputs:out
+        }
+        def Shader "Paint"
+        {
+            uniform token info:id = "ND_geomcolor_color4"
+            int inputs:index = 0
+            color4f outputs:out
+        }
+        def Shader "PaintSplit"
+        {
+            uniform token info:id = "ND_separate4_color4"
+            color4f inputs:in.connect = </Root/MikeBody/Paint.outputs:out>
+            float outputs:outr
+            float outputs:outg
+            float outputs:outb
+            float outputs:outa
+        }
+        def Shader "Tone"
+        {
+            uniform token info:id = "ND_combine3_color3"
+            float inputs:in1.connect = </Root/MikeBody/PaintSplit.outputs:outr>
+            float inputs:in2.connect = </Root/MikeBody/PaintSplit.outputs:outg>
+            float inputs:in3.connect = </Root/MikeBody/PaintSplit.outputs:outb>
+            color3f outputs:out
+        }
+        def Shader "Edge"
+        {
+            uniform token info:id = "ND_smoothstep_float"
+            float inputs:in.connect = </Root/MikeBody/PaintSplit.outputs:outa>
+            float inputs:low = 0.22
+            float inputs:high = 0.72
+            float outputs:out
+        }
+        def Shader "Mixed"
+        {
+            uniform token info:id = "ND_mix_color3"
+            color3f inputs:fg.connect = </Root/MikeBody/Tone.outputs:out>
+            color3f inputs:bg.connect = </Root/MikeBody.inputs:BodyTint>
+            float inputs:mix.connect = </Root/MikeBody/Edge.outputs:out>
+            color3f outputs:out
+        }
+        def Shader "Base"
+        {
+            uniform token info:id = "ND_multiply_color3FA"
+            color3f inputs:in1.connect = </Root/MikeBody/Mixed.outputs:out>
+            float inputs:in2.connect = </Root/MikeBody/Carve.outputs:out>
+            color3f outputs:out
+        }
+
+        # A thin light along the outline.
+        def Shader "Normal"
+        {
+            uniform token info:id = "ND_normal_vector3"
+            string inputs:space = "world"
+            float3 outputs:out
+        }
+        def Shader "View"
+        {
+            uniform token info:id = "ND_realitykit_viewdirection_vector3"
+            string inputs:space = "world"
+            float3 outputs:out
+        }
+        def Shader "Facing"
+        {
+            uniform token info:id = "ND_dotproduct_vector3"
+            float3 inputs:in1.connect = </Root/MikeBody/Normal.outputs:out>
+            float3 inputs:in2.connect = </Root/MikeBody/View.outputs:out>
+            float outputs:out
+        }
+        def Shader "FacingSize"
+        {
+            uniform token info:id = "ND_absval_float"
+            float inputs:in.connect = </Root/MikeBody/Facing.outputs:out>
+            float outputs:out
+        }
+        def Shader "Grazing"
+        {
+            uniform token info:id = "ND_subtract_float"
+            float inputs:in1 = 1
+            float inputs:in2.connect = </Root/MikeBody/FacingSize.outputs:out>
+            float outputs:out
+        }
+        def Shader "Rim"
+        {
+            uniform token info:id = "ND_smoothstep_float"
+            float inputs:in.connect = </Root/MikeBody/Grazing.outputs:out>
+            float inputs:low = 0.40
+            float inputs:high = 0.98
+            float outputs:out
+        }
+        def Shader "RimLevel"
+        {
+            uniform token info:id = "ND_multiply_float"
+            float inputs:in1.connect = </Root/MikeBody/Rim.outputs:out>
+            float inputs:in2.connect = </Root/MikeBody.inputs:RimStrength>
+            float outputs:out
+        }
+        def Shader "RimLight"
+        {
+            uniform token info:id = "ND_multiply_color3FA"
+            color3f inputs:in1.connect = </Root/MikeBody.inputs:RimTint>
+            float inputs:in2.connect = </Root/MikeBody/RimLevel.outputs:out>
+            color3f outputs:out
+        }
+
+        # Working muscles lift a little out of the shade, along their fibres.
+        def Shader "GlowLevel"
+        {
+            uniform token info:id = "ND_multiply_float"
+            float inputs:in1.connect = </Root/MikeBody/Edge.outputs:out>
+            float inputs:in2.connect = </Root/MikeBody.inputs:MuscleGlow>
+            float outputs:out
+        }
+        def Shader "Glow"
+        {
+            uniform token info:id = "ND_multiply_color3FA"
+            color3f inputs:in1.connect = </Root/MikeBody/Base.outputs:out>
+            float inputs:in2.connect = </Root/MikeBody/GlowLevel.outputs:out>
+            color3f outputs:out
+        }
+        def Shader "Emission"
+        {
+            uniform token info:id = "ND_add_color3"
+            color3f inputs:in1.connect = </Root/MikeBody/Glow.outputs:out>
+            color3f inputs:in2.connect = </Root/MikeBody/RimLight.outputs:out>
+            color3f outputs:out
+        }
+
+        # Muscles are a touch glossier than the resting body.
+        def Shader "Satin"
+        {
+            uniform token info:id = "ND_mix_float"
+            float inputs:fg = 0.40
+            float inputs:bg.connect = </Root/MikeBody.inputs:BodyRoughness>
+            float inputs:mix.connect = </Root/MikeBody/Edge.outputs:out>
+            float outputs:out
+        }
+        def Shader "Surface"
+        {
+            uniform token info:id = "ND_realitykit_pbr_surfaceshader"
+            color3f inputs:baseColor.connect = </Root/MikeBody/Base.outputs:out>
+            color3f inputs:emissiveColor.connect = </Root/MikeBody/Emission.outputs:out>
+            float inputs:roughness.connect = </Root/MikeBody/Satin.outputs:out>
+            float inputs:metallic = 0
+            float inputs:specular = 0.5
+            token outputs:out
+        }
+    }
+}

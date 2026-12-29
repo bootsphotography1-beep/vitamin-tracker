@@ -1,0 +1,238 @@
+[
+  {
+    "id": "barbell-squat",
+    "name": "Barbell squat",
+    "frames": 120,
+    "hero": {
+      "yaw": 38,
+      "pitch": 9
+    },
+    "muscles": [
+      {
+        "name": "Quads",
+        "share": 1
+      },
+      {
+        "name": "Glutes",
+        "share": 0.9
+      },
+      {
+        "name": "Adductors",
+        "share": 0.5
+      },
+      {
+        "name": "Lower Back",
+        "share": 0.4
+      },
+      {
+        "name": "Hamstrings",
+        "share": 0.35
+      }
+    ]
+  },
+  {
+    "id": "barbell-bench-press",
+    "name": "Barbell bench press",
+    "frames": 108,
+    "hero": {
+      "yaw": 20,
+      "pitch": 38
+    },
+    "muscles": [
+      {
+        "name": "Chest",
+        "share": 1
+      },
+      {
+        "name": "Front Delts",
+        "share": 0.6
+      },
+      {
+        "name": "Triceps",
+        "share": 0.6
+      }
+    ]
+  },
+  {
+    "id": "barbell-overhead-press",
+    "name": "Barbell overhead press",
+    "frames": 102,
+    "hero": {
+      "yaw": 22,
+      "pitch": 4
+    },
+    "muscles": [
+      {
+        "name": "Front Delts",
+        "share": 1
+      },
+      {
+        "name": "Side Delts",
+        "share": 0.7
+      },
+      {
+        "name": "Triceps",
+        "share": 0.7
+      },
+      {
+        "name": "Traps",
+        "share": 0.3
+      }
+    ]
+  },
+  {
+    "id": "barbell-deadlift",
+    "name": "Barbell deadlift",
+    "frames": 126,
+    "hero": {
+      "yaw": 128,
+      "pitch": 9
+    },
+    "muscles": [
+      {
+        "name": "Glutes",
+        "share": 1
+      },
+      {
+        "name": "Hamstrings",
+        "share": 0.9
+      },
+      {
+        "name": "Lower Back",
+        "share": 0.75
+      },
+      {
+        "name": "Quads",
+        "share": 0.6
+      },
+      {
+        "name": "Upper Back",
+        "share": 0.45
+      },
+      {
+        "name": "Traps",
+        "share": 0.4
+      },
+      {
+        "name": "Forearms",
+        "share": 0.4
+      }
+    ]
+  },
+  {
+    "id": "machine-leg-press",
+    "name": "Machine leg press",
+    "frames": 114,
+    "hero": {
+      "yaw": 140,
+      "pitch": 30
+    },
+    "muscles": [
+      {
+        "name": "Quads",
+        "share": 1
+      },
+      {
+        "name": "Glutes",
+        "share": 0.8
+      },
+      {
+        "name": "Adductors",
+        "share": 0.4
+      },
+      {
+        "name": "Hamstrings",
+        "share": 0.35
+      }
+    ]
+  },
+  {
+    "id": "lat-pulldown",
+    "name": "Lat pulldown",
+    "frames": 102,
+    "hero": {
+      "yaw": 148,
+      "pitch": 10
+    },
+    "muscles": [
+      {
+        "name": "Lats",
+        "share": 1
+      },
+      {
+        "name": "Upper Back",
+        "share": 0.7
+      },
+      {
+        "name": "Biceps",
+        "share": 0.6
+      },
+      {
+        "name": "Rear Delts",
+        "share": 0.4
+      },
+      {
+        "name": "Forearms",
+        "share": 0.4
+      },
+      {
+        "name": "Traps",
+        "share": 0.3
+      }
+    ]
+  },
+  {
+    "id": "barbell-bent-over-row",
+    "name": "Barbell row",
+    "frames": 96,
+    "hero": {
+      "yaw": 132,
+      "pitch": 18
+    },
+    "muscles": [
+      {
+        "name": "Upper Back",
+        "share": 1
+      },
+      {
+        "name": "Lats",
+        "share": 0.9
+      },
+      {
+        "name": "Rear Delts",
+        "share": 0.6
+      },
+      {
+        "name": "Biceps",
+        "share": 0.6
+      },
+      {
+        "name": "Traps",
+        "share": 0.5
+      },
+      {
+        "name": "Lower Back",
+        "share": 0.4
+      }
+    ]
+  },
+  {
+    "id": "dumbbell-curl",
+    "name": "Dumbbell curl",
+    "frames": 102,
+    "hero": {
+      "yaw": 28,
+      "pitch": 6
+    },
+    "muscles": [
+      {
+        "name": "Biceps",
+        "share": 1
+      },
+      {
+        "name": "Forearms",
+        "share": 0.5
+      }
+    ]
+  }
+]
