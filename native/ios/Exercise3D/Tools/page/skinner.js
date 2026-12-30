@@ -96,7 +96,8 @@ export class Skinner {
   solve(time) {
     const looped = ((time % this.frames) + this.frames) % this.frames
     const first = Math.min(Math.floor(looped), this.frames - 1), next = (first + 1) % this.frames
-    const along = mix(this.depth[first], this.depth[next], looped - first) * (this.keys - 1)
+    // The last frame goes on to the end of the path, where the rep began, not back through all of it.
+    const along = mix(this.depth[first], next ? this.depth[next] : 1, looped - first) * (this.keys - 1)
     const key = Math.min(Math.floor(along), this.keys - 2), t = along - key
     const joints = this.names.map((_, i) => this.joint(key, t, i))
     this.skin(joints)

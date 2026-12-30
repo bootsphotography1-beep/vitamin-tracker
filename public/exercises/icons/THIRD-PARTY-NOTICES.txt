@@ -23,6 +23,26 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
+Timing and body mechanics of the movements
+
+Squat, lunge, side squat, hip hinge, raise and crunch timing measured from:
+"Evaluating 3D Human Motion Capture using Apple ARKit against the Vicon System: A
+Dataset", Lara Marie Reimer, Maximilian Kapsecker, Takashi Fukushima, Stephan M. Jonas.
+https://zenodo.org/records/6527283, CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Changed: cut into repetitions,
+averaged and applied to our own body model.
+
+Loaded squat timing measured from:
+"Motion capture, ground reaction forces and knee extension strength during repeated
+dumbbell squats to fatigue: dataset and symmetric OpenSim model", Florian Michaud and
+others.
+https://zenodo.org/records/23979972, CC BY 4.0. Changed in the same way.
+
+Walking under load:
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was
+created with funding from NSF EIA-0196217.
+
+
 Gym machines and benches (gym3d)
 
 MIT License

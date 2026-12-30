@@ -97,6 +97,45 @@ private struct Golden: Decodable {
     }
   }
 
+  /// At 60 Hz every other picture falls between two frames, also between the last one and the first.
+  @Test(arguments: LiftBody.allCases)
+  func theLoopHasNoSeam(_ body: LiftBody) throws {
+    for lift in try library.lifts() {
+      let assets = try library.assets(lift.id, body)
+      let skinner = try Skinner(clip: assets.clip, rig: assets.rig)
+      let last = skinner.makeFrame(), between = skinner.makeFrame(), first = skinner.makeFrame()
+      skinner.solve(Double(lift.frames) - 1, into: last)
+      skinner.solve(Double(lift.frames) - 0.5, into: between)
+      skinner.solve(0, into: first)
+      var jump: Float = 0
+      for i in between.points.indices {
+        jump = max(jump, simd_distance(between.points[i], (last.points[i] + first.points[i]) / 2))
+      }
+      #expect(jump < 0.001, "\(lift.id) jumps \(jump) m at the seam")
+    }
+  }
+
+  /// Real reps lower the bar slower than they lift it, and squats and pulls keep it over the feet.
+  @Test func barbellsMoveLikeRealReps() throws {
+    var bars = 0
+    for lift in try library.lifts() {
+      for body in LiftBody.allCases {
+        let assets = try library.assets(lift.id, body)
+        guard assets.clip.has("bar") else { continue }
+        bars += 1
+        let path = try assets.clip.points("bar"), speeds = zip(path.dropFirst(), path).map { ($0.y - $1.y) * 30 }
+        #expect(speeds.count { $0 < -0.05 } > speeds.count { $0 > 0.05 }, "\(lift.id) drops the bar")
+        #expect(speeds.max()! > -speeds.min()!, "\(lift.id) lifts slower than it lowers")
+        let steps = zip(speeds.dropFirst(), speeds).map { abs($0 - $1) }
+        #expect(steps.max()! < 0.3, "\(lift.id) jerks the bar")
+        let drift = path.map(\.z).max()! - path.map(\.z).min()!
+        if ["barbell-squat", "barbell-deadlift"].contains(lift.id) { #expect(drift < 0.01, "\(lift.id)") }
+        if lift.id == "barbell-bench-press" { #expect(drift > 0.05, "The bench press has a J-curve") }
+      }
+    }
+    #expect(bars == 10)
+  }
+
   @Test func lightsOnlyTheChosenMuscle() throws {
     let lift = try #require(try library.lifts().first)
     let assets = try library.assets(lift.id, .male)

@@ -2,7 +2,7 @@
   {
     "id": "barbell-squat",
     "name": "Barbell squat",
-    "frames": 120,
+    "frames": 122,
     "hero": {
       "yaw": 38,
       "pitch": 9
@@ -33,7 +33,7 @@
   {
     "id": "barbell-bench-press",
     "name": "Barbell bench press",
-    "frames": 108,
+    "frames": 119,
     "hero": {
       "yaw": 20,
       "pitch": 38
@@ -56,7 +56,7 @@
   {
     "id": "barbell-overhead-press",
     "name": "Barbell overhead press",
-    "frames": 102,
+    "frames": 113,
     "hero": {
       "yaw": 22,
       "pitch": 4
@@ -83,7 +83,7 @@
   {
     "id": "barbell-deadlift",
     "name": "Barbell deadlift",
-    "frames": 126,
+    "frames": 124,
     "hero": {
       "yaw": 128,
       "pitch": 9
@@ -122,7 +122,7 @@
   {
     "id": "machine-leg-press",
     "name": "Machine leg press",
-    "frames": 114,
+    "frames": 110,
     "hero": {
       "yaw": 140,
       "pitch": 30
@@ -149,7 +149,7 @@
   {
     "id": "lat-pulldown",
     "name": "Lat pulldown",
-    "frames": 102,
+    "frames": 101,
     "hero": {
       "yaw": 148,
       "pitch": 10
@@ -184,7 +184,7 @@
   {
     "id": "barbell-bent-over-row",
     "name": "Barbell row",
-    "frames": 96,
+    "frames": 97,
     "hero": {
       "yaw": 132,
       "pitch": 18
@@ -219,7 +219,7 @@
   {
     "id": "dumbbell-curl",
     "name": "Dumbbell curl",
-    "frames": 102,
+    "frames": 103,
     "hero": {
       "yaw": 28,
       "pitch": 6

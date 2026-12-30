@@ -258,14 +258,14 @@
     "3D bodies, movements and equipment": {
       "part": "core",
       "refs": [
-        "components/train/Acknowledgements.tsx:55"
+        "components/train/Acknowledgements.tsx:58"
       ]
     },
     "3D pictures, animations and tutorials": {
       "part": "core",
       "refs": [
-        "components/train/Acknowledgements.tsx:51",
-        "components/train/Acknowledgements.tsx:52"
+        "components/train/Acknowledgements.tsx:55",
+        "components/train/Acknowledgements.tsx:56"
       ]
     },
     "3M": {
@@ -395,7 +395,7 @@
     "<dataset>Open Exercises Dataset</dataset> by Laurent Wu, licensed under <license>CC BY 4.0</license>.": {
       "part": "core",
       "refs": [
-        "components/train/Acknowledgements.tsx:29"
+        "components/train/Acknowledgements.tsx:33"
       ]
     },
     "<reached>{reached}</reached> of <total>{of}</total> micros": {
@@ -688,7 +688,7 @@
     "Acknowledgements": {
       "part": "core",
       "refs": [
-        "components/train/Acknowledgements.tsx:17",
+        "components/train/Acknowledgements.tsx:21",
         "components/train/TrainSettings.tsx:277"
       ]
     },
@@ -3709,13 +3709,19 @@
     "Changes made: only the movements Mike needs are kept, some movements and equipment adapted or combined, small gaps closed, new materials, lighting and camera, and saved as pictures and clips.": {
       "part": "core",
       "refs": [
-        "components/train/Acknowledgements.tsx:58"
+        "components/train/Acknowledgements.tsx:62"
       ]
     },
     "Changes made: steps formatted for display.": {
       "part": "core",
       "refs": [
-        "components/train/Acknowledgements.tsx:38"
+        "components/train/Acknowledgements.tsx:42"
+      ]
+    },
+    "Changes made: the recordings were cut into single repetitions, averaged and moved onto our own 3D body.": {
+      "part": "core",
+      "refs": [
+        "components/train/Acknowledgements.tsx:80"
       ]
     },
     "Changes sync as soon as you're back online.": {
@@ -8147,8 +8153,8 @@
     "Exercise steps": {
       "part": "core",
       "refs": [
-        "components/train/Acknowledgements.tsx:21",
-        "components/train/Acknowledgements.tsx:22"
+        "components/train/Acknowledgements.tsx:25",
+        "components/train/Acknowledgements.tsx:26"
       ]
     },
     "Exhale and curl your ribs down toward your pelvis, rounding your upper and middle back.": {
@@ -11039,8 +11045,8 @@
     "Instruction text fallback": {
       "part": "core",
       "refs": [
-        "components/train/Acknowledgements.tsx:41",
-        "components/train/Acknowledgements.tsx:42"
+        "components/train/Acknowledgements.tsx:45",
+        "components/train/Acknowledgements.tsx:46"
       ]
     },
     "Intervals": {
@@ -14804,6 +14810,13 @@
         "components/DiaryMealDrag.tsx:374"
       ]
     },
+    "Movement recordings": {
+      "part": "core",
+      "refs": [
+        "components/train/Acknowledgements.tsx:66",
+        "components/train/Acknowledgements.tsx:67"
+      ]
+    },
     "Muscle focus": {
       "part": "core",
       "refs": [
@@ -16677,7 +16690,7 @@
     "Open-source datasets and licenses used in Mike.": {
       "part": "core",
       "refs": [
-        "components/train/Acknowledgements.tsx:18"
+        "components/train/Acknowledgements.tsx:22"
       ]
     },
     "Opening camera…": {
@@ -18918,7 +18931,7 @@
     "Read the CC BY 4.0 license": {
       "part": "core",
       "refs": [
-        "components/train/Acknowledgements.tsx:36"
+        "components/train/Acknowledgements.tsx:40"
       ]
     },
     "Read the NIH fact sheet": {
@@ -26235,7 +26248,7 @@
     "Used only as MIT-licensed instruction text fallback where needed. No third-party media from that repo is bundled.": {
       "part": "core",
       "refs": [
-        "components/train/Acknowledgements.tsx:47"
+        "components/train/Acknowledgements.tsx:51"
       ]
     },
     "Using a food scale? Ask Mike": {
@@ -26358,7 +26371,7 @@
     "View the dataset on GitHub": {
       "part": "core",
       "refs": [
-        "components/train/Acknowledgements.tsx:35"
+        "components/train/Acknowledgements.tsx:39"
       ]
     },
     "Vit A": {
