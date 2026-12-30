@@ -22,8 +22,8 @@ export function isLikelyLiquid(productName?: string, servingText?: string): bool
 }
 
 /** Extract a serving weight (g or ml-equivalent) from text such as "1 bottle (500 ml)", "1 L", or "16.9 fl oz". */
-export function parseMeasureFromText(text?: string | null): { grams: number; isVolume: boolean } | null {
-  const weight = text?.trim() ? readServing(text).weight : null;
+export function parseMeasureFromText(text?: string | null, stated?: number): { grams: number; isVolume: boolean } | null {
+  const weight = text?.trim() ? readServing(text, stated).weight : null;
   const grams = weight ? roundServing(weight.amount) : 0;
   return grams > 0 && grams <= MAX_SERVING_GRAMS ? { grams, isVolume: weight!.volume } : null;
 }
@@ -75,7 +75,8 @@ export function resolveOnlineServing(input: OnlineServingInput): Serving | null 
   const cupUnit = /^cups?$/i.test(input.unit?.trim() ?? "");
   const text = repairOffServing(input.servingText?.trim() ?? "", input.gtin)
     || (cupUnit && rawQty ? cupLabel(String(input.quantity)) : "");
-  const textMeasure = parseMeasureFromText(text);
+  // Of two printed weights ("1/4 cup (60 ml) (80.1 g)") the one the database counts with is the serving's.
+  const textMeasure = parseMeasureFromText(text, rawQty !== null && unitInfo ? rawQty * unitInfo.factor : undefined);
   const liquid = isLikelyLiquid(input.productName, text);
 
   let grams: number | null = null;

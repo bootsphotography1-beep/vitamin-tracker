@@ -73,6 +73,8 @@ const GENERIC_WORD = /^(?:servings?|serve|portions?|porci[oó]n|portie|porción)
 /** The longest measure that still reads as a unit in the picker, next to a printed weight and without one. */
 const LONGEST = 40;
 const LONGEST_ALONE = 90;
+/** Real labels stay under 200 characters. Reading more would only cost time. */
+const MOST_READ = 400;
 
 const near = (a: number, b: number, share: number) => Math.abs(a - b) <= b * share;
 const round = (n: number) => (n >= 1 ? Math.round(n * 10) / 10 : Math.round(n * 100) / 100);
@@ -134,8 +136,10 @@ function measure(quantity: string, gap: string, words: string, weight: Metric | 
     const unit = known.unit === "oz" && weight?.volume ? "fl oz" : known.unit;
     if (unit === "oz" && weight && !near(weight.amount, count * OZ, 0.25)) return unitFromWeight(quantity, weight);
     if (!(unit in KITCHEN)) {
-      const liquid = unit !== "oz" && unit !== "lb";
-      return liquid && weight && weight.amount < count * SIZES[unit]! * 0.15 ? "" : withUnit(plain(quantity), unit, after);
+      // Millilitres and pounds must agree with the measure. Grams of a drink may be its powder.
+      const size = count * SIZES[unit]!;
+      const agrees = !weight || (weight.volume || unit === "lb" ? near(weight.amount, size, 0.25) : weight.amount > size * 0.15 && weight.amount < size * 1.6);
+      return agrees ? withUnit(plain(quantity), unit, after) : unitFromWeight(quantity, weight);
     }
     // A fraction that lost its bar: "14 cup (30 g)" is 1/4 cup.
     const split = /^([123])([2348])$/.exec(String(count));
@@ -177,7 +181,8 @@ const isGeneric = (name: string) => /^1 /.test(name) && GENERIC_WORD.test(name.s
 
 /** Undo what a CSV export or a text scan did to the punctuation. */
 function tidy(text: string): string {
-  const unquoted = /^".*"$/s.test(text.trim()) ? text.trim().slice(1, -1).replace(/""/g, "\"") : text;
+  const start = text.trim().slice(0, MOST_READ);
+  const unquoted = /^".*"$/s.test(start) ? start.slice(1, -1).replace(/""/g, "\"") : start;
   return normalizeFractions(unquoted).replace(/(^|[\s(])[.,](?=\d)/g, "$10.").replace(/[[（]/g, "(").replace(/[\]）]/g, ")").replace(/\s+/g, " ").trim();
 }
 
@@ -207,7 +212,13 @@ function read(label: string, grams?: number): ServingReading {
   const last = alone.at(-1);
   // "1 g serving (44 g)" and "276 mg of sodium per (100 ml)": the bracket is the serving.
   const nutrient = lead && last && lead.amount <= 5 && last.amount >= 10;
-  const weight = (grams ? all.find((m) => near(m.amount, grams, 0.02)) : undefined) ?? (nutrient ? last : lead ?? alone[0] ?? all[0]);
+  // "2 x 30 g (60 g)": the bracket is the total.
+  const each = /^(\d+)\s*[x×]\s*\d/i.exec(text);
+  const total = each && lead ? alone.find((m) => near(m.amount, Number(each[1]) * lead.amount, 0.02)) : undefined;
+  const known = grams ? all.find((m) => near(m.amount, grams, 0.02)) : undefined;
+  let weight = known ?? total ?? (nutrient ? last : lead ?? alone[0] ?? all[0]);
+  // "1 cup (240 ml) (120 g)": the grams are what it weighs, unless they are the powder in a drink.
+  if (!known && weight?.volume) weight = alone.find((m) => !m.volume && m.amount > weight!.amount * 0.15) ?? weight;
 
   const names: { name: string; part: number }[] = [];
   parts.forEach((part, i) => {
@@ -239,10 +250,14 @@ function read(label: string, grams?: number): ServingReading {
     if (!name && /^(?:L|cl|dl|kg)$/.test(weight.symbol)) name = `${plain(weight.quantity)} ${weight.symbol}`;
     return { name, weight: { amount: weight.amount, volume: weight.volume, printed: true } };
   }
-  const unit = HOUSEHOLD_UNITS.map(({ unit: u }) => u).find((u) => new RegExp(String.raw`^${NUM} ${u}s?${END}`, "u").test(name));
-  if (!unit) return { name, weight: null };
-  const count = servingQuantity(MEASURE.exec(name)![1]!);
-  return { name, weight: { amount: count * SIZES[unit]!, volume: unit !== "oz" && unit !== "lb", printed: false } };
+  // The measure itself, else the one in its bracket: "1 bottle (12 fl oz)".
+  for (const text of [name, ...parts.slice(1).map((part) => nameIn(part, undefined, false))]) {
+    const unit = HOUSEHOLD_UNITS.map(({ unit: u }) => u).find((u) => new RegExp(String.raw`^${NUM} ${u}s?${END}`, "u").test(text));
+    if (!unit) continue;
+    const amount = servingQuantity(MEASURE.exec(text)![1]!) * SIZES[unit]!;
+    return { name, weight: { amount, volume: unit !== "oz" && unit !== "lb", printed: false } };
+  }
+  return { name, weight: null };
 }
 
 /** Grams (or millilitres) in one of a unit named on its own, as the databases send it: "GRM", "ml", "OZA", "cups". */

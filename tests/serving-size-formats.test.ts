@@ -264,3 +264,37 @@ it("leaves clean labels from other sources alone", () => {
   expect(resolveServingUnit("__unit:cup__", [{ label: "cup prepared", grams: 130 }])!.grams).toBeCloseTo(130, 1);
   expect(servingText({ label: "Serving 100 ml", grams: 106 })).toEqual({ name: "1 serving", weight: "106 g" });
 });
+
+it("keeps the serving quantity Open Food Facts gives when the label prints it too", () => {
+  for (const servingText of ["1/4 cup (60 ml) (80.1 g)", "500 ml (2.1 CUPS) | PER (85 g)"]) {
+    const quantity = Number(/(\d+) ml/.exec(servingText)![1]);
+    expect(resolveOnlineServing({ servingText, quantity, unit: "ml" })!.grams).toBe(quantity);
+  }
+});
+
+describe("labels without a separate serving quantity", () => {
+  it.each([
+    ["1 bottle (12 fl oz)", 354.88, "1 bottle (12 fl oz)"],
+    ["1 package (2 oz)", 56.7, "1 package (2 oz)"],
+    ["2 x 30 g (60 g)", 60, "1 serving"],
+    ["1 cup (240 ml) (120 g)", 120, "1 cup"],
+    ["200 ml (25 g)", 200, "1 serving"],
+  ])("%s weighs %d", (text, grams, name) => {
+    const serving = resolveOnlineServing({ servingText: text })!;
+    expect(serving.grams).toBeCloseTo(grams, 1);
+    expect(servingText(serving).name).toBe(name);
+  });
+});
+
+it.each([
+  ["1 lb (45 g)", 45, "1 serving"], ["1 fl oz (300 ml)", 300, "1 serving"], ["1 pint (100 ml)", 100, "1 serving"],
+  ["1 lb (454 g)", 454, "1 lb"], ["1 lb (450 g)", 450, "1 lb"], ["8 fl oz (240 ml)", 240, "8 fl oz"], ["1 fl oz (39 g)", 39, "1 fl oz"],
+])("drops a measure the printed weight contradicts: %s", (label, grams, name) => {
+  expect(servingText({ label, grams }).name).toBe(name);
+});
+
+it("reads an endless label quickly", () => {
+  const start = performance.now();
+  for (const tail of ["-", " ", "(", "1 ", "a."]) servingText({ label: `1 cup${tail.repeat(16000)}z`, grams: 100 });
+  expect(performance.now() - start).toBeLessThan(500);
+});

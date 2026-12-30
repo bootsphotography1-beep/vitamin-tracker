@@ -131,7 +131,9 @@ test("smoked salmon with a lost unit opens at 2 oz and is logged as 2 oz", async
   await page.getByTestId("portion-amount-input").fill("1");
   await page.getByTestId("portion-commit-lane").getByRole("button").tap();
   await expect(page.getByText("2 oz (56 g)").first()).toBeVisible({ timeout: 10_000 });
-  await page.waitForTimeout(1500);
+  // The first meal of the day brings up the streak page.
+  await page.getByRole("button", { name: "Keep going" }).tap();
+  await page.waitForTimeout(600);
   await shot(page, "salmon-diary");
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary);
   expect(saved).toEqual([expect.objectContaining({ amount: 1, grams: 56, unit: "2 1 (56 g)" })]);
