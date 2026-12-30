@@ -272,6 +272,11 @@ it("keeps the serving quantity Open Food Facts gives when the label prints it to
   }
 });
 
+it("does not take a nutrient's amount for the serving", () => {
+  expect(resolveOnlineServing({ servingText: "1 mg (85 g)", quantity: 0.001, unit: "g" })!.grams).toBe(85);
+  expect(resolveOnlineServing({ servingText: "300 mg (30 g)", quantity: 0.3, unit: "g" })!.grams).toBe(30);
+});
+
 describe("labels without a separate serving quantity", () => {
   it.each([
     ["1 bottle (12 fl oz)", 354.88, "1 bottle (12 fl oz)"],

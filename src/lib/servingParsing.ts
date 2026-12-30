@@ -75,8 +75,10 @@ export function resolveOnlineServing(input: OnlineServingInput): Serving | null 
   const cupUnit = /^cups?$/i.test(input.unit?.trim() ?? "");
   const text = repairOffServing(input.servingText?.trim() ?? "", input.gtin)
     || (cupUnit && rawQty ? cupLabel(String(input.quantity)) : "");
-  // Of two printed weights ("1/4 cup (60 ml) (80.1 g)") the one the database counts with is the serving's.
-  const textMeasure = parseMeasureFromText(text, rawQty !== null && unitInfo ? rawQty * unitInfo.factor : undefined);
+  const stated = rawQty !== null && unitInfo ? rawQty * unitInfo.factor : 0;
+  // Of two printed weights ("1/4 cup (60 ml) (80.1 g)") the one the database counts with is the serving's,
+  // unless it is a nutrient's ("1 mg (85 g)").
+  const textMeasure = parseMeasureFromText(text, stated > 5 ? stated : undefined);
   const liquid = isLikelyLiquid(input.productName, text);
 
   let grams: number | null = null;
