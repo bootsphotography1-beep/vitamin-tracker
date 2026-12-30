@@ -1,76 +1,9 @@
-import { cupLabel, normalizeFractions, servingQuantity } from "./servingQuantity";
+import { cupLabel, servingQuantity } from "./servingQuantity";
+import { readServing, unitSize } from "./servingReader";
 import type { Serving } from "../data/foodTypes";
 
 /** Maximum plausible single serving weight in grams/ml (covers 1 US gallon ≈ 3,785 ml and large bottles). */
 export const MAX_SERVING_GRAMS = 5000;
-
-/** Unit conversion table to grams (mass) or ml (volume, treated as ≈1 g/ml for standard liquids). */
-const UNIT_FACTORS: Readonly<Record<string, { factor: number; isVolume: boolean }>> = {
-  g: { factor: 1, isVolume: false },
-  gm: { factor: 1, isVolume: false },
-  gms: { factor: 1, isVolume: false },
-  grm: { factor: 1, isVolume: false },
-  gram: { factor: 1, isVolume: false },
-  grams: { factor: 1, isVolume: false },
-  kg: { factor: 1000, isVolume: false },
-  kilogram: { factor: 1000, isVolume: false },
-  kilograms: { factor: 1000, isVolume: false },
-  mg: { factor: 0.001, isVolume: false },
-  oz: { factor: 28.3495, isVolume: false },
-  onz: { factor: 28.3495, isVolume: false },
-  ounce: { factor: 28.3495, isVolume: false },
-  ounces: { factor: 28.3495, isVolume: false },
-  lb: { factor: 453.592, isVolume: false },
-  lbs: { factor: 453.592, isVolume: false },
-  pound: { factor: 453.592, isVolume: false },
-  pounds: { factor: 453.592, isVolume: false },
-  ml: { factor: 1, isVolume: true },
-  mlt: { factor: 1, isVolume: true },
-  milliliter: { factor: 1, isVolume: true },
-  milliliters: { factor: 1, isVolume: true },
-  millilitre: { factor: 1, isVolume: true },
-  millilitres: { factor: 1, isVolume: true },
-  cl: { factor: 10, isVolume: true },
-  dl: { factor: 100, isVolume: true },
-  l: { factor: 1000, isVolume: true },
-  lt: { factor: 1000, isVolume: true },
-  ltr: { factor: 1000, isVolume: true },
-  liter: { factor: 1000, isVolume: true },
-  liters: { factor: 1000, isVolume: true },
-  litre: { factor: 1000, isVolume: true },
-  litres: { factor: 1000, isVolume: true },
-  "fl oz": { factor: 29.5735, isVolume: true },
-  "fl. oz": { factor: 29.5735, isVolume: true },
-  "fl. oz.": { factor: 29.5735, isVolume: true },
-  "fl oz.": { factor: 29.5735, isVolume: true },
-  fl_oz: { factor: 29.5735, isVolume: true },
-  floz: { factor: 29.5735, isVolume: true },
-  foz: { factor: 29.5735, isVolume: true },
-  oza: { factor: 29.5735, isVolume: true },
-  "fluid ounce": { factor: 29.5735, isVolume: true },
-  "fluid ounces": { factor: 29.5735, isVolume: true },
-  cup: { factor: 236.588, isVolume: true },
-  cups: { factor: 236.588, isVolume: true },
-  pt: { factor: 473.176, isVolume: true },
-  pint: { factor: 473.176, isVolume: true },
-  pints: { factor: 473.176, isVolume: true },
-  qt: { factor: 946.353, isVolume: true },
-  quart: { factor: 946.353, isVolume: true },
-  quarts: { factor: 946.353, isVolume: true },
-  gal: { factor: 3785.41, isVolume: true },
-  gallon: { factor: 3785.41, isVolume: true },
-  gallons: { factor: 3785.41, isVolume: true },
-  tbsp: { factor: 14.7868, isVolume: true },
-  tbs: { factor: 14.7868, isVolume: true },
-  tablespoon: { factor: 14.7868, isVolume: true },
-  tablespoons: { factor: 14.7868, isVolume: true },
-  tsp: { factor: 4.9289, isVolume: true },
-  teaspoon: { factor: 4.9289, isVolume: true },
-  teaspoons: { factor: 4.9289, isVolume: true },
-};
-
-const MEASURE_RE =
-  /((?:\d+\s+)?\d+\/\d+|\d+(?:[.,]\d+)?)\s*(fl\.?\s*oz\.?|fl_oz|floz|fluid\s+ounces?|foz|oza|mlt|ml|milliliters?|millilitres?|cl|dl|liters?|litres?|ltr|lt|l|kg|kilograms?|grm|grams?|gms|gm|g|mg|onz|ounces?|oz|lbs?|pounds?|cups?|pints?|pt|quarts?|qt|gallons?|gal|tablespoons?|tbsp|tbs|teaspoons?|tsp)\b/gi;
 
 const LIQUID_PRODUCT_RE =
   /\b(water|sparkling|seltzer|mineral|spring|alkaline|distilled|purified|hydration|electrolyte|juice|milk|drink|beverage|soda|cola|tea|coffee|latte|espresso|smoothie|kombucha|cider|broth|stock|lemonade|nectar|shake|kefir|coconut\s+water)\b/i;
@@ -82,60 +15,17 @@ function roundServing(n: number): number {
   return Math.round(n * 1000) / 1000;
 }
 
-export function normalizeUnitKey(unit?: string | null): string {
-  if (!unit) return "";
-  return unit.trim().toLowerCase().replace(/\s+/g, " ");
-}
-
-export function unitToGramsFactor(unit?: string | null): { factor: number; isVolume: boolean } | null {
-  const key = normalizeUnitKey(unit);
-  if (!key) return null;
-  return UNIT_FACTORS[key] ?? null;
-}
-
 export function isLikelyLiquid(productName?: string, servingText?: string): boolean {
   if (productName && LIQUID_PRODUCT_RE.test(productName)) return true;
   if (servingText && CONTAINER_OR_LIQUID_SERVING_RE.test(servingText)) return true;
   return false;
 }
 
-function parseFirstMeasureIn(text: string): { grams: number; isVolume: boolean; unit: string } | null {
-  MEASURE_RE.lastIndex = 0;
-  let best: { grams: number; isVolume: boolean; unit: string } | null = null;
-  let match: RegExpExecArray | null;
-  while ((match = MEASURE_RE.exec(text)) !== null) {
-    const rawNum = servingQuantity(match[1]);
-    const unitInfo = unitToGramsFactor(match[2]);
-    if (!Number.isFinite(rawNum) || rawNum <= 0 || !unitInfo) continue;
-    const grams = roundServing(rawNum * unitInfo.factor);
-    if (!Number.isFinite(grams) || grams <= 0 || grams > MAX_SERVING_GRAMS) continue;
-    // Prefer an explicit g/ml/l/fl oz reading over smaller secondary units when multiple appear.
-    if (!best || (grams >= 5 && best.grams < 5) || (/^cups?$/.test(best.unit) && !unitInfo.isVolume)) {
-      best = { grams, isVolume: unitInfo.isVolume, unit: normalizeUnitKey(match[2]) };
-    }
-  }
-  return best;
-}
-
 /** Extract a serving weight (g or ml-equivalent) from text such as "1 bottle (500 ml)", "1 L", or "16.9 fl oz". */
 export function parseMeasureFromText(text?: string | null): { grams: number; isVolume: boolean } | null {
-  if (!text || !text.trim()) return null;
-  const trimmed = normalizeFractions(text.trim());
-  // A printed weight wins over the water-equivalent volume, in either order.
-  if (/cups?\b/i.test(trimmed)) {
-    const mass = parseFirstMeasureIn(trimmed);
-    if (mass && !mass.isVolume) return { grams: mass.grams, isVolume: false };
-  }
-  // Prefer parenthesized explicit measures first, e.g. "1 bottle (1 L)" or "1 portion (8 fl oz)".
-  const parenMatches = trimmed.match(/\(([^)]+)\)/g);
-  if (parenMatches) {
-    for (const group of parenMatches) {
-      const parsed = parseFirstMeasureIn(group.slice(1, -1));
-      if (parsed) return { grams: parsed.grams, isVolume: parsed.isVolume };
-    }
-  }
-  const direct = parseFirstMeasureIn(trimmed);
-  return direct ? { grams: direct.grams, isVolume: direct.isVolume } : null;
+  const weight = text?.trim() ? readServing(text).weight : null;
+  const grams = weight ? roundServing(weight.amount) : 0;
+  return grams > 0 && grams <= MAX_SERVING_GRAMS ? { grams, isVolume: weight!.volume } : null;
 }
 
 // OFF 0850054726827 has "2 | (85 g)". The package photo shows 2/3 cup:
@@ -157,6 +47,12 @@ export interface OnlineServingInput {
   appendWeightToLabel?: boolean;
 }
 
+/** Does the label itself give this weight, printed or as "1 tsp"? A lone "1" is what a missing weight looks like, so it does not count. */
+function printsWeight(text: string, grams: number): boolean {
+  const weight = readServing(text, grams).weight;
+  return !!weight && grams !== 1 && Math.abs(weight.amount - grams) <= grams * 0.02;
+}
+
 function parsePositiveNum(v: number | string | null | undefined): number | null {
   if (typeof v === "number") return Number.isFinite(v) && v > 0 ? v : null;
   if (typeof v === "string" && v.trim() !== "") {
@@ -175,8 +71,8 @@ function parsePositiveNum(v: number | string | null | undefined): number | null 
  */
 export function resolveOnlineServing(input: OnlineServingInput): Serving | null {
   const rawQty = parsePositiveNum(input.quantity);
-  const unitInfo = unitToGramsFactor(input.unit);
-  const cupUnit = /^cups?$/.test(normalizeUnitKey(input.unit));
+  const unitInfo = unitSize(input.unit);
+  const cupUnit = /^cups?$/i.test(input.unit?.trim() ?? "");
   const text = repairOffServing(input.servingText?.trim() ?? "", input.gtin)
     || (cupUnit && rawQty ? cupLabel(String(input.quantity)) : "");
   const textMeasure = parseMeasureFromText(text);
@@ -197,6 +93,13 @@ export function resolveOnlineServing(input: OnlineServingInput): Serving | null 
     const converted = roundServing(rawQty * unitInfo.factor);
     if (converted > 0 && converted <= MAX_SERVING_GRAMS) {
       grams = converted;
+      // The weight the label prints wins over a converted "2 oz", and over a quantity the text does not contain
+      // ("3.5 l?minas (55 g)" read as 3.5 litres).
+      const printed = readServing(text, converted).weight;
+      if (printed?.printed && textMeasure && (unitInfo.factor !== 1 || Math.abs(printed.amount - converted) > converted * 0.02)) {
+        grams = textMeasure.grams;
+        isVolume = textMeasure.isVolume;
+      }
     }
   } else if (rawQty !== null && !input.unit?.trim()) {
     // OFF frequently sends `serving_quantity: 1` with no `serving_quantity_unit` while
@@ -213,6 +116,11 @@ export function resolveOnlineServing(input: OnlineServingInput): Serving | null 
     isVolume = textMeasure.isVolume;
   }
 
+  if (grams === null && textMeasure) {
+    grams = textMeasure.grams;
+    isVolume = textMeasure.isVolume;
+  }
+
   // If the numeric field gave a suspiciously tiny value (<= 5 g, e.g. "1" entered for "1 bottle" or "1 L"
   // with unit wrongly tagged as "g" or "ml"), prefer a larger explicit measure parsed from serving text.
   if (grams !== null && grams <= 5 && textMeasure && textMeasure.grams >= 10) {
@@ -221,9 +129,10 @@ export function resolveOnlineServing(input: OnlineServingInput): Serving | null 
   }
 
   // Guard liquids & container servings against bogus <= 5 g weights (such as water with 1 serving = 1 g).
-  if (grams !== null && grams <= 5 && liquid) {
+  // A small weight the label itself prints is real: "1 tsp (5 ml)", "1 tea bag (2 g)".
+  if (grams !== null && grams <= 5 && liquid && !printsWeight(text, grams)) {
     const prodQty = parsePositiveNum(input.productQuantity);
-    const prodUnit = unitToGramsFactor(input.productQuantityUnit);
+    const prodUnit = unitSize(input.productQuantityUnit);
     if (prodQty !== null && prodUnit) {
       const prodGrams = roundServing(prodQty * prodUnit.factor);
       if (prodGrams >= 50 && prodGrams <= MAX_SERVING_GRAMS) {
@@ -273,7 +182,7 @@ export function sanitizeServingsForFood(servings: readonly Serving[], productNam
       out.push({ label: serving.label, grams: textMeasure.grams });
       continue;
     }
-    if (serving.grams <= 5 && liquid) {
+    if (serving.grams <= 5 && liquid && !printsWeight(serving.label, serving.grams)) {
       continue;
     }
     out.push(serving);

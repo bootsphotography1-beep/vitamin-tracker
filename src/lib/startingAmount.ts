@@ -1,4 +1,4 @@
-import { servingDisplayLabel } from "./servingQuantity";
+import { readServing } from "./servingReader";
 import type { Food, Serving } from "../data/foodTypes";
 import { iconForFood, type FoodIconId } from "./foodIconMap";
 import { GRAMS_UNIT, gramsForLoggedAmount, gramsPerUnitOf, isLoggedAmount, loggedAmountOf, UNIVERSAL_SHORT_LABELS, type LoggedAmount } from "./loggedAmount";
@@ -74,24 +74,10 @@ export function servingsWithLoggedUnit(servings: readonly Serving[], row: Omit<L
   return [...servings, { label: logged.unit, grams: gramsPerUnitOf(row) }];
 }
 
-const BARE_WEIGHT = /^\d+(?:[.,]\d+)?\s*(?:g|gr|gms?|grams?|ml|millilit(?:er|re)s?)\.?$/i;
-const WEIGHT_NOTE = /\s*\(\s*\d+(?:[.,]\d+)?\s*(g|gr|gms?|grams?|ml|millilit(?:er|re)s?)\.?\s*\)/gi;
-
-/** A serving label without its weight: "2 tortillas (40 g)" is "2 tortillas", and "40 g" on its own is "". `volume` says
- *  the weight was written in millilitres. */
-export function servingLabelParts(label: string): { name: string; volume: boolean } {
-  label = servingDisplayLabel(label);
-  const notes = [...label.matchAll(WEIGHT_NOTE)].map((match) => match[1]!);
-  const name = label.replace(WEIGHT_NOTE, "").replace(/\s+/g, " ").trim();
-  const bare = !name || BARE_WEIGHT.test(name);
-  const units = notes.length > 0 ? notes : bare ? [name.replace(/[\d.,\s]/g, "")] : [];
-  return { name: bare ? "" : name, volume: units.length > 0 && units.every((unit) => /^m/i.test(unit)) };
-}
-
 /** A serving that belongs to this food, not the "100 g" every record carries or a unit the picker always lists. */
 export function isPackageServing(serving: Serving): boolean {
   if (!(serving.grams > 0) || serving.label === GRAMS_UNIT || findUniversalUnit(serving.label) || UNIVERSAL_SHORT_LABELS.includes(serving.label)) return false;
-  return serving.grams !== 100 || servingLabelParts(serving.label).name !== "";
+  return serving.grams !== 100 || readServing(serving.label, serving.grams).name !== "";
 }
 
 /** One package serving of this food, or null when its record has none. */

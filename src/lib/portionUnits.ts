@@ -1,4 +1,5 @@
-import { servingDisplayLabel, servingQuantity } from "./servingQuantity";
+import { servingQuantity } from "./servingQuantity";
+import { readServing } from "./servingReader";
 import type { Serving } from "../data/foodTypes";
 import { msg } from "../i18n";
 
@@ -129,7 +130,8 @@ export function inferFoodVolumeDensity(foodServings: readonly Serving[]): number
     if (!Number.isFinite(serving.grams) || serving.grams <= 0) continue;
     // Skip any synthetic universal label that might live in a draft.
     if (UNIVERSAL_BY_LABEL.has(serving.label)) continue;
-    const clean = servingDisplayLabel(serving.label).replace(/\([^)]*\)/g, " ").trim();
+    const { name, weight } = readServing(serving.label, serving.grams);
+    const clean = name.replace(/\([^)]*\)/g, " ").trim() || (weight?.volume ? `${weight.amount} ml` : "");
     for (const [pattern, mlPerUnit] of VOLUME_UNIT_ML) {
       const match = pattern.exec(clean);
       if (!match) continue;

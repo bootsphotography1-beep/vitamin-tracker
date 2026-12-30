@@ -104,6 +104,39 @@ for (const dark of [true, false]) {
   });
 }
 
+test("smoked salmon with a lost unit opens at 2 oz and is logged as 2 oz", async ({ page }) => {
+  // Open Food Facts stores this label as "2 1 (56 g)". Nutrition is the package's: 100 kcal, 11 g protein, 1 g carbs, 5.5 g fat.
+  await open(page, true, false, [{ code: "0096619999996", product_name: "Smoked Salmon", brands: "Kirkland",
+    serving_size: "2 1 (56 g)", serving_quantity: 56, serving_quantity_unit: "g",
+    nutriments: { "energy-kcal_100g": 178.57, proteins_100g: 19.64, carbohydrates_100g: 1.79, fat_100g: 9.82 } }]);
+  await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).tap();
+  await page.locator("#food-search").fill("smoked salmon kirkland");
+  const row = page.locator('[data-result-row="off-0096619999996"]');
+  await expect(row).toContainText("2 oz");
+  await shot(page, "salmon-search");
+  await row.tap();
+  const serving = page.getByTestId("portion-unit-select");
+  await expect(serving).toContainText("2 oz · 56 g");
+  await expect(page.getByTestId("portion-summary-kcal")).toContainText("100");
+  await page.waitForTimeout(600);
+  await shot(page, "salmon-detail");
+  await serving.tap();
+  await expect(page.getByRole("menuitemradio", { checked: true })).toHaveText("2 oz56 g");
+  await page.waitForTimeout(600);
+  await shot(page, "salmon-units");
+  await page.getByRole("menuitemradio", { name: /^Ounces/ }).tap();
+  await expect(page.getByTestId("portion-summary-kcal")).toContainText("51");
+  await serving.tap();
+  await page.getByRole("menuitemradio", { name: /^2 oz/ }).tap();
+  await page.getByTestId("portion-amount-input").fill("1");
+  await page.getByTestId("portion-commit-lane").getByRole("button").tap();
+  await expect(page.getByText("2 oz (56 g)").first()).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(1500);
+  await shot(page, "salmon-diary");
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary);
+  expect(saved).toEqual([expect.objectContaining({ amount: 1, grams: 56, unit: "2 1 (56 g)" })]);
+});
+
 test("Smart Harvest opens at 2/3 cup and entering that fraction in Cups preserves 85 g", async ({ page }) => {
   await open(page, false, false, [{ code: "0850054726827", product_name: "Smart Harvest Organic Mediterranean Grilled Mix",
     serving_size: "2 | (85 g)", serving_quantity: 85, serving_quantity_unit: "g", nutriments }]);

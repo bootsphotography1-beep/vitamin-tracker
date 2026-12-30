@@ -47,7 +47,7 @@ describe("servingText", () => {
     ["1 medium", 118, "1 medium", "118 g"],
     ["container (5.3 oz)", 150, "container (5.3 oz)", "150 g"],
     ["1 tsp (2.5 g)", 2.5, "1 tsp", "2.5 g"],
-    ["30 g (2 tbsp)", 30, "30 g (2 tbsp)", ""],
+    ["30 g (2 tbsp)", 30, "2 tbsp", "30 g"],
   ])("%s (%d g) reads %s, %s", (label, grams, name, weight) => {
     expect(servingText({ label, grams })).toEqual({ name, weight });
   });

@@ -2,6 +2,7 @@ import type { NutrientId } from "../../data/nutrients";
 import { scaleFood, type MealSlot } from "../../lib/nutrition";
 import { rowGrams, type DraftRow, type ServingBasis } from "../../lib/firstMeal";
 import { formatNumber } from "../../lib/format";
+import { servingDisplayLabel } from "../../lib/servingReader";
 import { UNIVERSAL_SHORT_LABELS, formatLoggedAmount, formatRowAmount } from "../../lib/loggedAmount";
 import { msg, t } from "../../i18n";
 
@@ -32,7 +33,7 @@ export function portionLabel(amount: number, basis: ServingBasis): string {
   if (basis.kind === "grams") {
     return `${round(amount)} g`;
   }
-  const label = basis.label.trim();
+  const label = /[\d|]/.test(basis.label) ? servingDisplayLabel(basis.label) : basis.label.trim();
   const count = round(amount);
   if (UNIVERSAL_SHORT_LABELS.includes(label)) return formatLoggedAmount({ amount: count, unit: label });
   if (count === 1) {

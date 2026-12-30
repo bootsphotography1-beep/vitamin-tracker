@@ -1,4 +1,5 @@
-import { cupAmount, servingDisplayLabel, servingQuantity } from "../lib/servingQuantity";
+import { cupAmount, servingQuantity } from "../lib/servingQuantity";
+import { servingDisplayLabel } from "../lib/servingReader";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t, useT, lowerInSentence } from "../i18n";
 import { displayMealName } from "../lib/mealDisplay";
@@ -637,7 +638,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
     })),
     ...foodSpecificServings.map(({ label, grams: servingGrams }) => ({
       value: label,
-      label: servingDisplayLabel(label) || t("1 serving"),
+      label: servingDisplayLabel(label),
       detail: /\bg\b/i.test(label) ? undefined : `${Math.round(servingGrams * 10) / 10} g`,
     })),
   ];

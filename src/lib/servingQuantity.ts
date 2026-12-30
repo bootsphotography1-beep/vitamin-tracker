@@ -26,13 +26,3 @@ export function cupAmount(amount: number): string {
 export function cupLabel(quantity: string): string {
   return `${normalizeFractions(quantity)} ${servingQuantity(quantity) > 1 ? "cups" : "cup"}`;
 }
-
-/** Normalize only a complete measure. A truncated OCR fragment has no reliable denominator. */
-export function servingDisplayLabel(label: string): string {
-  const text = normalizeFractions(label.trim())
-    .replace(/^(\d+(?:[.,]\d+)?\s*g)\s*\(([^()]*cups?)\)$/i, "$2 ($1)")
-    .replace(/(cups?)\s+(\d+(?:[.,]\d+)?\s*g)$/i, "$1 ($2)");
-  const truncated = /^\s*\d+\s*[|/]\s*(\([^)]*\))?\s*$/.exec(text);
-  if (truncated) return truncated[1] ?? "";
-  return text.replace(/^((?:\d+\s+)?\d+\/\d+|\d+(?:[.,]\d+)?)\s*cups?\b/i, (_, qty) => cupLabel(qty));
-}

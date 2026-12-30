@@ -1,4 +1,5 @@
 import { repairOffServing } from "./servingParsing";
+import { servingDisplayLabel } from "./servingReader";
 import { t } from "../i18n";
 import type { Serving } from "../data/foodTypes";
 import { findUniversalUnit, GRAMS_UNIT_VALUE, resolveServingUnit, UNIVERSAL_UNITS } from "./portionUnits";
@@ -137,7 +138,9 @@ export function unitSymbol(unit: string): string {
 
 /** "5.5 oz", "½ cup", "2 cups", "1 container (5.3 oz)", "150 g". The unit is always the logged unit. */
 export function formatLoggedAmount(logged: LoggedAmount): string {
-  const { amount, unit } = logged;
+  const { amount } = logged;
+  // A food's own serving is stored as its label printed it and read here, so a damaged label is never shown.
+  const unit = isServingLabelUnit(logged.unit) && /[\d|]/.test(logged.unit) ? servingDisplayLabel(logged.unit) : logged.unit;
   const number = formatLoggedNumber(amount, unit);
   if (unit === "cup" && amount > 1 + 1e-9) return t("{number} cups", { number });
   if (isServingLabelUnit(unit) && labelHasLeadingCount(unit)) {
