@@ -406,6 +406,7 @@ function keepDishes(line: string): string {
   const joined = line.replace(NAMED_DISH, (all, first: string, second: string) =>
     TOGETHER.test(`${first} ${second}`.toLowerCase()) ? `${/^macaroni$/i.test(first) ? "mac" : first}__and__${second}` : all);
   return joined
+    .replace(/\b(leek|potato|broccoli|spinach|bacon|cheddar)\s+and\s+(leek|potato|cheddar|cheese|feta|bacon|broccoli)\s+(?=(?:soup|chowder|quiche|omelette|pie|bake)\b)/gi, "$1__and__$2 ")
     .replace(/\b(pounder|whopper|mcdouble)s?\s+with\s+cheese\b/gi, "$1__with__cheese")
     .replace(/\b(oats?|fruit|nuts?|honey|almond|cranberry|dark chocolate)\s+(?:and|&|n)\s+(?=(?:honey|nuts?|almond|sea salt|chocolate|date)\s+(?:(?:granola|protein|cereal)\s+)?bars?\b)/gi, "$1__and__")
     .replace(TWO_FILLINGS, (all, first: string, second: string, third: string) => {
@@ -418,7 +419,7 @@ function keepDishes(line: string): string {
 /** Split compound utterances while protecting two-word phrases with "and"/"with" like
  *  "mac and cheese". */
 function splitFoodClauses(cleaned: string): string[] {
-  const placeholder = keepDishes(cleaned).replace(/\b(coffee|tea)\s+with\s+(?:a\s+)?(milk|cream|half__and__half)\b/gi,"$1, 2 tbsp $2");
+  const placeholder = keepDishes(cleaned).replace(/\b(coffee|tea|chai|cold brew|americano)\s+with\s+(?:a\s+)?((?:(?:oat|almond|soy|coconut|skim|whole|2%)\s+)?milk|cream|half__and__half)\b/gi,"$1, 2 tbsp $2");
   return placeholder
     .split(/\s*(?:,|;|\band\b|\bwith\b|\bplus\b|\s&\s|\n|\.\s+)\s*/i)
     .map((part) => part.replace(/__(and|with)__/g, " $1 ").trim())

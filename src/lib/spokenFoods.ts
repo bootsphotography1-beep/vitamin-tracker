@@ -11,6 +11,10 @@ function find<T>(table: readonly [RegExp, T][], said: string): T | null {
 /** Said → the food list's words. USDA has no "Coke", "guac" or "hot dog". The first pattern that fits is searched before the words
  *  themselves, and only for the food at the end of what was said: "coke zero" is a cola, "coke chicken" is not. */
 const LISTED_AS: readonly [RegExp, string][] = [
+  [/^(?:toasted )?rye$/, "bread rye"], [/^(?:mixed|baby|spring|salad|leafy) greens$|^spring mix$/, "lettuce green leaf raw"], [/\b(?:caramel (?:pop)?corn|kettle corn)$/, "snacks popcorn caramel-coated without peanuts"],
+  [/^(?:ripe |yellow |white )?peach(?:es)?$/, "peaches yellow raw"], [/\b(?:monterey )?jack(?: cheese)?$/, "cheese monterey"], [/\bflax(?: ?seeds?)?(?: meal)?$|^ground flax(?: ?seeds?)?$/, "flaxseed ground"],
+  [/^(?:fresh |pink )?lemonade$/, "lemonade frozen concentrate white prepared with water"], [/\bpulled pork$/, "pulled pork in barbecue sauce"], [/^(?:cooked )?(?:penne|rigatoni|fusilli|rotini|linguine|fettuccine|farfalle|macaroni)(?: pasta| noodles)?$/, "pasta cooked enriched"],
+  [/^(?:yellow |red |moong |masoor |toor )?da(?:a)?l$/, "lentils cooked"], [/\bbean ?sprouts$/, "mung beans mature seeds sprouted raw"], [/\bsunflower (?:seed )?butter$/, "seeds sunflower seed butter"],
   // Mostly milk: brewed coffee would be 2 kcal.
   [/\b(?:latte|cappuccino|flat white|mocha|macchiato|caf[eé] au lait|cortado)s?$/, "beverages coffee ready to drink milk based sweetened"],
   [/^fish and chips$/, "restaurant family style fish fillet battered or breaded fried"], [/\bpop[- ]?tarts?$/, "toaster pastries fruit frosted"], [/^(?:cheese )?danish$/, "danish pastry cheese"], [/\bfruit danish$/, "danish pastry fruit enriched"],
@@ -105,6 +109,7 @@ export function listedAs(query: string): string | null {
 
 /** Grams of an ordinary helping when no amount, or only "a", was said. Without this a dab of ketchup would be logged as 100 g. */
 const HELPING: readonly [RegExp, number][] = [
+  [/\b(?:gummy (?:worm|bear)s?|sour patch kids?|swedish fish|jelly beans?)$/, 5], [/^(?:tahini|capers)$/, 15], [/^(?:sharp |old |mild )?(?:cheddar|swiss|provolone|gouda|mozzarella|havarti|brie)$/, 28], [/^(?:shredded |iceberg |romaine )?lettuce$/, 25],
   [/\bfish and chips$/, 400], [/\b(?:reuben|donair|doner|gyro|po'? ?boy|blt|muffuletta)$/, 280], [/\bscampi$/, 220], [/\bbowl$/, 420],
   // Weighed dry, the way the food list has it.
   [/\b(?:ramen|instant noodles|noodle cup|cup noodles?|mr\.? noodles?)(?: noodles)?$/, 85],

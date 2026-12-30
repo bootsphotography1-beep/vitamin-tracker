@@ -23,6 +23,8 @@ describe("what a phone heard, as a list of foods", () => {
     ["grilled cheese tomato soup a pickle and a coke", ["grilled cheese", "tomato soup", "pickle", "coke"]],
     ["breakfast burrito hash browns a banana", ["breakfast burrito", "hash browns", "banana"]],
     ["a turkey sandwich on a bun", ["turkey sandwich on a bun"]],
+    ["a cup of rice, 4 ounces of chicken, and an apple", ["rice", "chicken", "apple"]],
+    ["I think it was 1/3 cup of roasted cashews", ["roasted cashews"]],
     ["a 12 grain bagel and a protein bar", ["12 grain bagel", "protein bar"]],
     ["peanut butter toast", ["peanut butter toast"]],
     ["a chicken rice bowl", ["chicken rice bowl"]],
@@ -51,6 +53,36 @@ describe("what a phone heard, as a list of foods", () => {
     // Ordinary words stay what they are.
     ["a bowl of beans and a bun", ["beans", "bun"]],
     ["toasted bagel with cream cheese", ["toasted bagel", "cream cheese"]],
+    // Where, when, and what was done to it.
+    ["some watermelon by the pool", ["watermelon"]],
+    ["250 mL of chocolate milk after intervals", ["chocolate milk"]],
+    ["just a peach on the walk home", ["peach"]],
+    ["a ripe pair on my break", ["ripe pear"]],
+    ["the pad tie from last night", ["pad thai"]],
+    ["2 tablespoons of almond butter straight from the jar", ["almond butter"]],
+    ["a scoop of protein powder blended up", ["protein powder"]],
+    ["a bag of doritos, the little lunch size", ["doritos"]],
+    ["a can of tuna, drained, with mayo", ["tuna", "mayonnaise"]],
+    ["a glass of iced tea at Olive Garden and a salad too", ["iced tea", "salad"]],
+    ["a pizza and a Peroni", ["pizza", "peroni"]],
+    // More without a pause.
+    ["two cups of spinach half a cup of strawberries and a banana", ["spinach", "strawberries", "banana"]],
+    ["some curry goat a half cup of cabbage and two slices of toast", ["curry goat", "cabbage", "toast"]],
+    ["one flour tortilla too eggs and a coffee", ["flour tortilla", "eggs", "coffee"]],
+    ["two slices of back bacon home fries and a cup of coffee", ["back bacon", "home fries", "coffee"]],
+    ["a bagel with lox cream cheese and capers", ["bagel", "lox", "cream cheese", "capers"]],
+    ["two oatmeal cookies and a milk", ["oatmeal cookies", "milk"]],
+    ["half a cup of blueberries", ["blueberries"]],
+    ["one and a half cups of rice", ["rice"]],
+    // Sounds like another word.
+    ["two rise cakes", ["rice cakes"]],
+    ["a bowl of tomato soap", ["tomato soup"]],
+    ["a slice of leak and potato quiche", ["leek and potato quiche"]],
+    ["a cup of earl grey tee", ["earl grey tea"]],
+    ["a chicken ban me", ["chicken banh mi"]],
+    ["a bowl of con gee", ["congee"]],
+    ["two slices of whole weat bread", ["wheat bread"]],
+    ["a scoop of vanilla way powder", ["vanilla whey powder"]],
     // Said about the day, or about a list that follows.
     ["just a coffee, I'm running late", ["coffee"]],
     ["the breakfast buffet, three pancakes and two eggs", ["pancakes", "eggs"]],
@@ -82,6 +114,8 @@ describe("what a phone heard, as a list of foods", () => {
     ["Grilled 6 ounces of salmon", [[6, "oz", "grilled salmon"]]],
     ["breakfast tacos, two of em", [[2, "serving", "breakfast tacos"]]],
     ["a 6 inch turkey sub", [[1, "serving", "turkey sub"]]],
+    ["i split a sub so half a turkey sub", [[0.5, "serving", "turkey sub"]]],
+    ["a bunch of grapes actually about fifteen grapes", [[15, "grapes", "grapes"]]],
   ])("reads the amount of %s", (line, expected) => expect(foods(line)).toEqual(expected));
 });
 
@@ -104,6 +138,13 @@ describe("an ordinary helping when nobody said how much", () => {
     expect(first).toBeLessThanOrEqual(high);
   });
 
+  // An unspoken helping of these is a spoonful or a leaf, not 100 g.
+  it.each([["a pita with tahini", 1, 10, 40], ["toast with cheddar", 1, 15, 45], ["a sandwich, lettuce", 1, 10, 60], ["a coffee with oat milk", 1, 15, 80], ["six gummy worms", 0, 20, 90]] as const)("the last food in %s", async (line, at, low, high) => {
+    const all = await grams(line);
+    expect(all[at]).toBeGreaterThanOrEqual(low);
+    expect(all[at]).toBeLessThanOrEqual(high);
+  });
+
   it("does not ask about 250 millilitres of milk", async () => {
     const plan = await parseAndResolveVoiceLog("250 millilitres of milk", { offlineOnly: true, catalogFoods });
     expect(plan.intent).toBe("log_food");
@@ -114,6 +155,9 @@ describe("an ordinary helping when nobody said how much", () => {
   it.each([
     ["a pop", /cola/i], ["a hot dog", /frankfurter/i], ["a side of coleslaw", /coleslaw/i], ["doritos", /tortilla chips/i],
     ["tuna salad", /tuna salad/i], ["kraft dinner", /macaroni (?:&|and) cheese/i], ["four one tons in chili oil", /wonton/i], ["a turkey sub", /submarine sandwich.*turkey/i],
+    ["2 slices of rye", /^bread, rye/i], ["two cups of mixed greens", /^lettuce/i], ["a handful of caramel corn", /popcorn, caramel/i], ["a peach", /^peaches, .*raw/i],
+    ["shredded jack cheese", /^cheese, monterey/i], ["2 tsp of flax meal", /^flaxseed, ground/i], ["a glass of lemonade", /lemonade.*prepared with water/i], ["pulled pork", /^pulled pork/i],
+    ["penne", /^pasta, cooked/i], ["a bowl of dal", /^lentils.*cooked/i], ["a handful of bean sprouts", /^mung beans.*sprouted/i], ["sunflower seed butter", /sunflower seed butter/i],
   ])("finds %s in the food list", async (line, name) => {
     const plan = await parseAndResolveVoiceLog(line, { offlineOnly: true, catalogFoods });
     expect(plan.items[0]!.food?.name).toMatch(name);

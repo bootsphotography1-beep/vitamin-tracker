@@ -23,7 +23,7 @@ const OTHER_WORDS = new Set(`about after again all also and another any around a
 brand bread breakfast brown buttered can canned caramel cherry clam cold cooked cream creamy crisp crispy crunchy cup cut dark deep diet dinner
 double dried dry each egg eggs extra fat fish for free fresh fried from frozen full garlic glass gold golden gram grams greek green grilled
 ground had half ham handful hard home homemade hot ice iced in is italian juice kids large lean leftover lemon light like lime little loaded
-low lunch made maple mashed medium milk mini mixed my no nut nuts of oil old on one ounce ounces out over peach peanut pears pie piece pieces
+low lunch made maple mashed medium milk mini mixed my no nut nuts of oil old on one ounce ounces out over peach peanut pear pears peroni pie piece pieces
 pink plain plate plum plums pop pork pound pudding purple raw real red regular roast roasted roll rolls salt salted sauce scoop scrambled
 serving short side skim slice slices small smoked snack soda some soup sour spicy steamed stew strips sub sugar super sweet syrup taco tacos
 tall tart tea tender tenders thai the thick thin tins to toasted topped total triple two vanilla vegan veggie veggies water wheat white whole
