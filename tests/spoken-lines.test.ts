@@ -65,6 +65,20 @@ describe("what a phone heard, as a list of foods", () => {
     ["a can of tuna, drained, with mayo", ["tuna", "mayonnaise"]],
     ["a glass of iced tea at Olive Garden and a salad too", ["iced tea", "salad"]],
     ["a pizza and a Peroni", ["pizza", "peroni"]],
+    // The sentence trails off.
+    ["a bagel with jam, oh and", ["bagel", "jam"]],
+    ["chicken noodle soup, oh and a roll", ["chicken noodle soup", "roll"]],
+    ["a plate of rice with chicken, i had", ["rice", "chicken"]],
+    ["a cup of green beans, so", ["green beans"]],
+    ["pasta with parmesan sprinkled on top", ["pasta", "parmesan"]],
+    ["a bean and cheese burrito, heated up", ["bean and cheese burrito"]],
+    ["30 grams of pumpkin seeds during marking", ["pumpkin seeds"]],
+    ["two slices of tomato mustard and a corn on the cob", ["tomato", "mustard", "corn on the cob"]],
+    ["200 grams of grilled sammon with maple sirup", ["grilled salmon", "maple syrup"]],
+    ["a plate of lo main and two pieces of bak lava", ["lo mein", "baklava"]],
+    ["a bowl of minnie strone soup", ["minestrone soup"]],
+    ["a bowl of chicken tick a masala", ["chicken tikka masala"]],
+    ["a gatoraid and a cup of white ryce", ["gatorade", "white rice"]],
     // More without a pause.
     ["two cups of spinach half a cup of strawberries and a banana", ["spinach", "strawberries", "banana"]],
     ["some curry goat a half cup of cabbage and two slices of toast", ["curry goat", "cabbage", "toast"]],
@@ -97,6 +111,8 @@ describe("what a phone heard, as a list of foods", () => {
     ["three tacos no wait two", 2],
     ["two pancakes, make that three", 3],
     ["to eggs", 2],
+    ["two cups of popcorn, sorry, three cups", 3],
+    ["two oatmeal cookies no actually just one", 1],
     ["six nuggets, no, ten", 10],
     ["a ten piece chicken nuggets", 10],
     ["perogies, like eight of them", 8],
@@ -130,12 +146,20 @@ describe("an ordinary helping when nobody said how much", () => {
     ["fries", 90, 160], ["a large fries", 145, 190], ["a large coke", 700, 950], ["a grande latte", 440, 500],
     ["leftover pizza", 100, 250], ["6 wings", 150, 260], ["3 meatballs", 60, 120], ["a glass of wine", 130, 180], ["a slice of pizza", 80, 160],
     ["a coffee crisp", 35, 60], ["apple slices", 50, 120], ["an egg roll", 60, 100], ["bacon", 15, 40], ["3 strips of bacon", 20, 40],
+    // A cup of something light does not weigh what a cup of water does.
+    ["3 cups of popcorn", 15, 45], ["a cup of chips", 20, 40], ["a cup of pretzels", 30, 60], ["a cup of lettuce", 30, 60], ["a cup of almonds", 120, 150], ["a cup of grapes", 90, 165], ["a cup of strawberries", 130, 170],
+    ["a cup of crackers", 40, 80], ["a cup of broccoli", 80, 160], ["a cup of carrots", 110, 150], ["a cup of ice cream", 125, 150], ["a cup of chicken", 125, 150], ["2 tbsp of parmesan", 8, 14], ["a cup of milk", 235, 250], ["a cup of wine", 235, 240], ["a cup of soup", 235, 255],
     // One of these is not the empty shell or the wrapper.
     ["a taco", 60, 180], ["a burrito", 150, 350],
   ])("%s", async (line, low, high) => {
     const [first] = await grams(line);
     expect(first).toBeGreaterThanOrEqual(low);
     expect(first).toBeLessThanOrEqual(high);
+  });
+
+  it("logs both foods after a corrected amount", async () => {
+    const plan = await parseAndResolveVoiceLog("Two cups of popcorn, sorry, three cups, and 8 fluid ounces of orange juice.", { offlineOnly: true, catalogFoods });
+    expect(plan.items.map((item) => item.query.toLowerCase())).toEqual(["popcorn", "orange juice"]);
   });
 
   // An unspoken helping of these is a spoonful or a leaf, not 100 g.

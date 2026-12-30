@@ -26,8 +26,9 @@ const LABEL = new RegExp(String.raw`^${MEAL}\b[^:,;]{0,30}:\s*|^(?:[a-z'-]+\s+){
 
 /** Where, when and why. A food never starts with these. */
 const ASIDE = new RegExp([
-  String.raw`\s+(?:right\s+now|just\s+now|earlier|today|tonight|yesterday|last\s+night|this\s+(?:morning|afternoon|evening)|as\s+usual|again|on\s+(?:the|my|a|our)\s+(?:way|road|go|run|drive|bus|train|couch|side|top|break|walk|walk\s+home|porch|patio|deck|plane|trail|beach|boat|hike|trip|job|subway|ferry|lunch\s+break)(?:\s+(?:to|home|back|over|out)\b[^,;.]*)?|by\s+the\s+[a-z]+|(?:straight|right)\s+(?:from|out\s+of)\s+(?:the|a)\s+[a-z]+|out\s+of\s+the\s+[a-z]+|blended(?:\s+(?:up|in|together))?|on\s+top|on\s+it|in\s+it|mixed\s+in|for\s+(?:me|now|tomorrow|tonight|later))(?=\s*(?:$|[,;.]|(?:and|with|plus)\b))`,
+  String.raw`\s+(?:right\s+now|just\s+now|earlier|today|tonight|yesterday|last\s+night|this\s+(?:morning|afternoon|evening)|as\s+usual|again|on\s+(?:the|my|a|our)\s+(?:way|road|go|run|drive|bus|train|couch|side|top|break|walk|walk\s+home|porch|patio|deck|plane|trail|beach|boat|hike|trip|job|subway|ferry|lunch\s+break)(?:\s+(?:to|home|back|over|out)\b[^,;.]*)?|by\s+the\s+[a-z]+|(?:straight|right)\s+(?:from|out\s+of)\s+(?:the|a)\s+[a-z]+|out\s+of\s+the\s+[a-z]+|blended(?:\s+(?:up|in|together))?|(?:(?:sprinkled|melted|spread|poured|stirred|mixed|grated)\s+)?(?:on\s+top|on\s+it|in\s+it|over\s+it|in)|(?:sprinkled|stirred)|for\s+(?:me|now|tomorrow|tonight|later))(?=\s*(?:$|[,;.]|(?:and|with|plus)\b))`,
   String.raw`\s+for\s+(?:my\s+|a\s+)?${MEAL}(?:\s+at\s+\d+\s*(?:am|pm)?)?(?=\s*(?:$|[,;.]|(?:and|with|plus)\b))`,
+  String.raw`\s+during\s+[a-z]+(?=\s*(?:$|[,;.]|(?:and|with|plus)\b))`,
   String.raw`\s+(?:while|because|since|before|after|during|when)\s+(?:i|i'm|we|he|she|they|my|the|a|work|bed|school|class|church|practice|training|intervals|yoga|soccer|hockey|swimming|lunch|dinner|breakfast|noon|studying|working|watching|packing|running|lifting|driving|cooking|mowing|cleaning|walking)\b[^,;.]*`,
   String.raw`\s+(?:at|in)\s+(?:the|my|a|our)\s+(?!side)[a-z' -]*?(?=\s*(?:$|[,;.]|\b(?:and|with|plus)\b))`,
   String.raw`\s+(?:at|down\s+at)\s+(?!\d|noon|midnight|the\b|my\b|a\b|our\b)[a-z][a-z'& -]*?(?=\s*(?:$|[,;.]|\b(?:and|with|plus|then)\b))`,
@@ -41,11 +42,15 @@ const ASIDE = new RegExp([
 const WITHOUT = /[,\s]+(?:(?:with\s+)?no(?!\s+(?:wait|make|sorry|actually|i\b|an?\b|it\b|that\b))|without(?:\s+any)?|hold\s+the)\s+(?!\d)[a-z' -]+?(?=\s*(?:$|[,;.]|\b(?:and|with|plus)\b))/gi;
 
 /** "No wait", "make that", "I mean", or a bare "no" or "actually" between commas. */
-const CORRECTION = new RegExp(String.raw`[,;.\s]+(?:(?:no|oh)[,\s]+)?(?:(?:wait|sorry|scratch\s+that|i\s+mean|or\s+rather|correction)(?:[,\s]+no)?|make\s+(?:that|it)|(?<=,\s*)actually|actually(?=\s+(?:no\b|make\b|it\s+was\b))|(?<=,\s*)no(?=\s*,|\s+(?:it\s+was|an?|${NUMBER})\b)|(?<=\w\s)no(?=\s+(?:it\s+was|i\s+(?:only\s+)?(?:had|ate))\b))[,\s]+(?:(?:no|actually|wait|sorry)[,\s]+)*(?:(?:it\s+was|(?:make|call)\s+(?:that|it)|i\s+(?:only\s+|just\s+)?(?:had|ate|meant))\s+)?(?:(?:only|more\s+like)\s+)?`, "i");
+const CORRECTION = new RegExp(String.raw`[,;.\s]+(?:(?:no|oh)[,\s]+)?(?:no\s+actually|(?:wait|sorry|scratch\s+that|i\s+mean|or\s+rather|correction)(?:[,\s]+no)?|make\s+(?:that|it)|(?<=,\s*)actually|actually(?=\s+(?:no\b|make\b|it\s+was\b))|(?<=,\s*)no(?=\s*,|\s+(?:it\s+was|an?|${NUMBER})\b)|(?<=\w\s)no(?=\s+(?:it\s+was|i\s+(?:only\s+)?(?:had|ate))\b))[,\s]+(?:(?:no|actually|wait|sorry)[,\s]+)*(?:(?:it\s+was|(?:make|call)\s+(?:that|it)|i\s+(?:only\s+|just\s+)?(?:had|ate|meant))\s+)?(?:(?:only|just|more\s+like)\s+)?`, "i");
 /** "A sub, so half a turkey sub": the second time is the amount. */
 const SAID_TWICE = new RegExp(String.raw`(?:^|(?<=(?:,|\band|\bwith)\s*))(?:an?|some|the)\s+(?:(?:bunch|bowl|bag|plate|lot)\s+of\s+)?([a-z]+)[,\s]+(?:so|actually|well)\s+(?:(?:about|like|around|maybe|just|only)\s+)*(?=${NUMBER}\s+(?:an?\s+)?(?:[a-z]+\s+){0,2}\1s?\b)`, "gi");
 const CLAUSE_BREAK = /(?:,|;|\band\b|\bwith\b|\bplus\b|\bthen\b)\s*/gi;
 const SIZE = /\b(?:small|medium|large|big|tall|grande|venti|regular|extra\s+large)\b/i;
+
+/** "Two cups of popcorn, sorry, three cups". */
+const ONLY_MEASURE = new RegExp(String.raw`^${MEASURE_WORD}(?:\s+of)?\s+\u0002$`, "i");
+const LEADING_MEASURE = new RegExp(String.raw`^${MEASURE_WORD}\s+(?:of\s+)?`, "i");
 
 function correct(line: string): string {
   let text = line;
@@ -68,6 +73,7 @@ function correct(line: string): string {
     let fixed = said;
     if (size) fixed = SIZE.test(wrong) ? wrong.replace(SIZE, size[1]!) : `${size[1]} ${wrong}`;
     // "Three nuggets, no, six" keeps the nuggets.
+    else if (amount.stated && ONLY_MEASURE.test(amount.rest)) fixed = `${said.replace(/\s+of$/i, "")} of ${readAmount(writeAmounts(wrong)).rest.replace(LEADING_MEASURE, "")}`;
     else if (amount.stated && amount.rest === "\u0002") fixed = `${said} ${readAmount(writeAmounts(wrong)).rest}`;
     text = `${before.slice(0, from)}${fixed}${tail ? ` ${tail}` : ""}`.replace(/\s+,/g, ",");
   }
@@ -141,6 +147,7 @@ const HEARD: readonly [RegExp, string][] = [
   [/\bmash\b(?=\s*(?:$|,|and\b))/gi, "mashed potatoes"],
   [/\b(?:four|4)[\s-]piece\b/gi, "4 piece"], [/\bsix[\s-]piece\b/gi, "6 piece"], [/\bten[\s-]piece\b/gi, "10 piece"], [/\btwenty[\s-]piece\b/gi, "20 piece"],
   [/\bstake\b/gi, "steak"],
+  [/\bsammon\b/gi, "salmon"], [/\bs[iy]r+[iu]p\b/gi, "syrup"], [/\bgat[eo]r[\s-]?aid\b/gi, "gatorade"], [/\bryce\b/gi, "rice"], [/\blow?\s+(?:main|mane|mein|mine)\b/gi, "lo mein"], [/\bminn?[ie]e?\s+strone\b/gi, "minestrone"], [/\btick[ae]?\s+a\s+(?=masala)/gi, "tikka "],
   [/\brise\s+(?=cakes?\b|and\s+beans\b|pudding\b|bowls?\b|noodles?\b)/gi, "rice "], [/\b(white|brown|fried|jasmine|basmati|of)\s+rise\b/gi, "$1 rice"],
   [/\b(tomato|chicken|noodle|lentil|vegetable|mushroom|pea|onion|bean|miso|potato|squash|barley|of)\s+soap\b/gi, "$1 soup"],
   [/\bleaks?\b(?=\s+(?:and\s+potato|soup|quiche)\b)/gi, "leek"], [/\b(?:earl\s+(?:grey|gray))\s+tee\b/gi, "earl grey tea"], [/\b(cup|mug)\s+of\s+tee\b/gi, "$1 of tea"],
@@ -169,7 +176,7 @@ const GRILLED_FIRST = new RegExp(String.raw`(^|,\s*|\b(?:and|with|plus)\s+)(gril
 /** "A handful of cashews, 40 grams": the weight is the better of two amounts. */
 const WEIGHED_TOO = new RegExp(String.raw`(^|,\s*|\b(?:and|with|plus)\s+)(?:an?|some|the)\s+(?:(?:big|large|small|huge)\s+)?(?:handful|bowl|plate|piece|cup|scoop|serving|glass|bag|side|can|bottle)\s+of\s+([a-z][a-z' -]*?),?\s*,\s*(?:(?:weighed(?:\s+out)?(?:\s+at)?|about|maybe|like|around|roughly|probably),?\s*)*(\d[\d.]*)\s*(g|grams?|oz|ounces?|ml|millilit(?:er|re)s?|fl\s*oz)\b(?!\s+of\b)`, "gi");
 /** One word of description after a comma: "steak, grilled", "a latte, grande". */
-const AFTERTHOUGHT = /(?:,\s*|\s+(?=the\s+[a-z\s]*size\b))(?:weighed(?:\s+(?:out|after|before|without|with)\b[^,;.]*)?|drained|peeled|sliced|chopped|unsweetened|the\s+(?:[a-z]+\s+){0,3}size|re-?heated|cooked|raw|grilled|baked|black|plain|firm|grande|venti|tall|large|small|medium|homemade|toasted|iced|hot|cold|chocolate|vanilla|strawberry|leftovers?|please|fried|roasted|steamed|oven[\s-]baked|pan[\s-]fried|(?:the\s+|a\s+)?(?:big|small|large)\s+one|cut\s+in\s+half|the\s+works|i\s+was\s+starving)(?=\s*(?:$|[,;.]))/gi;
+const AFTERTHOUGHT = /(?:,\s*|\s+(?=the\s+[a-z\s]*size\b))(?:weighed(?:\s+(?:out|after|before|without|with)\b[^,;.]*)?|drained|peeled|heated(?:\s+up)?|warmed(?:\s+up)?|microwaved|sliced|chopped|unsweetened|the\s+(?:[a-z]+\s+){0,3}size|re-?heated|cooked|raw|grilled|baked|black|plain|firm|grande|venti|tall|large|small|medium|homemade|toasted|iced|hot|cold|chocolate|vanilla|strawberry|leftovers?|please|fried|roasted|steamed|oven[\s-]baked|pan[\s-]fried|(?:the\s+|a\s+)?(?:big|small|large)\s+one|cut\s+in\s+half|the\s+works|i\s+was\s+starving)(?=\s*(?:$|[,;.]))/gi;
 /** "A latte, grande" is a grande latte. */
 const SIZE_LAST = /(^|,\s*|\b(?:and|with|plus)\s+)(an?\s+)?((?:[a-z]+\s+){0,3}(?:coffee|latte|cappuccino|tea|mocha|americano|frappuccino|coke|pop|soda|fries|poutine|smoothie|shake)),\s*(grande|venti|tall|large|small|medium)(?=\s*(?:$|[,;.]))/gi;
 const EXTRA = /\b(with|and)\s+(?:(?:lots|a\s+lot|plenty)\s+of\s+)?(?:extra|double|tons\s+of)\s+(?!large\b)(?=[a-z])/gi;
@@ -195,8 +202,8 @@ const JOINED_BY = /\s*,?\s+(?:along\s+with|together\s+with|followed\s+by|as\s+we
  */
 const NEW_AMOUNT = new RegExp(String.raw`(?<=[a-z]{3,})(?<!\b(?:of|in|on|at|to|for|with|and|plus|from|over|about|around|like|maybe|than|the|had|ate|half|quarter|third|hundred|dozen|couple|few|or|per|by|into|as|have|got|point|${"one|two|three|four|five|six|seven|eight|nine|ten|twelve"}))\s+(?=(?:(?:an?|some|half\s+an?)\s+(?!half\b|quarter\b|bit\b|little\b|lot\b|day\b|week\b|time\b|few\s+(?:minutes|hours)\b)|(?:two|three|four|five|six|seven|eight|nine|ten|\d+(?!\s*%))\s+(?!(?:grain|cheese|bean|piece|inch|pack|alarm|layer|minute|hour|star|percent)\b))(?!${MEASURE_WORD})[a-z])`, "gi");
 const NEW_MEASURE = new RegExp(String.raw`(?<=[a-z]{3,})(?<!\b(?:of|in|on|at|to|for|with|and|plus|from|over|about|around|like|maybe|than|the|half|hundred|dozen))\s+(?=(?:an?|one|two|three|four|\d+|\d\/\d|(?:an?\s+)?half(?:\s+an?)?|(?:an?\s+)?(?:quarter|third)(?:\s+of\s+a)?)\s+(?:cups?|slices?|pieces?|scoops?|tbsp|tablespoons?|glass|bowl|handful|can|bottle|bag|side|plate|order)\s+of\s)`, "gi");
-const FINISHED = "(?:back bacon|lox|scrambled eggs|fried eggs|eggs|hash browns?|grilled cheese|burrito|burger|cheeseburger|sandwich|wrap|taco|quesadilla|omelette|fries|onion rings|pancakes|waffles|toast|bagel|croissant|muffin|nuggets|wings|salad|soup|poutine|double double|coffee|latte|orange juice|oatmeal(?! (?:raisin |chocolate chip )?(?:cookies?|squares?|bars?))|yogurt|banana|apple|orange|broccoli|bacon|sausages?|salmon|steak|pizza|hot dogs?|spaghetti|lasagna|mac_and_cheese|chicken breast|mashed potatoes|baked potato|coleslaw|garlic bread|milk)";
-const ANOTHER = "(?:home fries|cream cheese|scrambled eggs|eggs|bacon|sausages?|toast|hash browns?|fries|french fries|onion rings|coleslaw|tomato soup|chicken noodle soup|garlic bread|broccoli|asparagus|green beans|mashed potatoes|baked potato|sweet potatoes|brown rice|white rice|side salad|garden salad|caesar salad|orange juice|apple juice|black coffee|coffee|latte|double double|coke|diet coke|pepsi|sprite|lemonade|iced tea|beer|water|yogurt|banana|apple|grapes|strawberries|blueberries|cookies?|ice cream|timbits|pickle|hot dog|chips)";
+const FINISHED = "(?:tomato|lettuce|pickles|onions?|back bacon|lox|scrambled eggs|fried eggs|eggs|hash browns?|grilled cheese|burrito|burger|cheeseburger|sandwich|wrap|taco|quesadilla|omelette|fries|onion rings|pancakes|waffles|toast|bagel|croissant|muffin|nuggets|wings|salad|soup|poutine|double double|coffee|latte|orange juice|oatmeal(?! (?:raisin |chocolate chip )?(?:cookies?|squares?|bars?))|yogurt|banana|apple|orange|broccoli|bacon|sausages?|salmon|steak|pizza|hot dogs?|spaghetti|lasagna|mac_and_cheese|chicken breast|mashed potatoes|baked potato|coleslaw|garlic bread|milk)";
+const ANOTHER = "(?:mustard|home fries|cream cheese|scrambled eggs|eggs|bacon|sausages?|toast|hash browns?|fries|french fries|onion rings|coleslaw|tomato soup|chicken noodle soup|garlic bread|broccoli|asparagus|green beans|mashed potatoes|baked potato|sweet potatoes|brown rice|white rice|side salad|garden salad|caesar salad|orange juice|apple juice|black coffee|coffee|latte|double double|coke|diet coke|pepsi|sprite|lemonade|iced tea|beer|water|yogurt|banana|apple|grapes|strawberries|blueberries|cookies?|ice cream|timbits|pickle|hot dog|chips)";
 const TWO_FOODS = new RegExp(String.raw`(^|,\s*|\b(?:and|with|plus)\s+)((?:[a-z0-9_/.-]+\s+){0,3}?${FINISHED})\s+(?=${ANOTHER}(?:\s*(?:$|[,;.])|\s+(?:and|with|plus|${FINISHED}|${ANOTHER})\b))`, "gi");
 const PLAIN_FOOD = "(?:chicken|beef|fish|salmon|steak|pork|turkey|rice|beans|eggs|bacon|toast|broccoli|potatoes|salad|corn|peas|carrots|spinach|pasta|cheese|fruit|soup|crackers|avocado|tofu|quinoa|vegetables|coffee|juice|milk|yogurt|banana|apple|oatmeal)";
 /** "Chicken rice beans": three plain foods in a row are a list. */
@@ -226,6 +233,7 @@ export function tidySpoken(raw: string): string {
   };
   // One food with an "and" in it stays whole.
   text = text.replace(/\bmac(?:aroni)?\s*(?:and|'?n'?|&)\s*che+a?(?:se|ts|s)\b/gi, "mac_and_cheese").replace(/\bpeanut\s+butter\s+(?:and|n|&)\s+(jelly|jam)\b(?=\s*(?:sandwich|sammich|toast|$|[,.]))/gi, "peanut butter_and_$1").replace(/\b(zero|one|two|three|\d+)\s+point\s+(one|two|three|four|five|six|seven|eight|nine|\d)\b/gi, (_all, whole: string, part: string) => `${digit(whole)}.${digit(part)}`);
+  text = text.replace(/[,\s]+(?:(?:oh|so|um+|uh+|and|then|i\s+(?:had|think|guess)|you\s+know)[,\s]*)+$/i, "").replace(/,\s*oh[,\s]+(?=and\b)/gi, " ");
   text = text.replace(FILLER, "").replace(/\s'?em\b/gi, " them");
   strip();
   // "Like" before an amount is a filler; "tastes like" never comes before one.

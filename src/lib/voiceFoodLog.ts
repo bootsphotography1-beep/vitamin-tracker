@@ -731,6 +731,8 @@ function sanePortion(
   return portion;
 }
 
+/** A cup of wine is a cup, though a glass of it is less. */
+const DRINK = /\b(?:wine|champagne|prosecco|ros[eé]|whisk(?:e)?y|bourbon|scotch|rum|vodka)$/i;
 const WEIGHED = new Set(["oz", "lb", "ml", "fl oz"]);
 
 /** The food's own serving for the unit that was said, or null when its record has none. */
@@ -765,7 +767,8 @@ function resolvePortion(food: Food, item: VoiceLogParseItem, /** The person's ow
   // An empty taco shell is not "a taco": a serving far from an ordinary helping is not one of the food.
   const ratio = own && !theirs && unit === "serving" && !item.rough ? own.serving.grams / own.count / (item.estimatedGrams / item.quantity) : 1;
   if (own && (item.counted ? ratio > 0.55 && ratio < 2 : ratio > 0.75 && ratio < 1.35) && (own.count === 1 || !universal?.grams)) return portion(item.quantity / own.count, own.serving.label, own.serving.grams);
-  if (universal?.grams) return portion(item.quantity, universal.label, universal.grams);
+  // Popcorn is not water: a cup of it weighs 8 g, not 237 g.
+  if (universal?.grams) return portion(item.quantity, universal.label, (DRINK.test(item.query) ? null : measuredGrams(item.query, unit)) ?? universal.grams);
   if (item.rough && (item.counted ? item.quantity <= 1 : unit === "serving")) {
     const serving = item.counted ? food.servings.find(isPackageServing) : food.servings.find((s) => /\bserving\b/i.test(s.label));
     // "RACC" is the FDA's word for a usual serving.
