@@ -88,14 +88,20 @@ export function inferMealSlotFromText(text: string, now: Date = new Date(), conf
 }
 
 /** Not foods, though an amount can come before them: "half the time", "a few questions". */
-const AMOUNT_OF_OTHER = /\b(?:marathons?|past|asleep|questions?|things?|times?|days?|weeks?|months?|years?|hours?|minutes?|miles?|km|reps?|sets?|people|ideas?|options?|i|i'm|me|is|are|was|feel)\b/i;
+const AMOUNT_OF_OTHER = /\b(?:marathons?|past|asleep|questions?|things?|times?|days?|weeks?|months?|years?|hours?|minutes?|miles?|km|reps?|sets?|people|ideas?|options?|calories|goals?|tips?|exercises?|workouts?|i|i'm|me|is|are|was|feel)\b/i;
 
-/** "½ pizza", "two thirds of a pizza", "a few almonds": the line starts with how much of something. */
+const FOOD_WORD =
+  /\b(?:eggs?|toasts?|breads?|bagels?|muffins?|croissants?|doughnuts?|donuts?|waffles?|cereal|granola|oats?|oatmeal|porridge|yogh?urts?|milk|cheese|butter|chicken|turkey|beef|pork|bacon|ham|steaks?|sausages?|hot ?dogs?|meatballs?|ribs|lamb|salmon|tuna|fish|shrimps?|prawns?|tofu|rice|quinoa|pasta|spaghetti|lasagn[ae]|noodles?|ramen|sushi|salad|broccoli|spinach|kale|carrots?|potato(?:es)?|tomato(?:es)?|cucumbers?|peppers?|onions?|corn|avocados?|beans?|lentils?|chickpeas?|hummus|curry|stew|chili|nuts?|raisins|dates|figs?|apples?|bananas?|oranges?|pears?|peach(?:es)?|plums?|mango(?:es|s)?|pineapples?|melons?|watermelons?|cantaloupes?|grapefruits?|kiwis?|[a-z]*berr(?:y|ies)|lemons?|limes?|brownies?|chocolates?|cand(?:y|ies)|ice cream|popcorn|pretzels?|coffees?|teas?|lattes?|beers?|wine|soda|coke)\b/i;
+const namesFood = (text: string) => FOOD_WORD.test(text) || MADE_DISH.test(text) || COUNTED_GRAMS.some(({ re }) => re.test(text));
+
+/** "½ pizza", "two thirds of a pizza", "a few almonds": the line starts with how much of something. A spoken amount also
+ *  opens ordinary chat ("half my day"), so it needs a food after it. */
 function opensWithAmount(line: string): boolean {
   if (/^\d+(?:\.\d+)?\s+[a-z]/i.test(line)) return true;
   const written = writeAmounts(line);
   const amount = readAmount(written);
-  return (amount.vague || /^\.?\d/.test(written)) && amount.stated && amount.rest.split(/\s+/).length <= 8 && !AMOUNT_OF_OTHER.test(amount.rest);
+  if (!amount.stated || !(amount.vague || /^\.?\d/.test(written)) || amount.rest.split(/\s+/).length > 8 || AMOUNT_OF_OTHER.test(amount.rest)) return false;
+  return /^[\d.½¼¾⅓⅔⅛]/.test(line) || namesFood(amount.rest);
 }
 
 /** Fast client-side router: returns true when the utterance looks like food
@@ -261,6 +267,12 @@ function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
   const amount = readAmount(spoken.replace(/^(?:then|also|plus|after\s+that)\s+/i, "").replace(/^(?:a\s+)?splash\s+of\s+/i, "2 tbsp "));
   let quantity = amount.quantity;
   let rest = amount.rest;
+  // "A 6 piece nuggets" and "6 pieces of nuggets" are 6 nuggets.
+  const pieces = /^(?:(\d+)\s+)?pieces?\s+(?:of\s+)?(.+)$/i.exec(rest);
+  if (pieces && COUNTED_GRAMS.some(({ re }) => re.test(pieces[2]!))) {
+    quantity *= Number(pieces[1] ?? 1);
+    rest = pieces[2]!;
+  }
   // "Two 8 oz steaks" are 16 oz.
   const each = /^\d+(?:\.\d+)?\s*(?:g|grams?|oz|ounces?|ml|lbs?|pounds?|fl oz)\b/i.test(rest) ? readAmount(rest) : null;
   if (each) {
@@ -279,7 +291,7 @@ function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
       gramsPerUnit = alias.defaultGrams;
       rough = alias.rough ?? false;
       rest = measured.slice(match[0].length).trim();
-      rest = rest.replace(/^of\s+/i, "").trim();
+      rest = rest.replace(/^of\s+/i, "").replace(/^(?:cans?|bottles?|glass(?:es)?|bags?|box(?:es)?|cartons?)\s+of\s+/i, "").trim();
       break;
     }
   }

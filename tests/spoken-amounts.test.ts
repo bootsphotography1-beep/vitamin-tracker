@@ -29,6 +29,11 @@ const PHRASES: [say: string, ...items: [food: string, amount: number, unit?: str
   ["half of two pizzas", ["pizzas", 1]],
   ["half a 14 oz steak", ["steak", 7, "oz"]],
   ["half a 12 inch pizza", ["pizza", 0.5]],
+  ["half of 12 chicken nuggets", ["chicken nuggets", 6, "nuggets"]],
+  // This number describes the food and does not count it.
+  ["half a 12 grain bagel", ["12 grain bagel", 0.5]],
+  ["half a 7 layer dip", ["7 layer dip", 0.5]],
+  ["half a 100 calorie bag of popcorn", ["100 calorie bag of popcorn", 0.5]],
   // Quarters, thirds and the rest.
   ["quarter pizza", ["pizza", 0.25]],
   ["a quarter pizza", ["pizza", 0.25]],
@@ -55,6 +60,9 @@ const PHRASES: [say: string, ...items: [food: string, amount: number, unit?: str
   ["1.5 pizzas", ["pizzas", 1.5]],
   ["1,5 cups of rice", ["rice", 1.5, "cup"]],
   ["2 and 1/2 cups of rice", ["rice", 2.5, "cup"]],
+  ["one and 1/2 cups of rice", ["rice", 1.5, "cup"]],
+  ["one and ½ cups of rice", ["rice", 1.5, "cup"]],
+  ["a cup and 1/2 of rice", ["rice", 1.5, "cup"]],
   ["a pizza and a half", ["pizza", 1.5]],
   ["two pizzas and a half", ["pizzas", 2.5]],
   ["a cup and a half of rice", ["rice", 1.5, "cup"]],
@@ -96,6 +104,12 @@ const PHRASES: [say: string, ...items: [food: string, amount: number, unit?: str
   ["1.5 lbs of beef", ["beef", 1.5, "lb"]],
   ["0.25 kg of rice", ["rice", 250, "g"]],
   ["two 8 oz steaks", ["steaks", 16, "oz"]],
+  ["two 8-ounce steaks", ["steaks", 16, "oz"]],
+  ["two eight ounce steaks", ["steaks", 16, "oz"]],
+  ["two eight-ounce steaks", ["steaks", 16, "oz"]],
+  ["half a 12-ounce steak", ["steak", 6, "oz"]],
+  ["half a twelve ounce steak", ["steak", 6, "oz"]],
+  ["twenty-five grams of oats", ["oats", 25, "g"]],
   ["a quarter pound burger", ["burger", 0.25, "lb"]],
   ["8 fl oz of milk", ["milk", 8, "fl oz"]],
   ["a quarter cup of oats", ["oats", 0.25, "cup"]],
@@ -104,6 +118,9 @@ const PHRASES: [say: string, ...items: [food: string, amount: number, unit?: str
   ["half a cheese pizza", ["cheese pizza", 0.5]],
   ["a steak", ["steak", 1]],
   ["6 chicken nuggets", ["chicken nuggets", 6, "nuggets"]],
+  ["a 6-piece chicken nuggets", ["chicken nuggets", 6, "nuggets"]],
+  ["6 pieces of chicken nuggets", ["chicken nuggets", 6, "nuggets"]],
+  ["half a 12 oz can of coke", ["coke", 6, "oz"]],
   ["half a chicken burrito", ["chicken burrito", 0.5]],
   ["a slice of banana bread", ["banana bread", 1, "slice"]],
   ["2 rice cakes", ["rice cakes", 2]],
@@ -156,6 +173,8 @@ describe("amounts use the food's own servings", () => {
     ["half a zorbla", "1/2 zorbla (150 g)", 150, 150, 1],
     ["1 zorbla", "1/2 zorbla (150 g)", 150, 300, 2],
     ["1 zorbla", "½ zorbla (150 g)", 150, 300, 2],
+    ["1 zorbla", "1/2 zorbla (150g, 4 slices)", 150, 300, 2],
+    ["a zorbla", "1/4 zorbla (350 g)", 350, 1400, 4],
     ["3 zorblas", "2 zorblas (40 g)", 40, 60, 1.5],
     ["a slice of zorbla", "2 slices (56 g)", 56, 28, 0.5],
     ["half a slice of zorbla", "1 slice (107 g)", 107, 54, 0.5],
@@ -216,11 +235,11 @@ describe("amounts use the food's own servings", () => {
 });
 
 describe("a line that opens with an amount is a food log", () => {
-  it.each(["1/2 pizza", "½ pizza", "half a pizza", "a quarter of a pizza", "two thirds of a pizza", "a few almonds", "a dozen eggs"])("%s", (line) => {
+  it.each(["1/2 pizza", "½ pizza", "half a pizza", "a quarter of a pizza", "two thirds of a pizza", "a few almonds", "a dozen eggs", "half a mango", "a few cookies", "a quarter of a watermelon"])("%s", (line) => {
     expect(isLikelyFoodLogUtterance(line)).toBe(true);
     expect(classifyNoteLine(line)).toEqual({ kind: "food" });
   });
-  it.each(["I have a few questions about iron", "half the time I feel tired", "half marathon tomorrow", "quarter past six", "a couple of questions about iron"])("%s is not", (line) => {
+  it.each(["I have a few questions about iron", "half the time I feel tired", "half marathon tomorrow", "quarter past six", "a couple of questions about iron", "a few tips for better sleep", "half my daily calories", "1/2 my daily calories", "a few exercises for my back"])("%s is not", (line) => {
     expect(isLikelyFoodLogUtterance(line)).toBe(false);
   });
 });

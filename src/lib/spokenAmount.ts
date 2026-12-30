@@ -46,7 +46,8 @@ function numberRunValue(run: string): number | null {
     if (word === "hundred") { current = (current || 1) * 100; any = true; continue; }
     if (word === "thousand") { total += (current || 1) * 1000; current = 0; any = true; continue; }
     const value = SMALL_NUMBERS[word];
-    if (value === undefined) return null;
+    // "Two eight ounce steaks": two numbers side by side, not one.
+    if (value === undefined || current % (value < 10 ? 10 : 100) !== 0 || (value < 10 && current % 100 === 10)) return null;
     current += value;
     any = true;
   }
@@ -64,7 +65,13 @@ const HOLDER_AND_PART = new RegExp(String.raw`\b(${COUNT})\s+(${HOLDER})\s+and\s
 const FOOD_AND_HALF = new RegExp(String.raw`\b(${COUNT})\s+((?:(?!and\b|with\b|plus\b)[a-z'-]+\s+){1,4})and\s+a\s+half(?=\s*(?:$|[,.;!]|(?:and|with|plus|for)\b))`, "gi");
 const PART_OF = new RegExp(String.raw`\b(?:(${COUNT})[\s-]+)?(${PART})\b([\s-]+of\b)?(?:\s+(?:a|an|the|my)\b)?(?=[\s-]+(\S+))[\s-]*`, "gi");
 const DOZEN = new RegExp(String.raw`\b(?:(\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?|a|an|${WORDS})\s+)?dozen(?:\s+of)?\b`, "gi");
-const PART_OF_COUNT = new RegExp(String.raw`(?<![\d.]\s?)\b(\d+/\d+)\s+(?:of\s+)?(\d+(?:\.\d+)?|${WORDS})\b(?![/%])`, "gi");
+const PART_OF_COUNT = new RegExp(String.raw`(?<![\d.]\s?)\b(\d+/\d+)\s+(?:of\s+)?(\d+(?:\.\d+)?|${WORDS})\b(?![/%])(?=\s*((?:(?!(?:and|with|plus|of|for)\b)[a-z'-]+\s*){0,5}))`, "gi");
+const HOLDER_FIRST = new RegExp(`^(?:${HOLDER}|g|kg|kilos?|kilograms?|fluid ounces?|dozen)\\b`, "i");
+/** "Half of 12 nuggets" is 6 and "half a 14 oz steak" 7 oz, but "half a 12 grain bagel" is half a bagel. */
+const isCount = (what: string) => !what.trim() || HOLDER_FIRST.test(what) || /[^sui]s$/i.test(what.trim());
+/** "8-ounce" is "8 ounce". */
+const JOINED_MEASURE = new RegExp(String.raw`\b(\d+(?:\.\d+)?|${WORDS})-(?=(?:${HOLDER}|g|kg|fl)\b)`, "gi");
+const HOLDER_AND_WRITTEN_PART = new RegExp(String.raw`\b(${COUNT})\s+(${HOLDER})\s+and\s+(\d+/\d+)(?=\s+of\s+(?!an?\b))`, "gi");
 
 /** Write every spoken amount in a line as digits: "half a pizza and two thirds of a cup of rice" is "1/2 pizza and 2/3 cup of
  *  rice". Single number words ("two eggs"), "a couple" and "a few" stay, for `readAmount`. */
@@ -77,15 +84,18 @@ export function writeAmounts(text: string): string {
     .replace(/\b(\d+(?:\.\d+)?|one|two|three)\s+per\s?cent\b/gi, (_m, n: string) => `${countOf(n)}%`)
     // How wide a pizza is does not say how much was eaten.
     .replace(/\b\d+(?:\.\d+)?[\s-]*(?:inch(?:es)?\b|")\s*/gi, "")
-    .replace(/\b(\d+)\s+and\s+(?=\d+\/\d+)/g, "$1 ")
+    .replace(JOINED_MEASURE, "$1 ")
+    .replace(new RegExp(String.raw`\b(\d+|${WORDS})\s+and\s+(?=\d+/\d+)`, "gi"), (_m, n: string) => `${countOf(n)} `)
     .replace(new RegExp(String.raw`\b(hundred|thousand)\s+and\s+(?=(?:${WORDS})\b)`, "gi"), "$1 ")
     .replace(NUMBER_WORD_RUN, (run) => {
       if (!/[\s-]/.test(run.trim()) && !/hundred|thousand/i.test(run)) return run;
       const value = numberRunValue(run);
-      return value === null ? run : String(value);
+      if (value !== null) return String(value);
+      return /\b(?:a|hundred|thousand)\b/i.test(run) ? run : run.split(/[\s-]+/).map(countOf).join(" ");
     });
   out = out
     .replace(HOLDER_AND_PART, (_m, n: string, holder: string, part: string) => `${countOf(n)} 1/${PARTS[part.toLowerCase()]} ${holder}`)
+    .replace(HOLDER_AND_WRITTEN_PART, (_m, n: string, holder: string, part: string) => `${countOf(n)} ${part} ${holder}`)
     .replace(WHOLE_AND_PART, (_m, n: string, top: string | undefined, part: string) => `${countOf(n)} ${countOf(top)}/${PARTS[part.toLowerCase()]}`)
     .replace(FOOD_AND_HALF, (_m, n: string, food: string) => `${countOf(n)} 1/2 ${food.trim()}`)
     .replace(PART_OF, (all, top: string | undefined, part: string, of: string | undefined, next: string) => {
@@ -96,7 +106,7 @@ export function writeAmounts(text: string): string {
       return `${countOf(top)}/${PARTS[word]} `;
     })
     .replace(DOZEN, (_m, n: string | undefined) => written((n && /^\d/.test(n) ? servingQuantity(n) : countOf(n)) * 12))
-    .replace(PART_OF_COUNT, (_m, part: string, n: string) => written(servingQuantity(part) * countOf(n)));
+    .replace(PART_OF_COUNT, (all, part: string, n: string, what: string) => (isCount(what) ? written(servingQuantity(part) * countOf(n)) : all));
   // eslint-disable-next-line no-control-regex
   return out.replace(/\u0001(\d+)\u0001/g, (_m, i: string) => names[Number(i)]!);
 }
@@ -171,11 +181,12 @@ export function wholeServing(food: Pick<Food, "servings">, query: string): Named
   // A "medium slice" is not one turkey, and "a croissant" is not the mini one unless that was said.
   const servings = food.servings.filter(({ label }) => {
     const size = /\b(?:mini|miniature|jumbo|family)\b/i.exec(label)?.[0].toLowerCase();
-    return !PART_OF_ONE.test(label) && (!size || query.toLowerCase().includes(size.slice(0, 4)));
+    return !PART_OF_ONE.test(label.replace(/\([^)]*\)/g, " ")) && (!size || query.toLowerCase().includes(size.slice(0, 4)));
   });
   for (const name of names) {
     const found = name && servingNamed(servings, name);
-    if (found && found.serving.grams / found.count <= MOST_OF_ONE) return found;
+    // A label that says "1/4 pizza" is sure of its size, however big.
+    if (found && (found.count < 1 || found.serving.grams / found.count <= MOST_OF_ONE)) return found;
   }
   return null;
 }
