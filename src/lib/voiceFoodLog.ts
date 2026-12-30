@@ -11,6 +11,8 @@ import { consentedAiRoute, fetchJson } from "./mikeRecipeAssistant";
 import { scaleFood, type MealSlot } from "./nutrition";
 import { searchOnlineFoods } from "./onlineFoodSearch";
 import { universalUnitsForFood } from "./portionUnits";
+import { readAmount, servingNamed, wholeServing, writeAmounts, type NamedServing } from "./spokenAmount";
+import { isPackageServing } from "./startingAmount";
 import { filterFoods } from "./search";
 import type { CustomFood } from "./storage";
 import { usualWeightsForQuery } from "./usualFoods";
@@ -24,6 +26,10 @@ export interface VoiceLogParseItem {
   unit: string;
   estimatedGrams: number;
   confidence: number;
+  /** Nothing said what one of these weighs, so `estimatedGrams` is a stand-in and the food's own serving is better. */
+  rough?: true;
+  /** A number was said for the food itself, with no unit: "half a pizza", "3 cookies". */
+  counted?: true;
 }
 
 export interface VoiceLogResolvedItem {
@@ -81,6 +87,17 @@ export function inferMealSlotFromText(text: string, now: Date = new Date(), conf
   return resolveLogMeal(config, slot);
 }
 
+/** Not foods, though an amount can come before them: "half the time", "a few questions". */
+const AMOUNT_OF_OTHER = /\b(?:marathons?|past|asleep|questions?|things?|times?|days?|weeks?|months?|years?|hours?|minutes?|miles?|km|reps?|sets?|people|ideas?|options?|i|i'm|me|is|are|was|feel)\b/i;
+
+/** "½ pizza", "two thirds of a pizza", "a few almonds": the line starts with how much of something. */
+function opensWithAmount(line: string): boolean {
+  if (/^\d+(?:\.\d+)?\s+[a-z]/i.test(line)) return true;
+  const written = writeAmounts(line);
+  const amount = readAmount(written);
+  return (amount.vague || /^\.?\d/.test(written)) && amount.stated && amount.rest.split(/\s+/).length <= 8 && !AMOUNT_OF_OTHER.test(amount.rest);
+}
+
 /** Fast client-side router: returns true when the utterance looks like food
  *  logging rather than a question, food-scale guide lookup, or recipe hunt. */
 export function isLikelyFoodLogUtterance(prompt: string): boolean {
@@ -93,7 +110,7 @@ export function isLikelyFoodLogUtterance(prompt: string): boolean {
   if (LOG_LEAD.test(clean) || /^(?:please\s+log|can\s+you\s+log)\b/i.test(clean)) return true;
   if (clean.endsWith("?") || QUESTION_START.test(clean)) return false;
   if (RECIPE_PHRASE.test(clean) || RECIPE_OPENER.test(clean)) return false;
-  if (/^\d+(?:\.\d+)?\s+[a-z]/i.test(clean) && !/\?/.test(clean.slice(0, clean.length - 1))) return true;
+  if (opensWithAmount(clean)) return true;
   if (MEAL_CONTEXT_PATTERN.test(clean) || QUANTITY_UNIT_PATTERN.test(clean)) return true;
   // Short comma/"and" food lists like "chicken, rice and broccoli" or "scrambled eggs, butter"
   if (/\b\d+(?:\.\d+)?(?:g|grams?|ml|oz)\b/i.test(clean)) return true;
@@ -101,41 +118,41 @@ export function isLikelyFoodLogUtterance(prompt: string): boolean {
   return false;
 }
 
-const NUMBER_WORDS: Record<string, number> = {
-  a: 1,
-  an: 1,
-  one: 1,
-  two: 2,
-  three: 3,
-  four: 4,
-  five: 5,
-  six: 6,
-  seven: 7,
-  eight: 8,
-  nine: 9,
-  ten: 10,
-  half: 0.5,
-  quarter: 0.25,
-  eleven: 11,
-  twelve: 12,
-  dozen: 12,
-  couple: 2,
-};
-
-const UNIT_ALIASES: Array<{ re: RegExp; unit: string; defaultGrams: number }> = [
+const UNIT_ALIASES: Array<{ re: RegExp; unit: string; defaultGrams: number; /** Every food's own is different. */ rough?: true }> = [
   { re: /^(?:grams?|g)\b/i, unit: "g", defaultGrams: 1 },
-  { re: /^(?:milliliters?|ml)\b/i, unit: "ml", defaultGrams: 1 },
+  { re: /^(?:kilograms?|kilos?|kg)\b/i, unit: "kg", defaultGrams: 1000 },
+  { re: /^(?:milliliters?|millilitres?|ml)\b/i, unit: "ml", defaultGrams: 1 },
+  { re: /^(?:fluid\s+ounces?|fl\.?\s*oz)\b/i, unit: "fl oz", defaultGrams: 29.57 },
   { re: /^(?:ounces?|oz)\b/i, unit: "oz", defaultGrams: 28.35 },
-  { re: /^(?:tablespoons?|tbsp)\b/i, unit: "tbsp", defaultGrams: 15 },
-  { re: /^(?:teaspoons?|tsp)\b/i, unit: "tsp", defaultGrams: 5 },
-  { re: /^(?:cups?)\b/i, unit: "cup", defaultGrams: 240 },
-  { re: /^(?:slices?|pieces?)\b/i, unit: "slice", defaultGrams: 32 },
+  { re: /^(?:pounds?|lbs?)\b/i, unit: "lb", defaultGrams: 453.6 },
+  { re: /^(?:tablespoons?|tbsps?)\b/i, unit: "tbsp", defaultGrams: 15 },
+  { re: /^(?:teaspoons?|tsps?)\b/i, unit: "tsp", defaultGrams: 5 },
+  { re: /^(?:cups?|glass(?:es)?\s+of|mugs?\s+of)\b/i, unit: "cup", defaultGrams: 240 },
+  { re: /^(?:slices?)\b/i, unit: "slice", defaultGrams: 32, rough: true },
+  { re: /^(?:pieces?)\b/i, unit: "piece", defaultGrams: 32, rough: true },
   { re: /^(?:bowls?)\b/i, unit: "bowl", defaultGrams: 250 },
-  { re: /^(?:scoops?)\b/i, unit: "scoop", defaultGrams: 30 },
+  { re: /^(?:scoops?)\b/i, unit: "scoop", defaultGrams: 30, rough: true },
+  { re: /^(?:cans?)\b/i, unit: "can", defaultGrams: 330, rough: true },
+  { re: /^(?:bottles?)\b/i, unit: "bottle", defaultGrams: 500, rough: true },
+  { re: /^(?:bars?\s+of)\b/i, unit: "bar", defaultGrams: 50, rough: true },
   { re: /^(?:pats?)\b/i, unit: "pat", defaultGrams: 5 },
   { re: /^(?:handfuls?)\b/i, unit: "handful", defaultGrams: 30 },
   { re: /^(?:fillets?)\b/i, unit: "fillet", defaultGrams: 140 },
-  { re: /^(?:servings?)\b/i, unit: "serving", defaultGrams: 100 },
+  { re: /^(?:servings?)\b/i, unit: "serving", defaultGrams: 100, rough: true },
+];
+
+/** What one weighs of the foods people count: "a few almonds" is not three 100 g servings. */
+const COUNTED_GRAMS: Array<{ re: RegExp; grams: number }> = [
+  { re: /\b(?:almonds?|cashews?|pecans?)$/i, grams: 1.5 },
+  { re: /\b(?:peanuts?|pistachios?)$/i, grams: 0.8 },
+  { re: /\bwalnuts?$/i, grams: 4 },
+  { re: /\b(?:grapes?|olives?)$/i, grams: 5 },
+  { re: /\bblueberr(?:y|ies)$/i, grams: 1.4 },
+  { re: /\bstrawberr(?:y|ies)$/i, grams: 12 },
+  { re: /\bcherr(?:y|ies)$/i, grams: 8 },
+  { re: /\bnuggets?$/i, grams: 16 },
+  { re: /\bcroissants?$/i, grams: 57 },
+  { re: /\b(?:crackers?|chips?|crisps?)$/i, grams: 3 },
 ];
 
 const DEFAULT_FOOD_GRAMS: Array<{ re: RegExp; unit: string; grams: number }> = [
@@ -143,20 +160,34 @@ const DEFAULT_FOOD_GRAMS: Array<{ re: RegExp; unit: string; grams: number }> = [
   { re: /\bbanana\b/i, unit: "banana", grams: 118 },
   { re: /\bapple\b/i, unit: "apple", grams: 182 },
   { re: /\bavocado\b/i, unit: "avocado", grams: 150 },
-  { re: /\btoast|bread\b/i, unit: "slice", grams: 32 },
+  { re: /\b(?:toast|bread)\b/i, unit: "slice", grams: 32 },
   { re: /\bbutter\b/i, unit: "tbsp", grams: 14 },
   { re: /\boil\b/i, unit: "tbsp", grams: 14 },
-  { re: /\bcoffee|tea|latte\b/i, unit: "cup", grams: 240 },
+  { re: /\b(?:coffee|tea|latte)s?\b/i, unit: "cup", grams: 240 },
   { re: /\bmilk\b/i, unit: "cup", grams: 244 },
   { re: /\byogurt\b/i, unit: "cup", grams: 170 },
   { re: /\b(?:oats?|oatmeal|porridge)\b/i, unit: "cup cooked", grams: 234 },
   { re: /\brice\b/i, unit: "cup cooked", grams: 158 },
   { re: /\bchicken\b/i, unit: "serving", grams: 140 },
-  { re: /\bsalmon|fish|tuna\b/i, unit: "fillet", grams: 140 },
+  { re: /\b(?:salmon|fish|tuna)\b/i, unit: "fillet", grams: 140 },
   { re: /\bbroccoli\b/i, unit: "cup", grams: 91 },
-  { re: /\bspinach|kale|greens\b/i, unit: "cup", grams: 30 },
+  { re: /\b(?:spinach|kale|greens)\b/i, unit: "cup", grams: 30 },
   { re: /\bcheese\b/i, unit: "oz", grams: 28 },
 ];
+
+/** Made of the food before it, so that food's weight says nothing: "cheese pizza", "chicken nuggets", "rice cakes". */
+const MADE_DISH =
+  /\b(?:pizzas?|sandwich(?:es)?|subs?|wraps?|burgers?|burritos?|tacos?|quesadillas?|nuggets?|tenders|strips|wings?|cakes?|pies?|muffins?|bagels?|cookies?|soups?|salads?|pancakes?|crackers?|chips|bars?|rolls?|pudding|smoothies?|juice|fries)$/i;
+
+/** What one of a well-known food weighs. The last food named is the food: "banana bread" is bread. */
+function knownFood(query: string): (typeof DEFAULT_FOOD_GRAMS)[number] | undefined {
+  if (MADE_DISH.test(query)) return undefined;
+  const ends = (entry: (typeof DEFAULT_FOOD_GRAMS)[number]) => {
+    const match = entry.re.exec(query);
+    return match ? match.index + match[0].length : 0;
+  };
+  return DEFAULT_FOOD_GRAMS.filter((entry) => ends(entry) > 0).sort((a, b) => ends(b) - ends(a))[0];
+}
 
 /** Words that describe a meal's occasion, place or size but name no food:
  *  "a holiday dinner", "a rest day brunch", "a big lunch". ("date" is left out:
@@ -227,40 +258,27 @@ function stripLoggingFraming(raw: string): string {
 function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
   const spoken = chunk.trim();
   if (!spoken) return null;
-  let rest = spoken.replace(/^(?:then|also|plus|after\s+that)\s+/i, "").replace(/^(?:a\s+)?splash\s+of\s+/i, "2 tbsp ").replace(/^(?:a\s+)?(?:glass|mug|can|bottle|bowl|bar|scoop)\s+of\s+/i, (m) => ({ glass: "1 cup ", mug: "1 cup ", can: "1 can ", bottle: "1 bottle ", bowl: "1 bowl ", bar: "1 bar ", scoop: "1 scoop " }[m.trim().toLowerCase().replace(/\s+of$/, "")] ?? m));
-
-  let quantity = 1;
-  const mixed = rest.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)\s+/);
-  const fracMatch = rest.match(/^(\d+)\s*\/\s*(\d+)\s*/);
-  const numMatch = rest.match(/^(\d+(?:\.\d+)?)(?=\s|[a-z])/i);
-  const wordMatch = rest.match(/^(a\s+couple(?:\s+of)?|a\s+few(?:\s+of)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|half|quarter)\s+/i);
-
-  if (mixed) {
-    quantity = Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]);
-    rest = rest.slice(mixed[0].length).trim();
-  } else if (fracMatch) {
-    const den = Number(fracMatch[2]);
-    quantity = den > 0 ? Number(fracMatch[1]) / den : 1;
-    rest = rest.slice(fracMatch[0].length).trim();
-  } else if (numMatch) {
-    quantity = Math.max(0.1, Number(numMatch[1]));
-    rest = rest.slice(numMatch[0].length).trim();
-  } else if (wordMatch) {
-    quantity = /^a\s+few/i.test(wordMatch[1]) ? 3 : (NUMBER_WORDS[wordMatch[1].toLowerCase()] ?? 2);
-    rest = rest.slice(wordMatch[0].length).trim();
-    if (/^and\s+a\s+half\b/i.test(rest)) { quantity += 0.5; rest = rest.replace(/^and\s+a\s+half\s*/i, ""); }
-    if (wordMatch[1].toLowerCase() === "half") rest = rest.replace(/^a\s+/i, "");
-    if (/^and\s+a\s+half\b/i.test(rest)) { quantity += 0.5; rest = rest.replace(/^and\s+a\s+half\s*/i, ""); }
+  const amount = readAmount(spoken.replace(/^(?:then|also|plus|after\s+that)\s+/i, "").replace(/^(?:a\s+)?splash\s+of\s+/i, "2 tbsp "));
+  let quantity = amount.quantity;
+  let rest = amount.rest;
+  // "Two 8 oz steaks" are 16 oz.
+  const each = /^\d+(?:\.\d+)?\s*(?:g|grams?|oz|ounces?|ml|lbs?|pounds?|fl oz)\b/i.test(rest) ? readAmount(rest) : null;
+  if (each) {
+    quantity *= each.quantity;
+    rest = each.rest;
   }
 
   let unit: string | null = null;
   let gramsPerUnit: number | null = null;
+  let rough = false;
+  const measured = rest.replace(/^(?:large|big|small|medium|thin|thick|full|heaping|level)\s+/i, "");
   for (const alias of UNIT_ALIASES) {
-    const match = rest.match(alias.re);
+    const match = measured.match(alias.re);
     if (match) {
       unit = alias.unit;
       gramsPerUnit = alias.defaultGrams;
-      rest = rest.slice(match[0].length).trim();
+      rough = alias.rough ?? false;
+      rest = measured.slice(match[0].length).trim();
       rest = rest.replace(/^of\s+/i, "").trim();
       break;
     }
@@ -271,14 +289,24 @@ function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
   const query = rest.trim();
   if (!query) return null;
 
+  if (unit === "kg") {
+    unit = "g";
+    quantity *= 1000;
+    gramsPerUnit = 1;
+  }
+  const counted = !unit && amount.stated;
+  let smallGrams: number | null = null;
   if (!unit || gramsPerUnit == null) {
-    const foodDefault = DEFAULT_FOOD_GRAMS.find((entry) => entry.re.test(query));
-    unit = foodDefault?.unit ?? "serving";
-    gramsPerUnit = foodDefault?.grams ?? 100;
+    const known = knownFood(query);
+    const small = counted && !known ? COUNTED_GRAMS.find((entry) => entry.re.test(query)) : undefined;
+    rough = !known && !small;
+    unit = known?.unit ?? (small ? query.split(/\s+/).at(-1)!.toLowerCase() : "serving");
+    gramsPerUnit = known?.grams ?? small?.grams ?? 100;
+    if (small) smallGrams = quantity * small.grams;
   }
 
   // Not capped: an absurd amount must keep its real size so the follow-up can echo it.
-  const estimatedGrams = Math.max(1, Math.round(quantity * gramsPerUnit));
+  const estimatedGrams = smallGrams ?? Math.max(1, Math.round(quantity * gramsPerUnit));
   return {
     spoken,
     query,
@@ -286,13 +314,15 @@ function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
     unit,
     estimatedGrams,
     confidence: 0.72,
+    ...(rough ? { rough: true as const } : {}),
+    ...(counted && (rough || smallGrams !== null) ? { counted: true as const } : {}),
   };
 }
 
 /** Split compound utterances while protecting two-word phrases with "and"/"with" like
  *  "mac and cheese". */
 function splitFoodClauses(cleaned: string): string[] {
-  const placeholder = cleaned.replace(/\bmac\s+and\s+cheese\b/gi, "mac__and__cheese").replace(/\bhalf\s+and\s+half\b/gi, "half__and__half").replace(/\b(coffee|tea)\s+with\s+(?:a\s+)?(milk|cream)\b/gi,"$1, 2 tbsp $2");
+  const placeholder = cleaned.replace(/\bmac\s+and\s+cheese\b/gi, "mac__and__cheese").replace(/\bhalf\s+and\s+half\b/gi, "half__and__half").replace(/\b(coffee|tea)\s+with\s+(?:a\s+)?(milk|cream|half__and__half)\b/gi,"$1, 2 tbsp $2");
   return placeholder
     .split(/\s*(?:,|;|\band\b|\bwith\b|\bplus\b|\s&\s|\n|\.\s+)\s*/i)
     .map((part) => part.replace(/__(and|with)__/g, " $1 ").trim())
@@ -300,66 +330,8 @@ function splitFoodClauses(cleaned: string): string[] {
 }
 
 
-const SMALL_NUMBERS: Record<string, number> = {
-  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
-  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
-  seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50,
-  sixty: 60, seventy: 70, eighty: 80, ninety: 90,
-};
-const NUMBER_WORD_RUN =
-  /\b(?:(?:a|one|two|three|four|five|six|seven|eight|nine)\s+(?:hundred|thousand)|hundred|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b(?:[\s-]+(?:(?:a|one|two|three|four|five|six|seven|eight|nine)\s+)?(?:hundred|thousand|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b)*/gi;
-
-function numberRunValue(run: string): number | null {
-  const words = run.toLowerCase().split(/[\s-]+/).filter((w) => w && w !== "and");
-  let total = 0;
-  let current = 0;
-  let any = false;
-  for (const w of words) {
-    if (w === "a") { current = 1; continue; }
-    if (w === "hundred") { current = (current || 1) * 100; any = true; continue; }
-    if (w === "thousand") { total += (current || 1) * 1000; current = 0; any = true; continue; }
-    const v = SMALL_NUMBERS[w];
-    if (v === undefined) return null;
-    current += v;
-    any = true;
-  }
-  return any ? total + current : null;
-}
-
-/**
- * Turn spoken quantities into digits before a line is split into foods, so
- * "and" inside a quantity ("one and a half cups", "two hundred and fifty
- * grams") can never be mistaken for the "and" between two foods.
- */
-export function normalizeSpokenQuantities(text: string): string {
-  let out = text.replace(/\bhalf\s+and\s+half\b/gi, "half__and__half");
-  // "a cup and a half of rice" -> "1.5 cup of rice"
-  out = out.replace(
-    /\b(a|an|one|two|three|\d+(?:\.\d+)?)\s+(cups?|tablespoons?|tbsp|teaspoons?|tsp|bowls?|slices?|pieces?|scoops?|servings?|handfuls?)\s+and\s+a\s+half\b/gi,
-    (_m, n: string, unit: string) => {
-      const base = /^\d/.test(n) ? Number(n) : (SMALL_NUMBERS[n.toLowerCase()] ?? 1);
-      return `${base + 0.5} ${unit}`;
-    },
-  );
-  // "one and a half", "2 and a half", "two and a half" -> 1.5 / 2.5
-  out = out.replace(
-    /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+and\s+(?:a\s+)?half\b/gi,
-    (_m, n: string) => String((/^\d/.test(n) ? Number(n) : SMALL_NUMBERS[n.toLowerCase()]) + 0.5),
-  );
-  // "a quarter"/"three quarters" stay as words for the leading-quantity parser;
-  // "a half" / "half a" -> 0.5
-  out = out.replace(/\b(?:a\s+half|half\s+an?)\b(?:\s+of)?/gi, "0.5");
-  out = out.replace(/\bhalf\s+of\s+(?=an?\s|\d)/gi, "0.5 ");
-  out = out.replace(/\b(hundred|thousand)\s+and\s+(?=(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b)/gi, "$1 ");
-  // hundreds / tens: "a hundred", "two hundred and fifty", "twenty five"
-  out = out.replace(NUMBER_WORD_RUN, (run) => {
-    // Plain small words are left to the leading-quantity parser ("two eggs").
-    if (!/hundred|thousand/i.test(run) && !/\s|-/.test(run.trim())) return run;
-    const value = numberRunValue(run);
-    return value === null ? run : String(value);
-  });
-  return out.replace(/half__and__half/g, "half and half");
-}
+/** Spoken amounts as digits, before a line is split into foods (see `writeAmounts`). */
+export const normalizeSpokenQuantities = writeAmounts;
 
 const TRAILING_QUESTION =
   /(?:^|[,;.:!]\s*|\s+(?:and|then|also)\s+)(?:(?:and\s+|then\s+|also\s+)*(?:(?:a|one)\s+(?:quick\s+)?question\s*[:,-]?\s*|question\s*[:,-]?\s*)?)((?:how|what|whats|what['’]s|why|when|which|where|who|can|could|should|would|is|are|do|does|am\s+i|tell\s+me|explain|compare)\b[^]*)$/i;
@@ -494,6 +466,9 @@ export function genericDishFollowUp(query: string): string | null {
   return t("What kind of wrap was it?");
 }
 
+/** USDA writes brand names in capitals ("HOT POCKETS Ham 'N Cheese…"). */
+const isGenericFood = (food: Food) => food.source === "usda" && !food.brand && !/\b[A-Z][A-Z'’]{2,}\b/.test(food.name);
+
 /** Among loose hits, the generic food that has every word asked for: "ham
  *  sandwich" finds a ham sandwich, not the first frozen pocket that ranks. */
 function bestLooseHit(hits: readonly Food[], query: string): { food: Food; hasAll: boolean } {
@@ -502,9 +477,7 @@ function bestLooseHit(hits: readonly Food[], query: string): { food: Food; hasAl
     const tokens = new Set(nameTokens(food.name));
     return wanted.every((token) => tokens.has(token));
   };
-  // USDA writes brand names in capitals ("HOT POCKETS Ham 'N Cheese…").
-  const generic = (food: Food) => food.source === "usda" && !food.brand && !/\b[A-Z][A-Z'’]{2,}\b/.test(food.name);
-  const best = hits.find((food) => hasAll(food) && generic(food)) ?? hits.find(hasAll);
+  const best = hits.find((food) => hasAll(food) && isGenericFood(food)) ?? hits.find(hasAll);
   return best ? { food: best, hasAll: true } : { food: hits[0], hasAll: false };
 }
 
@@ -521,6 +494,8 @@ const NAME_TRAILING_REJECT = new Set([
   "juice", "pie", "pudding", "bread", "beans", "mix", "substitute", "dressing", "chips",
   // "Beef, sandwich steaks" are steaks and "sandwich-type" crackers are crackers, not a sandwich.
   "steak", "type",
+  // "Pizza rolls" are not a pizza.
+  "roll",
 ]);
 
 function stemWord(w: string): string {
@@ -585,7 +560,9 @@ export function implausibleAmount(item: {
   const countable = !MASS_OR_VOLUME_UNITS.has(item.unit.trim().toLowerCase());
   const spoken = item.spoken?.trim();
   const label = spoken && spoken.length <= 60 ? spoken : `${Number(item.quantity.toFixed(2))} ${item.query}`;
-  if (countable && item.quantity > MAX_COUNTABLE_QUANTITY) {
+  // 30 almonds weigh less than one egg.
+  const tiny = item.grams > 0 && item.grams / item.quantity < 10 && item.grams <= 250;
+  if (countable && !tiny && item.quantity > MAX_COUNTABLE_QUANTITY) {
     return { reason: "count", followUp: t("{label} is about {weight}. How many did you have?", { label, weight: formatWeight(item.grams) }) };
   }
   if (item.grams > MAX_PLAUSIBLE_GRAMS) {
@@ -612,14 +589,14 @@ function sanePortion(
 ): { quantity: number; unit: string; unitGrams: number; grams: number } {
   const unit = item.unit.toLowerCase();
   const kcalPer100 = scaleFood(food, 100).energy ?? 0;
-  const qty = Math.max(0.25, item.quantity);
+  const qty = item.quantity;
   if (unit === "bowl" && kcalPer100 > 250) {
     const unitGrams = /cereal|granola|muesli|oat/i.test(food.name) ? 45 : 60;
     return { quantity: item.quantity, unit: "bowl", unitGrams, grams: Math.round(qty * unitGrams) };
   }
   // The resolved grams follow the parsed portion. A matched serving size must
   // never multiply a count ("76 eggs" x a 100 g serving = 7600 g).
-  if (item.estimatedGrams >= 10 && portion.grams > item.estimatedGrams * 1.8) {
+  if (!item.rough && item.estimatedGrams >= 10 && portion.grams > item.estimatedGrams * 1.8) {
     return {
       quantity: item.quantity,
       unit: item.unit,
@@ -630,56 +607,49 @@ function sanePortion(
   return portion;
 }
 
+const WEIGHED = new Set(["oz", "lb", "ml", "fl oz"]);
+
+/** The food's own serving for the unit that was said, or null when its record has none. */
+function ownServing(food: Food, item: VoiceLogParseItem): NamedServing | null {
+  const unit = item.unit.trim().toLowerCase();
+  if (item.counted) return wholeServing(food, item.query);
+  const names = unit === "slice" ? ["slice", "piece"] : unit === "piece" ? ["piece", "slice"] : [unit];
+  for (const name of names) {
+    const found = servingNamed(food.servings, name);
+    if (found) return found;
+  }
+  return null;
+}
+
 function resolvePortion(food: Food, item: VoiceLogParseItem): {
   quantity: number;
   unit: string;
   unitGrams: number;
   grams: number;
 } {
-  const unitLower = item.unit.toLowerCase();
-  const exactUnit = /^(?:g|gram|grams|ml|oz|lb|fl oz|tsp|tbsp|cup)$/.test(unitLower) ? unitLower : null;
-  if (exactUnit && (exactUnit === "g" || exactUnit.startsWith("gram"))) return { quantity: item.quantity, unit: "g", unitGrams: 1, grams: Math.max(1, Math.round(item.quantity)) };
-  const uni = universalUnitsForFood(food.servings).find((u) => exactUnit && (u.id.toLowerCase() === exactUnit || u.label.toLowerCase() === exactUnit));
-  if (uni?.grams) return { quantity: item.quantity, unit: uni.label, unitGrams: uni.grams, grams: Math.max(1, Math.round(item.quantity * uni.grams)) };
-  const matchingServing = food.servings.find((s) => {
-    const lbl = s.label.toLowerCase();
-    const escaped = unitLower.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`\\b${escaped}\\b`, "i").test(lbl);
-  });
-  if (matchingServing && matchingServing.grams > 0) {
-    const multiplier = matchingServing.label.match(/^(\d+(?:\.\d+)?|\d+\/\d+)/);
-    const divisor = multiplier ? (multiplier[1].includes("/") ? Number(multiplier[1].split("/")[0]) / Number(multiplier[1].split("/")[1]) : Number(multiplier[1])) : 1;
-    const unitGrams = matchingServing.grams / Math.max(0.01, divisor);
-    return {
-      quantity: item.quantity,
-      unit: matchingServing.label,
-      unitGrams,
-      grams: Math.max(1, Math.round(item.quantity * unitGrams)),
-    };
-  }
+  const unit = item.unit.trim().toLowerCase();
+  if (/^(?:g|grams?)$/.test(unit)) return { quantity: item.quantity, unit: "g", unitGrams: 1, grams: Math.max(1, Math.round(item.quantity)) };
+  /** `quantity` of something that weighs `unitGrams`. */
+  const portion = (quantity: number, label: string, unitGrams: number) =>
+    ({ quantity, unit: label, unitGrams, grams: Math.max(1, Math.round(quantity * unitGrams)) });
 
-  const uniFallback = universalUnitsForFood(food.servings).find((u) => {
-    const lbl = u.label.toLowerCase();
-    return u.id === unitLower || lbl === unitLower || lbl.includes(unitLower);
-  });
-  if (uniFallback && uniFallback.grams > 0) {
-    return {
-      quantity: item.quantity,
-      unit: uniFallback.label,
-      unitGrams: uniFallback.grams,
-      grams: Math.max(1, Math.round(item.quantity * uniFallback.grams)),
-    };
+  const universal = universalUnitsForFood(food.servings).find((u) => u.shortLabel.toLowerCase() === unit);
+  if (universal?.grams && WEIGHED.has(unit)) return portion(item.quantity, universal.label, universal.grams);
+  // Counted in the serving as it is printed: 1 pizza is 2 of "1/2 pizza (150 g)", and 3 cookies are 1.5 of "2 cookies".
+  const own = ownServing(food, item);
+  // Cups and spoons stay what was said, at the weight the label gives them.
+  if (own && (own.count === 1 || !universal?.grams)) return portion(item.quantity / own.count, own.serving.label, own.serving.grams);
+  if (universal?.grams) return portion(item.quantity, universal.label, universal.grams);
+  if (item.rough && (item.counted ? item.quantity <= 1 : unit === "serving")) {
+    const serving = item.counted ? food.servings.find(isPackageServing) : food.servings.find((s) => /\bserving\b/i.test(s.label));
+    // "RACC" is the FDA's word for a usual serving.
+    if (serving) return portion(item.quantity, /^RACC\b/.test(serving.label) ? "serving" : serving.label, serving.grams);
   }
 
   const grams = Math.max(1, Math.round(item.estimatedGrams));
-  const qty = Math.max(0.25, item.quantity);
-  const unitGrams = Math.max(1, Math.round((grams / qty) * 10) / 10);
-  return {
-    quantity: item.quantity,
-    unit: item.unit || "serving",
-    unitGrams,
-    grams,
-  };
+  // Small counts keep their exact weight each, so changing the amount stays right.
+  const unitGrams = Math.max(0.1, Math.round((item.estimatedGrams / item.quantity) * 10) / 10);
+  return { quantity: item.quantity, unit: item.unit || "serving", unitGrams, grams };
 }
 
 export interface ResolveVoiceFoodOptions {
@@ -722,9 +692,14 @@ export async function resolveVoiceFoodItems(
         for (const candidatePool of pools) {
           const hits = filterFoods([...candidatePool], candidateQuery, "all", { usual });
           if (hits.length === 0) continue;
-          const strict = hits.find((hit) => customIds.has(hit.id) || (!genericDish && isStrictNameMatch(hit.name, candidateQuery)));
+          const named = hits.filter((hit) => customIds.has(hit.id) || (!genericDish && isStrictNameMatch(hit.name, candidateQuery)));
+          const strict = named[0];
           if (strict) {
             matched = strict;
+            // "Half a pizza" and "a slice of pizza" need a pizza that says what one weighs. The person's own food always stays.
+            if (item.rough && (item.counted || item.unit !== "serving") && !knownFood(item.query) && !customIds.has(strict.id) && !usual.has(strict.id) && !ownServing(strict, item)) {
+              matched = named.find((hit) => isGenericFood(hit) && isStrictNameMatch(hit.name.split(",")[0]!, candidateQuery) && ownServing(hit, item)) ?? strict;
+            }
             break;
           }
           // A later, shorter query whose hit has every word it asked for beats
@@ -759,7 +734,7 @@ export async function resolveVoiceFoodItems(
           query: item.query,
           quantity: item.quantity,
           unit: item.unit,
-          unitGrams: Math.max(1, Math.round(item.estimatedGrams / Math.max(0.25, item.quantity))),
+          unitGrams: Math.max(0.1, Math.round((item.estimatedGrams / item.quantity) * 10) / 10),
           grams: Math.max(1, Math.round(item.estimatedGrams)),
           checked: false,
           food: null,

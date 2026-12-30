@@ -26,6 +26,7 @@ import {
   type ParseAndResolveOptions,
   type VoiceLogResolvedItem,
 } from "./voiceFoodLog";
+import { normalizeFractions } from "./servingQuantity";
 
 export const MIKE_NOTES_STORAGE_KEY = "mike:notes:v1";
 
@@ -975,7 +976,7 @@ function classifyNoteLineCore(
   if (!isLikelyFoodLogUtterance(rest) && isMikeRecipeRequest(rest)) return { kind: "question" };
 
   const parsed = parseFoodLogLocally(rest);
-  const quantity = QUANTITY.test(rest);
+  const quantity = QUANTITY.test(normalizeFractions(rest));
   const compound = COMPOUND.test(rest);
   const lead = LOG_LEAD.test(rest);
   const tokens = foodTokenCount(rest, known);
