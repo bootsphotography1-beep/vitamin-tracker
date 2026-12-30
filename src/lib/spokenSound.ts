@@ -40,7 +40,7 @@ turned toned tuned town tiny tin tone wasabi waffle office half-time party prett
 
 /** The consonants of a word as they sound. */
 export function soundOf(raw: string): string {
-  let word = raw.toLowerCase().replace(/[^a-z]/g, "");
+  let word = raw.toLowerCase().replace(/[^a-z]/g, "").replace(/^h(?=[aeiou])/, "");
   word = word.replace(/^(?:kn|gn|pn)/, "n").replace(/ph|gh(?=t)/g, (x) => (x === "ph" ? "f" : "")).replace(/cch/g, "k").replace(/t?ch/g, "C").replace(/sh/g, "S").replace(/ck/g, "k")
     .replace(/c(?=[eiy])/g, "s").replace(/[cq]/g, "k").replace(/x/g, "ks").replace(/tz/g, "s").replace(/z+/g, "s").replace(/dg(?=[ei])|g(?=[eiy])/g, "j").replace(/gh/g, "g");
   const first = /^[aeiou]/.test(word) ? "A" : "";
@@ -89,7 +89,9 @@ export function respellFoods(line: string): string {
         const parts = Array.from({ length: count }, (_, n) => i + n * 2);
         if (parts.at(-1)! >= words.length || parts.slice(0, -1).some((at) => /[,.;:]$/.test(words[at]!)) || parts.some((at) => !/^[a-z'-]+[,.;]?$/i.test(words[at]!))) continue;
         if (parts.some((at) => known.has(bare(at)) || (count === 1 && plain(bare(at))) || /^(?:and|with|of|or|plus)$/.test(bare(at)))) continue;
-        if (count > 1 && parts.every((at) => OTHER_WORDS.has(bare(at)))) continue;
+        // "Hash browns a banana": an article after a real word starts the next food.
+        const real = parts.filter((at) => !/^an?$/.test(bare(at)));
+        if (count > 1 && (parts.every((at) => OTHER_WORDS.has(bare(at))) || (real.length === 1 && OTHER_WORDS.has(bare(real[0]!))))) continue;
         const food = foodThatSoundsLike(parts.map(bare).join(" "), count === 1 ? 0.6 : 0.5);
         if (!food) continue;
         out.push(food + (/[,.;]$/.exec(words[parts.at(-1)!]!)?.[0] ?? ""));

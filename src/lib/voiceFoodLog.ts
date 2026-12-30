@@ -194,7 +194,7 @@ const DEFAULT_FOOD_GRAMS: Array<{ re: RegExp; unit: string; grams: number }> = [
   { re: /\boil\b/i, unit: "tbsp", grams: 14 },
   { re: /\b(?:coffee|tea|latte)s?\b/i, unit: "cup", grams: 240 },
   { re: /\bmilk\b/i, unit: "cup", grams: 244 },
-  { re: /\byogurt\b/i, unit: "cup", grams: 170 },
+  { re: /\byogurt\b/i, unit: "container", grams: 170 },
   { re: /\b(?:oats?|oatmeal|porridge)\b/i, unit: "cup cooked", grams: 234 },
   { re: /\brice\b/i, unit: "cup cooked", grams: 158 },
   { re: /\bchicken\b/i, unit: "serving", grams: 140 },
@@ -206,13 +206,13 @@ const DEFAULT_FOOD_GRAMS: Array<{ re: RegExp; unit: string; grams: number }> = [
 
 /** Made of the food before it, so that food's weight says nothing: "cheese pizza", "chicken nuggets", "rice cakes". */
 const MADE_DISH =
-  /\b(?:pizzas?|sandwich(?:es)?|subs?|wraps?|burgers?|burritos?|tacos?|quesadillas?|nuggets?|tenders|strips|wings?|cakes?|pies?|muffins?|bagels?|cookies?|soups?|salads?|pancakes?|crackers?|chips|bars?|rolls?|pudding|smoothies?|juice|fries|(?:mac|macaroni) and cheese|grilled cheese|(?:apple|banana) (?:slices|chips)|egg whites?|(?:iced|sweet) tea|cheese sticks?|(?:cottage|cream) cheese|ricotta|string cheese|melts?|casseroles?|curry|tarts?|crisps?|poutine|chili|lasagna|omelett?es?|(?:chicken|egg|tuna|butter) (?:salad|chicken|masala))$/i;
+  /\b(?:pizzas?|sandwich(?:es)?|subs?|wraps?|burgers?|burritos?|tacos?|quesadillas?|nuggets?|tenders|strips|wings?|cakes?|pies?|muffins?|bagels?|cookies?|soups?|salads?|pancakes?|crackers?|chips|bars?|rolls?|pudding|smoothies?|juice|fries|(?:mac|macaroni) and cheese|grilled cheese|(?:apple|banana) (?:slices|chips)|egg whites?|(?:iced|sweet) tea|(?:avocado|french) toast|fish and chips|cheese sticks?|(?:cottage|cream) cheese|ricotta|string cheese|melts?|casseroles?|curry|tarts?|crisps?|poutine|chili|lasagna|omelett?es?|(?:chicken|egg|tuna|butter) (?:salad|chicken|masala))$/i;
 
 const NAME_TAIL =
   /^(?:\s+(?:breasts?|thighs?|drumsticks?|fillets?|steaks?|over\s+easy|cooked|raw|dry|boiled|scrambled|fried|baked|grilled|roasted|steamed|plain|cereal|with|in|from|on|for|and|no)\b.*|[,(].*|\s*)$/i;
 
 /** "Wontons in chili oil" are wontons. */
-const mainFood = (query: string) => query.replace(/(?<=[a-z]{3,})\s+(?:in|on|over|topped|stuffed|covered)\s+.*$/i, "");
+const mainFood = (query: string) => query.replace(/(?<=[a-z]{3,})\s+(?:in|on|over|with|topped|stuffed|covered)\s+.*$/i, "");
 
 /** What one of a well-known food weighs. The last food named is the food: "banana bread" is bread. */
 function knownFood(said: string): (typeof DEFAULT_FOOD_GRAMS)[number] | undefined {
@@ -579,7 +579,7 @@ const notWhatWasSaid = (name: string, query: string) =>
     // "Sriracha" is a sauce by name.
     !(/^(?:sauce|vinegar|oil)$/i.test(word) && nameTokens(query).every((token) => nameTokens(name).includes(token))));
 /** Words for a kind of dish. Alone they find any of them: "lentil soup" must not become tomato soup. */
-const KIND_OF_DISH = /^(?:salads?|soups?|sauces?|curry|curries|pies?|rolls?|bars?|stews?|bowls?|plates?|melts?|clubs?|dressing|powder|shakes?|smoothies?|dinners?|casseroles?|dip|noodles|cookies?|cakes?|tarts?|cereal|crisp|drink|mix|claw|kids|pops?|pockets?|sticks?|tubes?|yolks?|combo|special|platters?|desserts?|spread|cups?|rings|balls|fry)$/i;
+const KIND_OF_DISH = /^(?:salads?|soups?|sauces?|curry|curries|pies?|rolls?|bars?|stews?|bowls?|plates?|melts?|clubs?|dressing|powder|shakes?|smoothies?|dinners?|casseroles?|dip|noodles|cakes?|tarts?|cereal|crisp|drink|mix|claw|kids|pops?|pockets?|sticks?|tubes?|yolks?|combo|special|platters?|desserts?|spread|cups?|rings|balls|fry)$/i;
 
 /** Among loose hits, the generic food that has every word asked for: "ham
  *  sandwich" finds a ham sandwich, not the first frozen pocket that ranks. */

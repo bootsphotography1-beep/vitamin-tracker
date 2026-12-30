@@ -16,6 +16,18 @@ describe("what a phone heard, as a list of foods", () => {
     ["a turkey wrap, no mayo, and an apple", ["turkey wrap", "apple"]],
     ["a quarter of his sandwich", ["sandwich"]],
     ["100 grams of chicken breast, prepped for tomorrow", ["chicken breast"]],
+    // Said without a pause, so written without a comma.
+    ["two eggs bacon a piece of toast and a coffee", ["eggs", "bacon", "toast", "coffee"]],
+    ["a coffee a yogurt and an apple", ["coffee", "yogurt", "apple"]],
+    ["chicken rice beans and a tortilla", ["chicken", "rice", "beans", "tortilla"]],
+    ["grilled cheese tomato soup a pickle and a coke", ["grilled cheese", "tomato soup", "pickle", "coke"]],
+    ["breakfast burrito hash browns a banana", ["breakfast burrito", "hash browns", "banana"]],
+    ["a turkey sandwich on a bun", ["turkey sandwich on a bun"]],
+    ["a 12 grain bagel and a protein bar", ["12 grain bagel", "protein bar"]],
+    ["peanut butter toast", ["peanut butter toast"]],
+    ["a chicken rice bowl", ["chicken rice bowl"]],
+    ["a taco salad and an egg salad sandwich", ["taco salad", "egg salad sandwich"]],
+    ["Breakfast at the diner: two pancakes and coffee", ["pancakes", "coffee"]],
     // One dish with "and" in its name.
     ["a bean and cheese burrito and a coke", ["bean and cheese burrito", "coke"]],
     ["chicken and rice soup", ["chicken and rice soup"]],
@@ -67,6 +79,8 @@ describe("what a phone heard, as a list of foods", () => {
   it.each([
     ["chicken breast 150 grams, broccoli 1 cup", [[150, "g", "chicken breast"], [1, "cup", "broccoli"]]],
     ["a handful of cashews, weighed, 40 grams", [[40, "g", "cashews"]]],
+    ["Grilled 6 ounces of salmon", [[6, "oz", "grilled salmon"]]],
+    ["breakfast tacos, two of em", [[2, "serving", "breakfast tacos"]]],
     ["a 6 inch turkey sub", [[1, "serving", "turkey sub"]]],
   ])("reads the amount of %s", (line, expected) => expect(foods(line)).toEqual(expected));
 });

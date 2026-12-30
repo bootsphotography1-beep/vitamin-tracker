@@ -11,6 +11,11 @@ function find<T>(table: readonly [RegExp, T][], said: string): T | null {
 /** Said → the food list's words. USDA has no "Coke", "guac" or "hot dog". The first pattern that fits is searched before the words
  *  themselves, and only for the food at the end of what was said: "coke zero" is a cola, "coke chicken" is not. */
 const LISTED_AS: readonly [RegExp, string][] = [
+  // Mostly milk: brewed coffee would be 2 kcal.
+  [/\b(?:latte|cappuccino|flat white|mocha|macchiato|caf[eé] au lait|cortado)s?$/, "beverages coffee ready to drink milk based sweetened"],
+  [/^fish and chips$/, "restaurant family style fish fillet battered or breaded fried"], [/\bpop[- ]?tarts?$/, "toaster pastries fruit frosted"], [/^(?:cheese )?danish$/, "danish pastry cheese"], [/\bfruit danish$/, "danish pastry fruit enriched"],
+  [/\b(?:philly )?cheese ?steak$/, "fast foods submarine sandwich steak and cheese"], [/\bmc ?double$/, "mcdonald's double cheeseburger"], [/^(?:(?:roasted|mixed|steamed|grilled|stir[- ]fried) )*vegetables$/, "vegetables mixed frozen cooked boiled drained without salt"],
+  [/^(?:chick[- ]fil[- ]a )?(?:crispy |fried |grilled |spicy )*chicken sandwich$/, "chick-fil-a chicken sandwich"], [/^(?:[a-z']+ )?turkey sandwich$/, "fast foods submarine sandwich turkey breast on white bread"], [/^fried plantains?$/, "plantains yellow fried"],
   [/^(?:(?:white|basmati|jasmine|jeera|steamed|plain|fluffy) )*rice$/, "rice white long-grain regular enriched cooked"],
   [/\bblack beans$/, "beans black turtle canned"], [/\bpinto beans$/, "beans pinto mature seeds cooked boiled without salt"], [/\bkidney beans$/, "beans kidney red mature seeds cooked boiled without salt"], [/\bgreen beans$/, "beans snap green cooked boiled drained without salt"],
   [/\bchicken noodle soup$/, "soup chicken noodle canned prepared with equal volume water"], [/\bvegetable soup$/, "soup chunky vegetable canned ready-to-serve"], [/\blentil soup$/, "soup lentil with ham canned"],
@@ -100,6 +105,7 @@ export function listedAs(query: string): string | null {
 
 /** Grams of an ordinary helping when no amount, or only "a", was said. Without this a dab of ketchup would be logged as 100 g. */
 const HELPING: readonly [RegExp, number][] = [
+  [/\bfish and chips$/, 400], [/\b(?:reuben|donair|doner|gyro|po'? ?boy|blt|muffuletta)$/, 280], [/\bscampi$/, 220], [/\bbowl$/, 420],
   // Weighed dry, the way the food list has it.
   [/\b(?:ramen|instant noodles|noodle cup|cup noodles?|mr\.? noodles?)(?: noodles)?$/, 85],
   [/\bcoffee crisp$/, 50], [/\b(?:whipped|sour) cream$/, 28],
@@ -124,7 +130,7 @@ const HELPING: readonly [RegExp, number][] = [
   [/\b(?:huevos rancheros|chilaquiles|eggs benedict|fajitas|shakshuka|full english breakfast)$/, 300], [/\bomelett?es?$/, 160], [/\bcroque (?:monsieur|madame)$/, 210],
   [/\b(?:elotes?|tostadas?|dosas?)$/, 130], [/\b(?:chiles? rellenos?|cabbage rolls?|golabki)$/, 160], [/\b(?:idlis?|theplas?|parathas?|gulab jamuns?|vadas?|baos?)$/, 50], [/\b(?:vada pav|bao buns?)$/, 130], [/\bpeking duck$/, 140],
   [/\bbiscotti$/, 28], [/\bbaguettes?$/, 70], [/\bmooncakes?$/, 160], [/\byoutiaos?$/, 60], [/\b(?:tabbouleh|bruschetta)$/, 120], [/\bceviche$/, 180], [/\bcelery(?: sticks)?$/, 45],
-  [/\bpizza$/, 200], [/\bpizza rolls$/, 170], [/\b(?:soup|chowder|bisque|pho|congee|broth|menudo|pozole)$/, 300], [/\b(?:chili|stew|gumbo)$/, 280],
+  [/\bcheese ?steaks?$/, 300], [/\bpizza$/, 200], [/\bpizza rolls$/, 170], [/\b(?:soup|chowder|bisque|pho|congee|broth|menudo|pozole)$/, 300], [/\b(?:chili|stew|gumbo)$/, 280],
   [/\b(?:burrito bowl|poke bowl|buddha bowl|grain bowl|rice bowl)$/, 420], [/\b(?:poutine|nachos|pad thai|biryani|lo mein|chow mein|stir[- ]?fry)$/, 370],
   [/\b(?:pasta|spaghetti|noodles|penne|macaroni|fettuccine|linguine|alfredo|gnocchi|ravioli|mac(?:aroni)? (?:and|n) cheese|kraft dinner|kd|lasagna|casserole|shepherd's pie|pot pie|risotto|paella|fried rice|jambalaya|hamburger helper)$/, 240],
   [/\b(?:curry|masala|paneer|korma|vindaloo|dal|daal|chole|rajma|butter chicken|general tso'?s chicken|orange chicken|kung pao chicken|sesame chicken|mapo tofu)$/, 270],
