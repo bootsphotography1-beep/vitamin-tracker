@@ -296,6 +296,19 @@ private struct Golden: Decodable {
     }
   }
 
+  @Test func keepsTheViewPickedWhileLoading() async throws {
+    let view = LiftStageView(dark: true), lift = try #require(try library.lifts().first)
+    view.frame = CGRect(x: 0, y: 0, width: 390, height: 520)
+    view.isPlaying = false
+    try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
+      view.onReady = { done.resume() }
+      view.onError = { done.resume(throwing: $0) }
+      view.load(lift, .male, from: library)
+      view.go(to: .side)
+    }
+    #expect(view.pose == OrbitCamera.pose(.side, for: lift.hero))
+  }
+
   @Test func showsEveryLiftInBothThemes() async throws {
     let view = LiftStageView(dark: true)
     view.frame = CGRect(x: 0, y: 0, width: 390, height: 520)

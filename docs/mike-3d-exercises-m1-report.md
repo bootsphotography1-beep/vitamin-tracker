@@ -36,7 +36,7 @@ Closing frees the stage, model, textures and light: a heap listing shows none of
 | --- | --- |
 | `Package.swift`, `Sources/` | The `MikeExercise3D` Swift package: runs on iOS 18+, Swift 6 language mode |
 | `Lab/MikeLiftLab.xcodeproj` | A small separate app to try the lifts |
-| `Tests/`, `Lab/UITests/` | 20 package tests and 2 UI tests |
+| `Tests/`, `Lab/UITests/` | 21 package tests and 2 UI tests |
 | `Tools/pack.mjs` | Builds the eight-lift bundle from an upstream checkout |
 
 Lifts: barbell squat, barbell bench press, barbell overhead press, barbell deadlift, machine leg press, lat pulldown, barbell row, dumbbell curl.
