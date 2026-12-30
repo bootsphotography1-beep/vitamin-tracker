@@ -30,6 +30,8 @@ There are 129 exact lifts and 24 made ones. A lift that is only close to an upst
 | `gear/*.pipe` | Our equipment, modelled as closed solids in [Bob](https://github.com/Bndrwe/bob) |
 | `bob.mjs` | Builds `gear/` into GLB files and reads them back. `pack.mjs` runs it |
 | `poser.mjs`, `made-lifts.mjs` | Pose the 24 lifts that upstream does not have, around that equipment |
+| `motion/` | Gives every lift a human rep: bar path, tempo, breath, balance. See `motion/SOURCES.md` for what was recorded and the licences |
+| `golden.mjs` | Writes the reference poses that the Swift tests compare with |
 | `draw.mjs`, `page/` | Draw icons and loops on a PC, in Chrome with the GPU (three.js), then ffmpeg |
 | `ship.mjs` | Puts the drawings into `public/exercises` and writes `src/lib/train/exerciseIcons.ts` |
 
@@ -43,10 +45,12 @@ A part in a `.pipe` file is named `gear__finish`. The finish (`steel`, `frame`, 
 
 1. Get an upstream checkout with the clips that `icons.json` names, including those under `from` (male only), and pack them:
    `node pack.mjs <upstream> <job>/lifts icons.json`, and copy `icons.json` to `<job>/icons.json`.
+   Then check the movement: `sh motion/check.sh <upstream>`.
 2. Look before you draw. This makes one strip of moments per exercise in `<job>/sheet`:
    `node draw.mjs <job> sheet [exercise ...]`
 3. Draw. All 306 loops take about 6 minutes:
    `CRF=29 PAGES=10 node draw.mjs <job> loops [exercise ...]` and `node draw.mjs <job> icons [exercise ...]`
 4. `node ship.mjs <job>`. It takes what was drawn and leaves the other files alone.
+5. The eight tutorials: `node pack.mjs <upstream> ../Sources/MikeExercise3D/Lifts3D`, then `node golden.mjs <upstream>/web/src/player <upstream>/data`.
 
-The icons of the exact lifts were drawn on a Mac by `Tests/MikeExercise3DTests/IconRenderer.swift`, before `draw.mjs` existed. The two renderers match closely, so either can replace a picture.
+All icons and loops now come from `draw.mjs`. `Tests/MikeExercise3DTests/IconRenderer.swift` can draw the icons on a Mac and matches it closely.

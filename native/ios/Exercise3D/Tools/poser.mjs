@@ -28,20 +28,20 @@ export const shift = (d) => new Matrix4().makeTranslation(d)
 
 /** One moment of a movement: a matrix per joint. */
 export class Pose {
-  constructor(joints) { this.joints = joints }
-  copy() { return new Pose(Object.fromEntries(Object.entries(this.joints).map(([n, m]) => [n, m.clone()]))) }
+  constructor(joints, rest = BODIES.male) { this.joints = joints; this.rest = rest }
+  copy() { return new Pose(Object.fromEntries(Object.entries(this.joints).map(([n, m]) => [n, m.clone()])), this.rest) }
   move(names, by) {
     for (const n of names) this.joints[n].premultiply(by)
     return this
   }
   /** Where a point of the resting body is now. */
   at(joint, rest) { return rest.clone().applyMatrix4(this.joints[joint]) }
-  hip(s) { return this.at(`thigh${s}`, REST.hip(s)) }
-  knee(s) { return this.at(`shin${s}`, REST.knee(s)) }
-  ankle(s) { return this.at(`foot${s}`, REST.ankle(s)) }
-  shoulder(s) { return this.at(`upper${s}`, REST.shoulder(s)) }
-  elbow(s) { return this.at(`fore0${s}`, REST.elbow(s)) }
-  waist() { return this.at('pelvis', WAIST) }
+  hip(s) { return this.at(`thigh${s}`, this.rest.hip(s)) }
+  knee(s) { return this.at(`shin${s}`, this.rest.knee(s)) }
+  ankle(s) { return this.at(`foot${s}`, this.rest.ankle(s)) }
+  shoulder(s) { return this.at(`upper${s}`, this.rest.shoulder(s)) }
+  elbow(s) { return this.at(`fore0${s}`, this.rest.elbow(s)) }
+  waist() { return this.at('pelvis', this.rest.waist()) }
   /** The middle of the closed hand. */
   hand(s) { return new Vector3().setFromMatrixPosition(this.joints[`grip${s}`]) }
   /** Puts the limbs of another pose on this body, carried by `joint`. */
@@ -66,7 +66,7 @@ export class Pose {
   }
   /** Sets a foot down with its ankle at `ankle`, tipped forwards by `degrees`. */
   plant(s, ankle, degrees) {
-    this.joints[`foot${s}`] = about(ankle, X, degrees).multiply(shift(ankle.clone().sub(REST.ankle(s))))
+    this.joints[`foot${s}`] = about(ankle, X, degrees).multiply(shift(ankle.clone().sub(this.rest.ankle(s))))
     return this
   }
   reach(goal, pole, names, root, middle, end) {
@@ -80,13 +80,13 @@ export class Pose {
   }
 }
 
-/** Joint centres of the resting male body, in metres, on the R side (the body's left). */
+/** Joint centres of the resting bodies, in metres, on the R side (the body's left). They are where two joints of a clip always agree. */
 const CENTRES = {
-  shoulder: [0.193, 1.423, -0.053], elbow: [0.295, 1.167, -0.058],
-  hip: [0.092, 0.955, -0.015], knee: [0.126, 0.53, -0.045], ankle: [0.145, 0.085, -0.066],
+  male: { shoulder: [0.193, 1.423, -0.053], elbow: [0.295, 1.167, -0.058], hip: [0.092, 0.955, -0.015], knee: [0.126, 0.53, -0.045], ankle: [0.145, 0.085, -0.066], waist: [0, 1.1, -0.02], neck: [0, 1.525, -0.055] },
+  female: { shoulder: [0.139, 1.359, -0.067], elbow: [0.226, 1.105, -0.06], hip: [0.082, 0.9, -0.022], knee: [0.089, 0.505, -0.038], ankle: [0.105, 0.08, -0.048], waist: [0, 1.035, -0.015], neck: [0, 1.425, -0.068] },
 }
-const REST = Object.fromEntries(Object.entries(CENTRES).map(([n, [x, y, z]]) => [n, (s) => v(s === 'L' ? -x : x, y, z)]))
-const WAIST = v(0, 1.1, -0.02)
+export const BODIES = Object.fromEntries(Object.entries(CENTRES).map(([body, list]) => [body, Object.fromEntries(Object.entries(list).map(([n, [x, y, z]]) => [n, (s) => v(s === 'L' ? -x : x, y, z)]))]))
+export const bodyOf = (header) => BODIES[header.rig.endsWith('-female') ? 'female' : 'male']
 
 export class Movement {
   constructor({ header, arrays }) {
@@ -96,7 +96,7 @@ export class Movement {
     this.poses = Array.from({ length: rows.length / size }, (_, k) => new Pose(Object.fromEntries(JOINTS.map((n, i) => {
       const m = rows.subarray(size * k + 12 * i, size * k + 12 * i + 12)
       return [n, new Matrix4().set(...m, 0, 0, 0, 1)]
-    }))))
+    })), bodyOf(header)))
   }
   /** The pose at a share of the path, from 0 to 1. */
   at(share) { return this.poses[Math.round(share * (this.poses.length - 1))].copy() }

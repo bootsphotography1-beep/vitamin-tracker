@@ -5,6 +5,10 @@ import "./detail.css";
 
 const DATASET_URL = "https://github.com/laurentwu/open-exercises-dataset";
 const LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";
+const RECORDINGS = [
+  { title: "Evaluating 3D Human Motion Capture using Apple ARKit against the Vicon System", by: "Lara Marie Reimer, Maximilian Kapsecker, Takashi Fukushima, Stephan M. Jonas", url: "https://zenodo.org/records/6527283" },
+  { title: "Motion capture, ground reaction forces and knee extension strength during repeated dumbbell squats to fatigue", by: "Florian Michaud et al.", url: "https://zenodo.org/records/23979972" },
+];
 
 export function AcknowledgementsPage() {
   const t = useT();
@@ -56,6 +60,26 @@ export function AcknowledgementsPage() {
         </div>
         <p className="tr-ack-body">Copyright (c) 2026 Mustafa Cihat Aykaş<br />gym3d: Copyright (c) 2026 devteamdrew</p>
         <p className="tr-ack-changes">{t("Changes made: only the movements Mike needs are kept, some movements and equipment adapted or combined, small gaps closed, new materials, lighting and camera, and saved as pictures and clips.")}</p>
+      </section>
+
+      {/* Where the timing and posture of the 3D lifts were measured. See native/ios/Exercise3D/Tools/motion/SOURCES.md. */}
+      <section className="tr-card tr-ack-card" aria-label={t("Movement recordings")}>
+        <small className="tr-ack-eyebrow">{t("Movement recordings")}</small>
+        {RECORDINGS.map(({ title, by, url }) => <div className="tr-ack-source" key={url}>
+          <div className="tr-ack-titleline">
+            <h2>{title}</h2>
+            <a className="tr-ack-licence-green" href={LICENSE_URL} target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
+          </div>
+          <p className="tr-ack-body tr-ack-credit">{by}<br /><a href={url} target="_blank" rel="noopener noreferrer">{url.replace("https://", "")}</a></p>
+        </div>)}
+        <div className="tr-ack-source">
+          <div className="tr-ack-titleline">
+            <h2>CMU Graphics Lab Motion Capture Database</h2>
+          </div>
+          {/* The wording the database asks for. */}
+          <p className="tr-ack-body tr-ack-credit">The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.</p>
+        </div>
+        <p className="tr-ack-changes">{t("Changes made: the recordings were cut into single repetitions, averaged and moved onto our own 3D body.")}</p>
       </section>
     </div>
   </div>;

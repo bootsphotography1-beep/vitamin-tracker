@@ -196,7 +196,9 @@ struct Skinner: Sendable {
     let started = ContinuousClock.now
     let looped = time - (time / Double(frames)).rounded(.down) * Double(frames)
     let first = min(Int(looped), frames - 1), next = (first + 1) % frames
-    let along = (depth[first] + (depth[next] - depth[first]) * Float(looped - Double(first))) * Float(keys - 1)
+    // The last frame goes on to the end of the path, where the rep began, not back through all of it.
+    let after = next == 0 ? 1 : depth[next]
+    let along = (depth[first] + (after - depth[first]) * Float(looped - Double(first))) * Float(keys - 1)
     let key = min(Int(along), keys - 2), t = along - Float(key)
 
     let joints = solveJoints(key, t)

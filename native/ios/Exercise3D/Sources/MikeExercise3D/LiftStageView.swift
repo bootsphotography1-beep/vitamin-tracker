@@ -95,9 +95,13 @@ public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
   var dotFloor: Entity?
   private var look: StudioLook
   private var orbit = OrbitCamera(.init(yaw: 0.6, pitch: 0.15))
+  /// The view that was picked last, also while the lift is still loading.
+  private var picked = StageAngle.best
   private(set) var scene: Scene?
   /// The id of the lift on the stage.
   var shown: String? { scene?.lift.id }
+  /// Where the camera is now.
+  var pose: OrbitCamera.Pose { orbit.pose }
   private var clock: CADisplayLink?
   private var lastTick: CFTimeInterval?
   private var time = 0.0
@@ -168,6 +172,7 @@ public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
   /// Shows a lift. A second call replaces the first.
   public func load(_ lift: Lift, _ body: LiftBody, from library: LiftLibrary, at angle: StageAngle = .best) {
     loading?.cancel()
+    picked = angle
     let asked = CACurrentMediaTime(), keepsAngle = scene?.lift.id == lift.id
     loading = Task { [weak self] in
       do {
@@ -180,7 +185,7 @@ public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
         }
         guard let self, !Task.isCancelled, let material = Self.materialCache else { return }
         try self.build(lift, assets, skinner, first, material, fibre)
-        if !keepsAngle { self.orbit = OrbitCamera(OrbitCamera.pose(angle, for: lift.hero)) }
+        if !keepsAngle { self.orbit = OrbitCamera(OrbitCamera.pose(self.picked, for: lift.hero)) }
         self.placeCamera()
         self.updateClock()
         self.meter.loadMilliseconds = (CACurrentMediaTime() - asked) * 1000
@@ -389,6 +394,7 @@ public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
 
   /// Flies to a set view. Reduce Motion cuts straight there.
   public func go(to angle: StageAngle) {
+    picked = angle
     guard let scene else { return }
     orbit.fly(to: OrbitCamera.pose(angle, for: scene.lift.hero), at: CACurrentMediaTime(),
               animated: !UIAccessibility.isReduceMotionEnabled)

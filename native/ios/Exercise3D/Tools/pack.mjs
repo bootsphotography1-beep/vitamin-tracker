@@ -6,6 +6,9 @@
 // (see render-icons.md). That folder is only for drawing and never ships.
 // Gear named `bob-...` is built from gear/*.pipe into <output folder>/../glb.
 //
+// Every movement goes through motion/rep.mjs first, which gives it a human tempo, bar path,
+// breath and balance (see motion/SOURCES.md).
+//
 // Every output file is one "MK3D" container: magic, payload offset (uint32,
 // a multiple of 16), JSON header, then the arrays. Only the correct form is
 // kept: the mistake paths, mistake cameras and region marks are dropped.
@@ -14,6 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { build, gearIn } from './bob.mjs'
 import { MADE, makeLift } from './made-lifts.mjs'
+import { relive } from './motion/rep.mjs'
 import { reader } from './poser.mjs'
 
 const [, , upstream, out, icons] = process.argv
@@ -160,9 +164,12 @@ for (const lift of LIFTS) {
   const made = lift.id in MADE ? makeLift(lift.id, read, bodyOf) : null
   const entry = made?.entry ?? source.find((e) => e.id === lift.id)
   if (!entry) throw new Error(`No upstream exercise "${lift.id}"`)
-  let hero = lift.hero
+  let hero = lift.hero, frames
   for (const sex of SEXES) {
-    const { header, arrays } = made ?? read(lift.id, sex)
+    // The source says where the body goes; motion/ says how a person gets there.
+    const { header, arrays, report } = relive(lift.id, made ?? read(lift.id, sex))
+    if (frames && frames !== report.frames) throw new Error(`${lift.id}: the two bodies take different times`)
+    frames = report.frames
     const h = { ...header }
     if (lift.prop === 'none') h.prop = undefined
     else if (lift.prop) h.prop = lift.prop
@@ -217,7 +224,7 @@ for (const lift of LIFTS) {
   catalog.push({
     id: lift.packed ?? lift.id,
     name: lift.name ?? entry.name,
-    frames: entry.frames,
+    frames,
     hero: { yaw: hero[0], pitch: hero[1] },
     muscles: entry.muscles,
   })
@@ -237,6 +244,7 @@ if (!mit.includes('Mustafa Cihat Aykaş') || !gym.includes('devteamdrew')) throw
 fs.writeFileSync(
   path.join(out, 'THIRD-PARTY-NOTICES.txt'),
   `3D exercise player, body models, movements and free weights\n\n${mit}\n\n\n` +
+    `Timing and body mechanics of the movements\n\n${fs.readFileSync(new URL('./motion/CREDITS.txt', import.meta.url), 'utf8').trim()}\n\n\n` +
     `Gym machines and benches (gym3d)\n\n${gym}\n`,
 )
 
