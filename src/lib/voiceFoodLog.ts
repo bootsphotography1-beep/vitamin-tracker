@@ -461,6 +461,8 @@ const BARE_MEAL_PROMPT = /^(?:my\s+)?(?:breakfast|lunch|dinner|supper|snacks?)$/
 export function parseFoodLogLocally(
   text: string,
   now: Date = new Date(),
+  /** Names of the person's own foods, which are never respelled. */
+  ownNames: readonly string[] = [],
 ): {
   intent: "log_food";
   mealSlot: MealId;
@@ -471,7 +473,7 @@ export function parseFoodLogLocally(
 } {
   const split = splitTrailingQuestion(text);
   if (split.question) {
-    return { ...parseFoodLogLocally(split.food, now), question: split.question };
+    return { ...parseFoodLogLocally(split.food, now, ownNames), question: split.question };
   }
   const mealSlot = inferMealSlotFromText(text, now);
   const slotTitle = mealName(getMealConfig(), mealSlot);
@@ -483,7 +485,7 @@ export function parseFoodLogLocally(
       reply: t("Sure — tell me what you had for {meal}, and I’ll look up each item to check before logging.", { meal: slotTitle }),
     };
   }
-  const stripped = normalizeSpokenQuantities(tidySpoken(stripLoggingFraming(tidyStart(text))));
+  const stripped = normalizeSpokenQuantities(tidySpoken(stripLoggingFraming(tidyStart(text)), ownNames));
   if (!stripped || BARE_MEAL_PROMPT.test(stripped)) {
     return {
       intent: "log_food",
@@ -818,7 +820,12 @@ export async function resolveVoiceFoodItems(
       // custom "Sandwich" counts ("Crackers, wheat, sandwich" is a cracker).
       const genericDish = GENERIC_DISH_ONLY.test(item.query.trim());
       const listedName = listedAs(mainFood(item.query));
-      for (const candidateQuery of candidates) {
+      // The person's own "Coke" is their Coke, whatever the food list calls one.
+      if (listedName) {
+        const theirs = pool.filter((food) => customIds.has(food.id) || usual.has(food.id));
+        matched = filterFoods(theirs, item.query, "all", { usual }).find((food) => isStrictNameMatch(food.name, item.query)) ?? null;
+      }
+      for (const candidateQuery of matched ? [] : candidates) {
         for (const candidatePool of pools) {
           const hits = filterFoods([...candidatePool], candidateQuery, "all", { usual }).filter((hit) => customIds.has(hit.id) || !notWhatWasSaid(hit.name, candidateQuery));
           if (hits.length === 0) continue;
@@ -963,7 +970,7 @@ export async function parseAndResolveVoiceLog(
     };
   }
 
-  const local = parseFoodLogLocally(prompt, now);
+  const local = parseFoodLogLocally(prompt, now, options.customFoods?.map((food) => food.name));
   const localOrCloud = parsed && parsed.intent === "log_food" && Array.isArray(parsed.items) && parsed.items.length > 0
     ? {
         intent: "log_food" as const,

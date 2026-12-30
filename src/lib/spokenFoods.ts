@@ -11,6 +11,13 @@ function find<T>(table: readonly [RegExp, T][], said: string): T | null {
 /** Said → the food list's words. USDA has no "Coke", "guac" or "hot dog". The first pattern that fits is searched before the words
  *  themselves, and only for the food at the end of what was said: "coke zero" is a cola, "coke chicken" is not. */
 const LISTED_AS: readonly [RegExp, string][] = [
+  // The kind that was said comes before the plain one further down.
+  [/\bturkey bacon$/, "bacon turkey microwaved"], [/\bturkey wings?$/, "turkey all classes wing meat and skin cooked roasted"], [/\bsalmon nuggets?$/, "salmon nuggets breaded frozen heated"],
+  [/\bbanana chips$/, "snacks banana chips"], [/\bvanilla pudding$/, "puddings vanilla ready-to-eat"], [/\brice pudding$/, "puddings rice ready-to-eat"], [/\btapioca(?: pudding)?$/, "puddings tapioca ready-to-eat"],
+  [/\bchocolate (?:syrup|sauce)$/, "syrups chocolate fudge-type"], [/\bcorn syrup$/, "syrups corn light"], [/\b(?:light|lite|low[- ]?fat|diet|reduced[- ]fat) mayonnaise$/, "salad dressing mayonnaise light"],
+  [/\b(?:light|lite) beer$|\b(?:bud|coors|miller|molson|sleeman) light$/, "alcoholic beverage beer light"], [/\b(?:sweet|dessert) wine$/, "alcoholic beverage wine dessert sweet"], [/\b(?:whole[- ]?)?(?:wheat|grain) naan$/, "bread naan whole wheat"],
+  [/^(?:cup of )?green tea$/, "beverages tea green brewed regular"], [/\bunsweetened (?:iced |black )?tea$|\b(?:iced |black )?tea unsweetened$/, "beverages tea black brewed prepared with tap water"],
+  [/\bchicken burger$/, "chick-fil-a chicken sandwich"], [/\bfish (?:burger|sandwich)$/, "mcdonald's filet-o-fish"], [/\bsoy protein(?: powder)?$/, "beverages protein powder soy based"],
   [/^(?:toasted )?rye$/, "bread rye"], [/^(?:mixed|baby|spring|salad|leafy) greens$|^spring mix$/, "lettuce green leaf raw"], [/\b(?:caramel (?:pop)?corn|kettle corn)$/, "snacks popcorn caramel-coated without peanuts"],
   [/^(?:ripe |yellow |white )?peach(?:es)?$/, "peaches yellow raw"], [/\b(?:monterey )?jack(?: cheese)?$/, "cheese monterey"], [/\bflax(?: ?seeds?)?(?: meal)?$|^ground flax(?: ?seeds?)?$/, "flaxseed ground"],
   [/^(?:fresh |pink )?lemonade$/, "lemonade frozen concentrate white prepared with water"], [/\bpulled pork$/, "pulled pork in barbecue sauce"], [/^(?:cooked )?(?:penne|rigatoni|fusilli|rotini|linguine|fettuccine|farfalle|macaroni)(?: pasta| noodles)?$/, "pasta cooked enriched"],
@@ -102,9 +109,15 @@ const LISTED_AS: readonly [RegExp, string][] = [
 /** Said of any food, and not part of its name. */
 const SAID_OF_IT = /^(?:(?:cold|warm|leftover|homemade|frozen|another|more|fresh|big|small|large|nice|cut up|cheap)\s+(?!(?:dogs?|chocolate|cocoa|brew|cuts?)\b))+/;
 
+/** Kinds the food list has under their own name. */
+const OWN_NAME = /\b(?:chocolate|strawberry|mint|caramel|butter pecan|light|low[- ]?fat|fat[- ]free|no sugar added)\b.*\bice cream$|\b(?:corn|soy|rice|vegetable|veggie|chocolate) chips$|\b(?:lemon|coconut|corn|banana) pudding$|\b(?:green|red) chil(?:i|li|e)s?$/;
+const NOT_COOKED = /\b(?:raw|uncooked)\b/;
+
 export function listedAs(query: string): string | null {
   const said = query.toLowerCase().replace(/[^a-z0-9%'/&\s-]/g, " ").replace(/\s+/g, " ").trim().replace(SAID_OF_IT, "");
-  return find(LISTED_AS, said);
+  if (OWN_NAME.test(said)) return null;
+  const listed = find(LISTED_AS, said);
+  return listed && NOT_COOKED.test(said) && !/\braw\b/.test(listed) ? null : listed;
 }
 
 /** Grams of an ordinary helping when no amount, or only "a", was said. Without this a dab of ketchup would be logged as 100 g. */

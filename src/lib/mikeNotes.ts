@@ -1034,7 +1034,7 @@ export async function resolveNoteFoodLine(
     (item): item is VoiceLogResolvedItem => item.checked && item.food != null,
   );
   if (items.length === 0) {
-    const parsed = parseFoodLogLocally(line, options.now ?? new Date());
+    const parsed = parseFoodLogLocally(line, options.now ?? new Date(), options.customFoods?.map((food) => food.name));
     const query = parsed.items[0]?.query?.trim();
     const isFoodWord = query
       ? foodTokenCount(query, knownFoodTokens({

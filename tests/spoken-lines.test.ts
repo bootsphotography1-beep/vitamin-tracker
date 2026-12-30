@@ -187,3 +187,45 @@ describe("an ordinary helping when nobody said how much", () => {
     expect(plan.items[0]!.food?.name).toMatch(name);
   });
 });
+
+describe("faults found in review", () => {
+  let catalogFoods: readonly Food[];
+  beforeAll(async () => { catalogFoods = await loadCatalog(); });
+  const own = (name: string) => ({ id: `custom-${name}`, name, servingGrams: 30, servingLabel: "1 serving", perServing: { energy: 40, protein: 3, carbohydrates: 5, totalFat: 1 }, createdAt: "2026-01-01" }) as never;
+  const read = async (line: string, customFoods: never[] = []) =>
+    (await parseAndResolveVoiceLog(line, { offlineOnly: true, catalogFoods, customFoods })).items.map((item) => [item.food?.name, item.grams]);
+
+  // Fillers, homophones and the food list's own words never beat a name the person saved.
+  it.each(["Premier Protein", "Coke", "Turkey bacon", "Chocolate ice cream", "Quorn", "Old Mill Bread", "Weetabix Serial", "Mac n Cheeze Deluxe"])("logs the person's own %s", async (name) => {
+    expect(await read(`100 grams of ${name}`, [own(name)])).toEqual([[name, 100]]);
+    expect(await read(`100 grams of ${name.toLowerCase()} and a banana`, [own(name)])).toEqual([[name, 100], ["Banana", expect.any(Number)]]);
+  });
+
+  it("does not use a saved food that is something else", async () => {
+    expect((await read("a coke", [own("Coke chicken marinade sauce")]))[0]![0]).toMatch(/cola/i);
+  });
+
+  it("reads one food a line", async () => {
+    const items = await read("100 grams of cereal\n200 grams of milk");
+    expect(items.map(([, grams]) => grams)).toEqual([100, 200]);
+    expect(names("Breakfast\n2 eggs\n\ntoast\n")).toEqual(["eggs", "toast"]);
+  });
+
+  it.each([
+    ["100 grams of raw chicken breast", /raw/i], ["100 grams of raw ground beef", /raw/i], ["100 grams of turkey bacon", /^bacon, turkey/i], ["100 grams of chocolate ice cream", /^ice creams, chocolate/i],
+    ["a cup of unsweetened iced tea", /tea(?!.*\bsweetened)/i], ["strawberry ice cream", /^ice creams, strawberry/i], ["banana chips", /banana chips/i], ["corn chips", /corn-based/i], ["vanilla pudding", /^puddings, vanilla, ready/i],
+    ["rice pudding", /^puddings, rice, ready/i], ["a tablespoon of chocolate syrup", /^syrups, chocolate/i], ["light mayonnaise", /mayonnaise, light/i], ["a light beer", /beer, light/i], ["salmon nuggets", /^salmon nuggets/i], ["turkey wings", /^turkey/i],
+    ["whole wheat naan", /naan, whole wheat/i], ["a cup of green tea", /tea, green, brewed/i], ["a chicken burger", /chicken/i], ["soy protein powder", /soy/i],
+  ])("keeps the kind that was said in %s", async (line, name) => expect((await read(line))[0]![0]).toMatch(name));
+
+  it.each([
+    ["two eggs after work and a banana", ["eggs", "banana"]],
+    ["two eggs while I was watching tv and a banana", ["eggs", "banana"]],
+    ["a coffee before school and toast", ["coffee", "toast"]],
+    ["popcorn while I was watching tv and studying", ["popcorn"]],
+    ["a cup of rice, chocolate", ["rice", "chocolate"]],
+    ["a protein shake, chocolate", ["protein shake"]],
+    ["a cup of old meal", ["oatmeal"]],
+    ["coffee ice cream", ["coffee ice cream"]], ["steak fries and a coke", ["steak fries", "coke"]], ["a burger fries and a coke", ["burger", "fries", "coke"]],
+  ])("%s", (line, expected) => expect(names(line)).toEqual(expected));
+});
