@@ -3721,7 +3721,7 @@
     "Changes made: the recordings were cut into single repetitions, averaged and moved onto our own 3D body.": {
       "part": "core",
       "refs": [
-        "components/train/Acknowledgements.tsx:80"
+        "components/train/Acknowledgements.tsx:82"
       ]
     },
     "Changes sync as soon as you're back online.": {
