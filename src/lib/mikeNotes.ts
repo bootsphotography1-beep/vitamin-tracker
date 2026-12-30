@@ -17,6 +17,7 @@ import { isMealId, type MealId } from "./diaryMeals";
 import type { CustomFood } from "./storage";
 import {
   genericDishFollowUp,
+  hasListedName,
   isLikelyFoodLogUtterance,
   MEAL_COMPANY_WORDS,
   MEAL_OCCASION_WORDS,
@@ -978,7 +979,7 @@ function classifyNoteLineCore(
   const parsed = parseFoodLogLocally(rest);
   const quantity = QUANTITY.test(normalizeFractions(rest));
   const compound = COMPOUND.test(rest);
-  const lead = LOG_LEAD.test(rest);
+  const lead = LOG_LEAD.test(rest.replace(/^(?:today|tonight|this\s+(?:morning|afternoon|evening))[,\s]+/i, ""));
   const tokens = foodTokenCount(rest, known);
 
   // Explicit quantity, a lead-in, a compound line or two recognisable foods
@@ -1041,6 +1042,8 @@ export async function resolveNoteFoodLine(
           customFoods: options.customFoods,
         })) > 0
       : false;
+    // Nothing in the list and nothing that says it was food: talk for Mike.
+    if (!isFoodWord && !STRICT_QUANTITY.test(line) && !LOG_LEAD.test(line) && CONVERSATIONAL.test(line)) return { kind: "not_food" };
     return {
       kind: "unclear",
       followUp: parsed.items.map((item) => genericDishFollowUp(item.query)).find(Boolean) ??
@@ -1050,7 +1053,7 @@ export async function resolveNoteFoodLine(
   // A match must share a real word with what was typed. A loose search can
   // turn "tho" into "Thompson seedless grapes"; that is never logged.
   const lineHasFoodSignal = STRICT_QUANTITY.test(line) || (line.toLowerCase().match(CORE_FOOD_WORDS)?.length ?? 0) > 0;
-  const grounded = lineHasFoodSignal ? items : items.filter((item) => sharesFoodWord(item.query || line, item.food!.name));
+  const grounded = lineHasFoodSignal ? items : items.filter((item) => sharesFoodWord(item.query || line, item.food!.name) || hasListedName(item.query));
   if (grounded.length === 0) return { kind: "not_food" };
   const unmatched = plan.items.filter((item) => !item.checked || !item.food || !grounded.includes(item as VoiceLogResolvedItem));
   return { kind: "logged", mealSlot: plan.mealSlot, items: grounded, ...(unmatched.length ? { unmatched } : {}) };

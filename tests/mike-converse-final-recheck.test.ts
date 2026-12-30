@@ -151,8 +151,6 @@ const LOG_DEFECT_NON_FOOD_HAD = [
   "I had a tire-shaped pretzel",
   "I had a baby carrot",
   "I had holiday cookies",
-  // Pre-existing defect on this release: typo-tolerant search reads "flu shot" as "Fish, spot" (the sandwich half now asks).
-  "I had a flu shot and then a sandwich",
   "I had rest day pasta",
   "I had a cold turkey sandwich",
   "I had a cold glass of milk",
@@ -170,6 +168,11 @@ const LOG_DEFECT_NON_FOOD_HAD = [
   "I had a morning smoothie",
 ];
 describe("final (a) legit food logs still log", () => {
+  it("a flu shot is not a fish, and a bare sandwich is asked about", async () => {
+    const result = await resolveNoteFoodLine("I had a flu shot and then a sandwich", {});
+    expect(result).toEqual({ kind: "unclear", followUp: "What kind of sandwich was it?" });
+  });
+
   it.each(LOG_BARE)("%s", async (line) => {
     const out = await route(line);
     expect(["log", "logq"], detail(out)).toContain(out.route);

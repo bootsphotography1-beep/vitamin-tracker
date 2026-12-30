@@ -12,6 +12,8 @@ import { scaleFood, type MealSlot } from "./nutrition";
 import { searchOnlineFoods } from "./onlineFoodSearch";
 import { universalUnitsForFood } from "./portionUnits";
 import { readAmount, servingNamed, wholeServing, writeAmounts, type NamedServing } from "./spokenAmount";
+import { helpingGrams, listedAs, measuredGrams, sizedGrams } from "./spokenFoods";
+import { tidySpoken } from "./spokenLine";
 import { isPackageServing } from "./startingAmount";
 import { filterFoods } from "./search";
 import type { CustomFood } from "./storage";
@@ -138,10 +140,17 @@ const UNIT_ALIASES: Array<{ re: RegExp; unit: string; defaultGrams: number; /** 
   { re: /^(?:pieces?)\b/i, unit: "piece", defaultGrams: 32, rough: true },
   { re: /^(?:bowls?)\b/i, unit: "bowl", defaultGrams: 250 },
   { re: /^(?:scoops?)\b/i, unit: "scoop", defaultGrams: 30, rough: true },
-  { re: /^(?:cans?)\b/i, unit: "can", defaultGrams: 330, rough: true },
+  { re: /^(?:cans?)\b/i, unit: "can", defaultGrams: 355, rough: true },
   { re: /^(?:bottles?)\b/i, unit: "bottle", defaultGrams: 500, rough: true },
+  { re: /^(?:lit(?:er|re)s?)\b/i, unit: "l", defaultGrams: 1000 },
+  { re: /^(?:pints?)\b/i, unit: "pint", defaultGrams: 473 },
+  { re: /^(?:plates?|platters?)\s+of\b/i, unit: "plate", defaultGrams: 350 },
+  { re: /^(?:bags?|packets?|packs?|pouch(?:es)?|box(?:es)?)\s+of\b/i, unit: "bag", defaultGrams: 40, rough: true },
+  { re: /^(?:strips?|rashers?)\s+of\b/i, unit: "strip", defaultGrams: 10, rough: true },
   { re: /^(?:bars?\s+of)\b/i, unit: "bar", defaultGrams: 50, rough: true },
   { re: /^(?:pats?)\b/i, unit: "pat", defaultGrams: 5 },
+  { re: /^(?:shots?)\s+of\b/i, unit: "shot", defaultGrams: 44 },
+  { re: /^(?:spoonfuls?|dollops?)\b/i, unit: "tbsp", defaultGrams: 15 },
   { re: /^(?:handfuls?)\b/i, unit: "handful", defaultGrams: 30 },
   { re: /^(?:fillets?)\b/i, unit: "fillet", defaultGrams: 140 },
   { re: /^(?:servings?)\b/i, unit: "serving", defaultGrams: 100, rough: true },
@@ -156,9 +165,23 @@ const COUNTED_GRAMS: Array<{ re: RegExp; grams: number }> = [
   { re: /\bblueberr(?:y|ies)$/i, grams: 1.4 },
   { re: /\bstrawberr(?:y|ies)$/i, grams: 12 },
   { re: /\bcherr(?:y|ies)$/i, grams: 8 },
-  { re: /\bnuggets?$/i, grams: 16 },
+  { re: /\b(?:raspberr(?:y|ies)|m ?(?:and|&) ?m'?s|smarties|skittles|goldfish|cheetos|doritos)$/i, grams: 2 },
+  { re: /\boreos?(?: cookies?)?$/i, grams: 11 },
+  { re: /\b(?:mc\s?)?nuggets?$/i, grams: 16 },
+  { re: /\b(?<!hot )wings?$/i, grams: 34 },
+  { re: /\b(?:meatballs?|falafels?|prunes?)$/i, grams: 25 },
+  { re: /\b(?:shrimps?|prawns?|scallops?|oysters?|mussels?)$/i, grams: 13 },
+  { re: /\b(?:sausages?|bratwursts?|brats?)$/i, grams: 75 },
+  { re: /\b(?:sausage|breakfast) links?$/i, grams: 25 },
+  { re: /\bribs?$/i, grams: 45 },
+  { re: /\bchicken\s+(?:tenders?|fingers?|strips?)$/i, grams: 45 },
+  { re: /\b(?:pork|lamb) chops?$/i, grams: 140 },
+  { re: /\b(?:pizza rolls?|onion rings?|mushrooms?|baby carrots?|cherry tomato(?:es)?)$/i, grams: 14 },
+  { re: /\b(?:tater tots?|pretzels?)$/i, grams: 8 },
+  { re: /\bbacon$/i, grams: 9 },
+  { re: /\b(?:celery|carrot) sticks?$/i, grams: 10 },
   { re: /\bcroissants?$/i, grams: 57 },
-  { re: /\b(?:crackers?|chips?|crisps?)$/i, grams: 3 },
+  { re: /\b(?:crackers?|chips?|(?<!coffee )crisps?)$/i, grams: 3 },
 ];
 
 const DEFAULT_FOOD_GRAMS: Array<{ re: RegExp; unit: string; grams: number }> = [
@@ -183,16 +206,25 @@ const DEFAULT_FOOD_GRAMS: Array<{ re: RegExp; unit: string; grams: number }> = [
 
 /** Made of the food before it, so that food's weight says nothing: "cheese pizza", "chicken nuggets", "rice cakes". */
 const MADE_DISH =
-  /\b(?:pizzas?|sandwich(?:es)?|subs?|wraps?|burgers?|burritos?|tacos?|quesadillas?|nuggets?|tenders|strips|wings?|cakes?|pies?|muffins?|bagels?|cookies?|soups?|salads?|pancakes?|crackers?|chips|bars?|rolls?|pudding|smoothies?|juice|fries)$/i;
+  /\b(?:pizzas?|sandwich(?:es)?|subs?|wraps?|burgers?|burritos?|tacos?|quesadillas?|nuggets?|tenders|strips|wings?|cakes?|pies?|muffins?|bagels?|cookies?|soups?|salads?|pancakes?|crackers?|chips|bars?|rolls?|pudding|smoothies?|juice|fries|(?:mac|macaroni) and cheese|grilled cheese|(?:apple|banana) (?:slices|chips)|egg whites?|(?:iced|sweet) tea|cheese sticks?|(?:cottage|cream) cheese|ricotta|string cheese|melts?|casseroles?|curry|tarts?|crisps?|poutine|chili|lasagna|omelett?es?|(?:chicken|egg|tuna|butter) (?:salad|chicken|masala))$/i;
+
+const NAME_TAIL =
+  /^(?:\s+(?:breasts?|thighs?|drumsticks?|fillets?|steaks?|over\s+easy|cooked|raw|dry|boiled|scrambled|fried|baked|grilled|roasted|steamed|plain|cereal|with|in|from|on|for|and|no)\b.*|[,(].*|\s*)$/i;
+
+/** "Wontons in chili oil" are wontons. */
+const mainFood = (query: string) => query.replace(/(?<=[a-z]{3,})\s+(?:in|on|over|topped|stuffed|covered)\s+.*$/i, "");
 
 /** What one of a well-known food weighs. The last food named is the food: "banana bread" is bread. */
-function knownFood(query: string): (typeof DEFAULT_FOOD_GRAMS)[number] | undefined {
+function knownFood(said: string): (typeof DEFAULT_FOOD_GRAMS)[number] | undefined {
+  const query = mainFood(said);
   if (MADE_DISH.test(query)) return undefined;
   const ends = (entry: (typeof DEFAULT_FOOD_GRAMS)[number]) => {
     const match = entry.re.exec(query);
     return match ? match.index + match[0].length : 0;
   };
-  return DEFAULT_FOOD_GRAMS.filter((entry) => ends(entry) > 0).sort((a, b) => ends(b) - ends(a))[0];
+  const last = DEFAULT_FOOD_GRAMS.filter((entry) => ends(entry) > 0).sort((a, b) => ends(b) - ends(a))[0];
+  // "Butter tart" is not butter and "egg whites" are not eggs. A cut or a way of cooking may follow: "chicken thigh".
+  return last && NAME_TAIL.test(query.slice(ends(last))) ? last : undefined;
 }
 
 /** Words that describe a meal's occasion, place or size but name no food:
@@ -235,6 +267,12 @@ const SPOONFUL_TOPPING =
   /^(?:(?:some|a\s+little|a\s+bit\s+of|a\s+drizzle\s+of|a\s+spoon(?:ful)?\s+of)\s+)?(honey|(?:brown\s+)?sugar|maple\s+syrup|syrup|agave(?:\s+syrup)?|jam|jelly|(?:peanut|almond|nut)\s+butter|butter|cream\s+cheese|(?:olive\s+)?oil|chia\s+seeds|flax\s*seeds?|ground\s+flax(?:seed)?)$/i;
 const NOT_A_FOOD_TARGET =
   /^(?:(?:food\s+)?(?:diary|log|journal|tracker)|(?:today'?s\s+)?(?:breakfast|brunch|lunch|dinner|supper|snacks?|meals?)|.*\blist)$/i;
+
+/** "Um, please log two eggs": the sounds before the request. */
+const tidyStart = (raw: string) => raw.trim()
+  // Not somebody's dinner.
+  .replace(/\b(?:[ck]raft\s+dinner|k\.?d\.?(?=\s|$|,))/gi, "kraft mac and cheese")
+  .replace(/^(?:(?:u+[mh]+|erm?|h+m+|so|oh|ok(?:ay)?|well|yeah|hey(?:\s+mike)?)\b[,.\s]+)+/i, "");
 
 function stripLoggingFraming(raw: string): string {
   let s = raw.trim().replace(/[.!?]+$/, "");
@@ -283,13 +321,16 @@ function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
   let unit: string | null = null;
   let gramsPerUnit: number | null = null;
   let rough = false;
-  const measured = rest.replace(/^(?:large|big|small|medium|thin|thick|full|heaping|level)\s+/i, "");
+  let scale = 1;
+  const measured = rest.replace(/^(?:large|big|small|medium|thin|thick|full|heaping|level|huge|tiny)\s+/i, "");
   for (const alias of UNIT_ALIASES) {
     const match = measured.match(alias.re);
     if (match) {
       unit = alias.unit;
       gramsPerUnit = alias.defaultGrams;
       rough = alias.rough ?? false;
+      // "A small bowl" and "a big plate" are not the usual one.
+      if (/^(?:bowl|plate|handful|slice|piece|fillet|scoop)$/.test(unit)) scale = /^(?:small|thin|tiny)\b/i.test(rest) ? 0.7 : /^(?:large|big|thick|huge|heaping)\b/i.test(rest) ? 1.3 : 1;
       rest = measured.slice(match[0].length).trim();
       rest = rest.replace(/^of\s+/i, "").replace(/^(?:cans?|bottles?|glass(?:es)?|bags?|box(?:es)?|cartons?)\s+of\s+/i, "").trim();
       break;
@@ -297,7 +338,10 @@ function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
   }
 
   // Size adjectives when no explicit weight/cup unit was given
-  rest = rest.replace(/^(?:an?|the|some)\s+/i, "").replace(/^(?:large|medium|small|whole|big|little)\s+/i, "").trim();
+  rest = rest.replace(/^(?:an?|the|some)\s+/i, "");
+  const size = /^(large|medium|small|whole|big|little|tall|grande|venti|kids|jumbo|extra[\s-]large|regular|footlong)\s+(?=\S)/i.exec(rest);
+  if (size && (!/^regular$/i.test(size[1]!) || sizedGrams(rest, "medium"))) rest = rest.slice(size[0].length);
+  rest = rest.trim();
   const query = rest.trim();
   if (!query) return null;
 
@@ -308,12 +352,30 @@ function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
   }
   const counted = !unit && amount.stated;
   let smallGrams: number | null = null;
-  if (!unit || gramsPerUnit == null) {
+  let helping: number | null = null;
+  const sized = !unit && size ? sizedGrams(query, size[1]!) : null;
+  if (unit && gramsPerUnit != null) {
+    const held = measuredGrams(query, unit);
+    if (held) {
+      gramsPerUnit = held;
+      rough = false;
+      // A cup of wine is not what "a glass" of it is.
+      if (unit === "cup" && /^glass/i.test(measured)) unit = "glass";
+      else if (unit === "cup") gramsPerUnit = 240;
+    }
+    gramsPerUnit *= scale;
+  } else if (sized) {
+    unit = "serving";
+    gramsPerUnit = sized;
+    helping = sized;
+  } else {
     const known = knownFood(query);
-    const small = counted && !known ? COUNTED_GRAMS.find((entry) => entry.re.test(query)) : undefined;
-    rough = !known && !small;
-    unit = known?.unit ?? (small ? query.split(/\s+/).at(-1)!.toLowerCase() : "serving");
-    gramsPerUnit = known?.grams ?? small?.grams ?? 100;
+    const small = counted && !known ? COUNTED_GRAMS.find((entry) => entry.re.test(mainFood(query))) : undefined;
+    // "Half a pizza" is half of one, not half a helping.
+    helping = known || small || (counted && /\bpizzas?$/i.test(query)) ? null : helpingGrams(mainFood(query));
+    rough = !known && !small && !helping;
+    unit = known?.unit ?? (small ? mainFood(query).split(/\s+/).at(-1)!.toLowerCase() : "serving");
+    gramsPerUnit = known?.grams ?? small?.grams ?? helping ?? 100;
     if (small) smallGrams = quantity * small.grams;
   }
 
@@ -327,19 +389,44 @@ function parseLeadingQuantityAndUnit(chunk: string): VoiceLogParseItem | null {
     estimatedGrams,
     confidence: 0.72,
     ...(rough ? { rough: true as const } : {}),
-    ...(counted && (rough || smallGrams !== null) ? { counted: true as const } : {}),
+    ...(counted && !sized && (rough || smallGrams !== null || helping !== null) ? { counted: true as const } : {}),
   };
+}
+
+const FILLING = "(?:(?:black|refried|roast|ground|pulled|cream|peanut|almond|smoked|swiss|cheddar|goat|blue)\\s+)?(?:beans?|cheese|ham|turkey|bacon|eggs?|sausage|chicken|beef|pork|steak|tuna|salmon|shrimp|spinach|broccoli|mushrooms?|peppers?|onions?|tomato(?:es)?|lettuce|rice|butter|jelly|jam|avocado|salami|pepperoni|potato(?:es)?|lamb|veggies?|vegetables?|noodles?|corn|leek|peas?|garlic|lentils?|barley|cucumber|honey|banana|strawberry|blueberry|cheddar|swiss|feta|kale)";
+const DISH = "(?:burritos?|soups?|sandwich(?:es)?|omelett?es?|quesadillas?|wraps?|pizzas?|bowls?|casseroles?|stews?|bagels?|biscuits?|melts?|croissants?|pies?|stir[\\s-]?fry|paninis?|subs?|tacos?|salads?|pasta|dip|muffins?|mcmuffins?|enchiladas?|pierogi(?:es)?|perog(?:y|ies)|chowder|quiche|toasties?|rolls?|dumplings?|smoothies?|curry|burgers?|scones?)";
+const TWO_FILLINGS = new RegExp(`\\b(${FILLING})(?:\\s*,\\s*|\\s+)(?:and\\s+|&\\s+)?(${FILLING})\\s*,?\\s+(?:and|&|n)\\s+(${FILLING}(?:\\s+on\\s+an?\\s+)?(?:\\s+${DISH})?)\\b`, "gi");
+const ONE_DISH = new RegExp(`(?<!\\b(?:of|cooked|steamed|\\d)\\s+(?:[a-z]+\\s+)?)\\b(${FILLING})\\s+(?:and|&|n)\\s+(?=${FILLING}\\s+(?:(?:breakfast|noodle|egg|flatbread|tortilla)\\s+)?${DISH}\\b)`, "gi");
+/** Dishes that have "and" in their names. */
+const NAMED_DISH = /\b(mac(?:aroni)?|half|fish|sweet|hot|biscuits?|salt|cookies|sour cream|pork|beans|franks|spaghetti|bangers|oil|m|surf|pigs|chicken|peanut butter|ham|shake)\s*(?:and|&|\bn\b)\s*(cheese|half|chips|sour|gravy|vinegar|cream|onion|beans|franks|meatballs|mash|vinegar|m'?s|turf|dumplings|jelly|jam|bake)\b/gi;
+const TOGETHER = /^(?:mac(?:aroni)? cheese|half half|fish chips|sweet sour|hot sour|biscuits? gravy|salt vinegar|cookies cream|sour cream onion|pork beans|beans franks|franks beans|spaghetti meatballs|bangers mash|oil vinegar|m m'?s|surf turf|chicken dumplings|peanut butter (?:jelly|jam)|ham cheese|shake bake)$/;
+
+/** "Mac and cheese", "a bean and cheese burrito" and "a bacon, egg and cheese" are each one food. */
+function keepDishes(line: string): string {
+  const joined = line.replace(NAMED_DISH, (all, first: string, second: string) =>
+    TOGETHER.test(`${first} ${second}`.toLowerCase()) ? `${/^macaroni$/i.test(first) ? "mac" : first}__and__${second}` : all);
+  return joined
+    .replace(/\b(pounder|whopper|mcdouble)s?\s+with\s+cheese\b/gi, "$1__with__cheese")
+    .replace(/\b(oats?|fruit|nuts?|honey|almond|cranberry|dark chocolate)\s+(?:and|&|n)\s+(?=(?:honey|nuts?|almond|sea salt|chocolate|date)\s+(?:(?:granola|protein|cereal)\s+)?bars?\b)/gi, "$1__and__")
+    .replace(TWO_FILLINGS, (all, first: string, second: string, third: string) => {
+      const dish = new RegExp(`\\b${DISH}$`, "i").test(third);
+      return dish || /^bacon|^ham|^sausage|^egg/i.test(first) && /^eggs?$/i.test(second) && /cheese$/i.test(third) ? `${first} ${second}__and__${third}` : all;
+    })
+    .replace(ONE_DISH, "$1__and__");
 }
 
 /** Split compound utterances while protecting two-word phrases with "and"/"with" like
  *  "mac and cheese". */
 function splitFoodClauses(cleaned: string): string[] {
-  const placeholder = cleaned.replace(/\bmac\s+and\s+cheese\b/gi, "mac__and__cheese").replace(/\bhalf\s+and\s+half\b/gi, "half__and__half").replace(/\b(coffee|tea)\s+with\s+(?:a\s+)?(milk|cream|half__and__half)\b/gi,"$1, 2 tbsp $2");
+  const placeholder = keepDishes(cleaned).replace(/\b(coffee|tea)\s+with\s+(?:a\s+)?(milk|cream|half__and__half)\b/gi,"$1, 2 tbsp $2");
   return placeholder
     .split(/\s*(?:,|;|\band\b|\bwith\b|\bplus\b|\s&\s|\n|\.\s+)\s*/i)
     .map((part) => part.replace(/__(and|with)__/g, " $1 ").trim())
-    .filter((part) => part.length > 0);
+    .filter((part) => part.length > 0)
+    // "The breakfast buffet, three pancakes and two eggs": the foods are the ones after it.
+    .filter((part, at, all) => at > 0 || all.length === 1 || !OCCASION.test(part) || namesFood(part) || /^\d/.test(part));
 }
+const OCCASION = /\b(?:breakfast|brunch|lunch|dinner|supper|buffet|special|usual|take-?(?:out|away)|combo|meal|leftovers)$/i;
 
 
 /** Spoken amounts as digits, before a line is split into foods (see `writeAmounts`). */
@@ -395,7 +482,7 @@ export function parseFoodLogLocally(
       reply: t("Sure — tell me what you had for {meal}, and I’ll look up each item to check before logging.", { meal: slotTitle }),
     };
   }
-  const stripped = normalizeSpokenQuantities(stripLoggingFraming(text));
+  const stripped = normalizeSpokenQuantities(tidySpoken(stripLoggingFraming(tidyStart(text))));
   if (!stripped || BARE_MEAL_PROMPT.test(stripped)) {
     return {
       intent: "log_food",
@@ -430,6 +517,9 @@ function queryFallbacks(query: string, unit = ""): string[] {
   const preferred: string[] = [];
   const mapped: string[] = [];
   const asked = /\b(?:raw|dry|dried|uncooked)\b/.test(clean);
+  const main = mainFood(clean);
+  const listed = listedAs(main);
+  if (listed) preferred.push(listed);
 
   if (/\bfrench\s+toast\b/.test(clean)) {
     // a real dish: keep as asked
@@ -455,14 +545,15 @@ function queryFallbacks(query: string, unit = ""): string[] {
   // Plain toast/oatmeal queries must not fall back to the raw word ("French toast", dry oats).
   if (preferred.length === 0 || !/^(?:toast|toasted|oatmeal|porridge)\b/.test(clean)) candidates.push(clean);
   if (withoutModifiers && withoutModifiers !== clean) candidates.push(withoutModifiers);
+  if (main !== clean) candidates.push(main);
   candidates.push(...mapped);
   const words = base.split(/\s+/).filter((w) => w.length >= 3);
   // "grilled chicken" may fall back to "chicken", but "ham sandwich" must not
   // fall back to any sandwich at all: the filling is the food.
   const last = words[words.length - 1];
-  if (words.length > 1 && !GENERIC_DISH_ONLY.test(last)) candidates.push(last);
+  if (words.length > 1 && !GENERIC_DISH_ONLY.test(last) && (!KIND_OF_DISH.test(last) || words.slice(0, -1).every((word) => /^(?:cold|hot|warm|some)$/.test(word) || MEAL_OCCASION_WORDS.has(word)))) candidates.push(last);
   // "cold turkey sandwich" -> "turkey sandwich".
-  if (words.length > 2 && GENERIC_DISH_ONLY.test(last)) candidates.push(words.slice(-2).join(" "));
+  if (words.length > 2 && (GENERIC_DISH_ONLY.test(last) || KIND_OF_DISH.test(last))) candidates.push(words.slice(-2).join(" "));
   return [...new Set(candidates.filter(Boolean))];
 }
 
@@ -481,6 +572,15 @@ export function genericDishFollowUp(query: string): string | null {
 /** USDA writes brand names in capitals ("HOT POCKETS Ham 'N Cheese…"). */
 const isGenericFood = (food: Food) => food.source === "usda" && !food.brand && !/\b[A-Z][A-Z'’]{2,}\b/.test(food.name);
 
+const OTHER_KIND = /\b(?:dressing|babyfood|seasoning|shells|curry powder)\b|^(?:sauce|vinegar|oil)\b/gi;
+/** "Caesar salad" is not its dressing, and "tacos" are not taco shells. */
+const notWhatWasSaid = (name: string, query: string) =>
+  (name.match(OTHER_KIND) ?? []).some((word) => !query.toLowerCase().includes(word.toLowerCase().replace(/s$/, "")) && !(/dressing/i.test(word) && /mayonnaise/i.test(name)) &&
+    // "Sriracha" is a sauce by name.
+    !(/^(?:sauce|vinegar|oil)$/i.test(word) && nameTokens(query).every((token) => nameTokens(name).includes(token))));
+/** Words for a kind of dish. Alone they find any of them: "lentil soup" must not become tomato soup. */
+const KIND_OF_DISH = /^(?:salads?|soups?|sauces?|curry|curries|pies?|rolls?|bars?|stews?|bowls?|plates?|melts?|clubs?|dressing|powder|shakes?|smoothies?|dinners?|casseroles?|dip|noodles|cookies?|cakes?|tarts?|cereal|crisp|drink|mix|claw|kids|pops?|pockets?|sticks?|tubes?|yolks?|combo|special|platters?|desserts?|spread|cups?|rings|balls|fry)$/i;
+
 /** Among loose hits, the generic food that has every word asked for: "ham
  *  sandwich" finds a ham sandwich, not the first frozen pocket that ranks. */
 function bestLooseHit(hits: readonly Food[], query: string): { food: Food; hasAll: boolean } {
@@ -491,6 +591,12 @@ function bestLooseHit(hits: readonly Food[], query: string): { food: Food; hasAl
   };
   const best = hits.find((food) => hasAll(food) && isGenericFood(food)) ?? hits.find(hasAll);
   return best ? { food: best, hasAll: true } : { food: hits[0], hasAll: false };
+}
+
+/** The last word said is in the food's name. */
+function namesTheFood(name: string, query: string): boolean {
+  const last = nameTokens(mainFood(query)).at(-1);
+  return !last || (!KIND_OF_DISH.test(last) && nameTokens(name).includes(last));
 }
 
 const NAME_MODIFIER_OK = new Set([
@@ -506,6 +612,8 @@ const NAME_TRAILING_REJECT = new Set([
   "juice", "pie", "pudding", "bread", "beans", "mix", "substitute", "dressing", "chips",
   // "Beef, sandwich steaks" are steaks and "sandwich-type" crackers are crackers, not a sandwich.
   "steak", "type",
+  // "Oil, sesame, salad or cooking" is not a salad.
+  "cooking",
   // "Pizza rolls" are not a pizza.
   "roll",
 ]);
@@ -539,8 +647,11 @@ export function isStrictNameMatch(foodName: string, query: string): boolean {
   return false;
 }
 
+/** The food list calls this something else ("hot dog" is a frankfurter), so sharing no word with the name is no mistake. */
+export const hasListedName = (query: string): boolean => listedAs(mainFood(query)) !== null;
+
 /** Units that measure weight or volume directly. Every other unit is a count. */
-const MASS_OR_VOLUME_UNITS = new Set(["g", "gram", "grams", "ml", "oz", "lb"]);
+const MASS_OR_VOLUME_UNIT = /^(?:g|grams?|kg|ml|millilit(?:er|re)s?|oz|lbs?|fl oz|ounces?|pounds?)\b/i;
 export const MAX_COUNTABLE_QUANTITY = 24;
 export const MAX_PLAUSIBLE_GRAMS = 2500;
 export const MAX_PLAUSIBLE_KCAL = 3000;
@@ -569,7 +680,7 @@ export function implausibleAmount(item: {
   grams: number;
   kcal?: number | null;
 }): ImplausibleAmount | null {
-  const countable = !MASS_OR_VOLUME_UNITS.has(item.unit.trim().toLowerCase());
+  const countable = !MASS_OR_VOLUME_UNIT.test(item.unit.trim());
   const spoken = item.spoken?.trim();
   const label = spoken && spoken.length <= 60 ? spoken : `${Number(item.quantity.toFixed(2))} ${item.query}`;
   // 30 almonds weigh less than one egg.
@@ -633,7 +744,7 @@ function ownServing(food: Food, item: VoiceLogParseItem): NamedServing | null {
   return null;
 }
 
-function resolvePortion(food: Food, item: VoiceLogParseItem): {
+function resolvePortion(food: Food, item: VoiceLogParseItem, /** The person's own food: its serving is always right. */ theirs = false): {
   quantity: number;
   unit: string;
   unitGrams: number;
@@ -650,7 +761,9 @@ function resolvePortion(food: Food, item: VoiceLogParseItem): {
   // Counted in the serving as it is printed: 1 pizza is 2 of "1/2 pizza (150 g)", and 3 cookies are 1.5 of "2 cookies".
   const own = ownServing(food, item);
   // Cups and spoons stay what was said, at the weight the label gives them.
-  if (own && (own.count === 1 || !universal?.grams)) return portion(item.quantity / own.count, own.serving.label, own.serving.grams);
+  // An empty taco shell is not "a taco": a serving far from an ordinary helping is not one of the food.
+  const ratio = own && !theirs && unit === "serving" && !item.rough ? own.serving.grams / own.count / (item.estimatedGrams / item.quantity) : 1;
+  if (own && (item.counted ? ratio > 0.55 && ratio < 2 : ratio > 0.75 && ratio < 1.35) && (own.count === 1 || !universal?.grams)) return portion(item.quantity / own.count, own.serving.label, own.serving.grams);
   if (universal?.grams) return portion(item.quantity, universal.label, universal.grams);
   if (item.rough && (item.counted ? item.quantity <= 1 : unit === "serving")) {
     const serving = item.counted ? food.servings.find(isPackageServing) : food.servings.find((s) => /\bserving\b/i.test(s.label));
@@ -700,11 +813,14 @@ export async function resolveVoiceFoodItems(
       // A bare "sandwich" is asked about, never guessed: only the person's own
       // custom "Sandwich" counts ("Crackers, wheat, sandwich" is a cracker).
       const genericDish = GENERIC_DISH_ONLY.test(item.query.trim());
+      const listedName = listedAs(mainFood(item.query));
       for (const candidateQuery of candidates) {
         for (const candidatePool of pools) {
-          const hits = filterFoods([...candidatePool], candidateQuery, "all", { usual });
+          const hits = filterFoods([...candidatePool], candidateQuery, "all", { usual }).filter((hit) => customIds.has(hit.id) || !notWhatWasSaid(hit.name, candidateQuery));
           if (hits.length === 0) continue;
-          const named = hits.filter((hit) => customIds.has(hit.id) || (!genericDish && isStrictNameMatch(hit.name, candidateQuery)));
+          // The food list's own words need no second guess.
+          const listed = candidateQuery === listedName;
+          const named = hits.filter((hit) => customIds.has(hit.id) || (!genericDish && (listed ? bestLooseHit([hit], candidateQuery).hasAll : isStrictNameMatch(hit.name, candidateQuery))));
           const strict = named[0];
           if (strict) {
             matched = strict;
@@ -737,7 +853,8 @@ export async function resolveVoiceFoodItems(
         }
       }
 
-      if (!matched && looseMatch && !genericDish) matched = looseMatch;
+      // A loose hit still has to be the kind of food that was said: no beef for "garlic naan".
+      if (!matched && looseMatch && !genericDish && (looseHasAll || namesTheFood(looseMatch.name, item.query))) matched = looseMatch;
 
       if (!matched) {
         return {
@@ -758,7 +875,7 @@ export async function resolveVoiceFoodItems(
         };
       }
 
-      const portion = sanePortion(matched, item, resolvePortion(matched, item));
+      const portion = sanePortion(matched, item, resolvePortion(matched, item, customIds.has(matched.id)));
       const scaled = scaleFood(matched, portion.grams);
       const sourceLabel = customIds.has(matched.id)
         ? t("Your custom food")

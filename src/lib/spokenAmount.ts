@@ -31,6 +31,9 @@ const COUNT = String.raw`(?:a|an|\d+|${WORDS})`;
 /** Things that hold, cut or measure a food. */
 const HOLDER = "cups?|tablespoons?|tbsps?|teaspoons?|tsps?|bowls?|slices?|pieces?|scoops?|servings?|handfuls?|glass(?:es)?|mugs?|cans?|bottles?|bars?|ounces?|oz|pounds?|lbs?|fl oz|grams?|ml";
 
+/** Weights and measures, as they are said after a food: "salmon, 6 ounces". */
+export const MEASURE_WORD = String.raw`(?:fl\.?\s*oz|fluid\s+ounces?|ounces?|oz|pounds?|lbs?|kilograms?|kilos?|kg|grams?|g|millilit(?:er|re)s?|ml|lit(?:er|re)s?|cups?|tablespoons?|tbsps?|teaspoons?|tsps?|slices?|pieces?|scoops?)\b`;
+
 const NUMBER_WORD_RUN = new RegExp(
   String.raw`\b(?:(?:a|${DIGIT_WORDS})\s+(?:hundred|thousand)|hundred|${WORDS})\b(?:[\s-]+(?:(?:a|${DIGIT_WORDS})\s+)?(?:hundred|thousand|${WORDS})\b)*`, "gi");
 
