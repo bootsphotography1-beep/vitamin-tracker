@@ -224,8 +224,41 @@ describe("faults found in review", () => {
     ["a coffee before school and toast", ["coffee", "toast"]],
     ["popcorn while I was watching tv and studying", ["popcorn"]],
     ["a cup of rice, chocolate", ["rice", "chocolate"]],
-    ["a protein shake, chocolate", ["protein shake"]],
+    ["a protein shake, chocolate", ["chocolate protein shake"]],
     ["a cup of old meal", ["oatmeal"]],
     ["coffee ice cream", ["coffee ice cream"]], ["steak fries and a coke", ["steak fries", "coke"]], ["a burger fries and a coke", ["burger", "fries", "coke"]],
   ])("%s", (line, expected) => expect(names(line)).toEqual(expected));
+
+  it.each([
+    ["a Coke", "Coke", 30], ["one Coke", "Coke", 30], ["two Cokes", "Coke", 60], ["a Coke and a banana", "Coke", 30], ["half a Coke", "Coke", 15], ["100 grams of Coke", "Coke", 100],
+    ["a Kraft Dinner", "Kraft Dinner", 30], ["100 grams of Kraft Dinner", "Kraft Dinner", 100],
+    ["a Three Bean Salad", "Three Bean Salad", 30], ["a 7 Up", "7 Up", 30],
+  ])("weighs %s by the serving the person saved", async (line, name, grams) => expect((await read(line, [own(name)]))[0]).toEqual([name, grams]));
+
+  it("keeps a saved name with an \"and\" in it as one food", async () => {
+    expect(await read("100 grams of Rice and Beans", [own("Rice and Beans")])).toEqual([["Rice and Beans", 100]]);
+    expect(await read("two eggs, 50 grams of ham with cheese, and toast", [own("Ham with Cheese")])).toEqual([[expect.any(String), 100], ["Ham with Cheese", 50], [expect.any(String), expect.any(Number)]]);
+    expect(names("rice and beans")).toEqual(["rice", "beans"]);
+  });
+
+  it("still counts eggs by the egg when the person saved eggs", async () => {
+    expect(await read("3 eggs", [own("Eggs")])).toEqual([["Eggs", 150]]);
+  });
+
+  it.each([
+    ["100 grams of baked potato chips and a banana", ["baked potato chips", "banana"]], ["bagel chips", ["bagel chips"]], ["a baked potato coleslaw and a coke", ["baked potato", "coleslaw", "coke"]],
+    ["2 eggs while I was working and toast", ["eggs", "toast"]], ["2 eggs before I went to school and rice pudding", ["eggs", "rice pudding"]],
+    ["popcorn while I was watching tv and texting my mom", ["popcorn"]], ["a coffee after I dropped the kids off and went to work", ["coffee"]],
+    ["150 grams of ground beef, raw", ["raw ground beef"]], ["ground beef, 150 grams, raw, and a banana", ["raw ground beef", "banana"]], ["two eggs and 150g of chicken breast, raw", ["eggs", "raw chicken breast"]],
+    ["a cup of milk, chocolate", ["chocolate milk"]], ["a glass of milk, chocolate and a cookie", ["chocolate milk", "cookie"]], ["a big bowl of ice cream, strawberry", ["strawberry ice cream"]], ["a cup of almond milk, unsweetened", ["unsweetened almond milk"]], ["two eggs, fried", ["fried eggs"]], ["steak, grilled", ["steak"]],
+  ])("loses nothing in %s", (line, expected) => expect(names(line)).toEqual(expected));
+
+  it.each([
+    ["100 grams of baked potato chips", /potato chips.*baked/i, 100], ["150 grams of ground beef, raw", /beef, ground.*raw/i, 150], ["a cup of milk, chocolate", /chocolate/i, 250],
+    ["a cup of unsweetened green tea", /tea, green(?!.*\bsweetened)/i, 237], ["a cup of jasmine green tea", /tea, green/i, 237],
+  ] as const)("finds %s", async (line, name, grams) => {
+    const [[found, weight]] = await read(line) as [[string, number]];
+    expect(found).toMatch(name);
+    expect(Math.abs(weight - grams)).toBeLessThan(12);
+  });
 });

@@ -268,6 +268,29 @@ const SPOONFUL_TOPPING =
 const NOT_A_FOOD_TARGET =
   /^(?:(?:food\s+)?(?:diary|log|journal|tracker)|(?:today'?s\s+)?(?:breakfast|brunch|lunch|dinner|supper|snacks?|meals?)|.*\blist)$/i;
 
+const plainName = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Stands in for the names of the person's own foods while a line is read, where reading would change, split or count one:
+ *  "Kraft Dinner", "Rice and Beans", "7 Up". `restore` puts them back as they were said. */
+function keepOwnNames(text: string, ownNames: readonly string[]): { line: string; restore: (part: string) => string } {
+  const said = ` ${plainName(text)} `;
+  const kept: string[] = [];
+  let line = text;
+  for (const name of [...ownNames].sort((a, b) => b.length - a.length)) {
+    const plain = plainName(name);
+    if (!plain || !said.includes(` ${plain} `)) continue;
+    const alone = parseFoodLogLocally(name).items;
+    // A food named "Lunch" is still the word lunch.
+    if (alone.length === 0 || (alone.length === 1 && plainName(alone[0]!.query) === plain)) continue;
+    line = line.replace(new RegExp(`(?<![\\p{L}\\p{N}])${plain.split(" ").join("[^\\p{L}\\p{N}]+")}(?![\\p{L}\\p{N}])`, "giu"), (found) => {
+      if (kept.length === 26) return found;
+      kept.push(found);
+      return `ownfood${String.fromCharCode(96 + kept.length).repeat(3)}`;
+    });
+  }
+  return { line, restore: (part) => part.replace(/ownfood([a-z])\1\1/gi, (all, letter: string) => kept[letter.toLowerCase().charCodeAt(0) - 97] ?? all) };
+}
+
 /** "Um, please log two eggs": the sounds before the request. */
 const tidyStart = (raw: string) => raw.trim()
   // Not somebody's dinner.
@@ -485,7 +508,8 @@ export function parseFoodLogLocally(
       reply: t("Sure — tell me what you had for {meal}, and I’ll look up each item to check before logging.", { meal: slotTitle }),
     };
   }
-  const stripped = normalizeSpokenQuantities(tidySpoken(stripLoggingFraming(tidyStart(text)), ownNames));
+  const own = keepOwnNames(text, ownNames);
+  const stripped = normalizeSpokenQuantities(tidySpoken(stripLoggingFraming(tidyStart(own.line))));
   if (!stripped || BARE_MEAL_PROMPT.test(stripped)) {
     return {
       intent: "log_food",
@@ -498,6 +522,7 @@ export function parseFoodLogLocally(
     .map(parseLeadingQuantityAndUnit)
     // "a holiday dinner and a coffee": the occasion is not a food to search for.
     .filter((item): item is VoiceLogParseItem => item !== null && !namesNoFood(item.query))
+    .map((item) => ({ ...item, spoken: own.restore(item.spoken), query: own.restore(item.query) }))
     .slice(0, 16);
 
   return {
@@ -749,6 +774,13 @@ function ownServing(food: Food, item: VoiceLogParseItem): NamedServing | null {
   return null;
 }
 
+/** "A Coke" is one serving of the person's own Coke, not of an ordinary one. Null when a size, weight or other measure was said. */
+function savedServing(food: Food, item: VoiceLogParseItem) {
+  if (item.unit !== "serving" || ownServing(food, item) || /\b(?:small|medium|large|big|little|tall|grande|venti|jumbo|kids)\b/i.test(item.spoken)) return null;
+  const serving = food.servings[0];
+  return serving ? { quantity: item.quantity, unit: serving.label, unitGrams: serving.grams, grams: Math.max(1, Math.round(item.quantity * serving.grams)) } : null;
+}
+
 function resolvePortion(food: Food, item: VoiceLogParseItem, /** The person's own food: its serving is always right. */ theirs = false): {
   quantity: number;
   unit: string;
@@ -886,7 +918,8 @@ export async function resolveVoiceFoodItems(
         };
       }
 
-      const portion = sanePortion(matched, item, resolvePortion(matched, item, customIds.has(matched.id)));
+      const theirs = customIds.has(matched.id);
+      const portion = (theirs ? savedServing(matched, item) : null) ?? sanePortion(matched, item, resolvePortion(matched, item, theirs));
       const scaled = scaleFood(matched, portion.grams);
       const sourceLabel = customIds.has(matched.id)
         ? t("Your custom food")

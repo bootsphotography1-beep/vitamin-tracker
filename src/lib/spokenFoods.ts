@@ -16,7 +16,7 @@ const LISTED_AS: readonly [RegExp, string][] = [
   [/\bbanana chips$/, "snacks banana chips"], [/\bvanilla pudding$/, "puddings vanilla ready-to-eat"], [/\brice pudding$/, "puddings rice ready-to-eat"], [/\btapioca(?: pudding)?$/, "puddings tapioca ready-to-eat"],
   [/\bchocolate (?:syrup|sauce)$/, "syrups chocolate fudge-type"], [/\bcorn syrup$/, "syrups corn light"], [/\b(?:light|lite|low[- ]?fat|diet|reduced[- ]fat) mayonnaise$/, "salad dressing mayonnaise light"],
   [/\b(?:light|lite) beer$|\b(?:bud|coors|miller|molson|sleeman) light$/, "alcoholic beverage beer light"], [/\b(?:sweet|dessert) wine$/, "alcoholic beverage wine dessert sweet"], [/\b(?:whole[- ]?)?(?:wheat|grain) naan$/, "bread naan whole wheat"],
-  [/^(?:cup of )?green tea$/, "beverages tea green brewed regular"], [/\bunsweetened (?:iced |black )?tea$|\b(?:iced |black )?tea unsweetened$/, "beverages tea black brewed prepared with tap water"],
+  [/(?<!\b(?:sweet|sweetened|arizona)(?: iced)? )\bgreen tea$/, "beverages tea green brewed regular"], [/\bunsweetened (?:iced |black )?tea$|\b(?:iced |black )?tea unsweetened$/, "beverages tea black brewed prepared with tap water"],
   [/\bchicken burger$/, "chick-fil-a chicken sandwich"], [/\bfish (?:burger|sandwich)$/, "mcdonald's filet-o-fish"], [/\bsoy protein(?: powder)?$/, "beverages protein powder soy based"],
   [/^(?:toasted )?rye$/, "bread rye"], [/^(?:mixed|baby|spring|salad|leafy) greens$|^spring mix$/, "lettuce green leaf raw"], [/\b(?:caramel (?:pop)?corn|kettle corn)$/, "snacks popcorn caramel-coated without peanuts"],
   [/^(?:ripe |yellow |white )?peach(?:es)?$/, "peaches yellow raw"], [/\b(?:monterey )?jack(?: cheese)?$/, "cheese monterey"], [/\bflax(?: ?seeds?)?(?: meal)?$|^ground flax(?: ?seeds?)?$/, "flaxseed ground"],
@@ -59,7 +59,7 @@ const LISTED_AS: readonly [RegExp, string][] = [
   [/\b(?:double[- ]double|triple[- ]triple|regular coffee)$/, "beverages coffee ready to drink milk based sweetened"],
   [/\b(?:americano|black coffee|cold brew|drip coffee|decaf|filter coffee|iced coffee)$/, "beverages coffee brewed prepared with tap water"],
   [/\bespresso(?: shot)?$/, "beverages coffee brewed espresso restaurant-prepared"],
-  [/\b(?:chai|steeped tea|green tea|black tea|cup of tea)$/, "beverages tea black brewed prepared with tap water"], [/\bherbal tea$/, "beverages tea herb other than chamomile brewed"],
+  [/\b(?:chai|steeped tea|black tea|cup of tea)$/, "beverages tea black brewed prepared with tap water"], [/\bherbal tea$/, "beverages tea herb other than chamomile brewed"],
   [/\b(?:green |fruit |berry |mango |pink |strawberry |banana )*smoothie$/, "fruit juice smoothie strawberry banana"],
   [/^(?:tap |bottled |ice |cold )?water$/, "beverages water tap drinking"],
   [/\boj$|^orange juice$/, "orange juice chilled includes from concentrate"], [/\b(?:juice (?:box|pouch)|capri sun)$/, "apple juice canned or bottled unsweetened"],
@@ -110,7 +110,7 @@ const LISTED_AS: readonly [RegExp, string][] = [
 const SAID_OF_IT = /^(?:(?:cold|warm|leftover|homemade|frozen|another|more|fresh|big|small|large|nice|cut up|cheap)\s+(?!(?:dogs?|chocolate|cocoa|brew|cuts?)\b))+/;
 
 /** Kinds the food list has under their own name. */
-const OWN_NAME = /\b(?:chocolate|strawberry|mint|caramel|butter pecan|light|low[- ]?fat|fat[- ]free|no sugar added)\b.*\bice cream$|\b(?:corn|soy|rice|vegetable|veggie|chocolate) chips$|\b(?:lemon|coconut|corn|banana) pudding$|\b(?:green|red) chil(?:i|li|e)s?$/;
+const OWN_NAME = /\b(?:chocolate|strawberry|mint|caramel|butter pecan|light|low[- ]?fat|fat[- ]free|no sugar added)\b.*\bice cream$|\b(?:corn|soy|rice|vegetable|veggie|chocolate|bagel|baked potato) chips$|\b(?:lemon|coconut|corn|banana) pudding$|\b(?:green|red) chil(?:i|li|e)s?$/;
 const NOT_COOKED = /\b(?:raw|uncooked)\b/;
 
 export function listedAs(query: string): string | null {
