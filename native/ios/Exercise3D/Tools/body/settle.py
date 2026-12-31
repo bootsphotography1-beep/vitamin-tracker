@@ -4,7 +4,8 @@
 
 Mike's body is slimmer than the sculpt the lifts were posed with, so it would float a little. This adds what is still
 missing to settle.json: per lift, metres up and forwards and degrees of tilt for the trunk, all through the rep,
-metres up and forwards for a bar that lies on the shoulders, and degrees that the head tips back to rest on the bench or mat.
+metres up and forwards for a bar that lies on the shoulders, and degrees that the head tips back to rest on the bench or mat,
+and metres that a bench press goes further down, as the bar has to come to his chest.
 settle.mjs then moves the trunk and solves arms and legs again. Run pack.mjs and this in turn until nothing changes."""
 import sys,json;from contact import *
 CENTRES=dict(male=(.955,-.015),female=(.9,-.022));SHARE=dict(back=1,waist=1,seat=.9,thighL=.55,thighR=.55)
@@ -37,6 +38,15 @@ def bar(old,new,clip):
         (a,_),(b,n)=gap;ways.append((b-max(min(a,.001),-.003))*n[1:]/np.linalg.norm(n[1:]))
     return np.median(ways,0)
 ON_BACK=('barbell-bench-press','barbell-close-grip-bench-press','smith-machine-bench-press','dumbbell-bench-press','dumbbell-chest-fly','ez-bar-skullcrusher','floor-press','dead-bug','glute-bridge','towel-slide-leg-curl','lying-straight-leg-raise','reverse-crunch')
+BENCH=('barbell-bench-press','barbell-close-grip-bench-press','barbell-incline-bench-press','smith-machine-bench-press','smith-machine-incline-bench-press')
+def reach(new,clip):
+    """Metres that the bar still has to go down to touch the chest."""
+    h,g=load(Path(new,'clips',clip+'.bin'));gap=1
+    for f in range(0,g('depth','<f4').size,3):
+        P,ok,main=body(new,h,g,f);m=ok&np.isin(main,['back','waist'])
+        for s in surfaces(new,h,g,f):
+            if s[2] and len(s)<4:gap=min(gap,depth(P,new,s)[0][m].min())
+    return gap-.002 if gap<1 else 0
 def nod(new,clip):
     """Degrees that the head has to tip back to lie down."""
     h,g=load(Path(new,'clips',clip+'.bin'));P,ok,main=body(new,h,g,0)
@@ -60,8 +70,10 @@ if __name__=='__main__':
             was=known.get(clip,[0,0,0]);known[clip]=[round(float(x),4) for x in(was[0]+y,was[1]+z,was[2]+np.degrees(a))]+was[3:]
             print(f'{clip:48} up {1e3*y:6.1f} fwd {1e3*z:6.1f} tilt {np.degrees(a):6.2f}   worst gap {1e3*max(-b):5.1f} left {1e3*max(A@[y,z,a]-b):5.1f}   now {known[clip]}')
     for clip in names:
+        if clip.rsplit('-',1)[0] in BENCH and abs(a:=reach(new,clip))>.002:
+            was=known.get(clip,[0,0,0]);was+=[0]*(7-len(was));known[clip]=was[:6]+[round(float(was[6]+a),4)];print(f'{clip:48} bar down {1e3*a:5.1f}   now {known[clip]}')
         if clip.rsplit('-',1)[0] in ON_BACK and abs(a:=nod(new,clip))>.7:
-            was=known.get(clip,[0,0,0]);was+=[0,0,0][len(was)-3:];known[clip]=was[:5]+[round(float(min(18,was[5]+a)),2)];print(f'{clip:48} head back {a:5.1f}   now {known[clip]}')
+            was=known.get(clip,[0,0,0]);was+=[0,0,0][len(was)-3:];known[clip]=was[:5]+[round(float(min(18,was[5]+a)),2)]+was[6:];print(f'{clip:48} head back {a:5.1f}   now {known[clip]}')
         if clip.rsplit('-',1)[0] in LYING:
             w=bar(old,new,clip);was=known.get(clip,[0,0,0]);was+=[0,0][len(was)-3:]
             if np.abs(w).max()<.002:continue

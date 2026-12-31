@@ -1,6 +1,7 @@
 // Rests Mike's body on its seat, pad, bench or floor. He is slimmer than the sculpt the lifts were posed with and would
 // float a little. settle.json has the way per lift, measured by settle.py: metres up and forwards, degrees of tilt, the way
-// of a bar that lies on the shoulders and comes to the body with the hands on it, and how far the head tips back to lie down.
+// of a bar that lies on the shoulders and comes to the body with the hands on it, how far the head tips back to lie down,
+// and how much further a bench press comes down to reach his chest.
 // The trunk goes that way; arms and legs are solved again, so hands and feet stay on what they hold or stand on.
 import fs from 'node:fs'
 import { Vector3 } from 'three'
@@ -30,15 +31,22 @@ const middle = (p, k) => p[k]('L').add(p[k]('R')).multiplyScalar(0.5)
 export function settle(name, id, clip) {
   const way = WAY[name]
   if (!way) return clip
-  const [up, forward, tilt, barUp = 0, barForward = 0, nod = 0] = way, plan = planOf(id), poses = new Movement(clip).poses
+  const [up, forward, tilt, barUp = 0, barForward = 0, nod = 0, reach = 0] = way, plan = planOf(id), poses = new Movement(clip).poses
   const heights = poses.map((p) => middle(p, 'hip').y), low = Math.min(...heights), high = Math.max(...heights)
   const carryHands = plan.load !== 'fixed' || AIRY.hands.includes(id), freeFeet = AIRY.feet.includes(id)
   const bar = clip.arrays.bar?.slice(), weight = v(0, barUp, barForward), most = [0, 0]
+  // A longer rep: all that moves goes further along its own way, away from where it is with the bar at the top.
+  const load = clip.arrays.bar ?? clip.arrays.rigid, each = load?.length / poses.length, height = (k) => load[each * k + 1]
+  let top = 0, bottom = 0
+  if (reach) poses.forEach((_, k) => { if (height(k) > height(top)) top = k; if (height(k) < height(bottom)) bottom = k })
+  const longer = reach ? reach / (height(top) - height(bottom)) : 0
+  const stretch = (from) => { const n = from?.length / poses.length; return longer && from ? from.map((x, i) => x + longer * (x - from[top * n + (i % n)])) : from }
   poses.forEach((pose, k) => {
     const share = BRIDGES.includes(id) ? mix(1, 0.3, smooth((heights[k] - low) / (high - low))) : 1, was = pose.copy(), hips = middle(pose, 'hip')
     pose.move([...TORSO, ...ARMS], shift(v(0, up * share, forward * share)).multiply(about(hips, X, tilt * share)))
     pose.move(['head'], about(pose.at('chest', pose.rest.neck()), X, -tilt * share - nod * (BRIDGES.includes(id) ? (share - 0.3) / 0.7 : 1)))
     const carried = (carryHands ? middle(pose, 'shoulder').sub(middle(was, 'shoulder')) : v(0, 0, 0)).add(weight)
+    if (longer) carried.add(v(...[0, 1, 2].map((i) => longer * (load[each * k + i] - load[each * top + i]))))
     for (const s of SIDES) {
       const moved = pose.at('pelvis', pose.rest.hip(s)).sub(was.at('pelvis', pose.rest.hip(s))), ankle = was.ankle(s), foot = was.joints[`foot${s}`].clone()
       const knee = was.knee(s).sub(was.hip(s).add(was.ankle(s)).multiplyScalar(0.5)), elbow = was.elbow(s).sub(was.shoulder(s).add(was.hand(s)).multiplyScalar(0.5))
@@ -57,5 +65,5 @@ export function settle(name, id, clip) {
     if (bar) { bar[3 * k] += carried.x; bar[3 * k + 1] += carried.y; bar[3 * k + 2] += carried.z }
   })
   const rows = Float32Array.from(poses.flatMap((p) => JOINTS.flatMap((n) => { const e = p.joints[n].elements; return [0, 1, 2].flatMap((r) => [e[r], e[4 + r], e[8 + r], e[12 + r]]) })))
-  return { ...clip, report: { ...clip.report, hipGives: most[0], shoulderGives: most[1] }, arrays: { ...clip.arrays, pose: rows, bar } }
+  return { ...clip, report: { ...clip.report, reach, hipGives: most[0], shoulderGives: most[1] }, arrays: { ...clip.arrays, pose: rows, bar, parts: stretch(clip.arrays.parts), rigid: stretch(clip.arrays.rigid) } }
 }

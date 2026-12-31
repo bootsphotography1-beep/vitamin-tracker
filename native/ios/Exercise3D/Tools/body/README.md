@@ -30,5 +30,5 @@ The female has a flat, neutral mannequin chest on purpose, so nothing in the app
 | `halfway.mjs` | Four extra joints that turn half as far as the hips and knees, so those fold softly. `pack.mjs` adds them to every clip |
 | `measure.py` | The tape measure |
 | `contact.py` | Measures how far back, seat, legs and arms are from the seat, pad, bench or floor they rest on |
-| `settle.py`, `settle.json` | Finds how far each lift has to move him to rest there, and keeps it: he is slimmer than the sculpt the lifts were posed with. Lying lifts also get the way the head tips back |
+| `settle.py`, `settle.json` | Finds how far each lift has to move him to rest there, and keeps it: he is slimmer than the sculpt the lifts were posed with. Lying lifts also get the way the head tips back, bench presses how much further the bar comes down to his chest |
 | `settle.mjs` | Moves the trunk that way and solves arms and legs again, so hands and feet stay put. `pack.mjs` runs it on every clip |
