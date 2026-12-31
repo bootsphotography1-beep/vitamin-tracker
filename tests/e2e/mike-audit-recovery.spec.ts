@@ -1,10 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { formatShort } from "../../src/lib/dates";
 
 /* Round 7 recovery · the five editable Figma states (149:510, 149:541,
  * 149:601, 149:658, 149:710). Every flow runs against the real app with the
  * first-meal walkthrough already finished so only ordinary logging is under
  * test. No screenshots or external artifacts are written. */
+
+/** "Wed, Dec 30". Written out here: src/lib/dates pulls in Vite-only code that Playwright cannot load. */
+const formatShort = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
 const PHONE = { width: 390, height: 844 };
 const OATS = "usda-173904";
@@ -45,6 +47,16 @@ async function seed(page: Page, payload: Record<string, unknown>) {
     window.localStorage.setItem("mike:streak-committed-date:v1", key);
   }, [payload, today] as const);
   await page.reload();
+}
+
+/** × on a food picked in the search closes its sheet and leaves the search open; × there goes back to Today. */
+async function closePortionThenSearch(page: Page) {
+  const sheet = page.getByTestId("search-portion-sheet");
+  await sheet.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByLabel("Search foods")).toBeVisible();
+  await page.getByRole("dialog", { name: "Add food", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
 }
 
 async function dateKey(page: Page, offset: number): Promise<string> {
@@ -207,9 +219,9 @@ test("R7: × on a dirty new portion closes at once with no prompt, and nothing i
   await page.getByLabel("Search foods").fill("banana");
   await page.getByText("Banana", { exact: true }).first().click();
   await expect(page.getByTestId("portion")).toBeVisible();
-  await page.getByLabel("Amount (g)").fill("60");
+  await page.getByTestId("portion-amount-input").fill("60");
 
-  await page.getByRole("button", { name: "Close" }).click();
+  await closePortionThenSearch(page);
   await expect(page.getByRole("alertdialog", { name: "Leave this portion?" })).toHaveCount(0);
   await expect(page.getByTestId("portion")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
@@ -672,10 +684,10 @@ test("R8 addendum: choosing from a blank search and closing unchanged is browsin
   await seed(page, { firstMeal: finishedFirstMeal() });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
-  // No query is typed; the curated result is chosen straight from the blank search.
-  await page.locator(`[data-result-row="${BANANA}"]`).first().click();
+  // No query is typed; a food is chosen straight from the blank search.
+  await page.locator("[data-result-row]").first().click();
   await expect(page.getByTestId("portion")).toBeVisible();
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await closePortionThenSearch(page);
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
 
   const saved = await stored(page);
@@ -695,10 +707,10 @@ test("R8 addendum: × on an edited blank preview (zero or empty) closes at once 
 
   for (const invalid of ["0", ""]) {
     await page.getByRole("button", { name: "Add food to Breakfast" }).click();
-    await page.locator(`[data-result-row="${BANANA}"]`).first().click();
+    await page.locator("[data-result-row]").first().click();
     await expect(page.getByTestId("portion")).toBeVisible();
-    await page.getByLabel("Amount (g)").fill(invalid);
-    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByTestId("portion-amount-input").fill(invalid);
+    await closePortionThenSearch(page);
     await expect(page.getByRole("alertdialog", { name: "Leave this portion?" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   }
@@ -796,7 +808,8 @@ test("R8: switching a filter on a blank search is browsing, not an unfinished lo
   });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
-  await page.getByTestId("search-tab-custom").click();
+  await page.getByTestId("search-chip-my").click();
+  await expect(page.getByTestId("search-chip-my")).toHaveAttribute("aria-selected", "true");
 
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("alertdialog", { name: "Leave this search?" })).toHaveCount(0);
@@ -900,8 +913,14 @@ async function addBanana60(page: Page) {
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
   await page.getByLabel("Search foods").fill("banana");
   await page.getByText("Banana", { exact: true }).first().click();
-  await page.getByLabel("Amount (g)").fill("60");
+  await page.getByTestId("portion-unit-select").click();
+  await page.getByRole("menuitemradio", { name: "Grams" }).click();
+  await page.getByTestId("portion-amount-input").fill("60");
   await page.getByRole("button", { name: "Add to breakfast" }).click();
+  // The search stays open after a log; Close goes back to Today.
+  await expect(page.getByTestId("search-portion-sheet")).toHaveCount(0);
+  await page.getByRole("dialog", { name: "Add food", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByLabel("Search foods")).toHaveCount(0);
 }
 
 test("R9: an add shows no notice, no Undo and no inline card on Today", async ({ page }) => {
@@ -1063,7 +1082,7 @@ test("R13: closing a freshly searched portion unchanged closes at once and leave
   await page.locator(`[data-result-row="${BANANA}"]`).first().click();
   await expect(page.getByTestId("portion")).toBeVisible();
 
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await closePortionThenSearch(page);
   await expect(page.getByRole("alertdialog", { name: "Leave this portion?" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   await expect(page.getByTestId("foodlog-resume")).toHaveCount(0);

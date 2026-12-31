@@ -94,9 +94,27 @@ async function searchAndOpenBanana(page: Page) {
   const result = page.locator(`[data-result-row="${BANANA}"]`).first();
   await expect(result).toBeVisible({ timeout: 10_000 });
   await result.tap();
-  await expect(page.getByTestId("portion")).toBeVisible();
-  // Let the route transition finish before reading geometry.
-  await page.waitForTimeout(350);
+  await sheetAtRest(page);
+}
+
+/** The portion sheet has finished sliding in, however slow the machine is: geometry can be read. */
+async function sheetAtRest(page: Page) {
+  await expect(portionSheet(page).getByTestId("portion")).toBeVisible();
+  await expect.poll(() => portionSheet(page).evaluate((panel) =>
+    panel.getAnimations().length === 0 && new DOMMatrixReadOnly(getComputedStyle(panel).transform).m42 === 0)).toBe(true);
+}
+
+/** A food picked in the search opens in a sheet over the results. */
+function portionSheet(page: Page) {
+  return page.getByTestId("search-portion-sheet");
+}
+
+/** The search stays open after a log; Close goes back to Today. */
+async function closeSearch(page: Page) {
+  await expect(portionSheet(page)).toHaveCount(0);
+  const search = page.getByRole("dialog", { name: "Add food", exact: true });
+  await search.getByRole("button", { name: "Close", exact: true }).tap();
+  await expect(search).toHaveCount(0);
 }
 
 /** Opens the portion editor for a new Banana at the given meal. */
@@ -131,16 +149,16 @@ test("adding a food already logged in the same meal is a deliberate act with no 
   // amount — the person deliberately picks the food and the amount.
   await searchAndOpenBanana(page);
   await expect(page.getByTestId("portion")).toContainText("Banana");
-  const amount = page.getByLabel("Amount (g)");
-  await expect(amount).toBeVisible();
+  await expect(page.getByTestId("portion-amount-input")).toBeVisible();
 
   // The commit button is enabled and names the destination meal.
   const commit = commitButton(page);
   await expect(commit).toBeEnabled();
-  await expect(commit).toContainText(/log to lunch/i);
+  await expect(commit).toContainText(/add to lunch/i);
 
   // Committing adds a second Banana to lunch — a deliberate duplicate.
   await commit.tap();
+  await closeSearch(page);
   await expectFoodsLogged(page, 2);
   const diary = await storedDiary(page);
   const lunchBananas = diary.filter((e) => e.meal === "lunch" && e.foodId === BANANA);
@@ -162,25 +180,21 @@ test("changing the destination meal in the portion editor is deliberate and reve
   await openDiaryWithLunch(page);
   await openBananaPortion(page, "Dinner");
 
-  // The When control names the current meal. Opening it shows the meal choices.
-  const when = page.getByTestId("portion-when");
-  const mealPill = when.getByTestId("ql-context-pill");
-  await expect(mealPill).toHaveAttribute("aria-label", /Meal: Dinner/);
-  await mealPill.tap();
-  const sheet = page.getByRole("dialog", { name: "Meal and time" });
-  await expect(sheet).toBeVisible();
+  // The Meal row names the current meal. Opening it shows the meal choices.
+  const meal = page.getByTestId("portion-meal");
+  await expect(meal).toContainText("Dinner");
+  await meal.tap();
 
-  // Changing to Lunch is a deliberate radio selection.
-  await sheet.getByRole("radio", { name: "Lunch", exact: true }).tap();
-  await sheet.getByRole("button", { name: "Done" }).tap();
-  await expect(sheet).toHaveCount(0);
-  await expect(mealPill).toHaveAttribute("aria-label", /Meal: Lunch/);
+  // Changing to Lunch is a deliberate choice, and the commit button follows it.
+  await portionSheet(page).getByRole("menuitemradio", { name: "Lunch", exact: true }).tap();
+  await expect(meal).toContainText("Lunch");
+  await expect(commitButton(page)).toContainText(/add to lunch/i);
 
   // Changing back to Dinner reverses it just as deliberately.
-  await mealPill.tap();
-  await sheet.getByRole("radio", { name: "Dinner", exact: true }).tap();
-  await sheet.getByRole("button", { name: "Done" }).tap();
-  await expect(mealPill).toHaveAttribute("aria-label", /Meal: Dinner/);
+  await meal.tap();
+  await portionSheet(page).getByRole("menuitemradio", { name: "Dinner", exact: true }).tap();
+  await expect(meal).toContainText("Dinner");
+  await expect(commitButton(page)).toContainText(/add to dinner/i);
 
   // Nothing was logged by opening or changing the meal — the diary is untouched.
   expect(await storedDiary(page)).toHaveLength(1);
@@ -343,8 +357,11 @@ test("Delete entry stays usable right after an add", async ({ page }) => {
   await openDiaryWithLunch(page);
   // Add a second Banana at breakfast.
   await openBananaPortion(page, "Breakfast");
-  await page.getByLabel("Amount (g)").fill("60");
+  await page.getByTestId("portion-unit-select").tap();
+  await portionSheet(page).getByRole("menuitemradio", { name: "Grams" }).tap();
+  await page.getByTestId("portion-amount-input").fill("60");
   await commitButton(page).tap();
+  await closeSearch(page);
   await expectFoodsLogged(page, 2);
 
   // No undo notice appears for an add.
@@ -452,22 +469,47 @@ async function assertLaneAboveDock(page: Page, label: RegExp) {
   return { x, y, commitBox, dockBox };
 }
 
-test("R8: the commit lane precedes the dock in DOM/tab order on Add food", async ({ page }) => {
+/** The commit in the search's portion sheet: on screen in full, 44pt tall, and hit by a tap at its centre. The sheet covers the dock. */
+async function assertCommitInSheet(page: Page, label: RegExp) {
+  const { width, height } = page.viewportSize()!;
+  const box = (await portionSheet(page).getByTestId("portion-commit-lane").getByRole("button", { name: label }).boundingBox())! as Box;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(width);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(height);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const hit = await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    return el?.closest(".portion-commit-lane button")?.textContent?.trim() ?? el?.tagName ?? "";
+  }, { x, y });
+  expect(hit).toMatch(label);
+  return { x, y };
+}
+
+test("R8: Tab in the portion sheet reaches the commit and never the dock on Add food", async ({ page }) => {
   await openDiaryWithLunch(page);
   await openBananaPortion(page, "Breakfast");
-  const beforeDock = await page.evaluate(() => {
-    const btn = document.querySelector(".portion-commit-lane button");
-    const dock = document.querySelector(".bottom-nav.ms-dock");
-    return !!(btn && dock && (btn.compareDocumentPosition(dock) & Node.DOCUMENT_POSITION_FOLLOWING));
-  });
-  expect(beforeDock).toBe(true);
+  await expect(page.locator("footer.phone-bottom")).toHaveAttribute("inert");
+  const seen: string[] = [];
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press("Tab");
+    seen.push(await page.evaluate(() => {
+      const el = document.activeElement;
+      if (el?.closest(".portion-commit-lane")) return "commit";
+      return el?.closest('[data-testid="search-portion-sheet"]') ? "sheet" : "outside";
+    }));
+  }
+  expect(seen).toContain("commit");
+  expect(seen).not.toContain("outside");
 });
 
-test("R8: ordinary Log is fully visible and hittable above the dock before any scroll", async ({ page }) => {
+test("R8: ordinary Log is fully visible and hittable before any scroll", async ({ page }) => {
   await openDiaryWithLunch(page);
   await openBananaPortion(page, "Breakfast");
 
-  const { x, y } = await assertLaneAboveDock(page, /^Log to breakfast/i);
+  const { x, y } = await assertCommitInSheet(page, /^Add to breakfast/i);
   await page.touchscreen.tap(x, y);
   await expectFoodsLogged(page, 2);
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!));
@@ -482,7 +524,7 @@ test("R8: the same lane is fully visible and hittable at Accessibility Extra Lar
   await openDiaryWithLunch(page);
   await openBananaPortion(page, "Breakfast");
 
-  const { x, y } = await assertLaneAboveDock(page, /^Log to breakfast/i);
+  const { x, y } = await assertCommitInSheet(page, /^Add to breakfast/i);
   await page.touchscreen.tap(x, y);
   await expectFoodsLogged(page, 2);
 });
@@ -491,17 +533,21 @@ test("R8: desktop keeps the single commit inline", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openDiaryWithLunch(page);
   await openAddForMeal(page, "Breakfast");
-  await searchAndOpenBanana(page);
+  await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
+  await page.locator(`[data-result-row="${BANANA}"]`).first().click();
+  await expect(page.getByTestId("portion")).toBeVisible();
+  // Only the phone has the sheet.
+  await expect(portionSheet(page)).toHaveCount(0);
   const position = await page.getByTestId("portion-commit-lane").evaluate((el) => getComputedStyle(el).position);
   expect(position).not.toMatch(/fixed|absolute/);
   await expect(commitButton(page)).toBeVisible();
 });
 
-test("R8: dark mode keeps the action lane fully visible above the dock", async ({ page }) => {
+test("R8: dark mode keeps the action lane fully visible", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await openDiaryWithLunch(page);
   await openBananaPortion(page, "Breakfast");
-  await assertLaneAboveDock(page, /^Log to breakfast/i);
+  await assertCommitInSheet(page, /^Add to breakfast/i);
 });
 
 test("R8: storing a row uses the same lane with Save", async ({ page }) => {
@@ -525,17 +571,17 @@ test("R8: the lane keeps its place across invalid, valid and the 320px transitio
   await openBananaPortion(page, "Breakfast");
   const add = commitButton(page);
 
-  await page.getByLabel("Amount (g)").fill("0");
+  await page.getByTestId("portion-amount-input").fill("0");
   await expect(add).toBeDisabled();
-  await assertLaneAboveDock(page, /^Log to breakfast/i);
+  await assertCommitInSheet(page, /^Add to breakfast/i);
 
-  await page.getByLabel("Amount (g)").fill("60");
+  await page.getByTestId("portion-amount-input").fill("60");
   await expect(add).toBeEnabled();
-  await assertLaneAboveDock(page, /^Log to breakfast/i);
+  await assertCommitInSheet(page, /^Add to breakfast/i);
 
   await page.setViewportSize({ width: 320, height: 700 });
   await page.waitForTimeout(150);
-  await assertLaneAboveDock(page, /^Log to breakfast/i);
+  await assertCommitInSheet(page, /^Add to breakfast/i);
 });
 
 /* ------------------------------------------------------------------ */
@@ -569,6 +615,7 @@ test("an add shows no undo notice and keeps one Add food button", async ({ page 
   await openBananaPortion(page, "Lunch");
   await commitButton(page).tap();
   await expectFoodsLogged(page, 2);
+  await closeSearch(page);
   await expect(page.getByTestId("undo-toast")).toHaveCount(0);
   await expect(page.getByTestId("ms-add-button")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
@@ -584,11 +631,16 @@ async function openLongNamePortion(page: Page) {
   const result = page.locator(`[data-result-row="${OATS}"]`).first();
   await expect(result).toBeVisible({ timeout: 10_000 });
   await result.tap();
-  await expect(page.getByTestId("portion")).toContainText("Oatmeal");
-  await page.waitForTimeout(350);
+  await expect(portionSheet(page).getByTestId("portion")).toContainText("Oatmeal");
+  await sheetAtRest(page);
 }
 
-test("R8 long title: AXL keeps the portion title wrapped inside the screen with the commit lane above the dock", async ({ page }) => {
+/** The portion sheet's own close button. */
+function sheetClose(page: Page) {
+  return portionSheet(page).getByRole("button", { name: "Close", exact: true });
+}
+
+test("R8 long title: AXL keeps the portion title wrapped inside the screen with the commit reachable", async ({ page }) => {
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
   await openLongNamePortion(page);
@@ -601,15 +653,15 @@ test("R8 long title: AXL keeps the portion title wrapped inside the screen with 
   expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(390);
   expect(await title.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(Math.ceil(titleBox.width) + 1);
 
-  // The back button is visible and hittable.
-  const back = page.getByRole("button", { name: "Back to search", exact: true });
+  // The close button is visible and hittable.
+  const back = sheetClose(page);
   await expect(back).toBeVisible();
   const backBox = (await back.boundingBox())! as Box;
   expect(backBox.height).toBeGreaterThanOrEqual(44);
 
-  // The portion editor names the meal via its When control.
-  await expect(page.getByTestId("portion-when")).toContainText("Breakfast");
-  await assertLaneAboveDock(page, /^Log to breakfast/i);
+  // The sheet names the meal in its Meal row.
+  await expect(page.getByTestId("portion-meal")).toContainText("Breakfast");
+  await assertCommitInSheet(page, /^Add to breakfast/i);
 });
 
 test("R8 long title: 320px AXL keeps the title and commit inside the screen", async ({ page }) => {
@@ -621,8 +673,9 @@ test("R8 long title: 320px AXL keeps the title and commit inside the screen", as
   const titleBox = (await page.getByTestId("portion").boundingBox())! as Box;
   expect(titleBox.x).toBeGreaterThanOrEqual(0);
   expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(320);
+  await assertCommitInSheet(page, /^Add to breakfast/i);
 
-  const backBox = (await page.getByRole("button", { name: "Back to search", exact: true }).boundingBox())! as Box;
+  const backBox = (await sheetClose(page).boundingBox())! as Box;
   expect(backBox.x).toBeGreaterThanOrEqual(0);
   expect(backBox.x + backBox.width).toBeLessThanOrEqual(320);
 });
@@ -662,11 +715,11 @@ test("R8 long title: stored entry keeps Delete entry above the footer", async ({
  * portion header uses .ins-icon-btn at 44×44 (portion-inspicado.css); the old
  * .food-detail-close 42px bug is fixed. Sub-pixel layout measures ~43.9997px. */
 
-test("R8: AXL long-title back button is hittable at its own centre at 390px", async ({ page }) => {
+test("R8: AXL long-title close button is hittable at its own centre at 390px", async ({ page }) => {
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
   await openLongNamePortion(page);
-  const back = page.getByRole("button", { name: "Back to search", exact: true });
+  const back = sheetClose(page);
   const handle = await back.elementHandle();
   const box = (await back.boundingBox())! as Box;
   const hitsBack = await page.evaluate(([el, { x, y }]) => {
@@ -675,21 +728,21 @@ test("R8: AXL long-title back button is hittable at its own centre at 390px", as
   expect(hitsBack).toBe(true);
 });
 
-test("R8: AXL long-title back button meets the 44pt target at 390px", async ({ page }) => {
+test("R8: AXL long-title close button meets the 44pt target at 390px", async ({ page }) => {
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
   await openLongNamePortion(page);
-  const box = (await page.getByRole("button", { name: "Back to search", exact: true }).boundingBox())! as Box;
+  const box = (await sheetClose(page).boundingBox())! as Box;
   expect(box.height).toBeGreaterThanOrEqual(43.99);
   expect(box.width).toBeGreaterThanOrEqual(43.99);
 });
 
-test("R8: AXL long-title back button meets the 44pt target at 320px", async ({ page }) => {
+test("R8: AXL long-title close button meets the 44pt target at 320px", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
   await openLongNamePortion(page);
-  const box = (await page.getByRole("button", { name: "Back to search", exact: true }).boundingBox())! as Box;
+  const box = (await sheetClose(page).boundingBox())! as Box;
   expect(box.height).toBeGreaterThanOrEqual(43.99);
   expect(box.width).toBeGreaterThanOrEqual(43.99);
 });
@@ -729,7 +782,7 @@ test("R8: focused search works in dark mode with the destination named", async (
 /* R9 · ordinary portion at rest                                       */
 /* ------------------------------------------------------------------ */
 
-test("R9: AXL short portion title fits the typed amount above the footer", async ({ page }) => {
+test("R9: AXL short portion title fits the typed amount above the commit", async ({ page }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   await setAccessibilityExtraLarge(page);
   await openDiaryWithLunch(page);
@@ -737,15 +790,15 @@ test("R9: AXL short portion title fits the typed amount above the footer", async
 
   await expect(page.getByTestId("portion")).toContainText("Banana");
 
-  // The amount input sits above the dock footer.
-  const footerTop = (await page.locator(".phone-bottom").boundingBox())!.y;
-  const input = (await page.getByLabel("Amount (g)").boundingBox())!;
+  // The amount input sits above the commit.
+  const commitTop = (await commitButton(page).boundingBox())!.y;
+  const input = (await page.getByTestId("portion-amount-input").boundingBox())!;
   expect(input.y).toBeGreaterThanOrEqual(0);
-  expect(input.y + input.height).toBeLessThanOrEqual(footerTop);
+  expect(input.y + input.height).toBeLessThanOrEqual(commitTop);
 
-  // The portion editor names the meal via its When control.
-  await expect(page.getByTestId("portion-when")).toContainText("Breakfast");
-  await assertLaneAboveDock(page, /^Log to breakfast/i);
+  // The sheet names the meal in its Meal row.
+  await expect(page.getByTestId("portion-meal")).toContainText("Breakfast");
+  await assertCommitInSheet(page, /^Add to breakfast/i);
 });
 
 test("R9: a long stored title still wraps and scrolls above the footer", async ({ page }) => {

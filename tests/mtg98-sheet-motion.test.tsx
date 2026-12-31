@@ -267,11 +267,8 @@ describe("MTG-98 · compact Your usual row", () => {
 
     const row = host.querySelector<HTMLElement>(`[data-result-row="${beef}"]`)!;
     expect(row).not.toBeNull();
-    const badge = row.querySelector(".search-usual-badge")!;
-    expect(badge.textContent).toBe("Your usual");
-    // Inside the row's badge line, first, so it never wraps onto a line of its own.
-    expect(badge.parentElement?.classList.contains("orb-result-badges")).toBe(true);
-    expect(badge.parentElement?.firstElementChild).toBe(badge);
+    // First on the line with the source and the serving, so it never takes a line of its own.
+    expect(row.querySelector(".afs-sub")!.textContent).toMatch(/^Your usual · \S/);
     const why = row.querySelector(".search-usual-why")!;
     expect(why.textContent).toBe('Picked 2 times for "93 lean beef"');
     expect(why.classList.contains("sr-only")).toBe(true);
@@ -326,9 +323,8 @@ describe("MTG-98 · stylesheets", () => {
   });
 
   it("keeps the Your usual chip one line tall", () => {
-    // The phone Orbit row and the (unchanged) onboarding draft row both keep the chip 17px tall.
-    const orbitCss = read("src/styles/orbit-search.css");
-    expect(orbitCss).toMatch(/\.search-usual-badge\.search-usual-badge \{[^}]*height: 17px;[^}]*font: 600 11px\/17px/);
+    // The onboarding draft row; the phone search has it as plain text on one line that never wraps.
+    expect(read("src/styles/food-search.css")).toMatch(/\.afs-sub \{[^}]*white-space: nowrap;/);
     expect(searchCss).toMatch(/\.search-usual-badge\.search-usual-badge \{[^}]*height: 17px;[^}]*font: 600 11px\/17px/);
     expect(searchCss).toMatch(/\.search-usual-why\.sr-only \{[^}]*position: absolute;/);
   });

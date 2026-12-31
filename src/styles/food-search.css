@@ -1,0 +1,171 @@
+/*
+ * Add food search on the phone (Fin's pick "B", 2026-12-30), imported from SearchScreen.tsx after orbit-search.css.
+ * One curve for every move, the same as MOTION_S_CURVE. Colours come from inspicado-tokens.css.
+ */
+:root {
+  --afs-ease: cubic-bezier(0.65, 0, 0.35, 1);
+  /* Numbers are SF Pro, as in the rest of the app (styles/v7/type.css); words are Inter. */
+  --afs-num: -apple-system, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+  --afs-page: var(--ins-bg);
+  /* The P, C and F letters. On white the macro fills are too pale to read (P is 2.4:1), so light takes the darker text shades. */
+  --afs-protein: var(--food-protein-text);
+  --afs-carbs: var(--food-carbs-text);
+  --afs-fat: var(--food-fat-text);
+  --afs-toast-fill: #1a1917; --afs-toast-carbs: #4c7df0;
+}
+/* In the dark skin --ins-bg is the raised grey the tiles use too, so the page takes the page grey. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --afs-page: var(--orb-search-bg); --afs-protein: #5dbb3f; --afs-carbs: #4c7df0; --afs-fat: #f0604d; }
+  /* The sheet and the toast are that raised grey, where #4c7df0 is only 3.9:1. */
+  :root:not([data-theme="light"]) { --afs-toast-fill: #282623; --afs-toast-carbs: #5f8df4; }
+  :root:not([data-theme="light"]) .afs-sheet { --afs-carbs: #5f8df4; }
+}
+:root[data-theme="dark"] { --afs-page: var(--orb-search-bg); --afs-protein: #5dbb3f; --afs-carbs: #4c7df0; --afs-fat: #f0604d; }
+:root[data-theme="dark"] { --afs-toast-fill: #282623; --afs-toast-carbs: #5f8df4; }
+:root[data-theme="dark"] .afs-sheet { --afs-carbs: #5f8df4; }
+
+.afs, .afs-sheet, .afs-menu {
+  --afs-bg: var(--afs-page); --afs-ink: var(--ins-ink); --afs-ink-2: var(--ins-ink-2); --afs-line: var(--ins-rule); --afs-edge: var(--ins-picker-edge);
+  --afs-field: color-mix(in srgb, var(--afs-ink) 5%, var(--afs-bg)); --afs-soft: color-mix(in srgb, var(--afs-ink) 8%, transparent);
+}
+:root:root:root:root:root .mike-add-sheet.v7[data-sheet-route="search"].mike-add-sheet:has(.afs-pinned) { background: var(--afs-page); }
+
+/* 24 on both sides, held by the panel so the chips can run off its edge. */
+html .mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-body.mike-add-sheet-body:has(.afs-pinned) { padding-inline: 0; padding-top: 0; will-change: auto; }
+html .mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-body > .tab-panel.tab-panel:has(> .afs-pinned) { gap: 0; padding-inline: 24px; overflow: visible; }
+
+.afs { color: var(--afs-ink); font: 400 15px/20px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.afs button, .afs-menu button { -webkit-tap-highlight-color: transparent; }
+.afs button:focus-visible { outline: 2px solid var(--afs-ink); outline-offset: 2px; }
+
+/* ---- Pinned: close, meal and the field. Opaque, with a short fade so rows do not end in a hard cut. ---- */
+.afs-pinned { position: sticky; top: 0; z-index: 5; margin-inline: -24px; padding: 2px 24px 8px; background: var(--afs-bg); }
+.afs-pinned::after { content: ""; position: absolute; inset: 100% 0 auto; height: 12px; background: linear-gradient(to bottom, var(--afs-bg), transparent); pointer-events: none; }
+.mike-add-sheet.v7[data-sheet-route="search"] .afs-pinned .orb-search-head { margin-inline: -12px; }
+.mike-add-sheet.v7[data-sheet-route="search"] .afs-pinned .orb-search-row .search-field.search-field.search-field { background: var(--afs-field); }
+.mike-add-sheet.v7[data-sheet-route="search"] .afs-pinned .orb-search-row .search-input.search-input.search-input { color: var(--afs-ink); }
+
+/* ---- The four actions, under the foods ---- */
+.afs-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; padding: 12px 0; }
+.afs .afs-action {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; min-height: 56px; margin: 0; padding: 8px 2px; border: 0; border-radius: 14px; background: none;
+  color: var(--afs-ink-2); font: 500 12px/16px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.01em; text-align: center; cursor: pointer;
+  transition: transform 200ms var(--afs-ease), background-color 240ms var(--afs-ease), opacity 240ms var(--afs-ease);
+}
+.afs-action svg { flex: none; }
+.afs-action span { max-width: 100%; overflow-wrap: anywhere; }
+.afs .afs-action:active { transform: scale(0.96); background: var(--afs-soft); }
+
+/* ---- One row of chips. It scrolls off both edges and never moves when one is picked. ---- */
+/* The first word lines up with the rows; the picked one has a soft fill behind it. */
+.afs-chips { display: flex; gap: 4px; margin-inline: -24px; padding: 8px 12px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.afs-chips::-webkit-scrollbar { display: none; }
+.afs .afs-chip {
+  position: relative; flex: none; min-height: 36px; margin: 0; padding: 0 12px; border: 0; border-radius: 18px; background: none; color: var(--afs-ink-2);
+  font: 500 14px/20px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.01em; cursor: pointer;
+  transition: color 240ms var(--afs-ease), background-color 240ms var(--afs-ease), transform 200ms var(--afs-ease);
+}
+.afs-chip::after { content: ""; position: absolute; inset: -4px 0; }
+.afs .afs-chip:active { transform: scale(0.96); }
+.afs .afs-chip[aria-selected="true"] { background: var(--afs-soft); color: var(--afs-ink); }
+
+/* ---- Lists ---- */
+.afs-panes { position: relative; }
+.afs-ghost { position: absolute; inset: 0 0 auto; pointer-events: none; }
+.afs .afs-heading { margin: 0; padding: 8px 0 4px; color: var(--afs-ink); font: 600 15px/20px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.01em; }
+
+/* ---- One food: icon | name, source and serving, numbers | + ---- */
+.afs-row { position: relative; display: flex; align-items: center; margin: 0; }
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .afs-row.afs-row + .afs-row.afs-row { background: none; }
+.afs-row::before { content: ""; position: absolute; inset: 0 -10px; border-radius: 20px; background: var(--afs-soft); opacity: 0; transition: opacity 240ms var(--afs-ease); pointer-events: none; }
+.afs-row:has(.afs-open:active)::before { opacity: 0.7; }
+.afs .afs-open {
+  position: relative; flex: 1 1 0; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 72px; margin: 0; padding: 8px 0; border: 0; border-radius: 10px; background: none; color: inherit;
+  font: inherit; letter-spacing: inherit; text-align: start; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.afs .afs-tile.afs-tile { flex: none; margin: 0; }
+.afs-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.afs-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--afs-ink-2); font-size: 16px; line-height: 20px; overflow-wrap: anywhere; }
+.afs-name b { color: var(--afs-ink); font-weight: 600; }
+/* Typed results are often the same food prepared differently, and the difference comes last in the name. */
+.afs-list[data-typed] .afs-name { -webkit-line-clamp: 3; }
+.afs-star { display: inline-block; width: 12px; height: 12px; margin-inline-start: 4px; vertical-align: -0.5px; fill: #f4be37; }
+.afs-sub { overflow: hidden; color: var(--afs-ink-2); font-family: var(--afs-num); font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.afs-main .food-allergen-pill { align-self: flex-start; margin: 2px 0; }
+.afs-macros { display: flex; gap: 8px; color: var(--afs-ink-2); font-family: var(--afs-num); font-size: 13px; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.afs-macros .afs-cal { color: var(--afs-ink); font-weight: 500; }
+.afs-macros i { margin-inline-start: 1px; font-style: normal; font-weight: 700; }
+.afs-macros [data-macro="protein"] i { color: var(--afs-protein); }
+.afs-macros [data-macro="carbohydrates"] i { color: var(--afs-carbs); }
+.afs-macros [data-macro="totalFat"] i { color: var(--afs-fat); }
+
+/* + : a 44 target around a 32 ring. The plus turns into a check for a second after a log. */
+.afs .afs-add { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: 0 -6px 0 4px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--afs-ink); cursor: pointer; }
+.afs-add-ring { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 16px; box-shadow: inset 0 0 0 1.5px var(--afs-edge); transition: transform 200ms var(--afs-ease), background-color 240ms var(--afs-ease), color 240ms var(--afs-ease), box-shadow 240ms var(--afs-ease); }
+.afs-add:active .afs-add-ring { transform: scale(0.9); }
+.afs-add-ring svg { grid-area: 1 / 1; transition: transform 280ms var(--afs-ease), opacity 200ms var(--afs-ease); }
+.afs-check { opacity: 0; transform: scale(0.6); }
+.afs-add[data-logged="true"] .afs-add-ring { background: var(--afs-ink); color: var(--afs-bg); box-shadow: inset 0 0 0 1.5px var(--afs-ink); }
+.afs-add[data-logged="true"] .afs-plus { opacity: 0; transform: scale(0.6); }
+.afs-add[data-logged="true"] .afs-check { opacity: 1; transform: none; }
+
+/* A hairline between rows, from the name to the +. */
+.afs-row + .afs-row::after { content: ""; position: absolute; top: 0; inset-inline: 52px 0; height: 1px; background: var(--afs-line); }
+
+/* Typed results arrive from the top down in about 0.3 s. */
+.afs-row[data-enter="true"] { animation: afs-in 160ms var(--afs-ease) calc(var(--afs-i, 0) * 18ms) backwards; }
+.afs-row[data-restored="true"] { animation: afs-in 280ms var(--afs-ease) backwards; }
+@keyframes afs-in { from { opacity: 0; } }
+
+/* ---- The log toast: one card that slides up from the bottom and back. Dark in both themes, so it reads over any list; in the dark skin it is the raised grey. ----
+ * 64 on both sides leaves the + column free. It sits above the home indicator, the keyboard and the app's Undo toast. */
+.afs-toast {
+  --afs-ink: #fff; --afs-ink-2: #c9c5bf; --afs-protein: #5dbb3f; --afs-carbs: var(--afs-toast-carbs); --afs-fat: #f0604d;
+  --afs-toast-bottom: calc(max(env(safe-area-inset-bottom, 0px) + var(--afs-toast-over, 0px), var(--kb-inset, 0px)) + 12px);
+  position: fixed; z-index: 60; inset-inline: 64px; bottom: var(--afs-toast-bottom); max-width: 320px; margin-inline: auto; padding: 12px 16px; border-radius: 20px;
+  background: var(--afs-toast-fill); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 12px 32px -8px rgba(0, 0, 0, 0.48);
+  color: var(--afs-ink); font: 400 15px/20px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.01em; -webkit-user-select: none; user-select: none; touch-action: manipulation;
+  transform: translate3d(0, calc(100% + var(--afs-toast-bottom)), 0); visibility: hidden;
+  transition: transform 360ms var(--afs-ease), bottom 240ms var(--afs-ease), visibility 0s 360ms;
+}
+.afs-toast[data-up="true"] { transform: none; visibility: visible; transition: transform 420ms var(--afs-ease), bottom 240ms var(--afs-ease), visibility 0s; }
+body:has(.mike-undo-toast:not([data-state="closing"])) .afs-toast { --afs-toast-over: 80px; }
+body:has(.mike-undo-toast--notice:not([data-state="closing"])) .afs-toast { --afs-toast-over: 108px; }
+.afs-toast :is(.afs-toast-name, .afs-toast-amount) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.afs-toast-name { font-weight: 600; }
+.afs-toast-amount { color: var(--afs-ink-2); font-family: var(--afs-num); font-size: 13px; line-height: 18px; }
+.afs-toast .afs-macros { flex-wrap: wrap; column-gap: 8px; }
+
+/* ---- Hold menu ---- */
+.afs-menu-layer { position: fixed; inset: 0; z-index: 55; }
+.afs-menu-layer .search-filter-scrim { position: fixed; inset: 0; z-index: 0; }
+.afs-menu {
+  --mike-motion-ease-out: var(--afs-ease); --mike-pop-origin: top left;
+  position: fixed; left: 24px; z-index: 1; min-width: 232px; overflow: hidden; border-radius: 16px; background: var(--mike-popover-bg); box-shadow: var(--mike-popover-shadow);
+}
+.afs-menu[data-above="true"] { --mike-pop-origin: bottom left; --mike-pop-dy: 4px; }
+.afs-menu .search-filter-item.search-filter-item { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; min-height: 48px; padding: 0 16px; font: 500 16px/20px var(--v7-sans, -apple-system, system-ui, sans-serif); text-align: start; transition: background-color 200ms var(--afs-ease); }
+.afs-menu-star { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linejoin: round; transition: fill 240ms var(--afs-ease), stroke 240ms var(--afs-ease); }
+.afs-menu-star[data-on="true"] { fill: #f4be37; stroke: #f4be37; }
+.afs-menu .afs-menu-delete.afs-menu-delete { color: var(--v7-red-text, #d23c3c); }
+
+/* ---- Portion sheet ---- */
+:root:root:root .mike-motion-sheet-root.afs-sheet {
+  --mike-motion-ease-out: var(--afs-ease); --mike-motion-sheet-open: 420ms; --mike-motion-sheet-close: 300ms;
+  --mike-motion-sheet-fill: var(--ins-bg); --mike-motion-sheet-ink: var(--ins-ink); --mike-motion-sheet-grabber: var(--ins-picker-edge);
+}
+.afs-sheet .mike-motion-sheet__body { padding: 0 24px; }
+.afs-sheet .orbd-nav { margin: 0 -12px; }
+.afs-sheet .orbd .orbd-art.orbd-art { margin-inline-start: 0; }
+.afs-sheet .orbd-cta.orbd-cta { position: sticky; bottom: 0; z-index: 1; width: auto; max-width: none; margin: 16px -24px 0; padding: 12px 24px calc(env(safe-area-inset-bottom, 0px) + 12px); background: var(--mike-motion-sheet-fill); }
+.afs-sheet .orbd-cta.orbd-cta::before { content: ""; position: absolute; inset: auto 0 100%; height: 12px; background: linear-gradient(to top, var(--mike-motion-sheet-fill), transparent); pointer-events: none; }
+.afs-sheet :is(.orbd .orbd-input.orbd-input, .orbd-kcal, .orbd-macros) { font-family: var(--afs-num); }
+.afs-sheet-macros { gap: 12px; margin-top: 12px; font-size: 16px; line-height: 24px; }
+.afs-sheet-macros .afs-cal { margin-inline-end: auto; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+
+/* Reduce Motion: nothing moves; the toast fades where it stands. (app.css turns every transition off, hence !important.) */
+@media (prefers-reduced-motion: reduce) {
+  .afs *, .afs, .afs *::before, .afs *::after, .afs-menu * { transition-duration: 1ms !important; transition-delay: 0s !important; animation: none !important; }
+}
+.afs-toast[data-motion="reduced"] { transform: none; opacity: 0; transition: opacity 200ms linear, visibility 0s 200ms !important; }
+.afs-toast[data-motion="reduced"][data-up="true"] { opacity: 1; transition: opacity 200ms linear, visibility 0s !important; }

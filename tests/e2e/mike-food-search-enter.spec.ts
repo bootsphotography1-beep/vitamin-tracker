@@ -59,20 +59,27 @@ for (const dark of [true, false]) {
     await shot(page, `add-food-end-${look}`);
     await expect(page.getByText("Keep typing to narrow it down")).toHaveCount(0);
 
-    // Opening a food far down and coming back finds the list where it was left.
+    // Opening a food far down puts its sheet over the list; closing it finds the list where it was left, keyboard still down.
     const last = rows.last();
     const id = await last.getAttribute("data-result-row");
+    const at = (await last.boundingBox())!.y;
     await last.tap();
-    await expect(page.locator("#food-search")).toHaveCount(0);
+    const sheet = page.getByTestId("search-portion-sheet");
+    await expect(sheet.getByTestId("portion")).toBeVisible();
+    await expect(page.locator("#food-search")).toHaveValue("chicken");
     await page.waitForTimeout(500);
-    await page.getByRole("button", { name: /^Back/ }).first().tap();
-    await expect(page.locator(`[data-result-row="${id}"]`)).toBeInViewport();
+    await sheet.getByRole("button", { name: "Close", exact: true }).tap();
+    await expect(sheet).toHaveCount(0);
+    const row = page.locator(`[data-result-row="${id}"]`);
+    await expect(row).toBeInViewport();
+    expect(Math.abs((await row.boundingBox())!.y - at)).toBeLessThanOrEqual(1);
+    await expect(rows).toHaveCount(total);
+    await expect(page.locator("#food-search")).not.toBeFocused();
   });
 
   test(`raw food and meal ingredients: Enter does the same (${look})`, async ({ page }) => {
     await openSearch(page, dark);
-    await page.getByTestId("search-tab-custom").tap();
-    await page.getByTestId("custom-meals-create").tap();
+    await page.getByTestId("search-action-meal").tap();
     await page.getByTestId("custom-meal-choose-ingredients").tap();
     await page.getByTestId("custom-meal-add-ingredient").tap();
     const results = page.locator(".mike-ing-results");
@@ -81,7 +88,7 @@ for (const dark of [true, false]) {
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("custom-meal-sheet")).toHaveCount(0);
 
-    await page.getByTestId("search-create-food").tap();
+    await page.getByTestId("search-action-food").tap();
     await page.getByTestId("custom-raw-start").tap();
     await page.waitForTimeout(600);
     await enterShowsAll(page, page.locator(".raw-picker-search"), page.locator(".raw-picker-result"), 30, "rice", `raw-${look}`);

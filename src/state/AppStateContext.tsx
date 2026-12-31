@@ -160,8 +160,9 @@ export interface AppState {
   selectedDate: string;
   portion: PortionTarget | null;
   /** Search screen state */
-  /** `returned`: back from Food details or Custom food, with the same query still in the field. */
-  search: { open: boolean; query: string; tab: FoodSearchTab; meal?: MealId; autoScan?: boolean; returned?: boolean };
+  /** `returned`: back from Food details or Custom food, with the same query still in the field.
+   *  `logged`: rows logged while the search stayed open; leaving it raises their one save signal on Today. */
+  search: { open: boolean; query: string; tab: FoodSearchTab; meal?: MealId; autoScan?: boolean; returned?: boolean; logged?: string[] };
   /** Custom food form draft (kept across navigation so blanks stay blank) */
   customOpen: boolean;
   customFromSearch?: boolean;
@@ -330,6 +331,8 @@ export type Action =
   | { type: "openCustom"; draft?: AppState["customDraft"] }
   | { type: "closeCustom" }
   | { type: "saveEntry"; entry: DiaryEntry }
+  /** One tap on a search row: the food is logged and the search stays open. */
+  | { type: "logFromSearch"; entry: DiaryEntry }
   | { type: "reorderFood"; entryId: string; date: string; meal: MealId; ids: string[]; slot: number }
   | { type: "moveEntry"; entryId: string; date: string; from: MealId; meal: MealId }
   | {
@@ -786,8 +789,23 @@ function initialAppStateForUrl(webOAuthCallbackBoot: boolean): AppState {
 }
 
 /** Keep restore motion scoped to the diary and view that received the rows. */
+/** The rows logged while the search was open raise one save signal, whichever way the person leaves it
+ *  (Close, a tab, a widget link). Food details and Custom food opened from the search are still part of it. */
+function rewardSearchLogs(state: AppState, next: AppState): AppState {
+  const logged = next.search.logged ?? state.search.logged;
+  if (!logged?.length || next.search.open || next.portion || next.customOpen) {
+    // `openSearch` starts a fresh search object; keep what an unfinished visit already logged.
+    return logged?.length && !next.search.logged ? { ...next, search: { ...next.search, logged } } : next;
+  }
+  const entryIds = logged.filter((id) => next.diary.some((entry) => entry.id === id));
+  const search = { ...next.search, logged: undefined };
+  // A save from Food details raised its own signal: one is enough.
+  if (entryIds.length === 0 || next.logReward !== state.logReward) return { ...next, search };
+  return { ...next, search, logReward: { id: logRewardId(entryIds), kind: "regular", entryIds } };
+}
+
 export function reducer(state: AppState, action: Action): AppState {
-  const next = withoutMealIdeaView(reduceCore(state, action));
+  const next = rewardSearchLogs(state, withoutMealIdeaView(reduceCore(state, action)));
   if (
     next.restoredEntryIds && next.restoredEntryIds === state.restoredEntryIds &&
     (next.diary !== state.diary || next.selectedDate !== state.selectedDate || next.view !== state.view)
@@ -940,6 +958,17 @@ function reduceCore(state: AppState, action: Action): AppState {
         logReward: created.length > 0
           ? { id: logRewardId(created), kind: "regular", entryIds: created }
           : state.logReward,
+        toast: null,
+      });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
+    }
+    case "logFromSearch": {
+      const created = createdEntryIds(state, [action.entry]);
+      if (created.length === 0) return state;
+      stampCreated(created, []);
+      const next = withSave(state, {
+        diary: sortedDiary([...state.diary, action.entry]),
+        search: { ...state.search, logged: [...(state.search.logged ?? []), ...created] },
         toast: null,
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;

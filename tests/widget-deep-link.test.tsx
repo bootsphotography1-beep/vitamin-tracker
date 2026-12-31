@@ -143,7 +143,7 @@ const PLACES: { from: string; open: () => Promise<void>; over?: string }[] = [
     await tap(".tr-avatar");
     expect(find<HTMLElement>(".phone-shell")!.inert).toBe(true);
   } },
-  { from: "the Add food sheet", over: '[data-testid="search-create-food"]', open: async () => {
+  { from: "the Add food sheet", over: '[data-testid="search-action-food"]', open: async () => {
     await tap('[data-testid="ms-add-button"]');
     await tap('[data-testid="log-menu-search"]');
     expect(route()).toBe("search");
@@ -151,7 +151,7 @@ const PLACES: { from: string; open: () => Promise<void>; over?: string }[] = [
   { from: "the custom food screen", open: async () => {
     await tap('[data-testid="ms-add-button"]');
     await tap('[data-testid="log-menu-search"]');
-    await tap('[data-testid="search-create-food"]');
+    await tap('[data-testid="search-action-food"]');
     expect(route()).toBe("custom");
   } },
   { from: "the log menu", over: '[data-testid="log-menu-search"]', open: () => tap('[data-testid="ms-add-button"]') },

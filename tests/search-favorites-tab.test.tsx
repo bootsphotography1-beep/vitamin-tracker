@@ -39,7 +39,7 @@ function seed(customFoods: CustomFood[]) {
 function render(props: Record<string, unknown> = {}) {
   return mount(createElement(AuthProvider, null, createElement(AppStateProvider, null, createElement(SearchScreen, props))));
 }
-const tab = (host: HTMLElement, id: string) => host.querySelector<HTMLButtonElement>(`[data-testid="search-tab-${id}"]`)!;
+const tab = (host: HTMLElement, id: string) => host.querySelector<HTMLButtonElement>(`[data-testid="search-chip-${id}"]`)!;
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -63,31 +63,32 @@ function star(...foods: CustomFood[]) {
   window.localStorage.setItem(FAVOURITES_KEY, JSON.stringify(foods.map((f, i) => ({ foodId: f.id, name: f.name, starredAt: 100 - i }))));
 }
 const rows = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-result-row]")].map((r) => r.getAttribute("data-result-row"));
-const starOf = (host: HTMLElement, id: string) => host.querySelector(`[data-result-row="${id}"]`)?.parentElement?.querySelector<HTMLElement>('[data-testid="food-star"]') ?? null;
+const starred = (host: HTMLElement, id: string) => host.querySelector(`[data-result-row="${id}"] .afs-star`) !== null;
+/** The star sits in the row's hold menu (press and hold, right-click or the menu key). */
+function toggleStar(host: HTMLElement, id: string) {
+  act(() => { host.querySelector(`[data-result-row="${id}"]`)!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+  click(document.querySelector('[data-testid="search-hold-star"]'));
+}
 
-describe("Favorites in the Orbit search tabs", () => {
-  it("lists Favorites between All and Custom", () => {
+describe("Favorites in the phone search", () => {
+  it("lists Favorites right after All", () => {
     seed([FOOD, MEAL]);
     const host = render();
-    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="search-tabs"] [role="tab"]')];
-    expect(tabs.map((t) => t.textContent)).toEqual(["All", "Favorites", "Custom"]);
-    expect(tabs.map((t) => t.getAttribute("data-testid"))).toEqual(["search-tab-all", "search-tab-favorites", "search-tab-custom"]);
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="search-chips"] [role="tab"]')];
+    expect(tabs.map((t) => t.textContent)).toEqual(["All", "Favorites", "Mine", "Meals", "Protein"]);
   });
 
-  it("shows only the starred foods, newest star first, under Your favorites, with gold (on) stars", () => {
+  it("shows only the starred foods, newest star first, each with its star in words too", () => {
     seed([FOOD, MEAL, TOAST]);
     star(TOAST, FOOD);
     const host = render();
     click(tab(host, "favorites"));
-    expect([...host.querySelectorAll(".orb-group-heading")].map((h) => h.textContent)).toEqual(["Your favorites"]);
     expect(rows(host)).toEqual(["custom-toast", "custom-oats"]);
-    const stars = [...host.querySelectorAll('[data-testid="food-star"]')];
-    expect(stars).toHaveLength(2);
-    for (const s of stars) {
-      expect(s.classList.contains("is-on")).toBe(true);
-      expect(s.getAttribute("aria-pressed")).toBe("true");
+    for (const id of rows(host)) {
+      expect(starred(host, id!)).toBe(true);
+      expect(host.querySelector(`[data-result-row="${id}"] .afs-name`)?.textContent).toMatch(/, Favorite$/);
     }
-    // The Favorites tab offers no create button.
+    // Favorites offers no create button.
     expect(host.querySelector('[data-testid="search-create-food"]')).toBeNull();
   });
 
@@ -96,15 +97,14 @@ describe("Favorites in the Orbit search tabs", () => {
     star(FOOD);
     const host = render();
     click(tab(host, "all"));
-    const toastStar = starOf(host, "custom-toast");
-    click(toastStar);
+    click(tab(host, "my"));
+    toggleStar(host, "custom-toast");
     click(tab(host, "favorites"));
     expect(rows(host)).toEqual(["custom-toast", "custom-oats"]);
-    // Un-star by mistake: the row stays, with an empty star, so one tap puts it back.
-    const oatsStar = starOf(host, "custom-oats");
-    click(oatsStar);
+    // Un-star by mistake: the row stays, without its star, so the same menu puts it back.
+    toggleStar(host, "custom-oats");
     expect(rows(host)).toEqual(["custom-toast", "custom-oats"]);
-    expect(oatsStar!.classList.contains("is-on")).toBe(false);
+    expect(starred(host, "custom-oats")).toBe(false);
     click(tab(host, "all"));
     click(tab(host, "favorites"));
     expect(rows(host)).toEqual(["custom-toast"]);
@@ -124,7 +124,7 @@ describe("Favorites in the Orbit search tabs", () => {
     click(tab(host, "favorites"));
     const empty = host.querySelector('[data-testid="favorites-empty"]');
     expect(empty?.textContent).toContain("No favorites yet");
-    expect(empty?.textContent).toContain("Tap the star on any food and it shows up here.");
+    expect(empty?.textContent).toContain("Press and hold any food to add it here.");
   });
 });
 

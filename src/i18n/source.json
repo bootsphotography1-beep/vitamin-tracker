@@ -997,6 +997,12 @@
         "components/AdoptDeviceDiarySheet.tsx:52"
       ]
     },
+    "Add to favorites": {
+      "part": "core",
+      "refs": [
+        "components/foodSearch/HoldMenu.tsx:66"
+      ]
+    },
     "Add to {day} plan": {
       "part": "core",
       "refs": [
@@ -1123,6 +1129,12 @@
         "components/v7/FoodRow.tsx:59"
       ]
     },
+    "Add {name}, {amount}": {
+      "part": "core",
+      "refs": [
+        "components/foodSearch/Row.tsx:93"
+      ]
+    },
     "Add {seconds} seconds": {
       "part": "core",
       "refs": [
@@ -1134,6 +1146,13 @@
       "part": "core",
       "refs": [
         "components/supplements/LogSupplementSheet.tsx:496"
+      ]
+    },
+    "Added {name}": {
+      "part": "core",
+      "refs": [
+        "components/foodSearch/LogToast.tsx:23",
+        "components/foodSearch/Row.tsx:93"
       ]
     },
     "Adds about {amount} {unit} {nutrient}.": {
@@ -1337,6 +1356,12 @@
         "components/train/QuickSwap.tsx:48"
       ]
     },
+    "All foods": {
+      "part": "core",
+      "refs": [
+        "components/foodSearch/List.tsx:136"
+      ]
+    },
     "All free": {
       "part": "core",
       "refs": [
@@ -1366,12 +1391,6 @@
       "part": "core",
       "refs": [
         "components/train/Exercises.tsx:434"
-      ]
-    },
-    "All results": {
-      "part": "core",
-      "refs": [
-        "components/SearchScreen.tsx:1085"
       ]
     },
     "All sets done": {
@@ -5785,6 +5804,18 @@
         "components/SearchScreen.tsx:895"
       ]
     },
+    "Create food": {
+      "part": "core",
+      "refs": [
+        "components/foodSearch/Top.tsx:39"
+      ]
+    },
+    "Create meal": {
+      "part": "core",
+      "refs": [
+        "components/foodSearch/Top.tsx:40"
+      ]
+    },
     "Create your account": {
       "part": "core",
       "refs": [
@@ -6536,6 +6567,18 @@
         "components/PortionScreen.tsx:810",
         "components/PortionScreen.tsx:974",
         "components/orbit/OrbitDetail.tsx:469"
+      ]
+    },
+    "Delete food": {
+      "part": "core",
+      "refs": [
+        "components/foodSearch/HoldMenu.tsx:71"
+      ]
+    },
+    "Delete meal": {
+      "part": "core",
+      "refs": [
+        "components/foodSearch/HoldMenu.tsx:71"
       ]
     },
     "Delete plan": {
@@ -8450,6 +8493,12 @@
         "data/micronutrientEducation.ts:95"
       ]
     },
+    "Favorite": {
+      "part": "core",
+      "refs": [
+        "components/foodSearch/Row.tsx:74"
+      ]
+    },
     "Favorites": {
       "part": "core",
       "refs": [
@@ -8974,12 +9023,6 @@
         "components/QuickLogScreen.tsx:322"
       ]
     },
-    "Foods you made": {
-      "part": "core",
-      "refs": [
-        "components/SearchScreen.tsx:1091"
-      ]
-    },
     "For anything about the allergy itself, a doctor is the right person.": {
       "part": "core",
       "refs": [
@@ -9163,6 +9206,12 @@
       "refs": [
         "components/more/moreModel.ts:17",
         "components/more/moreModel.ts:22"
+      ]
+    },
+    "Frequent": {
+      "part": "core",
+      "refs": [
+        "components/foodSearch/List.tsx:135"
       ]
     },
     "Frequently asked questions": {
@@ -13904,12 +13953,6 @@
         "components/TrackingStreaks.tsx:452"
       ]
     },
-    "Meals you made": {
-      "part": "core",
-      "refs": [
-        "components/SearchScreen.tsx:1092"
-      ]
-    },
     "Measurement system": {
       "part": "core",
       "refs": [
@@ -14568,6 +14611,12 @@
       "part": "core",
       "refs": [
         "components/orbit/foodLabels.ts:21"
+      ]
+    },
+    "Mine": {
+      "part": "core",
+      "refs": [
+        "components/foodSearch/Top.tsx:50"
       ]
     },
     "Mineral": {
@@ -16325,12 +16374,6 @@
         "components/SyncStatus.tsx:316"
       ]
     },
-    "Often at {meal}": {
-      "part": "core",
-      "refs": [
-        "components/SearchScreen.tsx:1084"
-      ]
-    },
     "Often included in a balanced B-complex; ask your clinician about dosing if you could become pregnant.": {
       "part": "core",
       "refs": [
@@ -17748,6 +17791,12 @@
       "part": "core",
       "refs": [
         "components/nutrition-setup/DailyTargetsScreen.tsx:212"
+      ]
+    },
+    "Press and hold any food to add it here.": {
+      "part": "core",
+      "refs": [
+        "components/SearchScreen.tsx:1010"
       ]
     },
     "Press away strongly and keep your elbows tracking about forty-five degrees from your ribs.": {
@@ -19221,6 +19270,12 @@
       "part": "core",
       "refs": [
         "components/firstmeal/firstMealFormat.ts:54"
+      ]
+    },
+    "Remove from favorites": {
+      "part": "core",
+      "refs": [
+        "components/foodSearch/HoldMenu.tsx:66"
       ]
     },
     "Remove from saved meals": {
@@ -28157,12 +28212,6 @@
         "lib/storage.ts:456"
       ]
     },
-    "Your favorites": {
-      "part": "core",
-      "refs": [
-        "components/SearchScreen.tsx:1088"
-      ]
-    },
     "Your first name": {
       "part": "core",
       "refs": [
@@ -28745,6 +28794,12 @@
         "lib/dailyReminder.ts:242"
       ],
       "more": 4
+    },
+    "cal": {
+      "part": "core",
+      "refs": [
+        "components/foodSearch/MacroLine.tsx:17"
+      ]
     },
     "calcium": {
       "part": "core",

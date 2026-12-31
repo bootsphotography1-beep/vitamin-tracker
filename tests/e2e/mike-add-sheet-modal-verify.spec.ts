@@ -58,13 +58,16 @@ async function openQuickLogSheet(page: Page) {
   await page.waitForTimeout(700);
 }
 
-/** Searches "banana" from the open sheet and opens its portion editor (a route inside the sheet). */
+const portionSheet = (page: Page) => page.getByTestId("search-portion-sheet");
+
+/** Searches "banana" from the open sheet and opens its portion sheet (a dialog over the results). */
 async function openPortionFromSearch(page: Page) {
   await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
   const result = sheet(page).locator("button").filter({ hasText: /^Banana/ }).first();
   await expect(result).toBeVisible({ timeout: 10_000 });
   await result.tap();
-  await expect(sheet(page)).toHaveAttribute("data-sheet-route", "portion", { timeout: 10_000 });
+  await expect(portionSheet(page).getByTestId("portion")).toBeVisible({ timeout: 10_000 });
+  await expect(sheet(page)).toHaveAttribute("data-sheet-route", "search");
 }
 
 /** Which region owns focus: the sheet, the dock, the page, or elsewhere. */
@@ -268,16 +271,19 @@ test("R6MT-1: swipe-down on the grab bar dismisses the sheet (pre-R6 contract, i
   await expect(addFoodToBreakfast(page)).toBeFocused();
 });
 
-test("logging a new food from the search route closes the sheet, releases inert and returns focus to the opener", async ({ page }) => {
+test("logging a new food from the search keeps the search open, and Close releases inert and returns focus to the opener", async ({ page }) => {
   await openDiary(page);
   await openSearchSheet(page);
-  await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
-  const result = sheet(page).locator("button").filter({ hasText: /^Banana/ }).first();
-  await expect(result).toBeVisible({ timeout: 10_000 });
-  await result.tap();
-  const commit = page.getByTestId("portion-commit-lane").getByRole("button").first();
-  await expect(commit).toBeVisible({ timeout: 10_000 });
-  await commit.tap();
+  await openPortionFromSearch(page);
+  await page.waitForTimeout(600);
+  await page.getByTestId("portion-commit-lane").getByRole("button").first().tap();
+  // Only the portion sheet closes: the search is still there, still modal, with focus in it.
+  await expect(portionSheet(page)).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByTestId("search-log-toast")).toContainText("Banana");
+  await expect(dialog(page)).toBeVisible();
+  expect(await inertState(page)).toEqual({ surface: true, dock: true });
+  expect(await focusRegion(page)).toBe("sheet");
+  await sheetClose(page).tap();
   await expect(dialog(page)).toHaveCount(0, { timeout: 10_000 });
   expect(await inertState(page)).toEqual({ surface: false, dock: false });
   await expect(addFoodToBreakfast(page)).toBeFocused();
@@ -331,15 +337,23 @@ test.skip("the search exit alert opened from the sheet traps Tab and Keep editin
   expect(await inertState(page)).toEqual({ surface: true, dock: true });
 });
 
-test("the portion editor (a route inside the sheet) keeps focus and Tab trapped in the sheet", async ({ page }) => {
+test("the portion sheet over the search keeps focus and Tab trapped in it, and gives focus back on Close", async ({ page }) => {
   await openDiary(page);
   await openSearchSheet(page);
   await openPortionFromSearch(page);
   await page.waitForTimeout(500);
-  expect(await focusRegion(page), "focus after opening the portion editor").toBe("sheet");
-  const seen = await tabPresses(page, 40, false);
-  expect(seen.filter((r) => r !== "sheet"), `Tab left the sheet in the portion editor: ${JSON.stringify(seen)}`).toEqual([]);
+  const inside = () => page.evaluate(() => !!document.activeElement?.closest('[data-testid="search-portion-sheet"]'));
+  expect(await inside(), "focus after opening the portion sheet").toBe(true);
+  const seen: boolean[] = [];
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press("Tab");
+    seen.push(await inside());
+  }
+  expect(seen.every(Boolean), `Tab left the portion sheet: ${JSON.stringify(seen)}`).toBe(true);
   expect(await inertState(page)).toEqual({ surface: true, dock: true });
+  await portionSheet(page).getByRole("button", { name: "Close", exact: true }).tap();
+  await expect(portionSheet(page)).toHaveCount(0);
+  expect(await focusRegion(page), "focus after closing the portion sheet").toBe("sheet");
 });
 
 /* R6MT-2 (medium, fixed in R6-MODAL2; was a test.fail FINDING): the portion editor's "Summary" pinned region is portalled to

@@ -49,15 +49,23 @@ async function openDiary(page: Page, diary: unknown[] = [BANANA_LUNCH], largeTex
   await expect(page.getByTestId("today-screen")).toBeVisible({ timeout: 30_000 });
 }
 
+/** A food picked in the search opens in a sheet over the results. */
+const portionSheet = (page: Page) => page.getByTestId("search-portion-sheet");
+
+/** The portion sheet has finished sliding in, however slow the machine is: geometry can be read. */
+async function sheetAtRest(page: Page) {
+  await expect(portionSheet(page).getByTestId("portion")).toBeVisible();
+  await expect.poll(() => portionSheet(page).evaluate((panel) =>
+    panel.getAnimations().length === 0 && new DOMMatrixReadOnly(getComputedStyle(panel).transform).m42 === 0)).toBe(true);
+}
+
 async function openBananaPortion(page: Page) {
   const addFood = page.getByRole("button", { name: "Add food to Breakfast", exact: true });
   await addFood.scrollIntoViewIfNeeded();
   await addFood.tap();
   await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
-  await page.getByRole("button", { name: /^Banana USDA/ }).tap();
-  await expect(page.getByTestId("portion")).toBeVisible();
-  // Let the route transition finish before reading geometry.
-  await page.waitForTimeout(350);
+  await page.locator('[data-result-row="usda-173944"]').tap();
+  await sheetAtRest(page);
 }
 
 async function openLongNamePortion(page: Page) {
@@ -66,8 +74,8 @@ async function openLongNamePortion(page: Page) {
   await addFood.tap();
   await page.getByRole("searchbox", { name: "Search foods" }).fill("Oatmeal");
   await page.locator('[data-result-row="usda-173905"]').tap();
-  await expect(page.getByTestId("portion")).toHaveText("Oatmeal, cooked with water");
-  await page.waitForTimeout(350);
+  await expect(portionSheet(page).getByTestId("portion")).toHaveText("Oatmeal, cooked with water");
+  await sheetAtRest(page);
 }
 
 async function openStoredBanana(page: Page) {
@@ -103,7 +111,7 @@ async function tabRegions(page: Page, presses: number): Promise<string[]> {
     seq.push(await page.evaluate(() => {
       const a = document.activeElement as HTMLElement | null;
       if (!a || a === document.body) return "body";
-      if (a.closest(".mike-add-sheet")) return a.closest(".portion-commit-lane") ? "commit" : "sheet";
+      if (a.closest('.mike-add-sheet, [data-testid="search-portion-sheet"]')) return a.closest(".portion-commit-lane") ? "commit" : "sheet";
       if (a.closest(".bottom-nav")) return "dock";
       return `other:${a.tagName.toLowerCase()}`;
     }));
@@ -142,7 +150,7 @@ for (const width of WIDTHS) {
     test(`portion Close is at least 44 px and hittable at its centre (default text, ${width} px)`, async ({ page }) => {
       await openDiary(page);
       await openBananaPortion(page);
-      const close = page.getByRole("button", { name: "Close", exact: true });
+      const close = portionSheet(page).getByRole("button", { name: "Close", exact: true });
       expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await expectCentreHitsTarget(page, close);
     });
@@ -150,7 +158,7 @@ for (const width of WIDTHS) {
     test(`AXL long-title portion Close is at least 44 px and hittable at its centre (${width} px)`, async ({ page }) => {
       await openDiary(page, [BANANA_LUNCH], true);
       await openLongNamePortion(page);
-      const close = page.getByRole("button", { name: "Close", exact: true });
+      const close = portionSheet(page).getByRole("button", { name: "Close", exact: true });
       expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await expectCentreHitsTarget(page, close);
     });
@@ -175,7 +183,7 @@ for (const width of WIDTHS) {
 test("with Add food open, Tab reaches the commit lane before any dock control", async ({ page }) => {
   await openDiary(page);
   await openBananaPortion(page);
-  await page.locator(".mike-add-sheet").locator("button, input, [tabindex]:not([tabindex='-1'])").first().focus();
+  await portionSheet(page).locator("button, input, [tabindex]:not([tabindex='-1'])").first().focus();
   const seq = await tabRegions(page, 30);
   const commitAt = seq.indexOf("commit");
   const dockAt = seq.indexOf("dock");
@@ -190,7 +198,7 @@ test("with Add food open, Tab reaches the commit lane before any dock control", 
 test("R5PT-1: Tab from the open Add food sheet never lands on the dock behind it", async ({ page }) => {
   await openDiary(page);
   await openBananaPortion(page);
-  await page.locator(".mike-add-sheet").locator("button, input, [tabindex]:not([tabindex='-1'])").first().focus();
+  await portionSheet(page).locator("button, input, [tabindex]:not([tabindex='-1'])").first().focus();
   const seq = await tabRegions(page, 40);
   // Is the first dock control reached actually covered by the sheet? Recorded for severity.
   const obscured = await page.evaluate(() => {
