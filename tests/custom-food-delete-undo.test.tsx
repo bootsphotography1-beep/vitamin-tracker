@@ -10,7 +10,7 @@ import type { RemoteBatch } from "../src/lib/sync/engine";
 import { getFoodResolver } from "../src/lib/foods";
 import { defaultState, STORAGE_KEY, type CustomFood, type DiaryEntry, type PersistedState } from "../src/lib/storage";
 
-/** Custom foods and meals delete from their own tab in one tap: the row folds away, a toast offers Undo, and Undo puts
+/** Custom foods and meals delete from their hold menu in one tap: the row folds away, a toast offers Undo, and Undo puts
  *  back the exact record. A food the diary still uses is archived (hidden, entries keep their nutrients), and that
  *  archive reaches other devices as a delete. */
 
@@ -87,10 +87,18 @@ function renderSearch() {
   );
 }
 
-function pickTab(host: HTMLElement, id: "all" | "favorites" | "custom") {
-  click(host.querySelector(`[data-testid="search-tab-${id}"]`));
+function pickTab(host: HTMLElement, id: "all" | "favorites" | "my" | "meals") {
+  click(host.querySelector(`[data-testid="search-chip-${id}"]`));
 }
-const rowNames = (host: HTMLElement) => [...host.querySelectorAll(".food-row.search-result .food-name, .food-row.search-result .orb-result-name-head")].map((el) => el.textContent);
+
+/** Delete sits in the row's hold menu (press and hold, right-click or the menu key). */
+function hold(host: HTMLElement, id: string) {
+  const row = host.querySelector(`[data-result-row="${id}"]`);
+  expect(row).toBeTruthy();
+  act(() => { row!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+  return document.querySelector<HTMLElement>('[data-testid="search-hold-delete"]');
+}
+const rowNames = (host: HTMLElement) => [...host.querySelectorAll(".afs-name b")].map((el) => el.textContent);
 const undoButton = () => [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Undo");
 
 beforeEach(() => {
@@ -111,22 +119,22 @@ afterEach(() => {
 });
 
 describe("Custom foods: delete with Undo", () => {
-  it("shows a labelled delete button on Custom tab rows only, never on All", () => {
-    seed([OATS]);
+  it("offers delete in the hold menu of the person's own food, never on a food from the databases", () => {
+    seed([OATS], [{ id: "e1", date: "2026-12-16", foodId: "usda-173944", grams: 118, name: "Banana", meal: "breakfast", addedAt: 5 }]);
     const host = renderSearch();
-    pickTab(host, "custom");
-    const del = host.querySelector('[data-testid="custom-food-delete"]');
-    expect(del?.getAttribute("aria-label")).toBe("Delete custom food Overnight oats");
-    pickTab(host, "all");
-    expect(host.querySelector('[data-testid="custom-food-delete"]')).toBeNull();
+    expect(hold(host, "usda-173944")).toBeNull();
+    expect(document.querySelector('[data-testid="search-hold-star"]')).toBeTruthy();
+    pickTab(host, "my");
+    expect(hold(host, OATS.id)?.textContent).toBe("Delete food");
+    expect(document.querySelector(".afs-menu")?.getAttribute("aria-label")).toBe("Overnight oats");
   });
 
   it("deletes in one tap with no confirm, says Custom food deleted, and Undo restores the exact record", async () => {
     seed([OATS]);
     const host = renderSearch();
-    pickTab(host, "custom");
+    pickTab(host, "my");
     const confirmSpy = vi.spyOn(window, "confirm");
-    click(host.querySelector('[data-testid="custom-food-delete"]'));
+    click(hold(host, OATS.id));
     await flush();
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(latest?.customFoods.find((f) => f.id === OATS.id)).toBeUndefined();
@@ -144,9 +152,9 @@ describe("Custom foods: delete with Undo", () => {
   it("a custom meal says Custom meal deleted", async () => {
     seed([BOWL]);
     const host = renderSearch();
-    pickTab(host, "custom");
-    const del = host.querySelector('[data-testid="custom-food-delete"]');
-    expect(del?.getAttribute("aria-label")).toBe("Delete custom meal Chicken rice bowl");
+    pickTab(host, "meals");
+    const del = hold(host, BOWL.id);
+    expect(del?.textContent).toBe("Delete meal");
     click(del);
     await flush();
     expect(document.body.textContent).toContain("Custom meal deleted");
@@ -157,13 +165,13 @@ describe("Custom foods: delete with Undo", () => {
     const entry: DiaryEntry = { id: "e1", date: "2026-12-16", foodId: OATS.id, grams: 240, name: OATS.name, meal: "breakfast", addedAt: 5 };
     seed([OATS], [entry]);
     const host = renderSearch();
-    pickTab(host, "custom");
-    click(host.querySelector('[data-testid="custom-food-delete"]'));
+    pickTab(host, "my");
+    click(hold(host, OATS.id));
     await flush();
     expect(latest?.customFoods.find((f) => f.id === OATS.id)?.archived).toBe(true);
     expect(latest?.diary.map((e) => e.foodId)).toEqual([OATS.id]);
     expect(rowNames(host)).not.toContain("Overnight oats");
-    expect(host.querySelector('[data-testid="custom-food-delete"]')).toBeNull();
+    expect(host.querySelector(`[data-result-row="${OATS.id}"]`)).toBeNull();
   });
 });
 

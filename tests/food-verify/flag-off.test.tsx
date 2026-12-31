@@ -242,22 +242,20 @@ describe("flag off: custom foods and custom meals still work locally", () => {
     const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}") as PersistedState;
     expect(stored.customFoods?.map((f) => f.id)).toContain(OATS.id);
 
-    click(host.querySelector('[data-testid="search-tab-custom"]'));
-    const subs = [...host.querySelectorAll(".orb-result-sub")].map((el) => el.textContent ?? "");
-    expect(subs.some((s) => s.includes("Custom food"))).toBe(true);
+    click(host.querySelector('[data-testid="search-chip-my"]'));
+    expect(host.querySelector(`[data-result-row="${OATS.id}"]`)?.textContent).toContain("Custom food");
     expect(host.querySelector('[data-testid="verification-chip"]')).toBeNull();
   });
 
-  it("the Custom tab lists custom foods and meals with their labels and filters by query", () => {
+  it("the Mine and Meals chips list custom foods and meals with their labels and filter by query", () => {
     seedState([OATS, BOWL]);
     const host = mount(createElement(Providers, null, createElement(SearchScreen), createElement(Probe)));
-    const tabs = [...host.querySelectorAll('[data-testid="search-tabs"] [role="tab"]')];
-    expect(tabs.map((t) => t.textContent)).toEqual(["All", "Favorites", "Custom"]);
-    click(host.querySelector('[data-testid="search-tab-custom"]'));
-    const names = [...host.querySelectorAll(".food-row.search-result .orb-result-name-head")].map((el) => el.textContent);
-    expect(names).toEqual(expect.arrayContaining(["Overnight oats", "Chicken rice bowl"]));
-    const mealSub = host.querySelector('[data-result-row="quick-bowl"] .orb-result-sub')?.textContent ?? "";
-    expect(mealSub).toContain("Custom meal");
+    const rows = () => [...host.querySelectorAll("[data-result-row]")].map((el) => el.getAttribute("data-result-row"));
+    click(host.querySelector('[data-testid="search-chip-my"]'));
+    expect(rows()).toEqual([OATS.id]);
+    click(host.querySelector('[data-testid="search-chip-meals"]'));
+    expect(rows()).toEqual([BOWL.id]);
+    expect(host.querySelector(`[data-result-row="${BOWL.id}"]`)?.textContent).toContain("Custom meal");
     expect(host.querySelector('[data-testid="verification-chip"]')).toBeNull();
 
     changeInput(host.querySelector<HTMLInputElement>("#food-search")!, "zzzz");

@@ -53,16 +53,15 @@ const MACROS = [
 
 type Section = "serving" | "time" | "meal";
 
-/** Food search preview only: the detail over the results in a sheet of its own. Without it the screen is the shipped one. */
+/** The food search's portion sheet (foodSearch/PortionSheet.tsx): amount, serving size and meal, with `summary` in place of the
+ *  time, the rings, the targets and the full nutrition. Without it this is the whole screen. */
 interface InSheet {
-  /** Amount, serving size and meal, with `summary` in place of the rings, targets and full nutrition. */
-  compact?: boolean;
-  summary?: (scaled: ReturnType<typeof scaleFood>) => ReactNode;
+  summary: (scaled: ReturnType<typeof scaleFood>) => ReactNode;
   onClose: () => void;
   onSave: (entry: DiaryEntry) => void;
 }
 
-export function amountError(grams: number, unit: string): string | null {
+function amountError(grams: number, unit: string): string | null {
   if (!Number.isFinite(grams) || grams <= 0) return translate("Enter an amount greater than 0.");
   if (unit === GRAMS_UNIT_VALUE && grams > MAX_TYPED_GRAMS) return translate("Enter up to 3,000 g.");
   if (grams > MAX_PLAUSIBLE_GRAMS) return translate("Portions over 10 kg aren't plausible. Enter a smaller amount.");
@@ -323,7 +322,6 @@ function Detail({ target, food, entry, getFood, sheet }: {
     </>
   );
 
-  const compact = sheet?.compact === true;
   const cta = (
     <div className="portion-commit-lane orbd-cta" data-testid="portion-commit-lane">
       <button type="button" className="orbd-add" disabled={Boolean(error)} onClick={save}>
@@ -333,7 +331,7 @@ function Detail({ target, food, entry, getFood, sheet }: {
   );
 
   return (
-    <div className="orbd" data-editing={entry ? "true" : undefined} data-compact={compact ? "true" : undefined}>
+    <div className="orbd" data-editing={entry ? "true" : undefined}>
       <p className="sr-only" data-testid="portion-title">{entry ? t("Edit entry") : t("Food details")}</p>
       <div className="orbd-nav">
         <button type="button" className="orbd-icon" aria-label={target.fromSearch && !entry ? t("Back to search") : t("Close")} onClick={back}>
@@ -381,7 +379,7 @@ function Detail({ target, food, entry, getFood, sheet }: {
           <Choice key={option.id} label={option.label} detail={option.detail} checked={option.id === unit} onPick={() => changeUnit(option.id)} />
         )))}
         {estimated ? <p className="orbd-note" data-testid="portion-volume-estimate-note">{t("Volume estimate uses water weight (~1 g/ml) for this food — use g, oz, or a package serving for exact weight.")}</p> : null}
-        {compact ? null : row("time", t("Timestamp"), whenLabel(date, time), "portion-when", (
+        {sheet ? null : row("time", t("Timestamp"), whenLabel(date, time), "portion-when", (
           <>
             {entry ? null : (
               <Choice role="button" label={t("Now, {time}", { time: clockLabel("") })} checked={!time} onPick={() => { haptic("selection"); setTime(""); setOpen(null); }} />
@@ -410,7 +408,7 @@ function Detail({ target, food, entry, getFood, sheet }: {
         )))}
       </div>
 
-      {compact ? sheet?.summary?.(scaled) : <section className="orbd-orbit" aria-label={t("Calories and macros")} data-testid="portion-summary-card">
+      {sheet ? sheet.summary(scaled) : <section className="orbd-orbit" aria-label={t("Calories and macros")} data-testid="portion-summary-card">
         <p className="sr-only" data-testid="portion-summary-caption">{t("For {amount}", { amount: error ? "—" : formatLoggedAmount(logged) })}</p>
         <p className="sr-only" data-testid="portion-summary-kcal"><strong>{kcalText}</strong> kcal</p>
         <OrbitRing
@@ -444,7 +442,7 @@ function Detail({ target, food, entry, getFood, sheet }: {
         </div>
       </section>}
 
-      {!compact && targetRows.length > 0 ? (
+      {!sheet && targetRows.length > 0 ? (
         <section className="orbd-targets" aria-labelledby={`${ids}-targets`}>
           <h2 id={`${ids}-targets`}>{isToday ? t("Today’s targets with this food") : t("Daily targets with this food")}</h2>
           <ul data-testid="portion-targets">
@@ -466,7 +464,7 @@ function Detail({ target, food, entry, getFood, sheet }: {
         </section>
       ) : null}
 
-      {compact ? null : <div className="orbd-rows orbd-more">
+      {sheet ? null : <div className="orbd-rows orbd-more">
         <button type="button" className="orbd-row" aria-expanded={fullOpen} aria-controls={`${ids}-full`} data-testid="portion-full-nutrition-toggle" onClick={() => { haptic("selection"); setFullOpen(!fullOpen); }}>
           <span className="orbd-label">{t("Full nutrition")}</span>
           <span className="orbd-value"><Icon name="chevronDown" size={16} /></span>
@@ -476,8 +474,8 @@ function Detail({ target, food, entry, getFood, sheet }: {
           <PortionMicros rows={hiddenMicros} />
         </Unfold>
       </div>}
-      {compact ? null : <FoodSourceLine food={food} plain />}
-      {correctionBarcode && !sheet ? (
+      {sheet ? null : <FoodSourceLine food={food} plain />}
+      {correctionBarcode ? (
         <button type="button" className="orbd-link" onClick={() => { haptic("selection"); dispatch({ type: "openCustom", draft: draftFromFood(food, correctionBarcode) }); }}>
           {t("Correct package values")}
         </button>

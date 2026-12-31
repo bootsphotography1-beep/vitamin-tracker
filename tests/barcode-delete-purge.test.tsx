@@ -80,7 +80,7 @@ function typeQuery(host: HTMLElement, text: string) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
-const rowNames = (host: HTMLElement) => [...host.querySelectorAll(".food-row.search-result .food-name, .food-row.search-result .orb-result-name-head")].map((el) => el.textContent);
+const rowNames = (host: HTMLElement) => [...host.querySelectorAll(".afs-name")].map((el) => el.textContent);
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

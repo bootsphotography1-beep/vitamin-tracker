@@ -22,7 +22,7 @@ export class Crossfade extends Component<{ pane: string; ms: number; fadeIn: boo
     const pane = this.box.current?.firstElementChild;
     if (prev.pane === this.props.pane || this.props.still || !(pane instanceof HTMLElement) || typeof pane.animate !== "function") return null;
     const copy = pane.cloneNode(true) as HTMLElement;
-    copy.classList.add("fsv-ghost");
+    copy.classList.add("afs-ghost");
     copy.inert = true;
     copy.setAttribute("aria-hidden", "true");
     for (const el of [copy, ...copy.querySelectorAll<HTMLElement>("*")]) {
@@ -52,6 +52,6 @@ export class Crossfade extends Component<{ pane: string; ms: number; fadeIn: boo
   componentWillUnmount() { this.stop(); }
 
   render() {
-    return <div ref={this.box} className="fsv-panes"><div key={this.props.pane} className="fsv-pane">{this.props.children}</div></div>;
+    return <div ref={this.box} className="afs-panes"><div key={this.props.pane} className="afs-pane">{this.props.children}</div></div>;
   }
 }

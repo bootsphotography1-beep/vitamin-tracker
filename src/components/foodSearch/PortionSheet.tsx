@@ -8,12 +8,11 @@ import { MOTION_S_CURVE_RELEASE } from "../motion/motionTokens";
 import { OrbitDetailInSheet } from "../orbit/OrbitDetail";
 import { MacroLine, macroWords } from "./MacroLine";
 
-/** The food detail in a sheet over the results. A shows all of it, B only what a log needs. */
-export function PortionSheet({ food, open, meal, compact, onClose, onSave }: {
+/** The food detail in a sheet over the results: only what a log needs. */
+export function PortionSheet({ food, open, meal, onClose, onSave }: {
   food: Food | null;
   open: boolean;
   meal: MealId;
-  compact: boolean;
   onClose: () => void;
   onSave: (food: Food, entry: DiaryEntry) => void;
 }) {
@@ -21,15 +20,14 @@ export function PortionSheet({ food, open, meal, compact, onClose, onSave }: {
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   usePullToClose(content, open, onClose);
   return (
-    <MotionSheet open={open} onClose={onClose} className={`fsv-sheet${compact ? " is-compact" : ""}`} aria-label={food?.name ?? ""} data-testid="search-portion-sheet">
+    <MotionSheet open={open} onClose={onClose} className="afs-sheet" aria-label={food?.name ?? ""} data-testid="search-portion-sheet">
       <div ref={setContent}>
         {food ? (
           <OrbitDetailInSheet
             key={food.id}
             food={food}
             meal={meal}
-            compact={compact}
-            summary={compact ? (scaled) => <><MacroLine scaled={scaled} live className="fsv-sheet-macros" /><p className="sr-only">{macroWords(scaled)}</p></> : undefined}
+            summary={(scaled) => <><MacroLine scaled={scaled} live className="afs-sheet-macros" /><p className="sr-only">{macroWords(scaled)}</p></>}
             onClose={onClose}
             onSave={(entry) => onSave(food, entry)}
           />

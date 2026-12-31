@@ -247,7 +247,7 @@ describe("10 · Create a food gutters", () => {
 });
 
 describe("11 · leaving a search, and a custom food with typed fields", () => {
-  it("confirms saving to My foods, then logs the chosen food with a diary landing and no toast", () => {
+  it("confirms saving to My foods, then logs the chosen food with the search still open and no app toast", () => {
     function Harness() {
       const { state, dispatch } = useAppState();
       return <>
@@ -266,10 +266,12 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
     expect(host.textContent).toContain("Custom food saved");
     const [food] = loadState().state.customFoods;
     click(host.querySelector(`[data-result-row="${food.id}"]`));
-    click(host.querySelector('[data-testid="portion-commit-lane"] button'));
+    click(document.querySelector('[data-testid="search-portion-sheet"] [data-testid="portion-commit-lane"] button'));
     const [logged] = loadState().state.diary;
     expect(logged).toMatchObject({ foodId: food.id, name: food.name });
-    expect(host.querySelector("output")?.textContent).toBe(logged.id);
+    // The search stays open for the next food; its own log toast (food-search-sheet.test.tsx) is the only confirmation.
+    expect(host.querySelector("output")?.textContent).toBe("");
+    expect(host.querySelector("#food-search")).not.toBeNull();
     expect(host.querySelector('.toast')).toBeNull();
     expect(host.textContent).not.toMatch(/Logged to|Custom food saved/);
   });
@@ -301,9 +303,9 @@ describe("11 · leaving a search, and a custom food with typed fields", () => {
     expect(host.textContent).toContain("Custom food saved");
     const [food] = loadState().state.customFoods;
     click(host.querySelector(`[data-result-row="${food.id}"]`));
-    expect(host.querySelector('[data-testid="portion-when"] [data-testid="ql-context-pill"]')?.textContent).toContain("Dinner");
-    expect(host.querySelector('[data-testid="portion-when"] [data-testid="ql-time"]')?.textContent).toContain("7:15 pm");
-    click(host.querySelector('[data-testid="portion-commit-lane"] button'));
+    const sheet = document.querySelector('[data-testid="search-portion-sheet"]')!;
+    expect(sheet.querySelector('[data-testid="portion-commit-lane"] button')?.textContent).toBe("Add to Dinner");
+    click(sheet.querySelector('[data-testid="portion-commit-lane"] button'));
     const [logged] = loadState().state.diary;
     expect(logged).toMatchObject({ foodId: food.id, meal: "dinner" });
     expect(new Date(logged.addedAt).getHours()).toBe(19);

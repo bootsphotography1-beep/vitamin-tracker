@@ -2,6 +2,7 @@ import { useEffect, useRef, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import type { Food } from "../../data/foodTypes";
 import { useDismissOverlays } from "../../lib/dismissOverlays";
+import { useT } from "../../i18n";
 import { usePresence } from "../motion/usePresence";
 import { Icon } from "../ui/Icon";
 import { STAR } from "./Row";
@@ -19,6 +20,7 @@ export function HoldMenu({ held, open, starred, onStar, onDelete, onClose }: {
   onDelete: (food: Food, row: HTMLElement) => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const presence = usePresence<HTMLDivElement>(open);
   useDismissOverlays(open, onClose);
   const opener = useRef<HTMLElement | null>(null);
@@ -47,11 +49,11 @@ export function HoldMenu({ held, open, starred, onStar, onDelete, onClose }: {
     }
   };
   return createPortal(
-    <div className="fsv-menu-layer">
+    <div className="afs-menu-layer">
       <div className="search-filter-scrim mike-pop-scrim" data-state={presence.phase} aria-hidden="true" onClick={onClose} />
       <div
         ref={presence.panelRef}
-        className="fsv-menu mike-pop"
+        className="afs-menu mike-pop"
         data-state={presence.phase}
         data-above={above ? "true" : undefined}
         role="menu"
@@ -60,13 +62,13 @@ export function HoldMenu({ held, open, starred, onStar, onDelete, onClose }: {
         onKeyDown={onKeyDown}
       >
         <button type="button" role="menuitemcheckbox" aria-checked={starred} className="search-filter-item" data-testid="search-hold-star" onClick={() => { onStar(held.food); onClose(); }}>
-          <svg className="fsv-menu-star" data-on={starred ? "true" : undefined} viewBox="0 0 24 24" aria-hidden="true"><path d={STAR} /></svg>
-          <span>{starred ? "Remove from favorites" : "Add to favorites"}</span>
+          <svg className="afs-menu-star" data-on={starred ? "true" : undefined} viewBox="0 0 24 24" aria-hidden="true"><path d={STAR} /></svg>
+          <span>{starred ? t("Remove from favorites") : t("Add to favorites")}</span>
         </button>
         {held.food.custom ? (
-          <button type="button" role="menuitem" className="search-filter-item fsv-menu-delete" data-testid="search-hold-delete" onClick={() => { onClose(); onDelete(held.food, held.row); }}>
+          <button type="button" role="menuitem" className="search-filter-item afs-menu-delete" data-testid="search-hold-delete" onClick={() => { onClose(); onDelete(held.food, held.row); }}>
             <Icon name="trash" size={20} />
-            <span>{held.food.customMeal ? "Delete meal" : "Delete food"}</span>
+            <span>{held.food.customMeal ? t("Delete meal") : t("Delete food")}</span>
           </button>
         ) : null}
       </div>

@@ -51,7 +51,7 @@ function typeInto(host: HTMLElement, text: string) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
-const rows = (host: HTMLElement) => Array.from(host.querySelectorAll("[data-result-row] .orb-result-name"), (row) => row.textContent);
+const rows = (host: HTMLElement) => Array.from(host.querySelectorAll("[data-result-row] .afs-name"), (row) => row.textContent);
 const flush = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
 const after = <T,>(ms: number, value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
 

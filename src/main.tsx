@@ -68,11 +68,6 @@ if (import.meta.env.MODE === "canvas-preview" ||
 } else {
   (await import("./components/canvas/dashboard")).installDashboard();
 }
-// Food search variations to try (Dec 30): the same rule. The release bundle never imports them.
-if (import.meta.env.MODE === "food-search-preview" ||
-    (import.meta.env.DEV && (new URLSearchParams(location.search).has("search") || sessionStorage.getItem("mike:food-search-preview")))) {
-  (await import("./lib/foodSearchPreview")).startFoodSearchPreview();
-}
 installGlobalTapHaptics();
 
 type WelcomeAction = "get-started" | "sign-in";

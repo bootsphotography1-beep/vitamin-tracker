@@ -41,6 +41,8 @@ function typeInto(host: HTMLElement, text: string) {
   });
 }
 const flush = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+/** "Your usual" leads the row's second line. */
+const usual = (row: HTMLElement) => row.querySelector(".afs-sub")!.textContent!.startsWith("Your usual · ");
 const rows = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-result-row]")];
 
 function seedPicks(picks: UsualPick[]) {
@@ -89,9 +91,9 @@ describe("the search screen with learned picks", () => {
     const host = await searchFor(foods, "93 lean");
     const [first, second] = rows(host);
     expect(first.getAttribute("data-result-row")).toBe(BEEF_93_COOKED);
-    expect(first.querySelector(".search-usual-badge")?.textContent).toBe("Your usual");
+    expect(usual(first)).toBe(true);
     expect(first.querySelector(".search-usual-why")?.textContent).toBe('Picked 3 times for searches like "93 lean"');
-    expect(second.querySelector(".search-usual-badge")).toBeNull();
+    expect(usual(second)).toBe(false);
   });
 
   it("badges the usual food right after an exact name match, which stays first", async () => {
@@ -102,9 +104,9 @@ describe("the search screen with learned picks", () => {
     const host = await searchFor([cups, guacamole], "guacamole");
     const [first, second] = rows(host);
     expect(first.getAttribute("data-result-row")).toBe(guacamole.id);
-    expect(first.querySelector(".search-usual-badge")).toBeNull();
+    expect(usual(first)).toBe(false);
     expect(second.getAttribute("data-result-row")).toBe(cups.id);
-    expect(second.querySelector(".search-usual-badge")?.textContent).toBe("Your usual");
+    expect(usual(second)).toBe(true);
     expect(second.querySelector(".search-usual-why")?.textContent).toBe('Picked 3 times for "guacamole"');
   });
 });

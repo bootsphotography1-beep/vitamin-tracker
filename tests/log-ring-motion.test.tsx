@@ -525,6 +525,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanups.splice(0).forEach((fn) => fn());
   window.matchMedia = originalMatchMedia;
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   window.history.replaceState({}, "", "/");
@@ -765,7 +766,6 @@ describe("LogToRingMotion", () => {
 
 describe("pendingLogMotion in the reducer", () => {
   beforeEach(() => {
-    window.localStorage.clear();
   });
 
   it("a NEW save goes straight back to Today and starts the motion", () => {
@@ -1158,12 +1158,12 @@ describe("App: a new log lands on the top of Today", () => {
     }
   }
 
-  it("returns to Today, plays the ring motion, and opens the streak sheet without an add notice", async () => {
+  function openApp(diary: DiaryEntry[]) {
     window.localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
         ...defaultState(),
-        diary: [entry("seed-1", SPINACH, 100, { date: addDays(todayKey(), -5), name: "Spinach, raw" })],
+        diary,
         firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
       }),
     );
@@ -1171,6 +1171,19 @@ describe("App: a new log lands on the top of Today", () => {
     // The online food search is not under test: keep it offline and quiet.
     vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
     mountNode(createElement(AuthProvider, null, createElement(App)));
+  }
+  const deepLink = (detail: object) => act(() => { window.dispatchEvent(new CustomEvent("mike:deep-link", { detail })); });
+
+  it("returns to Today, plays the ring motion, and opens the streak sheet without an add notice", async () => {
+    // Five light days, none of them yesterday, with two eggs: the Gaps sheet then suggests egg, which opens Food details.
+    const days = [2, 3, 4, 5, 6].map((n) => addDays(todayKey(), -n));
+    openApp([
+      ...days.flatMap((date, i) => [
+        entry(`b-${i}`, OATS, 20, { date }),
+        entry(`d-${i}`, OATS, 20, { date, meal: "dinner" }),
+      ]),
+      entry("seed-1", "usda-173424", 100, { date: days[4], name: "Egg" }),
+    ]);
 
     const shell = document.querySelector<HTMLElement>(".phone-shell")!;
     const scroller = document.querySelector<HTMLElement>(".scroll-viewport")!;
@@ -1179,16 +1192,12 @@ describe("App: a new log lands on the top of Today", () => {
     scroller.scrollTop = 640;
     expect(scroller.scrollTop).toBe(640);
 
-    // Add food from the Meals list: search → pick a food → the phone commit button ("Log Foods").
-    act(() => {
-      window.dispatchEvent(new CustomEvent("mike:deep-link", { detail: { meal: "breakfast" } }));
-    });
-    typeInto(document.querySelector<HTMLInputElement>("#food-search")!, "rolled oats");
-    // The food catalogue loads lazily: wait for the results to appear.
-    await waitFor(() => document.querySelector(`[data-result-row="${OATS}"]`) != null, 10_000);
-    click(document.querySelector(`[data-result-row="${OATS}"]`)!);
-    const add = document.querySelector<HTMLButtonElement>('[data-testid="portion-commit-lane"] button')!;
-    click(add);
+    // Gaps → a food idea → Food details → the phone commit button ("Log Foods").
+    deepLink({ route: "gaps" });
+    await waitFor(() => document.querySelector('[data-testid="gaps-idea"] .nn-add') != null, 10_000);
+    click(document.querySelector('[data-testid="gaps-idea"] .nn-add')!);
+    await waitFor(() => document.querySelector('[data-testid="portion-commit-lane"] button') != null, 10_000);
+    click(document.querySelector('[data-testid="portion-commit-lane"] button')!);
 
     expect(scroller.scrollTop).toBe(0);
     expect(shell.getAttribute("data-log-motion")).toBe("true");
@@ -1208,7 +1217,33 @@ describe("App: a new log lands on the top of Today", () => {
     expect(shell.getAttribute("data-log-motion")).toBeNull();
     expect(document.querySelector('[data-testid="log-motion-card"]')).toBeNull();
     expect(scroller.scrollTop).toBe(0);
-  }, 20_000);
+  }, 30_000);
+
+  it("a log from Add Food keeps the search open; closing it opens the streak sheet on Today", async () => {
+    // The app remembers in memory that today's streak sheet was shown (by the test above): this one runs a day later.
+    vi.setSystemTime(Date.now() + 86_400_000);
+    openApp([entry("seed-1", SPINACH, 100, { date: addDays(todayKey(), -5), name: "Spinach, raw" })]);
+    deepLink({ meal: "breakfast" });
+    typeInto(document.querySelector<HTMLInputElement>("#food-search")!, "rolled oats");
+    // The food catalogue loads lazily: wait for the results to appear.
+    await waitFor(() => document.querySelector(`[data-result-row="${OATS}"]`) != null, 10_000);
+    click(document.querySelector(`[data-result-row="${OATS}"]`)!);
+    await waitFor(() => document.querySelector('[data-testid="search-portion-sheet"] [data-testid="portion-commit-lane"] button') != null);
+    click(document.querySelector('[data-testid="portion-commit-lane"] button')!);
+
+    await waitFor(() => document.querySelector('[data-testid="search-log-toast"]')?.getAttribute("data-up") === "true");
+    expect(document.querySelector("#food-search")).not.toBeNull();
+    expect(document.querySelector('[data-testid="streak-commitment-modal"]')).toBeNull();
+    expect(document.querySelector('[data-testid="log-motion-card"]')).toBeNull();
+
+    deepLink({ route: "today" });
+    await waitFor(() => document.querySelector('[data-testid="streak-commit-count"]') != null);
+    await waitFor(() => document.querySelector("#food-search") == null);
+    expect(document.querySelector('[data-testid="today-screen"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="streak-commit-count"]')!.textContent).toBe("1");
+    expect(document.querySelector('[data-testid="undo-confirmation"]')).toBeNull();
+    expect(document.querySelector(".toast")).toBeNull();
+  }, 30_000);
 });
 
 /* ------------------------------------------------------------------ */

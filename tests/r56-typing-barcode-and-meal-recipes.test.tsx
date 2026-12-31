@@ -95,13 +95,12 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("R56 · Barcode button stays reachable while typing in SearchScreen (Orbit)", () => {
-  it("keeps the barcode button beside the field when empty, while typing, and after clear", () => {
+describe("R56 · Barcode button stays reachable while typing in SearchScreen", () => {
+  it("keeps Barcode under the foods when empty, while typing, and after clear", () => {
     const mounted = mount(withProviders(createElement(SearchScreen)));
     try {
-      // The Orbit redesign intentionally replaces the old R56 rule that removed the barcode
-      // button while typing: on the phone it now stays visible beside the field at all times.
-      const barcode = () => mounted.host.querySelector('button.orb-barcode-btn[aria-label="Scan barcode"]');
+      // It moved from beside the field to the row of actions that ends the list (Fin's pick B, 2026-12-30).
+      const barcode = () => mounted.host.querySelector('[data-testid="search-action-scan"][aria-label="Scan barcode"]');
       expect(barcode()).not.toBeNull();
       expect(mounted.host.querySelector("button.ins-barcode-in-field")).toBeNull();
 
