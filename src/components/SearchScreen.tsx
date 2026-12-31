@@ -847,16 +847,20 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       }
       commit(outcome.rowId);
     };
+    // The mousedown before that click lands on whatever opened under the finger, and would take focus off it.
+    const onMouseDown = (event: MouseEvent) => { if (tapState.current.swallowClick) event.preventDefault(); };
     const onCancel = () => { tapState.current = rowPointerCancel(tapState.current); };
 
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("pointerup", onPointerUp, true);
     document.addEventListener("pointercancel", onCancel, true);
+    document.addEventListener("mousedown", onMouseDown, true);
     document.addEventListener("click", onClick, true);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("pointerup", onPointerUp, true);
       document.removeEventListener("pointercancel", onCancel, true);
+      document.removeEventListener("mousedown", onMouseDown, true);
       document.removeEventListener("click", onClick, true);
       if (!tapState.current.swallowClick) return;
 

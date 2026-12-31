@@ -63,6 +63,7 @@ export function List(props: Props) {
   const [held, setHeld] = useState<{ row: HeldRow | null; open: boolean }>({ row: null, open: false });
   const [checks, setChecks] = useState<ReadonlySet<string>>(new Set());
   const [logged, setLogged] = useState<LoggedFood | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   const pending = useRef<{ entryId: string; food: Food; portion: PortionToLog; delay: number }[]>([]);
   const justLogged = useRef(new Set<string>());
   const timers = useRef(new Set<number>());
@@ -100,7 +101,9 @@ export function List(props: Props) {
       // The finger that opened the hold menu is only lifting.
       if (holding.current) return;
       haptic("selection");
+      // From the field to the row: the keyboard drops, and closing the sheet comes back to the row. A scanned food may have none.
       if (document.activeElement instanceof HTMLElement && document.activeElement.matches("input")) document.activeElement.blur();
+      root.current?.querySelector<HTMLElement>(`[data-result-row="${CSS.escape(food.id)}"]`)?.focus({ preventScroll: true });
       setSheet({ food, open: true });
     };
     return () => { openFood.current = null; };
@@ -137,7 +140,7 @@ export function List(props: Props) {
   }, [blank, foods, frequent, t]);
 
   return (
-    <div className="afs afs-list" data-typed={hasQuery ? "true" : undefined} data-testid="search-list">
+    <div ref={root} className="afs afs-list" data-typed={hasQuery ? "true" : undefined} data-testid="search-list">
       <Crossfade pane={`${chip}|${hasQuery}`} ms={chipMoved ? CHIP_FADE_MS : TYPED_FADE_MS} fadeIn={chipMoved || !hasQuery} still={reduced}>
         {group.foods.length === 0 ? null : (
           <section aria-label={group.heading ?? undefined}>
