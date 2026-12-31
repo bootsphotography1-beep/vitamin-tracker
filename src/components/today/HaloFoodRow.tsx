@@ -9,6 +9,7 @@ import { FoodNameText, wholeGrams } from "../MacroColumns";
 import { OrbitRing, macroArcs } from "../orbit/OrbitRing";
 import { FavouriteStar } from "../ui/FoodRowIcon";
 import { FoodTile } from "../v7/FoodTile";
+import { scanPhoto } from "../scan/scanLanding";
 
 /** `initial` is the one-letter key in front of the grams; each language uses its own (German K for Kohlenhydrate). */
 const MACROS = [
@@ -86,6 +87,7 @@ export function HaloFoodRow({
 }) {
   const t = useT();
   const id = useId();
+  const photo = scanPhoto(entry.id);
   const gramsOf = (macro: NutrientId) => {
     const per = per100g?.[macro];
     return typeof per === "number" ? (per * entry.grams) / 100 : null;
@@ -107,7 +109,8 @@ export function HaloFoodRow({
           className="halo-ring"
           rings={[{ width: 4, track: true, arcs: haloArcs(protein, carbohydrates, totalFat) }]}
         >
-          <FoodTile className="mike-food-thumb" id={entry.foodId} name={entry.name} size={42} radius={21} customMeal={customMeal} />
+          {photo ? <img width={42} height={42} className="scan-meal-thumb" src={photo} alt="" /> :
+            <FoodTile className="mike-food-thumb" id={entry.foodId} name={entry.name} size={42} radius={21} customMeal={customMeal} />}
         </OrbitRing>
         <span className="halo-text">
           <span className="mike-food-name">

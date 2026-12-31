@@ -81,7 +81,7 @@ describe("R55 · Symbol-only barcode trigger & unified X close buttons (zero Can
       const barcodeBtn = mounted.host.querySelector<HTMLButtonElement>('[data-testid="search-action-scan"][aria-label="Scan barcode"]');
       expect(barcodeBtn).not.toBeNull();
       expect(barcodeBtn?.querySelector("svg")).not.toBeNull();
-      expect(barcodeBtn?.textContent?.trim()).toBe("Barcode");
+      expect(barcodeBtn?.textContent?.trim()).toBe("Scan");
     } finally {
       mounted.unmount();
     }
