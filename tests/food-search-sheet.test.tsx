@@ -355,12 +355,11 @@ describe("the P, C and F letters", () => {
   it("keep Fin's colours in dark, where they already pass, except the C on the raised sheet", () => {
     const dark = css.match(/:root\[data-theme="dark"\] \{([^}]+)\}/)![1]!;
     expect(names.map((name) => dark.match(new RegExp(`--afs-${name}: (#[0-9a-f]{6})`))![1])).toEqual(["#5dbb3f", "#4c7df0", "#f0604d"]);
-    const toastRule = css.split("\n.afs-toast {")[1]!.split("}")[0]!;
-    const toastFill = toastRule.match(/background: (#[0-9a-f]{6})/)![1]!;
-    for (const hue of ["#5dbb3f", "#4c7df0", "#f0604d"]) {
-      expect(contrast(hue, "#141311"), "page").toBeGreaterThanOrEqual(4.5);
-      expect(contrast(hue, toastFill), "toast").toBeGreaterThanOrEqual(4.5);
-    }
+    for (const hue of ["#5dbb3f", "#4c7df0", "#f0604d"]) expect(contrast(hue, "#141311"), "page").toBeGreaterThanOrEqual(4.5);
+    // The toast: one pair for the light skin, one for each way the dark skin is chosen.
+    const toasts = [...css.matchAll(/--afs-toast-fill: (#[0-9a-f]{6}); --afs-toast-carbs: (#[0-9a-f]{6})/g)];
+    expect(toasts.map((m) => m[1])).toEqual(["#1a1917", "#282623", "#282623"]);
+    for (const [, fill, carbs] of toasts) for (const hue of ["#5dbb3f", carbs!, "#f0604d"]) expect(contrast(hue, fill!), `toast ${fill}`).toBeGreaterThanOrEqual(4.5);
     const lifted = css.match(/:root\[data-theme="dark"\] \.afs-sheet \{ --afs-carbs: (#[0-9a-f]{6})/)![1]!;
     expect(contrast("#4c7df0", "#282623")).toBeLessThan(4.5);
     for (const hue of ["#5dbb3f", lifted, "#f0604d"]) expect(contrast(hue, "#282623"), "sheet").toBeGreaterThanOrEqual(4.5);

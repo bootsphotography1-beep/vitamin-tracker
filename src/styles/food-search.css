@@ -11,14 +11,17 @@
   --afs-protein: var(--food-protein-text);
   --afs-carbs: var(--food-carbs-text);
   --afs-fat: var(--food-fat-text);
+  --afs-toast-fill: #1a1917; --afs-toast-carbs: #4c7df0;
 }
 /* In the dark skin --ins-bg is the raised grey the tiles use too, so the page takes the page grey. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) { --afs-page: var(--orb-search-bg); --afs-protein: #5dbb3f; --afs-carbs: #4c7df0; --afs-fat: #f0604d; }
-  /* The sheet is that raised grey, where #4c7df0 is only 3.9:1. */
+  /* The sheet and the toast are that raised grey, where #4c7df0 is only 3.9:1. */
+  :root:not([data-theme="light"]) { --afs-toast-fill: #282623; --afs-toast-carbs: #5f8df4; }
   :root:not([data-theme="light"]) .afs-sheet { --afs-carbs: #5f8df4; }
 }
 :root[data-theme="dark"] { --afs-page: var(--orb-search-bg); --afs-protein: #5dbb3f; --afs-carbs: #4c7df0; --afs-fat: #f0604d; }
+:root[data-theme="dark"] { --afs-toast-fill: #282623; --afs-toast-carbs: #5f8df4; }
 :root[data-theme="dark"] .afs-sheet { --afs-carbs: #5f8df4; }
 
 .afs, .afs-sheet, .afs-menu {
@@ -114,13 +117,13 @@ html .mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-body > .tab-p
 .afs-row[data-restored="true"] { animation: afs-in 280ms var(--afs-ease) backwards; }
 @keyframes afs-in { from { opacity: 0; } }
 
-/* ---- The log toast: one card that slides up from the bottom and back. Dark in both themes, so it reads over any list. ----
+/* ---- The log toast: one card that slides up from the bottom and back. Dark in both themes, so it reads over any list; in the dark skin it is the raised grey. ----
  * 64 on both sides leaves the + column free. It sits above the home indicator, the keyboard and the app's Undo toast. */
 .afs-toast {
-  --afs-ink: #fff; --afs-ink-2: #c9c5bf; --afs-protein: #5dbb3f; --afs-carbs: #4c7df0; --afs-fat: #f0604d;
+  --afs-ink: #fff; --afs-ink-2: #c9c5bf; --afs-protein: #5dbb3f; --afs-carbs: var(--afs-toast-carbs); --afs-fat: #f0604d;
   --afs-toast-bottom: calc(max(env(safe-area-inset-bottom, 0px) + var(--afs-toast-over, 0px), var(--kb-inset, 0px)) + 12px);
   position: fixed; z-index: 60; inset-inline: 64px; bottom: var(--afs-toast-bottom); max-width: 320px; margin-inline: auto; padding: 12px 16px; border-radius: 20px;
-  background: #1a1917; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 12px 32px -8px rgba(0, 0, 0, 0.48);
+  background: var(--afs-toast-fill); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 12px 32px -8px rgba(0, 0, 0, 0.48);
   color: var(--afs-ink); font: 400 15px/20px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.01em; -webkit-user-select: none; user-select: none; touch-action: manipulation;
   transform: translate3d(0, calc(100% + var(--afs-toast-bottom)), 0); visibility: hidden;
   transition: transform 360ms var(--afs-ease), bottom 240ms var(--afs-ease), visibility 0s 360ms;
