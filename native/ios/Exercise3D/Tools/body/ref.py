@@ -2,7 +2,7 @@
 import json,re,numpy as np
 from pathlib import Path
 def load(sex,rig,cent,folder=Path("mh"),muscle=None,heavy=None):
-    muscle=muscle or(.86 if sex=="male" else .68);heavy=heavy or(.42 if sex=="male" else .16)
+    muscle=muscle or(.86 if sex=="male" else .92);heavy=heavy or(.42 if sex=="male" else .12)
     V=[];F=[];g='';groups={}
     for l in open(folder/'base.obj'):
         if l.startswith('v '):V.append([float(x) for x in l.split()[1:4]])

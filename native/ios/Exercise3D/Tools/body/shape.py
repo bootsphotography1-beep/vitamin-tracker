@@ -35,7 +35,20 @@ def neutral(V,F,h,arm):
     """A mannequin chest: the smoothest surface between breastbone, collarbones, ribs and back takes the place of the bust."""
     n=len(V);free=chest(V,normals(V,F),h,arm)>.5;L=lap(V,F,n);A=(L@sp.diags(1/areas(V,F,n))@L).tocsr();X=V.copy()
     X[free]=splu(A[free][:,free].tocsc()).solve(-(A[free][:,~free]@V[~free]));return X
-def fit(sex,keep=.16,log=print):
+# The way back from the ordinary build to the sculpt: how much of its muscle, and how much of its fine relief.
+MUSCLE=dict(male=.49,female=.55);RELIEF=dict(male=.60,female=.66)
+def trained(P,h,sex):
+    """Where muscle may come back. Not on the glutes, less on his thighs, and hardly at her waist, which the sculpt had far too narrow."""
+    x,y,z=np.abs(P[:,0])/h,P[:,1]/h,P[:,2]
+    glutes=sm((y-.43)/.03)*sm((.585-y)/.03)*sm((.0-z)/.04)*sm((.125-x)/.01);m=1-glutes
+    if sex=="male":return m*(1-.45*sm((y-.30)/.05)*sm((.56-y)/.04)*sm((.125-x)/.01))
+    return m*(1-.8*sm((y-.555)/.03)*sm((.70-y)/.03)*sm((.10-x)/.01))
+def seat(P,h):
+    """The glutes and the fold under and beside them, from 0 to 1."""
+    x,y,z=np.abs(P[:,0])/h,P[:,1]/h,P[:,2]
+    return sm((y-.425)/.045)*sm((.625-y)/.045)*sm((.03-z)/.06)*sm((.135-x)/.01)
+def fit(sex,keep=None,log=print):
+    keep=RELIEF[sex] if keep is None else keep
     r=Rig('body-grip-'+sex,Path(UP+'/data/rigs'));on,kept,new=live(r);full=r.rest;ids=np.nonzero(on)[0];to=np.cumsum(on)-1
     P=full[ids];T=to[np.concatenate([r.tri[kept],new])];Y,stay=fit_(r,P,T,r.weight[ids],sex,keep,log,len(new))
     # Corners that are not drawn any more follow the skin beside them.
@@ -107,7 +120,16 @@ def fit_(r,Q,T,WG,sex,keep,log,extra):
     log('last gap mm',round(1e3*float((np.abs(gap)*go*M).sum()/(go*M).sum()),2))
     # Bring back a little of the sculpted relief, along the new skin.
     fine=Q-base;N0=normals(base,T);N1=normals(X,T);relief=(fine*N0).sum(1);relief=np.clip(relief,-.004,.004)*sm(((N0*N1).sum(1)-.6)/.3)*(1-np.clip(fold,0,1))
-    Y=X+N1*(relief*keep*(1-stay))[:,None]
+    # Part of the way back to the sculpt, as a soft swelling along the new skin. Folds and joints stay as they are.
+    more=((base-X)*N1).sum(1)*sm(((N0*N1).sum(1)-.5)/.3)*(1-np.clip(1.5*fold,0,1))*trained(X,h,sex)
+    more=smoothed(np.clip(more,-.003,.03)[:,None],lap(X,T,G),areas(X,T,G),.007**2)[:,0]
+    # The hips bend most: hardly any carved lines there, or they turn into creases. Her glutes come in a little.
+    hips=seat(X,h);relief=relief*(1-.85*hips);more=more*(1-.6*hips)
+    trim=smoothed((hips*sm((-.05-X[:,2])/.05)*sm((-N1[:,2]-.25)/.4))[:,None],lap(X,T,G),areas(X,T,G),.02**2)[:,0]*(.008 if sex=='female' else 0)
+    # Between the legs both bodies stay plain and closed.
+    x,y=np.abs(X[:,0])/h,X[:,1]/h;inner=sm((.036-x)/.016)*sm((y-.40)/.03)*sm((.57-y)/.02)*sm(np.abs(N1[:,0])*2-.4)
+    inner=np.maximum(inner,sm((.03-x)/.012)*sm((y-.435)/.02)*sm((.495-y)/.015))
+    Y=X+N1*(((more*MUSCLE[sex]+relief*keep-trim)*(1-inner)+.003*inner*sm((.50-y)/.02))*(1-stay))[:,None]
     if sex=='female':
         # Nothing of the sculpted bust may come back on her chest: no relief, and one smooth sheet up to its edges.
         c=chest(X,normals(X,T),h,WG[:,[J(x+s) for s in'LR' for x in('upper','fore0')]].sum(1))
