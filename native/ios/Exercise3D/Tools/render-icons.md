@@ -27,6 +27,7 @@ There are 129 exact lifts and 24 made ones. A lift that is only close to an upst
 | File | What it does |
 | --- | --- |
 | `pack.mjs` | Packs movements, bodies and equipment from an upstream checkout |
+| `body/` | Mike's own body: the upstream mesh with the build of an ordinary fit adult. See `body/README.md` |
 | `gear/*.pipe` | Our equipment, modelled as closed solids in [Bob](https://github.com/Bndrwe/bob) |
 | `bob.mjs` | Builds `gear/` into GLB files and reads them back. `pack.mjs` runs it |
 | `poser.mjs`, `made-lifts.mjs` | Pose the 24 lifts that upstream does not have, around that equipment |
