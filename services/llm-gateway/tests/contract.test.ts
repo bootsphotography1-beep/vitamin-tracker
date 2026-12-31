@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ESCALATE_BELOW_CONFIDENCE,
   VISION_RESPONSE_SCHEMA,
+  VISION_JSON_SCHEMA,
   escalationReasons,
   sanitizeCaption,
   validateVisionJson,
@@ -41,10 +42,14 @@ describe("vision JSON contract", () => {
     expect(escalationReasons({ ok: true, items: [item(), ...Array.from({ length: 5 }, () => item({ main: false }))] })).toEqual([]);
   });
 
-  it("accepts exactly the eight fields and nothing else", () => {
+  it("orders the scale cue before grams and accepts legacy replies without portion uncertainty", () => {
     const result = validateVisionJson(JSON.stringify([item(), item({ name: "Rice", usda_query: "rice white cooked", estimated_grams: 180.4 })]));
     expect(result).toEqual({ ok: true, items: [item(), item({ name: "Rice", usda_query: "rice white cooked", estimated_grams: 180 })] });
-    expect(VISION_RESPONSE_SCHEMA.items.required).toEqual(["name", "main", "preparation", "count", "estimated_grams", "portion_hint", "confidence", "usda_query"]);
+    expect(VISION_RESPONSE_SCHEMA.items.propertyOrdering).toEqual(VISION_JSON_SCHEMA.items.required);
+    expect(VISION_JSON_SCHEMA.items.required).toEqual(["name", "main", "preparation", "count", "portion_hint", "portion_uncertain", "estimated_grams", "confidence", "usda_query"]);
+    const flagged = item({ portion_uncertain: true });
+    expect(validateVisionJson(JSON.stringify([flagged]))).toEqual({ ok: true, items: [flagged] });
+    expect(validateVisionJson(JSON.stringify([item({ portion_uncertain: "no" })])).ok).toBe(false);
   });
 
   it("never lets the model guess macros", () => {

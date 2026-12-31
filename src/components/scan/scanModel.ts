@@ -7,7 +7,7 @@ import { scaleFood } from "../../lib/nutrition";
 
 export type ScanItem = ReviewRow & { title: string; check?: boolean };
 export function itemFor(row: ReviewRow, title = row.food.name): ScanItem {
-  return { ...row, title, check: row.confidence != null && row.confidence < 0.6 };
+  return { ...row, title, check: row.portionUncertain === true || (row.confidence != null && row.confidence < 0.6) };
 }
 
 export function barcodeItem(food: Food): ScanItem {

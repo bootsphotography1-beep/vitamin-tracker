@@ -18,6 +18,8 @@ export interface VisionItem {
   /** All the pieces together when count > 0. */
   estimated_grams: number;
   portion_hint: string;
+  /** Distinct from identity confidence. Older replies omit the portion flag. */
+  portion_uncertain?: boolean;
   confidence: number;
   usda_query: string;
 }
@@ -27,8 +29,9 @@ export const VISION_ITEM_KEYS = [
   "main",
   "preparation",
   "count",
-  "estimated_grams",
   "portion_hint",
+  "portion_uncertain",
+  "estimated_grams",
   "confidence",
   "usda_query",
 ] as const;
@@ -45,8 +48,9 @@ export const VISION_RESPONSE_SCHEMA = {
       main: { type: "BOOLEAN" },
       preparation: { type: "STRING" },
       count: { type: "INTEGER" },
-      estimated_grams: { type: "NUMBER" },
       portion_hint: { type: "STRING" },
+      portion_uncertain: { type: "BOOLEAN" },
+      estimated_grams: { type: "NUMBER" },
       confidence: { type: "NUMBER" },
       usda_query: { type: "STRING" },
     },
@@ -63,14 +67,15 @@ export const VISION_JSON_SCHEMA = {
     type: "object",
     additionalProperties: false,
     properties: {
-      name: { type: "string" },
+      name: { type: "string", minLength: 1 },
       main: { type: "boolean" },
       preparation: { type: "string" },
       count: { type: "integer", minimum: 0, maximum: MAX_ITEM_COUNT },
+      portion_hint: { type: "string", minLength: 1 },
+      portion_uncertain: { type: "boolean" },
       estimated_grams: { type: "number" },
-      portion_hint: { type: "string" },
       confidence: { type: "number" },
-      usda_query: { type: "string" },
+      usda_query: { type: "string", minLength: 1 },
     },
     required: [...VISION_ITEM_KEYS],
   },
@@ -137,6 +142,8 @@ function validateItems(parsed: unknown[]): VisionValidation {
     const name = cleanText(record.name, 60);
     const preparation = cleanText(record.preparation, 40);
     const portionHint = cleanText(record.portion_hint, 60);
+    const uncertain = record.portion_uncertain;
+    if (uncertain !== undefined && typeof uncertain !== "boolean") return { ok: false, reason: "bad_item" };
     const usdaQuery = cleanText(record.usda_query, 80);
     const grams = record.estimated_grams;
     const confidence = record.confidence;
@@ -162,6 +169,7 @@ function validateItems(parsed: unknown[]): VisionValidation {
       count: Math.round(count),
       estimated_grams: Math.round(grams),
       portion_hint: portionHint,
+      ...(uncertain !== undefined ? { portion_uncertain: uncertain } : {}),
       confidence: Math.round(confidence * 100) / 100,
       usda_query: usdaQuery,
     });
@@ -195,12 +203,12 @@ export function sanitizeCaption(raw: unknown): string {
 export const VISION_SYSTEM_PROMPT = [
   "You list the foods and drinks in one meal photo for a nutrition log.",
   "Reply with a JSON array only. Each element has exactly these keys:",
-  "name, main, preparation, count, estimated_grams, portion_hint, confidence, usda_query.",
+  VISION_ITEM_KEYS.join(", ") + ".",
   "First find the main plate: the plate, bowl, board or container the photo is framed on, usually centred and nearest.",
   "- main: true for food on the main plate. false for everything else in the frame: other dishes at the edges or",
   "  behind it, other people's plates, shared dishes, and drinks on the table (unless the photo is of the drink).",
   "  List those too, with main false, so the person can add them if they ate them.",
-  "- One element per distinct food. A mixed plate is several elements. Include half-eaten, cut open or partly",
+  "- Give every element a nonempty food name and portion_hint. A mixed plate is several elements. Include half-eaten, cut open or partly",
   "  hidden food (rice under vegetables, a second dessert behind the first). Food that forms a bed under other food",
   "  (noodles or rice under sashimi or meat) is its own element.",
   "- A pale, fluffy, matte white pile at breakfast is cooked egg white or scrambled egg, not mozzarella or tofu;",
@@ -219,22 +227,20 @@ export const VISION_SYSTEM_PROMPT = [
   "- preparation: how it was cooked (raw, grilled, fried, roasted, steamed, boiled, sauteed, baked, seared) or \"\".",
   "- count: how many pieces, when the food comes in pieces (nigiri, roll pieces, dumplings, wings, shrimp, rolls,",
   "  slices of bread, cookies). Count each piece, including ones partly hidden. 0 when it isn't served in pieces.",
-  "- estimated_grams: edible grams, all pieces together.",
+  "- Before estimating grams, compare each component with a weighed example or the nearest USDA measure below.",
   portionGuidance,
-  "  Judge the plate or bowl first, then how much of it the food covers, how high it is piled and how",
-  "  full the bowl is. A large bowl of soup filled near the rim holds 700 to 900 g; half full, half that.",
-  "  Typical weights:",
+  "  More USDA weights per cup: raw spinach 30g, shredded romaine 47g, cubed cantaloupe 160g, cherry tomatoes 149g,",
+  "  grated carrot 110g, crumbled feta 150g. Ten grapes 49g, 50 blueberries 68g, olive oil 13.5g per tbsp.",
+  "- portion_hint FIRST: give a short visible cue and scaled measure, e.g. 'thin layer, 1/4 cup', 'half a palm',",
+  "  '3 small pieces'. Compare the occupied fraction of the vessel and pile height, never absolute pixel area.",
+  "  Use bowl fill depth. Allow empty space between leaves. A few scattered bites can weigh only 5-30g.",
+  "- portion_uncertain: true for unclear scale, obscured depth, hidden layers or uncertain sauce quantity.",
+  "- estimated_grams: multiply the reference by the visible fraction or count. Edible grams, all pieces together.",
+  "  Example: a quarter cup of cubed melon weighs 40g. Never assign each component a full serving.",
+  "  Check that the combined volume fits the visible food. Keep tiny portions small.",
   "  sushi, rice included: nigiri 40 to 50 g each, seared or pressed nigiri 50 to 60 g, thin roll (maki) piece 20 to",
   "  25 g, inside-out or specialty roll piece 35 to 45 g, hand roll 110 to 150 g, wrapped sashimi roll 35 to 45 g;",
-  "  cooked protein: restaurant steak 220 to 320 g, filet 180 to 240 g, chicken breast 150 to 200 g, salmon fillet",
-  "  150 to 200 g, lobster tail meat 120 to 170 g;",
-  "  bread: dinner roll 50 to 70 g, restaurant slice of bread or toast 45 to 65 g;",
-  "  breakfast: one fried or boiled egg about 50 g, scrambled egg about 60 g per egg, a cooked bacon strip 8 to 10 g;",
-  "  cooked noodles: a full restaurant plate 350 to 500 g; thick udon is dense and heavy, a loose pile covering a third",
-  "  of a plate is 300 to 400 g; a fist-sized mound of rice or noodles is about 150 g;",
-  "  sliced grilled meat (bulgogi, Korean barbecue): a heap covering a quarter of a plate 150 to 200 g;",
-  "  a rice main 350 to 550 g.",
-  "- portion_hint: a household measure or count, e.g. \"1 cup\", \"palm-sized fillet\", \"8 pieces\".",
+  "  breakfast: one fried or boiled egg about 50 g, scrambled egg about 60 g per egg, a cooked bacon strip 8 to 10 g.",
   "- confidence: 0 to 1, how sure you are of the food's identity.",
   "- usda_query: the plain USDA FoodData Central name of the food as served, e.g. \"chicken breast roasted\",",
   "  \"beets boiled\", \"udon noodles\", \"orange chicken\", \"fried dumplings\", \"pork belly\". For sushi, soups",
@@ -248,8 +254,8 @@ export const VISION_SYSTEM_PROMPT = [
   "  or sriracha mayo), \"teriyaki sauce\" (also eel sauce and glazes), \"soy sauce\" (also ponzu), \"vegetable oil\"",
   "  (also chili oil), \"hollandaise sauce\", \"salad dressing vinaigrette\", \"butter\". Look for them: a drizzle or",
   "  zigzag, a glaze or dark glossy coating, a pool or puddle under the food, an oil sheen or glossy noodles, a",
-  "  creamy dollop. A drizzle is 10 to 20 g, a spoonful 15 to 30 g, a pool or thick coating 30 to 60 g. Glossy",
-  "  stir-fried noodles or rice carry 15 to 25 g of oil. A pool of oil with pesto or herbs is one element. Sauce on",
+  "  creamy dollop. Estimate in fractions of a teaspoon (1/3 tbsp) for a light film or small drizzle.",
+  "  A pool of oil with pesto or herbs is one element. Sauce on",
   "  sushi is part of the sushi.",
   "- Leave out condiments served on the side (a dish of soy sauce, wasabi, pickled ginger) and inedible garnish.",
   "- Never include calories, macros or any nutrient. Return [] when there is no food.",

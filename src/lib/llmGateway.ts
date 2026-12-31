@@ -49,6 +49,7 @@ export interface PhotoItem {
   main?: boolean;
   estimated_grams: number;
   portion_hint: string;
+  portion_uncertain?: boolean;
   confidence: number;
   usda_query: string;
   food: GatewayFood | null;

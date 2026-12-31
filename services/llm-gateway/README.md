@@ -88,7 +88,7 @@ npm run build:dry        # wrangler deploy --dry-run (no deploy)
 
 ## Accuracy stress test
 
-Gemini photo requests include a 384 ? 384 grid of four Nutrition5k overhead images (Thames et al., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), resized and tiled). The meal is always the first image. The grid uses single-ingredient weights and nutrition from Cafe 1. Fiber comes from USDA preparation proxies for roasted chicken breast, cooked long-grain rice, scrambled egg and boiled broccoli. Only the meal goes through diary grounding.
+The gateway sends one meal image. Both vision routes receive the USDA measures and the measured weights of four Nutrition5k foods before estimating portions. The legacy benchmark can still attach the 384 ? 384 reference grid. In the December 31 evaluation, Flash-Lite included all four tiles at their exact weights in 253 of 345 replies and selected them in 39. See the [weighed photo harness](bench/weighed/README.md) for the separate public benchmark and scoring rules.
 
 From the repository root, run `python3 references/food-portions/verify_images.py` with Pillow 13.0.0 to download the public metadata and original PNGs, decode them, check the source hashes and reproduce the JPEG. Use `--write` only for intentional updates and review the grid and pinned test hash. Neither Worker downloads references at runtime.
 

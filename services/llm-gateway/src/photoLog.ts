@@ -5,7 +5,7 @@
  *  2. Deterministic macro grounding for every item, the person's stated fats
  *     and the hidden-ingredient prompts. */
 
-import { referenceImage, referenceLegend } from "../../../references/food-portions/visualReferences";
+import { referenceImage, referenceLegend, weighedPortions } from "../../../references/food-portions/visualReferences";
 import { HIDDEN_LIBRARY, parseCaptionIngredients, suggestHiddenIngredients, type CaptionIngredient, type HiddenSuggestion } from "./shared/hidden";
 import { scaleMacros, sumMacros, type GroundedFood, type Macros } from "./shared/macros";
 import type { ModelRoute } from "./shared/policy";
@@ -116,8 +116,12 @@ export async function runPhotoPipeline(
   const attempts: Attempt[] = [];
   if (!deps.routeUsable(routes.primary)) throw new NoUsableRouteError();
   const vision = request(caption, mealSlot, input.image, "medium", framed);
-  // Single-image providers must never receive a legend for an absent sheet.
-  if (routes.primary.provider === "gemini" && !deps.textOnlyReferences) {
+  // Both vision models sometimes log the reference tiles. Keep their verified
+  // weights in the prompt, and reserve the second image for benchmark controls.
+  vision.system += "\nWeighed Nutrition5k examples for scale only: " +
+    weighedPortions.map(p => p.food + " " + p.grams + "g").join(", ") +
+    ". Never list an example unless visible. Do not copy its weight.";
+  if (routes.primary.provider === "gemini" && deps.textOnlyReferences === false) {
     vision.images = [referenceImage];
     vision.system += "\nAnalyze only image 1. Image 2 is a calibration sheet. Exclude every tile from the JSON, even as side dishes. Never output nutrients.\n" + referenceLegend;
   }

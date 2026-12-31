@@ -119,6 +119,7 @@ export function rememberPortions(rows: ReadonlyArray<{ key: string; estimated: n
 export interface ReviewRow {
   /** A photo match score, only when supplied by the recognizer. */
   confidence?: number;
+  portionUncertain?: boolean;
   food: Food;
   grams: string;
   selected: boolean;
@@ -154,10 +155,28 @@ function rowFor(food: Food, estimated: number, origin: ReviewRow["origin"], hist
   };
 }
 
+// SR Legacy's closest result for "salad caesar" is often pure dressing.
+// These USDA Survey records are per 100 g of salad. Keep the fallback narrow
+// so a chicken salad or an explicit request for dressing cannot become leaves.
+function saladFallback(query: string): Food | null {
+  const name = query.toLowerCase().trim().replace(/[,\s]+/g, " ");
+  const caesar = /^(?:caesar salad|salad caesar)$/.test(name);
+  if (!caesar && !/^(?:(?:mixed )?greens? salad|salad (?:mixed )?greens|mixed greens)(?: raw)?$/.test(name)) return null;
+  const fdcId = caesar ? 2709591 : 2709792;
+  const description = caesar ? "Caesar salad, with romaine, no dressing" : "Mixed salad greens, raw";
+  return foodFromGateway({
+    source: "usda", id: `usda-${fdcId}`, fdcId, description, dataType: "Survey (FNDDS)",
+    per100g: caesar ? { kcal: 77, protein_g: 4, carbs_g: 7.49, fat_g: 3.41 }
+      : { kcal: 21, protein_g: 1.31, carbs_g: 3.43, fat_g: 0.21 },
+  }, description);
+}
+
 async function photoRow(item: PhotoItem): Promise<ReviewRow | null> {
-  const food = item.food ? foodFromGateway(item.food, item.name) : await localFoodFor(item.usda_query || item.name);
+  const query = item.usda_query || item.name;
+  const food = item.food ? foodFromGateway(item.food, item.name) : saladFallback(query) ?? await localFoodFor(query);
   if (!food) return null;
   const row = photoItemRow(item, food);
+  if (item.portion_uncertain && !item.fromCaption && row.grams === String(row.estimated)) row.portionUncertain = true;
   if (Number.isFinite(item.confidence) && item.confidence >= 0 && item.confidence <= 1) row.confidence = item.confidence;
   // Food beside the main plate starts unticked: one tap adds it if the person ate it too.
   if (item.main === false) return { ...row, selected: false, hint: t("Beside your plate. Tick it if you ate it.") };

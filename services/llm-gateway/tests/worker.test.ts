@@ -92,12 +92,11 @@ describe("/photo-log", () => {
 
     expect(geminiBodies.map((call) => call.model)).toEqual(["gemini-2.5-flash-lite"]);
     expect(geminiBodies[0].body.generationConfig).toMatchObject({ mediaResolution: "MEDIA_RESOLUTION_MEDIUM", responseMimeType: "application/json" });
-    const { referenceImage, referenceLegend } = await import("../../../references/food-portions/visualReferences");
     const { contents, systemInstruction } = geminiBodies[0].body;
-    expect(contents[0].parts).toHaveLength(3);
-    expect(contents[0].parts[2]).toEqual({ inline_data: { mime_type: "image/jpeg", data: referenceImage.base64 } });
-    expect(systemInstruction.parts[0].text).toContain("Analyze only image 1");
-    expect(systemInstruction.parts[0].text).toContain(referenceLegend);
+    expect(contents[0].parts).toHaveLength(2);
+    expect(systemInstruction.parts[0].text).toContain("Weighed Nutrition5k examples");
+    expect(systemInstruction.parts[0].text).toContain("white rice 75g");
+    expect(systemInstruction.parts[0].text).not.toContain("Image 2");
     const sent = Buffer.from(geminiBodies[0].body.contents[0].parts[1].inline_data.data, "base64").toString("latin1");
     expect(sent).not.toMatch(/Exif|GPS|iPhone/);
     expect(geminiBodies[0].body.contents[0].parts[0].text).toContain(`Person's note: "cooked in 1 tbsp olive oil"`);
@@ -192,6 +191,12 @@ describe("/photo-log", () => {
     const models: string[] = [];
     const ai: AiBinding = { run: async (model, inputs) => {
       expect(inputs).not.toHaveProperty("chat_template_kwargs");
+      const messages = inputs.messages as [{ content: string }, { content: { type: string }[] }];
+      expect(messages[1].content.filter(part => part.type === "image_url")).toHaveLength(1);
+      expect(messages[0].content).toContain("Weighed Nutrition5k examples");
+      expect(messages[0].content).toContain("white rice 75g");
+      expect(messages[0].content).toContain("olive oil 13.5g");
+      expect(messages[0].content).not.toContain("Image 2");
       models.push(model);
       return { response: [visionItem("White rice", 180, 0.92, "rice white cooked")], usage: { prompt_tokens: 700, completion_tokens: 60 } };
     } };

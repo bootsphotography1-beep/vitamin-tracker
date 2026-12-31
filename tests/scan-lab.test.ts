@@ -20,6 +20,7 @@ describe("phone scan review", () => {
     expect(item.check).toBeFalsy();
     expect(itemFor({ ...item, confidence: 0.5 }).check).toBe(true);
     expect(itemFor({ ...item, confidence: 0.6 }).check).toBe(false);
+    expect(itemFor({ ...item, confidence: 0.98, portionUncertain: true })).toMatchObject({ check: true, confidence: 0.98 });
   });
   it("doesn't sum unchecked rows or save invalid amounts", () => {
     const row = barcodeItem(FOOD_MAP["usda-168462"]);

@@ -6,6 +6,17 @@ import { readMeal } from "../src/lib/localMeal";
 import { computeTotals } from "../src/lib/nutrition";
 
 describe("editable meal estimates", () => {
+  it("never applies pure dressing nutrition to the full salad on a gateway miss", async () => {
+    const items = ["salad caesar", "Caesar salad", "salad greens raw", "caesar dressing"].map(name => ({
+      name, usda_query: name, preparation: "", estimated_grams: 150, confidence: .9, portion_hint: "1 bowl", food: null, macros: null,
+    }));
+    const { rows } = await photoReview({ items, hidden: [], captionItems: [],
+      totals: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }, model: "test", escalated: false, latencyMs: 1 });
+    expect(rows.slice(0, 3).map(r => r.food.id)).toEqual(["usda-2709591", "usda-2709591", "usda-2709792"]);
+    expect(rows[0].food.per100g.energy).toBe(77);
+    expect(rows[0].food.name).toContain("no dressing");
+    expect(rows[3].food.name).toMatch(/dressing/i);
+  });
   const first = ingredient({ food: FOODS[0], selected: true, grams: "91.25" }, "first");
   it("scales selected weights without rounding subsequent steps or changing excluded foods", () => {
     const rows = [first, { ...first, selected: false }];
@@ -50,9 +61,10 @@ describe("editable meal estimates", () => {
     expect(note.items[0].food.name).toMatch(/scrambled/i);
     expect(note.items[0].food.name).not.toMatch(/frozen/i);
     const photo = await photoReview({ items: [{ name: "Scrambled eggs", usda_query: "egg scrambled",
-      preparation: "scrambled", estimated_grams: 100, confidence: .9, portion_hint: "2 eggs", food: null, macros: null }],
+      preparation: "scrambled", estimated_grams: 100, confidence: .9, portion_uncertain: true, portion_hint: "2 eggs", food: null, macros: null }],
       hidden: [], captionItems: [], totals: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }, model: "test", escalated: false, latencyMs: 1 });
     expect(photo.rows[0].food.id).toBe("usda-172187");
+    expect(photo.rows[0]).toMatchObject({ confidence: .9, portionUncertain: true, grams: "100" });
     expect((await localFoodFor("eggs scrambled frozen mixture"))?.id).toBe("usda-169904");
   });
 });
