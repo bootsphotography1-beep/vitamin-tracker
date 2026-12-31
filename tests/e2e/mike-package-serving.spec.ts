@@ -39,6 +39,9 @@ async function pickFromSearch(page: Page, id: string) {
   await expect(page.getByTestId("portion-amount-input")).toBeVisible();
   await page.waitForTimeout(500);
 }
+/** The calories in the search's portion sheet: what VoiceOver reads, which is the amount itself and not the counting figure. */
+const expectSheetCalories = (page: Page, kcal: number) =>
+  expect(page.getByTestId("search-portion-sheet")).toContainText(new RegExp(`Calories ${kcal}(?!\\d)`));
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}.png` });
 };
@@ -52,7 +55,7 @@ for (const dark of [true, false]) {
     const serving = page.getByTestId("portion-unit-select");
     await expect(page.getByTestId("portion-amount-input")).toHaveValue("1");
     await expect(serving).toContainText("2 tortillas · 40 g");
-    await expect(page.getByTestId("portion-summary-kcal")).toContainText("80");
+    await expectSheetCalories(page, 80);
     await shot(page, `serving-closed-${look}`);
 
     // Height of the list on every frame while it opens: it grows on the S-curve instead of popping in.
@@ -79,7 +82,7 @@ for (const dark of [true, false]) {
 
     await page.getByRole("menuitemradio", { name: "Grams" }).tap();
     await expect(page.getByTestId("portion-amount-input")).toHaveValue("40");
-    await expect(page.getByTestId("portion-summary-kcal")).toContainText("80");
+    await expectSheetCalories(page, 80);
   });
 
   test(`a food without a serving opens at 100 g (${look})`, async ({ page }) => {
@@ -117,7 +120,7 @@ test("smoked salmon with a lost unit opens at 2 oz and is logged as 2 oz", async
   await row.tap();
   const serving = page.getByTestId("portion-unit-select");
   await expect(serving).toContainText("2 oz · 56 g");
-  await expect(page.getByTestId("portion-summary-kcal")).toContainText("100");
+  await expectSheetCalories(page, 100);
   await page.waitForTimeout(600);
   await shot(page, "salmon-detail");
   await serving.tap();
@@ -125,14 +128,20 @@ test("smoked salmon with a lost unit opens at 2 oz and is logged as 2 oz", async
   await page.waitForTimeout(600);
   await shot(page, "salmon-units");
   await page.getByRole("menuitemradio", { name: /^Ounces/ }).tap();
-  await expect(page.getByTestId("portion-summary-kcal")).toContainText("51");
+  await expectSheetCalories(page, 51);
   await serving.tap();
   await page.getByRole("menuitemradio", { name: /^2 oz/ }).tap();
   await page.getByTestId("portion-amount-input").fill("1");
   await page.getByTestId("portion-commit-lane").getByRole("button").tap();
-  await expect(page.getByText("2 oz (56 g)").first()).toBeVisible({ timeout: 10_000 });
-  // The first meal of the day brings up the streak page.
+  // The search stays open: the toast says what was logged.
+  await expect(page.getByTestId("search-portion-sheet")).toHaveCount(0);
+  await expect(page.getByTestId("search-log-toast")).toContainText("2 oz (56 g)");
+  await expect(row).toBeVisible();
+  // Closing it goes back to the diary, and the first meal of the day brings up the streak page.
+  await page.getByRole("dialog", { name: "Add food", exact: true }).getByRole("button", { name: "Close", exact: true }).tap();
   await page.getByRole("button", { name: "Keep going" }).tap();
+  await expect(page.locator("#food-search")).toHaveCount(0);
+  await expect(page.getByTestId("today-screen").getByText("2 oz (56 g)").first()).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(600);
   await shot(page, "salmon-diary");
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("bloom:v1")!).diary);
@@ -147,11 +156,11 @@ test("Smart Harvest opens at 2/3 cup and entering that fraction in Cups preserve
   await page.locator('[data-result-row="off-0850054726827"]').tap();
   const serving = page.getByTestId("portion-unit-select");
   await expect(serving).toContainText("2/3 cup · 85 g");
-  await expect(page.getByTestId("portion-summary-kcal")).toContainText("170");
+  await expectSheetCalories(page, 170);
   await serving.tap();
   await page.getByRole("menuitemradio", { name: /^Cups/ }).tap();
   await page.getByTestId("portion-amount-input").fill("2/3");
-  await expect(page.getByTestId("portion-summary-kcal")).toContainText("170");
+  await expectSheetCalories(page, 170);
   await serving.tap();
   await page.getByRole("menuitemradio", { name: "Grams" }).tap();
   await expect(page.getByTestId("portion-amount-input")).toHaveValue("85");

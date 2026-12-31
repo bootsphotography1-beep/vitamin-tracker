@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** Mike v9.1 Log food search tabs evidence (web build, phone size). Writes PNGs to evidence/web/.
- *  The filter dropdown is gone (Orbit redesign): the All / Favorites / Custom segmented control
- *  (search-tabs) replaces it, and "My foods" lives on the Custom tab.
+/** Mike v9.1 Log food search filter evidence (web build, phone size). Writes PNGs to evidence/web/.
+ *  The filter dropdown and the All / Favorites / Custom tabs are gone: one row of chips
+ *  (search-chips) replaces them, and "My foods" is the Mine chip.
  *  `E2E_PORT=5198 npx playwright test tests/e2e/v9-1-search-filter-evidence.spec.ts --timeout=90000` */
 const OUT = "evidence/web";
 const CLAIMED = "2026-12-01T10:00:00.000Z";
@@ -34,20 +34,27 @@ async function openSearch(page: Page) {
   await page.getByTestId("ms-add-button").click();
   await page.getByRole("menuitem", { name: "Search food", exact: true }).click();
   await expect(page.getByRole("searchbox", { name: "Search foods" })).toBeFocused();
-  await expect(page.getByTestId("search-tabs")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId("search-chips")).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(500);
 }
 
 for (const scheme of ["light", "dark"] as const) {
-  test.describe(`search tabs ${scheme}`, () => {
+  test.describe(`search chips ${scheme}`, () => {
     test.use({ colorScheme: scheme });
-    test(`all, favorites, custom (${scheme})`, async ({ page }) => {
+    test(`all, favorites, mine (${scheme})`, async ({ page }) => {
       await openSearch(page);
       await page.screenshot({ path: `${OUT}/search-closed-${scheme}.png` });
-      await page.getByTestId("search-tab-favorites").click();
+      const mine = page.getByText("Overnight oats", { exact: true });
+      await page.getByTestId("search-chip-favorites").click();
+      await expect(page.getByTestId("search-chip-favorites")).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByTestId("favorites-empty")).toBeVisible();
+      await expect(mine).toHaveCount(0);
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${OUT}/search-open-${scheme}.png` });
-      await page.getByTestId("search-tab-custom").click();
+      await page.getByTestId("search-chip-my").click();
+      await expect(page.getByTestId("search-chip-my")).toHaveAttribute("aria-selected", "true");
+      await expect(mine).toBeVisible();
+      await expect(page.getByText("Lentil soup", { exact: true })).toBeVisible();
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${OUT}/search-myfoods-${scheme}.png` });
     });

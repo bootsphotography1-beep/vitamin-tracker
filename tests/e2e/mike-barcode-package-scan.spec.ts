@@ -122,8 +122,7 @@ for (const source of ["camera", "library"] as const) {
       await dialog.getByRole("button", { name: "Close" }).click();
     });
     await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).click();
-    await page.getByTestId("search-tab-custom").click();
-    await page.getByTestId("search-create-food").click();
+    await page.getByTestId("search-action-food").click();
     const scan = page.getByRole("button", { name: "Take a picture", exact: true });
     await expect(scan).toBeInViewport({ ratio: 1 });
     await checkLayout(page, camera ? "custom-food-390-dark" : "custom-food-320-light");
@@ -180,7 +179,8 @@ for (const source of ["camera", "library"] as const) {
     await page.locator("#custom-protein").fill("4");
     await page.locator("#custom-iron").fill("5");
     await page.getByTestId("custom-food-save").click();
-    await expect(page.getByTestId("search-tab-custom")).toBeVisible();
+    // Saving a new food goes back to the search.
+    await expect(page.getByTestId("search-chips")).toBeVisible();
     expect(await saved()).toMatchObject([{ name: "Oat clusters", sourceLabelPhotoScanned: true, perServing: { protein: 4, iron: 5 } }]);
     expect((await saved())[0]).not.toHaveProperty("gtinUpc");
   });

@@ -67,13 +67,20 @@ test("search filters as you type and the clear action empties the field", async 
      food among them — so the curated row is named exactly, never by a
      substring that would catch the rest. */
   const curatedBanana = page.getByText("Banana", { exact: true });
+  const rows = page.locator("[data-result-row]");
+  const ids = () => rows.evaluateAll((all) => all.map((row) => row.getAttribute("data-result-row")));
 
-  // Nothing typed: no clear action to reach for.
+  // Nothing typed: no clear action to reach for, and one short screen of foods.
   await expect(clear).toHaveCount(0);
+  await expect(rows.first()).toBeVisible();
+  const untyped = await ids();
+  expect(untyped.length).toBeLessThanOrEqual(8);
+
+  await field.fill("banana");
   await expect(curatedBanana).toBeVisible();
 
   await field.fill("oats");
-  await expect(page.getByText("Rolled oats, dry", { exact: true })).toBeVisible();
+  await expect(rows.filter({ has: page.locator(".afs-name", { hasText: /^Rolled oats, dry$/ }) })).toBeVisible();
   // The curated Banana is not an oats match. (A USDA oatmeal record that
   // mentions bananas IS one, and must not be mistaken for the curated row.)
   await expect(curatedBanana).toHaveCount(0);
@@ -82,8 +89,8 @@ test("search filters as you type and the clear action empties the field", async 
   await clear.click();
   await expect(field).toHaveValue("");
   await expect(clear).toHaveCount(0);
-  // The unfiltered list is back.
-  await expect(curatedBanana).toBeVisible();
+  // The list from before typing is back.
+  await expect.poll(ids).toEqual(untyped);
 });
 
 test("the search field is labelled and shows a visible keyboard focus ring", async ({ page }) => {
