@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Food } from "../../data/foodTypes";
 import type { MealId } from "../../lib/diaryMeals";
@@ -6,7 +6,7 @@ import type { DiaryEntry } from "../../lib/storage";
 import { MotionSheet } from "../motion/MotionSheet";
 import { MOTION_S_CURVE_RELEASE } from "../motion/motionTokens";
 import { OrbitDetailInSheet } from "../orbit/OrbitDetail";
-import { MacroLine } from "./MacroLine";
+import { MacroLine, macroWords } from "./MacroLine";
 
 /** The food detail in a sheet over the results. A shows all of it, B only what a log needs. */
 export function PortionSheet({ food, open, meal, compact, onClose, onSave }: {
@@ -17,18 +17,19 @@ export function PortionSheet({ food, open, meal, compact, onClose, onSave }: {
   onClose: () => void;
   onSave: (food: Food, entry: DiaryEntry) => void;
 }) {
-  const content = useRef<HTMLDivElement>(null);
+  // State, not a ref: the sheet mounts its content a render after `open`.
+  const [content, setContent] = useState<HTMLDivElement | null>(null);
   usePullToClose(content, open, onClose);
   return (
     <MotionSheet open={open} onClose={onClose} className={`fsv-sheet${compact ? " is-compact" : ""}`} aria-label={food?.name ?? ""} data-testid="search-portion-sheet">
-      <div ref={content}>
+      <div ref={setContent}>
         {food ? (
           <OrbitDetailInSheet
             key={food.id}
             food={food}
             meal={meal}
             compact={compact}
-            summary={compact ? (scaled) => <MacroLine scaled={scaled} live className="fsv-sheet-macros" /> : undefined}
+            summary={compact ? (scaled) => <><MacroLine scaled={scaled} live className="fsv-sheet-macros" /><p className="sr-only">{macroWords(scaled)}</p></> : undefined}
             onClose={onClose}
             onSave={(entry) => onSave(food, entry)}
           />
@@ -39,11 +40,11 @@ export function PortionSheet({ food, open, meal, compact, onClose, onSave }: {
 }
 
 /** Pull the sheet down to close it: 1:1 under the finger, then on from where it was let go. Only from the top of its scroll. */
-function usePullToClose(content: React.RefObject<HTMLDivElement>, open: boolean, onClose: () => void) {
+function usePullToClose(content: HTMLDivElement | null, open: boolean, onClose: () => void) {
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
-    const panel = open ? content.current?.closest<HTMLElement>(".mike-motion-sheet") : null;
+    const panel = open ? content?.closest<HTMLElement>(".mike-motion-sheet") : null;
     if (!panel) return undefined;
     const body = panel.querySelector<HTMLElement>(".mike-motion-sheet__body");
     let from: { x: number; y: number } | null = null;

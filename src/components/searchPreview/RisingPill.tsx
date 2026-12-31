@@ -32,7 +32,7 @@ export function RisingPill({ burst, variant, onDone }: { burst: Burst; variant: 
     const { px, ms } = RISE[variant];
     const finish = window.setTimeout(() => done.current(burst.id), ms);
     const moves = typeof el?.animate !== "function" ? [] : [
-      el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.16 }, { opacity: 1, offset: 0.62 }, { opacity: 0 }], { duration: ms, easing: "linear", fill: "both" }),
+      el.animate([{ opacity: 0, easing: MOTION_S_CURVE }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.6, easing: MOTION_S_CURVE }, { opacity: 0 }], { duration: ms, fill: "both" }),
       ...(reduced ? [] : [el.animate(
         [{ transform: "translate3d(-50%, -50%, 0) scale(0.94)" }, { transform: `translate3d(-50%, calc(-50% - ${px}px), 0) scale(1)` }],
         { duration: ms, easing: MOTION_S_CURVE, fill: "both" },

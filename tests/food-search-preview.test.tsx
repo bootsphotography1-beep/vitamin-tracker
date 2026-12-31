@@ -6,7 +6,7 @@ import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { SearchScreen } from "../src/components/SearchScreen";
 import { MOTION_S_CURVE } from "../src/components/motion/motionTokens";
-import { convertAmount, keepsFood, macroFigure, shortUnit, stepAmount, unitChoices } from "../src/components/searchPreview/amounts";
+import { convertAmount, keepsFood, macroFigure, portionOf, shortUnit, stepAmount, unitChoices } from "../src/components/searchPreview/amounts";
 import { List } from "../src/components/searchPreview/List";
 import { RISE } from "../src/components/searchPreview/RisingPill";
 import { showFoodSearchPreview, type SearchVariant } from "../src/components/searchPreview/slot";
@@ -32,7 +32,7 @@ function Probe() { state = useAppState().state; return null; }
 
 function show(id: SearchVariant | null) {
   showFoodSearchPreview(id && {
-    id, keeps: keepsFood,
+    id, keeps: keepsFood, noFavorites: "Press and hold",
     Top: (props) => createElement(Top, { ...props, variant: id }),
     List: (props) => createElement(List, { ...props, variant: id }),
   });
@@ -109,6 +109,8 @@ describe("shared by A, B and C", () => {
     expect(made).toMatchObject({ foodId: BANANA, amount: 90, unit: "g", grams: 90 });
     expect(state.portion).toBeNull();
     expect(ids(host)).toEqual(before);
+    click(plus(host, BANANA));
+    expect(state.diary, "a second tap on the check").toHaveLength(3);
     expect(pill()?.textContent).toMatch(/^\+80 cal\+1P\+20\.6C\+0\.3F$/);
     expect(plus(host, BANANA)?.getAttribute("data-logged")).toBe("true");
     wait(RISE[id].ms + 10);
@@ -198,7 +200,10 @@ describe("C: the row opens in place", () => {
     expect(input.value).toBe("100");
     type(input, "");
     expect(open.querySelector<HTMLButtonElement>('[data-testid="search-inline-log"]')!.disabled).toBe(true);
+    type(input, "4000");
+    expect(open.querySelector('[role="alert"]')?.textContent).toContain("3,000 g");
     type(input, "200");
+    expect(row(host, BANANA).textContent).toMatch(/200\sg/);
     expect(row(host, BANANA).querySelector('[data-testid="search-result-numbers"]')?.textContent).toContain("178 calories");
     click(row(host, MILK));
     expect(open.getAttribute("data-expanded")).toBeNull();
@@ -206,8 +211,10 @@ describe("C: the row opens in place", () => {
     type(input, "200");
     click(open.querySelector('[data-testid="search-inline-log"]'));
     expect(state.diary.some((one) => one.foodId === BANANA && one.grams === 200)).toBe(true);
-    expect(open.getAttribute("data-expanded")).toBeNull();
     expect(pill()?.textContent).toContain("+178 cal");
+    expect(open.getAttribute("data-expanded"), "nothing moves under the pill").toBe("true");
+    wait(RISE.c.ms + 10);
+    expect(open.getAttribute("data-expanded")).toBeNull();
   });
 });
 
@@ -221,7 +228,9 @@ describe("amounts", () => {
     const milk = FOOD_MAP[MILK]!;
     const choices = unitChoices(milk, startingAmountFor(milk, []));
     expect(choices[choices.length - 1]!.unit).toBe("mL");
-    expect(convertAmount(2, { unit: "serving", grams: 50 }, { unit: "g", grams: 1 })).toBe(100);
+    expect(convertAmount(100, { unit: "g", grams: 1 })).toBe(100);
+    expect(convertAmount(1, { unit: "serving", grams: 234 })).toBe(0.004);
+    expect(portionOf(0.43, { unit: "serving", grams: 234 }, 100)).toMatchObject({ amount: 0.43, grams: 100 });
   });
   it("names the unit without its count or weight", () => {
     expect(["1 medium (118 g)", "Serving (234 g)", "g", "mL", "1 unit (yield from 1 lb ready-to-cook chicken)"].map(shortUnit)).toEqual(["medium", "serving", "g", "mL", "unit"]);

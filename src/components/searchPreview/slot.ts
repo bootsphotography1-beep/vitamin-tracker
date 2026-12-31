@@ -56,12 +56,16 @@ export interface SearchListProps {
   onDelete: (food: Food, row: HTMLElement | null) => void;
   /** The marker that loads the next page of a submitted search. */
   more: ReactNode;
+  /** Searching, nothing found, no favorites: whatever stands in for rows, so it fades with them. */
+  status: ReactNode;
 }
 
 export interface FoodSearchPreview {
   id: SearchVariant;
   Top: ComponentType<SearchTopProps>;
   List: ComponentType<SearchListProps>;
+  /** Under "No favorites yet". */
+  noFavorites: string;
   /** Does this food belong under the chip? */
   keeps: (chip: SearchChip, food: Food) => boolean;
 }

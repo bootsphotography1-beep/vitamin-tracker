@@ -24,6 +24,7 @@ const variation = (id: SearchVariant): FoodSearchPreview => ({
   id,
   Top: (props) => createElement(Top, { ...props, variant: id }),
   List: (props) => createElement(List, { ...props, variant: id }),
+  noFavorites: "Press and hold any food to add it here.",
   keeps: keepsFood,
 });
 const VARIATIONS: Record<SearchVariant, FoodSearchPreview> = { a: variation("a"), b: variation("b"), c: variation("c") };

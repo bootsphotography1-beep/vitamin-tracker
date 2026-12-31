@@ -41,15 +41,15 @@ export function unitChoices(food: Food, start: StartingAmount): UnitChoice[] {
   return start.unit === unit ? [shown] : [shown, { unit, grams }];
 }
 
-/** The same portion written in another unit. */
-export function convertAmount(amount: number, from: UnitChoice, to: UnitChoice): number {
-  const grams = amount * from.grams;
+/** The same portion written in another unit, for show: the caller keeps the exact grams. Never writes a real amount as 0. */
+export function convertAmount(grams: number, to: UnitChoice): number {
   const next = grams / to.grams;
-  return next >= 10 ? Math.round(next) : Math.round(next * 100) / 100;
+  return next >= 10 ? Math.round(next) : next >= 0.1 ? Math.round(next * 100) / 100 : Number(next.toPrecision(1));
 }
 
-export function portionOf(amount: number, choice: UnitChoice): (LoggedAmount & { grams: number }) | null {
-  const grams = amount * choice.grams;
+/** `exact` is the weight a unit swap carried over; without it the weight follows the amount. */
+export function portionOf(amount: number, choice: UnitChoice, exact: number | null = null): (LoggedAmount & { grams: number }) | null {
+  const grams = exact ?? amount * choice.grams;
   return Number.isFinite(grams) && grams > 0 ? { amount, unit: choice.unit, grams } : null;
 }
 

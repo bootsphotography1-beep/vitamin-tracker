@@ -1,15 +1,15 @@
 import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Food } from "../../data/foodTypes";
-import { formatLoggedAmount, unitSymbol } from "../../lib/loggedAmount";
+import { formatLoggedAmount, pickerValueForUnit, unitSymbol } from "../../lib/loggedAmount";
 import { foodNameParts } from "../../lib/foodTitle";
 import { haptic } from "../../lib/haptics";
 import { scaleFood } from "../../lib/nutrition";
-import { MAX_PLAUSIBLE_GRAMS } from "../../lib/portionLimits";
 import { cupAmount, servingQuantity } from "../../lib/servingQuantity";
 import type { StartingAmount } from "../../lib/startingAmount";
 import { useT } from "../../i18n";
 import { CustomFoodRowChip } from "../CustomFoodRowChip";
 import { shortSource } from "../orbit/foodLabels";
+import { amountError } from "../orbit/OrbitDetail";
 import { Icon } from "../ui/Icon";
 import { FoodTile } from "../v7/FoodTile";
 import { convertAmount, portionOf, shortUnit, stepAmount, unitChoices } from "./amounts";
@@ -82,10 +82,10 @@ export const Row = memo(function Row({ food, start, usual, exclusions, starred, 
             {exclusions.length > 0 ? <span className="food-allergen-pill">{t("Contains {list}", { list: exclusions.join(", ") })}</span> : null}
             {food.custom && !food.customMeal ? <CustomFoodRowChip foodId={food.id} /> : null}
             <span className="fsv-sub">
-              {usual ? <span title={usual}>Your usual · </span> : null}{shortSource(food)} · {amountText}
+              {usual ? <span title={usual}>Your usual · </span> : null}{shortSource(food)} · {expanded && editor.portion ? formatLoggedAmount(editor.portion) : amountText}
             </span>
             <MacroLine scaled={scaled} live={inline} />
-            <span className="sr-only" data-testid="search-result-numbers">{macroWords(food, grams)}</span>
+            <span className="sr-only" data-testid="search-result-numbers">{macroWords(scaled)}</span>
           </span>
         </button>
         <button
@@ -94,8 +94,9 @@ export const Row = memo(function Row({ food, start, usual, exclusions, starred, 
           data-haptic="off"
           data-logged={logged ? "true" : undefined}
           data-testid="search-quick-add"
-          aria-label={expanded ? t("Close") : `Add ${food.name}, ${amountText}`}
+          aria-label={logged ? `Added ${food.name}` : expanded ? t("Close") : `Add ${food.name}, ${amountText}`}
           onClick={() => {
+            if (logged) return;
             if (expanded) {
               haptic("selection");
               on.close(food);
@@ -108,7 +109,7 @@ export const Row = memo(function Row({ food, start, usual, exclusions, starred, 
           </span>
         </button>
       </div>
-      {inline ? <Stepper food={food} open={expanded} editor={editor} onLog={(portion) => on.add(food, portion)} /> : null}
+      {inline ? <Stepper food={food} open={expanded} logged={logged} editor={editor} onLog={(portion) => on.add(food, portion)} /> : null}
     </div>
   );
 });
@@ -120,35 +121,45 @@ function useInlineAmount(food: Food, start: StartingAmount, open: boolean) {
   const text = (amount: number, unit: string) => (unit === "cup" ? cupAmount(amount) : String(amount));
   const [raw, setRaw] = useState(() => text(start.amount, start.unit));
   const [at, setAt] = useState(0);
+  /** A unit swap writes a rounded amount; the weight stays exactly what it was. */
+  const [exact, setExact] = useState<number | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
       setAt(0);
+      setExact(null);
       setRaw(text(start.amount, start.unit));
     }
   }
   const choices = unitChoices(food, start);
   const choice = choices[at] ?? choices[0]!;
   const amount = raw.trim() === "" ? NaN : servingQuantity(raw);
-  const portion = portionOf(amount, choice);
+  const made = portionOf(amount, choice, exact);
+  const error = amountError(made?.grams ?? NaN, pickerValueForUnit(choice.unit));
+  const portion = error ? null : made;
+  const write = (value: string) => { setExact(null); setRaw(value); };
   return {
     raw,
     choice,
-    portion: portion && portion.grams <= MAX_PLAUSIBLE_GRAMS ? portion : null,
+    error,
+    portion,
     canSwap: choices.length > 1,
-    type: (value: string) => setRaw(value.replace(",", ".").replace(/[^\d./ ¼-¾⅐-⅞]/g, "").slice(0, 8)),
-    step: (direction: 1 | -1) => setRaw(text(stepAmount(amount, choice.unit, direction), choice.unit)),
+    type: (value: string) => write(value.replace(",", ".").replace(/[^\d./ ¼-¾⅐-⅞]/g, "").slice(0, 8)),
+    step: (direction: 1 | -1) => write(text(stepAmount(amount, choice.unit, direction), choice.unit)),
     swap: () => {
       const next = choices[(at + 1) % choices.length]!;
-      if (Number.isFinite(amount) && amount > 0) setRaw(text(convertAmount(amount, choice, next), next.unit));
+      if (made) {
+        setExact(made.grams);
+        setRaw(text(convertAmount(made.grams, next), next.unit));
+      }
       setAt((at + 1) % choices.length);
     },
   };
 }
 
 /** Variation C: − amount + and Log, folded out under the row. */
-function Stepper({ food, open, editor, onLog }: { food: Food; open: boolean; editor: InlineAmount; onLog: (portion: PortionToLog) => void }) {
+function Stepper({ food, open, logged, editor, onLog }: { food: Food; open: boolean; logged: boolean; editor: InlineAmount; onLog: (portion: PortionToLog) => void }) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -182,8 +193,9 @@ function Stepper({ food, open, editor, onLog }: { food: Food; open: boolean; edi
               <span>{shortUnit(unitSymbol(choice.unit))}</span><Icon name="swap" size={16} />
             </button>
           ) : <span className="fsv-unit"><span>{shortUnit(unitSymbol(choice.unit))}</span></span>}
-          <button type="button" className="fsv-log" data-haptic="off" data-testid="search-inline-log" disabled={!portion} onClick={() => portion && onLog(portion)}>{t("Log")}</button>
+          <button type="button" className="fsv-log" data-haptic="off" data-testid="search-inline-log" disabled={!portion} onClick={() => portion && !logged && onLog(portion)}>{t("Log")}</button>
         </div>
+        {open && editor.error ? <p className="fsv-error" role="alert">{editor.error}</p> : null}
       </div>
     </div>
   );

@@ -202,7 +202,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   const previewOpen = useRef<((food: Food) => boolean) | null>(null);
   /* Logging from a row keeps the search open, so the rows stay in the order they were tapped in. */
   const [pinned, setPinned] = useState<{ key: string; ids: string[] } | null>(null);
-  const [frequent] = useState(() => new Set(state.diary.map((entry) => entry.foodId)));
+  const frequent = useRef<ReadonlySet<string> | null>(null);
+  if (preview && !frequent.current) frequent.current = new Set(state.diary.map((entry) => entry.foodId));
   const hasQuery = query.trim().length > 0;
   const needsCatalog = hasQuery && tab === "all";
   const [catalogFoods, setCatalogFoods] = useState(readyCatalog);
@@ -1032,6 +1033,121 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       </div>
   );
 
+  const resultStatus = (
+    <>
+      {results.length > 0 && onlinePending && needsCatalog ? (
+        <p className="food-search-more" role="status" aria-live="polite" data-testid="search-pending-more">
+          {t("Searching more foods…")}
+        </p>
+      ) : null}
+
+      {hidden > 0 && !search.submitted ? (
+        <p className="food-search-more search-secondary">
+          {t("Showing the first {shown} of {total} matches. Keep typing to narrow it down.", { shown: shown.length, total: results.length })}
+        </p>
+      ) : null}
+
+      {needsCatalog && !catalogFoods ? (
+        <div className="food-search-empty" role="status">
+          <p>{catalogError ? t("The food catalogue couldn’t open.") : t("Loading foods…")}</p>
+          {catalogError ? (
+            <button type="button" className="mike-button mike-button-quiet" onClick={() => {
+              setCatalogError(false);
+              setCatalogRetry((attempt) => attempt + 1);
+            }}>{t("Try again")}</button>
+          ) : null}
+        </div>
+      ) : results.length === 0 && onlinePending ? (
+        <div className="food-search-empty" role="status" aria-live="polite" data-testid="search-pending">
+          <p className="card-body">{t("Searching…")}</p>
+        </div>
+      ) : results.length === 0 && onlineFailed ? (
+        <section className="food-search-empty" role="status" data-testid="search-unreachable">
+          <p className="strong">{t("Couldn’t reach the online food databases.")}</p>
+          <p className="card-body">{t("Check your connection and try again, or enter the label from your package.")}</p>
+          <button type="button" className="mike-button mike-button-quiet" onClick={() => setOnlineRetry((attempt) => attempt + 1)}>
+            {t("Try again")}
+          </button>
+          {!draft ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-full search-secondary"
+              onClick={() => { saveQuery(); dispatch({ type: "openCustom" }); }}
+            >
+              {t("Create custom food")}
+            </button>
+          ) : null}
+        </section>
+      ) : results.length === 0 && tab === "favorites" ? (
+        <section className="food-search-empty" data-testid="favorites-empty">
+          {favouriteFoods.length === 0 ? (
+            <>
+              <p className="strong">{t("No favorites yet")}</p>
+              <p className="card-body">{preview ? preview.noFavorites : t("Tap the star on any food and it shows up here.")}</p>
+            </>
+          ) : (
+            <p className="strong">{t("No favorites match this search.")}</p>
+          )}
+        </section>
+      ) : !isPhone && results.length === 0 && tab === "meals" ? (
+        <section className="food-search-empty" data-testid="custom-meals-empty">
+          <p className="strong">{mealFoods.length === 0 ? t("No custom meals yet") : t("No custom meals match this search.")}</p>
+          {!draft ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-full search-secondary"
+              data-testid="custom-meals-create"
+              onClick={() => setMealSheetOpen(true)}
+            >
+              {t("Create custom meal")}
+            </button>
+          ) : null}
+        </section>
+      ) : results.length === 0 ? (
+        <section className="food-search-empty" data-testid="search-empty">
+          {tab === "my" && custom.length === 0 && !(isPhone && hasQuery) ? (
+            <>
+              <p className="strong">{t("No custom foods yet")}</p>
+              <p className="card-body">{t("Add a food from its nutrition label and it shows up here.")}</p>
+            </>
+          ) : preview && tab === "meals" && mealFoods.length === 0 && !hasQuery ? (
+            <p className="strong">{t("No custom meals yet")}</p>
+          ) : (
+            <>
+              <p className="strong">{t("No foods match this search.")}</p>
+              <p className="card-body">
+                {t("Try a different name or enter the label from your package.")}
+              </p>
+            </>
+          )}
+          {isPhone ? orbitCreate : !draft ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-full search-secondary"
+              onClick={() => { saveQuery(); dispatch({ type: "openCustom" }); }}
+            >
+              {t("Create custom food")}
+            </button>
+          ) : null}
+        </section>
+      ) : !isPhone ? (
+        <>
+          {!draft && tab !== "favorites" ? (
+            <button
+              type="button"
+              className={desktop ? "btn btn-primary btn-full search-secondary" : "ins-create-food search-secondary"}
+              {...(tab === "meals" ? { "data-testid": "custom-meals-create" } : { "data-testid": "search-create-food" })}
+              onClick={() => (tab === "meals" ? setMealSheetOpen(true) : dispatch({ type: "openCustom" }))}
+            >
+              {desktop ? null : <Icon name="plus" size={20} />}
+              <span>{tab === "meals" ? t("Create custom meal") : t("Create custom food")}</span>
+            </button>
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+
   return (
     <>
       {preview ? (
@@ -1152,7 +1268,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             onChip={changeChip}
             hasQuery={hasQuery}
             foods={shown}
-            frequent={frequent}
+            frequent={frequent.current!}
             starred={favouriteIds}
             meal={destinationMeal}
             startingAmount={startingAmount}
@@ -1170,6 +1286,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             onToggleStar={toggleStar}
             onDelete={deleteCustom}
             more={search.more()}
+            status={resultStatus}
           />
         </div>
       ) : isPhone ? (
@@ -1294,116 +1411,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         return food ? <button key={portion.id} type="button" className="food-row search-result" data-result-row={food.id} onKeyDown={desktopRowKeyDown} onClick={() => selectFood(food, portion.grams, loggedAmountOf(portion))}><span className="food-content"><span className="food-name">{portion.name || food.name}</span><span className="food-sub">{t("Saved portion · {amount}", { amount: formatRowAmount(portion) })}</span></span><span className="food-kcal">{food.per100g.energy == null ? "—" : Math.round(food.per100g.energy * portion.grams / 100)} kcal</span></button> : null;
       })}</div> : null}
 
-      {results.length > 0 && onlinePending && needsCatalog ? (
-        <p className="food-search-more" role="status" aria-live="polite" data-testid="search-pending-more">
-          {t("Searching more foods…")}
-        </p>
-      ) : null}
-
-      {hidden > 0 && !search.submitted ? (
-        <p className="food-search-more search-secondary">
-          {t("Showing the first {shown} of {total} matches. Keep typing to narrow it down.", { shown: shown.length, total: results.length })}
-        </p>
-      ) : null}
-
-      {needsCatalog && !catalogFoods ? (
-        <div className="food-search-empty" role="status">
-          <p>{catalogError ? t("The food catalogue couldn’t open.") : t("Loading foods…")}</p>
-          {catalogError ? (
-            <button type="button" className="mike-button mike-button-quiet" onClick={() => {
-              setCatalogError(false);
-              setCatalogRetry((attempt) => attempt + 1);
-            }}>{t("Try again")}</button>
-          ) : null}
-        </div>
-      ) : results.length === 0 && onlinePending ? (
-        <div className="food-search-empty" role="status" aria-live="polite" data-testid="search-pending">
-          <p className="card-body">{t("Searching…")}</p>
-        </div>
-      ) : results.length === 0 && onlineFailed ? (
-        <section className="food-search-empty" role="status" data-testid="search-unreachable">
-          <p className="strong">{t("Couldn’t reach the online food databases.")}</p>
-          <p className="card-body">{t("Check your connection and try again, or enter the label from your package.")}</p>
-          <button type="button" className="mike-button mike-button-quiet" onClick={() => setOnlineRetry((attempt) => attempt + 1)}>
-            {t("Try again")}
-          </button>
-          {!draft ? (
-            <button
-              type="button"
-              className="btn btn-primary btn-full search-secondary"
-              onClick={() => { saveQuery(); dispatch({ type: "openCustom" }); }}
-            >
-              {t("Create custom food")}
-            </button>
-          ) : null}
-        </section>
-      ) : results.length === 0 && tab === "favorites" ? (
-        <section className="food-search-empty" data-testid="favorites-empty">
-          {favouriteFoods.length === 0 ? (
-            <>
-              <p className="strong">{t("No favorites yet")}</p>
-              <p className="card-body">{preview ? "Press and hold any food to add it here." : t("Tap the star on any food and it shows up here.")}</p>
-            </>
-          ) : (
-            <p className="strong">{t("No favorites match this search.")}</p>
-          )}
-        </section>
-      ) : !isPhone && results.length === 0 && tab === "meals" ? (
-        <section className="food-search-empty" data-testid="custom-meals-empty">
-          <p className="strong">{mealFoods.length === 0 ? t("No custom meals yet") : t("No custom meals match this search.")}</p>
-          {!draft ? (
-            <button
-              type="button"
-              className="btn btn-primary btn-full search-secondary"
-              data-testid="custom-meals-create"
-              onClick={() => setMealSheetOpen(true)}
-            >
-              {t("Create custom meal")}
-            </button>
-          ) : null}
-        </section>
-      ) : results.length === 0 ? (
-        <section className="food-search-empty" data-testid="search-empty">
-          {tab === "my" && custom.length === 0 && !(isPhone && hasQuery) ? (
-            <>
-              <p className="strong">{t("No custom foods yet")}</p>
-              <p className="card-body">{t("Add a food from its nutrition label and it shows up here.")}</p>
-            </>
-          ) : preview && tab === "meals" && mealFoods.length === 0 && !hasQuery ? (
-            <p className="strong">{t("No custom meals yet")}</p>
-          ) : (
-            <>
-              <p className="strong">{t("No foods match this search.")}</p>
-              <p className="card-body">
-                {t("Try a different name or enter the label from your package.")}
-              </p>
-            </>
-          )}
-          {isPhone ? orbitCreate : !draft ? (
-            <button
-              type="button"
-              className="btn btn-primary btn-full search-secondary"
-              onClick={() => { saveQuery(); dispatch({ type: "openCustom" }); }}
-            >
-              {t("Create custom food")}
-            </button>
-          ) : null}
-        </section>
-      ) : !isPhone ? (
-        <>
-          {!draft && tab !== "favorites" ? (
-            <button
-              type="button"
-              className={desktop ? "btn btn-primary btn-full search-secondary" : "ins-create-food search-secondary"}
-              {...(tab === "meals" ? { "data-testid": "custom-meals-create" } : { "data-testid": "search-create-food" })}
-              onClick={() => (tab === "meals" ? setMealSheetOpen(true) : dispatch({ type: "openCustom" }))}
-            >
-              {desktop ? null : <Icon name="plus" size={20} />}
-              <span>{tab === "meals" ? t("Create custom meal") : t("Create custom food")}</span>
-            </button>
-          ) : null}
-        </>
-      ) : null}
+      {preview ? null : resultStatus}
 
       {!draft
         ? createPortal(

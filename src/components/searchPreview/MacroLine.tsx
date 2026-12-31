@@ -1,5 +1,4 @@
-import type { Food } from "../../data/foodTypes";
-import { scaleFood } from "../../lib/nutrition";
+import type { scaleFood } from "../../lib/nutrition";
 import { EasedNumber } from "../orbit/EasedNumber";
 import { macroFigure } from "./amounts";
 
@@ -22,8 +21,7 @@ export function MacroLine({ scaled, live = false, className = "" }: { scaled: Sc
 }
 
 /** The same numbers for VoiceOver. */
-export function macroWords(food: Food, grams: number): string {
-  const { energy, protein, carbohydrates, totalFat } = scaleFood(food, grams);
+export function macroWords({ energy, protein, carbohydrates, totalFat }: Scaled): string {
   const part = (label: string, n: number | null) => (n == null ? null : `${label} ${macroFigure(n)} g`);
   return [energy == null ? null : `${Math.round(energy)} calories`, part("protein", protein), part("carbs", carbohydrates), part("fat", totalFat)]
     .filter(Boolean).join(", ");

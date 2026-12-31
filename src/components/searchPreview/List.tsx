@@ -35,6 +35,7 @@ export function List({ variant, ...props }: SearchListProps & { variant: SearchV
   const [bursts, setBursts] = useState<Burst[]>([]);
   const [said, setSaid] = useState("");
   const pending = useRef<Pending[]>([]);
+  const justLogged = useRef(new Set<string>());
   const timers = useRef(new Set<number>());
   useEffect(() => () => timers.current.forEach((timer) => window.clearTimeout(timer)), []);
   const later = (run: () => void, ms: number) => {
@@ -52,10 +53,15 @@ export function List({ variant, ...props }: SearchListProps & { variant: SearchV
 
   const on = useMemo<RowHandlers>(() => ({
     add: (food, portion) => {
+      // One tap, one entry: a second tap while + still shows its check adds nothing.
+      if (justLogged.current.has(food.id)) return;
       const entryId = latest.current.onQuickAdd(food, portion);
       if (!entryId) return;
+      justLogged.current.add(food.id);
+      later(() => justLogged.current.delete(food.id), CHECK_MS);
       if (document.activeElement instanceof HTMLInputElement && box.current?.contains(document.activeElement)) document.activeElement.blur();
-      setExpanded((open) => (open === food.id ? null : open));
+      // The open row folds once its pill has gone, so nothing moves under it.
+      later(() => setExpanded((open) => (open === food.id ? null : open)), RISE[variant].ms);
       wait(food, portion.grams, entryId, 0);
     },
     hold: (food, row) => {
@@ -64,10 +70,11 @@ export function List({ variant, ...props }: SearchListProps & { variant: SearchV
       setHeld({ row: { food, row }, open: true });
     },
     close: () => setExpanded(null),
-  }), []);
+  }), [variant]);
 
   /* The rows' own tap latch (SearchScreen) calls this with the food that was touched. */
-  props.openFood.current = (food) => {
+  const open = useRef<(food: Food) => boolean>(() => false);
+  open.current = (food) => {
     // The finger that opened the hold menu is only lifting.
     if (holding.current) return true;
     haptic("selection");
@@ -80,10 +87,11 @@ export function List({ variant, ...props }: SearchListProps & { variant: SearchV
     setSheet({ food, open: true });
     return true;
   };
-  useEffect(() => {
-    const { openFood } = latest.current;
+  const { openFood } = props;
+  useLayoutEffect(() => {
+    openFood.current = (food) => open.current(food);
     return () => { openFood.current = null; };
-  }, []);
+  }, [openFood]);
 
   /* A food counts as logged when it is in the diary, not when + is tapped: a save that failed shows no pill. */
   useEffect(() => {
@@ -109,8 +117,9 @@ export function List({ variant, ...props }: SearchListProps & { variant: SearchV
   // An opened row that would end below the keyboard or the fold comes up just enough.
   useEffect(() => {
     if (!expanded) return;
-    later(() => box.current?.querySelector(`[data-result-row="${CSS.escape(expanded)}"]`)?.closest(".fsv-row")
-      ?.scrollIntoView?.({ block: "nearest", behavior: reduced ? "auto" : "smooth" }), 340);
+    const timer = window.setTimeout(() => box.current?.querySelector(`[data-result-row="${CSS.escape(expanded)}"]`)?.closest(".fsv-row")
+      ?.scrollIntoView?.({ block: "nearest", behavior: reduced ? "auto" : "smooth" }), 380);
+    return () => window.clearTimeout(timer);
   }, [expanded, reduced]);
 
   const lastPane = useRef({ chip, hasQuery });
@@ -129,7 +138,7 @@ export function List({ variant, ...props }: SearchListProps & { variant: SearchV
 
   let place = -1;
   return (
-    <div ref={box} className="fsv fsv-list" data-variant={variant} data-testid="search-preview-list">
+    <div ref={box} className="fsv fsv-list" data-variant={variant} data-typed={hasQuery ? "true" : undefined} data-testid="search-preview-list">
       <Crossfade pane={`${chip}|${hasQuery}`} ms={chipMoved ? CHIP_FADE_MS : TYPED_FADE_MS} fadeIn={chipMoved || !hasQuery} still={reduced}>
         {groups.map((group) => group.foods.length === 0 ? null : (
           <section key={group.heading ?? "results"} className="fsv-group" aria-label={group.heading ?? undefined}>
@@ -157,6 +166,7 @@ export function List({ variant, ...props }: SearchListProps & { variant: SearchV
           </section>
         ))}
         {allRowsShown || variant !== "b" ? props.more : null}
+        {props.status}
         {variant === "b" && !hasQuery && chip === "all" ? <QuickActions actions={props.actions} onFavorites={() => props.onChip("favorites")} /> : null}
       </Crossfade>
       <p className="sr-only" role="status">{said}</p>

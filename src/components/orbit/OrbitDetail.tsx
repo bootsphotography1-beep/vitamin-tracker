@@ -62,7 +62,7 @@ interface InSheet {
   onSave: (entry: DiaryEntry) => void;
 }
 
-function amountError(grams: number, unit: string): string | null {
+export function amountError(grams: number, unit: string): string | null {
   if (!Number.isFinite(grams) || grams <= 0) return translate("Enter an amount greater than 0.");
   if (unit === GRAMS_UNIT_VALUE && grams > MAX_TYPED_GRAMS) return translate("Enter up to 3,000 g.");
   if (grams > MAX_PLAUSIBLE_GRAMS) return translate("Portions over 10 kg aren't plausible. Enter a smaller amount.");

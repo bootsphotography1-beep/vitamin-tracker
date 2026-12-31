@@ -44,14 +44,16 @@ html .mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-body > .tab-p
 .fsv-actions-fold > div { margin-inline: -24px; padding-inline: 24px; }
 .fsv-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 8px 0 4px; }
 .fsv .fsv-action {
-  display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; min-height: 56px; margin: 0; padding: 8px 2px; border: 0; border-radius: 14px; background: none;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; min-height: 56px; margin: 0; padding: 8px 2px; border: 0; border-radius: 14px; background: none;
   color: var(--fsv-ink); font: 500 12px/16px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.01em; text-align: center; cursor: pointer;
   transition: transform 200ms var(--fsv-ease), background-color 240ms var(--fsv-ease), opacity 240ms var(--fsv-ease);
 }
 .fsv-action svg { flex: none; }
 .fsv-action span { max-width: 100%; overflow-wrap: anywhere; }
 .fsv .fsv-action:active { transform: scale(0.96); }
-.fsv[data-variant="a"] .fsv-action { justify-content: space-between; min-height: 84px; padding: 16px 4px 12px; border-radius: 20px; background: var(--orb-card); box-shadow: var(--orb-card-shadow); }
+.fsv[data-variant="a"] .fsv-action { min-height: 84px; padding: 16px 4px 8px; border-radius: 20px; background: var(--orb-card); box-shadow: var(--orb-card-shadow); }
+/* Room for two lines, so one long label does not make the four uneven. */
+.fsv[data-variant="a"] .fsv-action span { display: grid; place-items: center; min-height: 32px; }
 .fsv[data-variant="a"] .fsv-actions { padding-bottom: 8px; }
 .fsv:not([data-variant="a"]) .fsv-action { color: var(--fsv-ink-2); }
 .fsv:not([data-variant="a"]) .fsv-action:active { background: var(--fsv-soft); }
@@ -94,6 +96,8 @@ html .mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-body > .tab-p
 .fsv-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .fsv-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--fsv-ink-2); font-size: 16px; line-height: 20px; overflow-wrap: anywhere; }
 .fsv-name b { color: var(--fsv-ink); font-weight: 600; }
+/* Typed results are often the same food prepared differently, and the difference comes last in the name. */
+.fsv-list[data-typed] .fsv-name { -webkit-line-clamp: 3; }
 .fsv-star { display: inline-block; width: 12px; height: 12px; margin-inline-start: 4px; vertical-align: -0.5px; fill: #f4be37; }
 .fsv-sub { overflow: hidden; color: var(--fsv-ink-2); font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .fsv-main .food-allergen-pill { align-self: flex-start; margin: 2px 0; }
@@ -128,7 +132,7 @@ html .mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-body > .tab-p
 .fsv-list[data-variant="c"] .fsv-row::before { background: var(--orb-raised); box-shadow: var(--orb-card-shadow); }
 .mike-add-sheet.v7[data-sheet-route="search"] .food-search-results .fsv-list[data-variant="c"] .fsv-row.fsv-row[data-expanded="true"] { margin-block: 8px; }
 .fsv-list[data-variant="c"] .fsv-row[data-expanded="true"]::before { opacity: 1; }
-.fsv-stepper { display: flex; align-items: center; gap: 6px; padding: 2px 0 10px; }
+.fsv-stepper { display: flex; align-items: center; gap: 8px; padding: 2px 0 10px; }
 .fsv .fsv-stepper :is(.fsv-step, .fsv-amount, .fsv-unit, .fsv-log) { height: 44px; margin: 0; border: 0; border-radius: 10px; color: var(--fsv-ink); }
 .fsv .fsv-stepper button { padding: 0; cursor: pointer; transition: transform 200ms var(--fsv-ease), background-color 240ms var(--fsv-ease), opacity 240ms var(--fsv-ease); }
 .fsv .fsv-stepper button:active:not(:disabled) { transform: scale(0.95); }
@@ -145,6 +149,8 @@ html .mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-body > .tab-p
 .fsv-unit svg { flex: none; color: var(--fsv-ink-2); }
 .fsv .fsv-stepper .fsv-log.fsv-log { flex: none; min-width: 72px; padding: 0 16px; background: var(--orb-pill); color: var(--orb-on-pill); font: 600 16px/20px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.01em; }
 .fsv .fsv-stepper .fsv-log:disabled { opacity: 0.4; cursor: default; }
+
+.fsv .fsv-error { margin: 0; padding: 0 0 12px; color: var(--v7-red-text, #d23c3c); font-size: 13px; line-height: 18px; }
 
 /* ---- The pill that rises off a logged row: dark in both themes, so the macro colours read the same ---- */
 .fsv-pill {
