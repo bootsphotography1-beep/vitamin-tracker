@@ -1,6 +1,6 @@
 // Writes the poses that LiftTests.swift compares the Swift skinner with.
 //
-//   node golden.mjs <upstream>/web/src/player <upstream>/data
+//   node golden.mjs <upstream>/web/src/player
 //
 // Poses the packed clips with upstream's own web skinner, which we did not write or change,
 // so a mistake in Skinner.swift cannot hide in its own test. Run it after pack.mjs.
@@ -9,8 +9,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 
-const [, , player, data] = process.argv
-if (!data) throw new Error('usage: node golden.mjs <folder with asset.ts and skin.ts> <upstream data>')
+const [, , player] = process.argv
+if (!player) throw new Error('usage: node golden.mjs <folder with asset.ts and skin.ts>')
 const here = path.dirname(fileURLToPath(import.meta.url)), bundle = path.join(here, '../Sources/MikeExercise3D/Lifts3D')
 const modules = path.join(here, '../../../../node_modules')
 const file = path.join(fs.mkdtempSync(path.join(process.env.TMPDIR ?? process.env.TEMP ?? '/tmp', 'golden-')), 'skin.mjs')
@@ -30,8 +30,8 @@ function clipOf(name) {
   return new Asset(header, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), start)
 }
 function rigOf(name) {
-  const bytes = fs.readFileSync(path.join(data, 'rigs', `${name}.bin`))
-  return new Asset(JSON.parse(fs.readFileSync(path.join(data, 'rigs', `${name}.json`))), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length))
+  const bytes = fs.readFileSync(path.join(bundle, 'rigs', `${name}.bin`)), start = bytes.readUInt32LE(4)
+  return new Asset(JSON.parse(bytes.subarray(8, start)), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), start)
 }
 
 const round = (list) => Array.from(list, (v) => +v.toFixed(5) + 0)

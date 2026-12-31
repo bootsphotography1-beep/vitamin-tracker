@@ -19,6 +19,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { build, gearIn } from './bob.mjs'
 import { halfway, NAMES } from './body/halfway.mjs'
+import { settle } from './body/settle.mjs'
 import { MADE, makeLift } from './made-lifts.mjs'
 import { relive } from './motion/rep.mjs'
 import { reader } from './poser.mjs'
@@ -182,7 +183,8 @@ for (const lift of LIFTS) {
   let hero = lift.hero, frames
   for (const sex of SEXES) {
     // The source says where the body goes; motion/ says how a person gets there.
-    const { header, arrays, report } = relive(lift.id, made ?? read(lift.id, sex))
+    const moved = relive(lift.id, made ?? read(lift.id, sex))
+    const { header, arrays, report } = body ? settle(`${lift.packed ?? lift.id}-${sex}`, lift.id, moved) : moved
     if (frames && frames !== report.frames) throw new Error(`${lift.id}: the two bodies take different times`)
     frames = report.frames
     const h = { ...header }

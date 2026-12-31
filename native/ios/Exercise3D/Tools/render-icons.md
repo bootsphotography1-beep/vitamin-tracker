@@ -27,7 +27,7 @@ There are 129 exact lifts and 24 made ones. A lift that is only close to an upst
 | File | What it does |
 | --- | --- |
 | `pack.mjs` | Packs movements, bodies and equipment from an upstream checkout |
-| `body/` | Mike's own body: the upstream mesh with the build of an ordinary fit adult. See `body/README.md` |
+| `body/` | Mike's own body: the upstream mesh with a realistic gym-fit build, rested on every seat and pad. See `body/README.md` |
 | `gear/*.pipe` | Our equipment, modelled as closed solids in [Bob](https://github.com/Bndrwe/bob) |
 | `bob.mjs` | Builds `gear/` into GLB files and reads them back. `pack.mjs` runs it |
 | `poser.mjs`, `made-lifts.mjs` | Pose the 24 lifts that upstream does not have, around that equipment |
@@ -45,13 +45,14 @@ A part in a `.pipe` file is named `gear__finish`. The finish (`steel`, `frame`, 
 ## Drawing them again
 
 1. Get an upstream checkout with the clips that `icons.json` names, including those under `from` (male only), and pack them:
-   `node pack.mjs <upstream> <job>/lifts icons.json`, and copy `icons.json` to `<job>/icons.json`.
+   `BODY=<rigs> node pack.mjs <upstream> <job>/lifts icons.json`, and copy `icons.json` to `<job>/icons.json`.
+   `<rigs>` is Mike's body from `body/make.sh`. Without it you get the old bodybuilder sculpt.
    Then check the movement: `sh motion/check.sh <upstream>`.
 2. Look before you draw. This makes one strip of moments per exercise in `<job>/sheet`:
    `node draw.mjs <job> sheet [exercise ...]`
 3. Draw. All 306 loops take about 6 minutes:
    `CRF=29 PAGES=10 node draw.mjs <job> loops [exercise ...]` and `node draw.mjs <job> icons [exercise ...]`
 4. `node ship.mjs <job>`. It takes what was drawn and leaves the other files alone.
-5. The eight tutorials: `node pack.mjs <upstream> ../Sources/MikeExercise3D/Lifts3D`, then `node golden.mjs <upstream>/web/src/player <upstream>/data`.
+5. The eight tutorials: `BODY=<rigs> node pack.mjs <upstream> ../Sources/MikeExercise3D/Lifts3D`, then `node golden.mjs <upstream>/web/src/player`.
 
 All icons and loops now come from `draw.mjs`. `Tests/MikeExercise3DTests/IconRenderer.swift` can draw the icons on a Mac and matches it closely.

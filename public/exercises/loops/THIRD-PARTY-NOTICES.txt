@@ -23,6 +23,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
+Proportions of the body: MakeHuman base mesh, CC0 1.0, makehumancommunity.org
+
+
 Timing and body mechanics of the movements
 
 Squat, lunge, side squat, hip hinge, raise and crunch timing measured from:

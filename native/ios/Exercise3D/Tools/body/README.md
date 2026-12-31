@@ -14,6 +14,9 @@ The female has a flat, neutral mannequin chest on purpose, so nothing in the app
 2. A folder with these files from [MakeHuman](https://github.com/makehumancommunity/makehuman) `makehuman/data` (its assets are CC0): `3dobjs/base.obj`, `rigs/default.mhskel`, `rigs/default_weights.mhw`, and from `targets/macrodetails` the `{caucasian,asian,african}-{male,female}-young.target` and `universal-{male,female}-young-{averagemuscle,maxmuscle}-{minweight,averageweight,maxweight}.target` files.
 3. `sh body/make.sh <upstream> <MakeHuman folder> <job>` writes `<job>/rigs`, with her picture `female.jpg`, in about a minute and prints a tape measure of both bodies.
 4. `BODY=<job>/rigs node pack.mjs ...` packs the lifts with it. Without `BODY` the sculpt is packed.
+5. After a change of build, rest him on the equipment again. Pack the lifts once without `BODY` and once with it, then run
+   `python body/settle.py <without> <with> body/settle.json [male|female]`, and pack with `BODY` again, until the numbers stay the same.
+   `python body/contact.py <without> <with> [lift ...]` lists what is still in the air. Look at the lifts from the side too.
 
 ## Files
 
@@ -26,3 +29,6 @@ The female has a flat, neutral mannequin chest on purpose, so nothing in the app
 | `rigs.py` | Writes the rigs for all four grips |
 | `halfway.mjs` | Four extra joints that turn half as far as the hips and knees, so those fold softly. `pack.mjs` adds them to every clip |
 | `measure.py` | The tape measure |
+| `contact.py` | Measures how far back, seat, legs and arms are from the seat, pad, bench or floor they rest on |
+| `settle.py`, `settle.json` | Finds how far each lift has to move him to rest there, and keeps it: he is slimmer than the sculpt the lifts were posed with. Lying lifts also get the way the head tips back |
+| `settle.mjs` | Moves the trunk that way and solves arms and legs again, so hands and feet stay put. `pack.mjs` runs it on every clip |
