@@ -9,6 +9,8 @@
 :root { --fsv-b-page: var(--ins-bg); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --fsv-b-page: var(--orb-search-bg); } }
 :root[data-theme="dark"] { --fsv-b-page: var(--orb-search-bg); }
+/* Numbers are SF Pro, as in the rest of the app (styles/v7/type.css); words are Inter. */
+:root { --fsv-num: -apple-system, "SF Pro Text", "SF Pro Display", system-ui, sans-serif; }
 .fsv, .fsv-sheet, .fsv-menu {
   --fsv-bg: var(--orb-search-bg); --fsv-field: color-mix(in srgb, var(--fsv-ink) 8%, var(--fsv-bg)); --fsv-ink: var(--orb-ink); --fsv-ink-2: var(--orb-ink-2); --fsv-line: transparent;
   --fsv-soft: color-mix(in srgb, var(--fsv-ink) 8%, transparent); --fsv-edge: color-mix(in srgb, var(--fsv-ink) 24%, transparent);
@@ -51,9 +53,7 @@ html .mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-body > .tab-p
 .fsv-action svg { flex: none; }
 .fsv-action span { max-width: 100%; overflow-wrap: anywhere; }
 .fsv .fsv-action:active { transform: scale(0.96); }
-.fsv[data-variant="a"] .fsv-action { min-height: 84px; padding: 16px 4px 8px; border-radius: 20px; background: var(--orb-card); box-shadow: var(--orb-card-shadow); }
-/* Room for two lines, so one long label does not make the four uneven. */
-.fsv[data-variant="a"] .fsv-action span { display: grid; place-items: center; min-height: 32px; }
+.fsv[data-variant="a"] .fsv-action { justify-content: center; gap: 8px; min-height: 80px; padding: 12px 4px; border-radius: 20px; background: var(--orb-card); box-shadow: var(--orb-card-shadow); }
 .fsv[data-variant="a"] .fsv-actions { padding-bottom: 8px; }
 .fsv:not([data-variant="a"]) .fsv-action { color: var(--fsv-ink-2); }
 .fsv:not([data-variant="a"]) .fsv-action:active { background: var(--fsv-soft); }
@@ -99,9 +99,9 @@ html .mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-body > .tab-p
 /* Typed results are often the same food prepared differently, and the difference comes last in the name. */
 .fsv-list[data-typed] .fsv-name { -webkit-line-clamp: 3; }
 .fsv-star { display: inline-block; width: 12px; height: 12px; margin-inline-start: 4px; vertical-align: -0.5px; fill: #f4be37; }
-.fsv-sub { overflow: hidden; color: var(--fsv-ink-2); font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.fsv-sub { overflow: hidden; color: var(--fsv-ink-2); font-family: var(--fsv-num); font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .fsv-main .food-allergen-pill { align-self: flex-start; margin: 2px 0; }
-.fsv-macros { display: flex; gap: 8px; color: var(--fsv-ink-2); font-size: 13px; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fsv-macros { display: flex; gap: 8px; color: var(--fsv-ink-2); font-family: var(--fsv-num); font-size: 13px; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .fsv-macros .fsv-cal { color: var(--fsv-ink); font-weight: 500; }
 .fsv-macros i { margin-inline-start: 1px; font-style: normal; font-weight: 700; }
 :is(.fsv-macros, .fsv-pill) [data-macro="protein"] { --fsv-hue: #5dbb3f; }
@@ -142,7 +142,7 @@ html .mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-body > .tab-p
 .fsv-amount[data-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--v7-red-text, #d23c3c); }
 .fsv .fsv-amount input {
   max-width: 88px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 0; outline: none; background: none; box-shadow: none; color: inherit; text-align: center;
-  font: 600 17px/22px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; -webkit-appearance: none; appearance: none;
+  font: 600 17px/22px var(--fsv-num); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; -webkit-appearance: none; appearance: none;
 }
 .fsv .fsv-unit { flex: 1 1 0; display: flex; align-items: center; justify-content: flex-start; gap: 4px; min-width: 0; padding: 0 4px; background: none; font: 500 14px/18px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.01em; }
 .fsv-unit > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -155,7 +155,7 @@ html .mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-body > .tab-p
 /* ---- The pill that rises off a logged row: dark in both themes, so the macro colours read the same ---- */
 .fsv-pill {
   position: fixed; z-index: 60; display: flex; gap: 10px; padding: 9px 16px; border-radius: 999px; background: #1c1c1e; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.1); color: #fff;
-  font: 600 15px/20px var(--v7-sans, -apple-system, system-ui, sans-serif); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; transform: translate3d(-50%, -50%, 0); will-change: transform, opacity;
+  font: 600 15px/20px var(--fsv-num); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; transform: translate3d(-50%, -50%, 0); will-change: transform, opacity;
 }
 .fsv-pill b { font-weight: 600; }
 
@@ -183,6 +183,7 @@ html .mike-add-sheet.v7[data-sheet-route="search"] .mike-add-sheet-body > .tab-p
 .fsv-sheet .orbd .orbd-art.orbd-art { margin-inline-start: 0; }
 .fsv-sheet .orbd-cta.orbd-cta { position: sticky; bottom: 0; z-index: 1; width: auto; max-width: none; margin: 16px -24px 0; padding: 12px 24px calc(env(safe-area-inset-bottom, 0px) + 12px); background: var(--mike-motion-sheet-fill); }
 .fsv-sheet .orbd-cta.orbd-cta::before { content: ""; position: absolute; inset: auto 0 100%; height: 12px; background: linear-gradient(to top, var(--mike-motion-sheet-fill), transparent); pointer-events: none; }
+.fsv-sheet :is(.orbd .orbd-input.orbd-input, .orbd-kcal, .orbd-macros) { font-family: var(--fsv-num); }
 .fsv-sheet-macros { gap: 12px; margin-top: 12px; font-size: 16px; line-height: 24px; }
 .fsv-sheet-macros .fsv-cal { margin-inline-end: auto; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
 

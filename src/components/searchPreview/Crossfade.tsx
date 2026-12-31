@@ -29,6 +29,9 @@ export class Crossfade extends Component<{ pane: string; ms: number; fadeIn: boo
       for (const name of ["id", "data-testid", "data-result-row", "data-mike-focus-result", "data-enter"]) el.removeAttribute(name);
       el.classList.remove("search-result-wrap");
     }
+    // A copied picture loads again and shows blank for a moment. This pane is about to go, so its own pictures move over.
+    const pictures = pane.querySelectorAll("img");
+    copy.querySelectorAll("img").forEach((img, i) => img.replaceWith(pictures[i]!));
     return copy;
   }
 

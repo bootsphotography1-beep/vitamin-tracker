@@ -25,17 +25,17 @@ export function Top({ variant, chip, onChip, hasQuery, head, field, actions }: S
   );
 }
 
-/** Scan barcode, Create food, Create meal, Favorites. Squares in A, one quiet row in B and C. */
+/** Scan barcode ("Barcode" to stay on one line), Create food, Create meal, Favorites. Squares in A, one quiet row in B and C. */
 export function QuickActions({ actions, onFavorites }: { actions: SearchActions; onFavorites: () => void }) {
   const t = useT();
-  const item = (id: string, icon: ReactNode, label: string, run: () => void, preload?: () => void) => (
-    <button type="button" className="fsv-action" data-testid={`search-action-${id}`} onPointerDown={preload} onFocus={preload} onClick={run}>
+  const item = (id: string, icon: ReactNode, label: string, run: () => void, preload?: () => void, name?: string) => (
+    <button type="button" className="fsv-action" aria-label={name} data-testid={`search-action-${id}`} onPointerDown={preload} onFocus={preload} onClick={run}>
       {icon}<span>{label}</span>
     </button>
   );
   return (
     <div className="fsv-actions" data-testid="search-actions">
-      {item("scan", <Icon name="barcode" size={24} />, t("Scan barcode"), actions.scan, actions.preloadScan)}
+      {item("scan", <Icon name="barcode" size={24} />, "Barcode", actions.scan, actions.preloadScan, t("Scan barcode"))}
       {item("food", <Icon name="edit" size={24} />, "Create food", actions.createFood)}
       {item("meal", <Icon name="mealGeneric" size={24} />, "Create meal", actions.createMeal)}
       {item("favorites", <svg className="ui-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={STAR} /></svg>, t("Favorites"), onFavorites)}
