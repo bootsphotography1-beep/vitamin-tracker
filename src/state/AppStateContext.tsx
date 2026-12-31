@@ -330,6 +330,8 @@ export type Action =
   | { type: "openCustom"; draft?: AppState["customDraft"] }
   | { type: "closeCustom" }
   | { type: "saveEntry"; entry: DiaryEntry }
+  /** One tap on a search row: the food is logged and the search stays open (food search preview). */
+  | { type: "logFromSearch"; entry: DiaryEntry }
   | { type: "reorderFood"; entryId: string; date: string; meal: MealId; ids: string[]; slot: number }
   | { type: "moveEntry"; entryId: string; date: string; from: MealId; meal: MealId }
   | {
@@ -940,6 +942,17 @@ function reduceCore(state: AppState, action: Action): AppState {
         logReward: created.length > 0
           ? { id: logRewardId(created), kind: "regular", entryIds: created }
           : state.logReward,
+        toast: null,
+      });
+      return next.storageError ? failedWrite(state, next.storageError) : next;
+    }
+    case "logFromSearch": {
+      const created = createdEntryIds(state, [action.entry]);
+      if (created.length === 0) return state;
+      stampCreated(created, []);
+      const next = withSave(state, {
+        diary: sortedDiary([...state.diary, action.entry]),
+        logReward: { id: logRewardId(created), kind: "regular", entryIds: created },
         toast: null,
       });
       return next.storageError ? failedWrite(state, next.storageError) : next;

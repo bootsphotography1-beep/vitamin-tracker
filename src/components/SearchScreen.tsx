@@ -7,7 +7,7 @@ import type { Food } from "../data/foodTypes";
 import { customToFood, useFoodResolver } from "../lib/foods";
 import { rememberBarcodeFood, rememberedBarcodeFoods, rememberedFoodsRevision, subscribeRememberedFoods } from "../lib/barcodeLookup";
 import { isDeletedFood } from "../lib/deletedFoods";
-import { useFavouriteCatalogReady, useFavouriteFoods, type FavouriteFood } from "../lib/foodFavourites";
+import { toggleFavourite, useFavouriteCatalogReady, useFavouriteFoods, type FavouriteFood } from "../lib/foodFavourites";
 import { CustomFoodRowChip } from "./CustomFoodRowChip";
 import { CustomMealSheet } from "./CustomMealSheet";
 import { nativeBarcodePlugin } from "../lib/nativeBarcode";
@@ -37,7 +37,8 @@ import { MOTION_S_CURVE } from "./motion/motionTokens";
 import { holdUntilPainted } from "./motion/holdUntilPainted";
 import { planRowMoves, ROW_MOVE_MS } from "./motion/listReorder";
 import { runSheetRoute } from "./motion/sheetRouteTransition";
-import type { CustomFood } from "../lib/storage";
+import type { CustomFood, DiaryEntry } from "../lib/storage";
+import { useFoodSearchPreview, type PortionToLog, type SearchActions, type SearchChip } from "./searchPreview/slot";
 import { FavouriteStar } from "./ui/FoodRowIcon";
 import { FoodTile } from "./v7/FoodTile";
 import { formatShort } from "../lib/dates";
@@ -55,7 +56,7 @@ import { CompactMacros } from "./CompactMacroLine";
 import { FoodNameText, MacroColumnHead, MacroColumns } from "./MacroColumns";
 import { basisGrams, chooseSearchBasis, SEARCH_RESULTS_BASIS } from "../lib/searchBasis";
 import { formatLoggedAmount, loggedAmountOf, formatRowAmount, type LoggedAmount } from "../lib/loggedAmount";
-import { dayName } from "../lib/logWhen";
+import { dayName, whenTimestamp } from "../lib/logWhen";
 import "../styles/search-inspicado.css";
 import "../styles/orbit-search.css";
 import { foodNameParts, qualifierLine, resultTitleParts } from "../lib/foodTitle";
@@ -193,6 +194,15 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   };
   const tab: FoodSearchTab = draft ? "all" : desktop ? (desktopTab === "mine" ? "my" : desktopTab === "meals" ? "meals" : "all") : state.search.tab;
   const isPhone = !draft && !desktop;
+  /* A food search variation being tried (searchPreview/slot.ts). Null in a release build: nothing below changes then. */
+  const slot = useFoodSearchPreview();
+  const preview = isPhone ? slot : null;
+  const [proteinChip, setProteinChip] = useState(false);
+  const chip: SearchChip = preview && proteinChip && tab === "all" ? "protein" : tab;
+  const previewOpen = useRef<((food: Food) => boolean) | null>(null);
+  /* Logging from a row keeps the search open, so the rows stay in the order they were tapped in. */
+  const [pinned, setPinned] = useState<{ key: string; ids: string[] } | null>(null);
+  const [frequent] = useState(() => new Set(state.diary.map((entry) => entry.foodId)));
   const hasQuery = query.trim().length > 0;
   const needsCatalog = hasQuery && tab === "all";
   const [catalogFoods, setCatalogFoods] = useState(readyCatalog);
@@ -460,7 +470,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   /* Online results for this very text are in (in part or whole). */
   const onlineAnswered = online?.query === trimmedQuery || cachedOnline?.exact === true;
 
-  const results = useMemo(() => {
+  const ranked = useMemo(() => {
     const ranking = { frequencyFirst: !desktop, ...diary, scores: local?.scores, usual: usualWeights, learned: learnedWeights, favourites: favouriteIds };
     // Phone Custom tab: BOTH custom foods and custom meals, foods first then meals.
     if (isPhone && (tab === "my" || tab === "meals")) {
@@ -493,6 +503,12 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     if (!hideExcluded || state.preferences.exclusions.length === 0) return ranked;
     return ranked.filter((food) => matchingExclusionLabels(food, state.preferences.exclusions).length === 0);
   }, [isPhone, desktop, all, curated, custom, mealFoods, favouritePool, hasQuery, query, tab, diary, local, favouriteIds, hideExcluded, state.preferences.exclusions, learnedStandings, usualWeights, learnedWeights, getFood, holdKey, onlineAnswered]);
+  const pinKey = `${chip}|${trimmedQuery}`;
+  const results = useMemo(() => {
+    if (!preview) return ranked;
+    const kept = chip === "all" || chip === "favorites" ? ranked : ranked.filter((food) => preview.keeps(chip, food));
+    return pinned?.key === pinKey ? holdShownRows(kept, pinned.ids, () => false) : kept;
+  }, [preview, ranked, chip, pinned, pinKey]);
   /* Enter puts the keyboard away and opens the whole list; the desktop page keeps its own keys. */
   const search = useSearchSubmit({
     query,
@@ -614,7 +630,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   const reducedMotion = useReducedMotion();
   const [restoredId, setRestoredId] = useState<string | null>(null);
   const deleting = useRef(new Set<string>());
-  const lastTabRef = useRef(tab);
+  const lastTabRef = useRef<string>(chip);
   useLayoutEffect(() => {
     const list = resultsListRef.current;
     if (!list) {
@@ -625,8 +641,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     rowMoves.current = [];
     // A tab switch remounts the list for the CSS entrance animation;
     // don't also play the JS reorder from the previous tab's positions.
-    if (lastTabRef.current !== tab) {
-      lastTabRef.current = tab;
+    if (lastTabRef.current !== chip) {
+      lastTabRef.current = chip;
       rowOffsets.current = new Map();
     }
     const listTop = list.getBoundingClientRect().top;
@@ -713,7 +729,53 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   useEffect(() => { if (scannerOpen) missToast.current?.dismiss(); }, [scannerOpen]);
   const canDelete = (food: Food) => food.custom === true && (isPhone ? (tab === "my" || tab === "meals") : (tab === "my" || tab === "meals" || desktopTab === "mine" || desktopTab === "meals"));
 
+  /* A variation's one-tap + and its portion sheet: the food is logged and the search stays where it is. */
+  const logEntry = (food: Food, entry: DiaryEntry) => {
+    setPinned({ key: pinKey, ids: shown.map((f) => f.id) });
+    if (query.trim()) recordUsualPick(query, food.id, { meal: entry.meal });
+    // Like opening it: a live online food stays on this device so the diary can always read it.
+    if (!food.custom && !getCatalogFood(food.id)) rememberBarcodeFood(food);
+    dispatch({ type: "logFromSearch", entry });
+  };
+  const quickAdd = (food: Food, portion: PortionToLog): string => {
+    const id = `entry-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    logEntry(food, {
+      id,
+      date: targetDate,
+      foodId: food.id,
+      ...portion,
+      name: food.name,
+      qualifier: food.qualifier,
+      meal: destinationMeal,
+      addedAt: whenTimestamp(targetDate, state.quickLog.open ? state.quickLog.time ?? "" : ""),
+    });
+    return id;
+  };
+  const toggleStar = (food: Food) => {
+    if (!food.custom && !getCatalogFood(food.id)) rememberBarcodeFood(food);
+    haptic("selection");
+    toggleFavourite({ foodId: food.id, name: food.name, qualifier: food.qualifier });
+  };
+  const searchActions: SearchActions = {
+    preloadScan: BarcodeScan.preload,
+    scan: () => setScannerOpen(true),
+    createFood: () => { saveQuery(); dispatch({ type: "openCustom" }); },
+    createMeal: () => setMealSheetOpen(true),
+  };
+  const changeChip = (next: SearchChip) => {
+    setProteinChip(next === "protein");
+    dispatch({ type: "setSearchTab", tab: next === "protein" ? "all" : next });
+  };
+  // The pinned field can be typed in from anywhere in the list; a new search starts at its top.
+  const searchedFor = useRef(trimmedQuery);
+  useLayoutEffect(() => {
+    if (!preview || searchedFor.current === trimmedQuery) return;
+    searchedFor.current = trimmedQuery;
+    resultsListRef.current?.closest<HTMLElement>(".mike-add-sheet-scroll")?.scrollTo?.(0, 0);
+  }, [preview, trimmedQuery]);
+
   const selectFood = (food: Food, presetGrams?: number, presetAmount?: LoggedAmount) => {
+    if (preview && previewOpen.current?.(food)) return;
     saveQuery();
     // Remember what this query was resolved to: typing it again ranks this food first.
     leftResults = {
@@ -898,9 +960,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     </div>
   ) : null;
 
-  return (
-    <>
-      {!draft && !desktop ? (
+  const phoneHead = !draft && !desktop ? (
         <div className="orb-search-head">
           <button type="button" className="orb-close-btn" aria-label={t("Close")} onClick={requestClose}>
             <Icon name="close" size={24} />
@@ -921,29 +981,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             {t("Log to {meal} · {date}", { meal: displayMealName(diaryMeals.nameOf(destinationMeal)), date: formatShort(targetDate) })}
           </p>
         </div>
-      ) : null}
-      {!draft && desktop ? <div className="screen-head">
-        <h1 className="heading">{t("Add food")}</h1>
-        <button
-          type="button"
-          className="mike-close-btn"
-          aria-label={t("Close")}
-          onClick={requestClose}
-        >
-          <Icon name="close" size={20} />
-        </button>
-      </div> : null}
-      {draft || !desktop ? null : (
-        <div className="search-dest-group">
-          <p className="screen-sub" data-testid="search-destination">
-            {/* Name the same effective meal and day the portion editor will
-                receive — from the global Add food route, a meal button, Quick
-                Log preview, or a resumed past-day draft. */}
-            {t("Log to {meal} · {date}", { meal: displayMealName(diaryMeals.nameOf(destinationMeal)), date: formatShort(targetDate) })}
-          </p>
-        </div>
-      )}
-
+      ) : null;
+  const searchField = (
       <div className={isPhone ? "orb-search-row" : `search-row${query.length > 0 ? " is-typing" : ""}`}>
         <label className="sr-only" htmlFor="food-search">
           {t("Search foods")}
@@ -980,7 +1019,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
             </button>
           ) : null}
         </div>
-        {isPhone ? (
+        {isPhone && !preview ? (
           <button type="button" className="orb-barcode-btn" aria-label={t("Scan barcode")} onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
             <Icon name="barcode" size={24} />
           </button>
@@ -991,8 +1030,38 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
           </button>
         ) : null}
       </div>
+  );
 
-      {isPhone ? (
+  return (
+    <>
+      {preview ? (
+        <preview.Top chip={chip} onChip={changeChip} hasQuery={hasQuery} head={phoneHead} field={searchField} actions={searchActions} />
+      ) : phoneHead}
+      {!draft && desktop ? <div className="screen-head">
+        <h1 className="heading">{t("Add food")}</h1>
+        <button
+          type="button"
+          className="mike-close-btn"
+          aria-label={t("Close")}
+          onClick={requestClose}
+        >
+          <Icon name="close" size={20} />
+        </button>
+      </div> : null}
+      {draft || !desktop ? null : (
+        <div className="search-dest-group">
+          <p className="screen-sub" data-testid="search-destination">
+            {/* Name the same effective meal and day the portion editor will
+                receive — from the global Add food route, a meal button, Quick
+                Log preview, or a resumed past-day draft. */}
+            {t("Log to {meal} · {date}", { meal: displayMealName(diaryMeals.nameOf(destinationMeal)), date: formatShort(targetDate) })}
+          </p>
+        </div>
+      )}
+
+      {preview ? null : searchField}
+
+      {isPhone && !preview ? (
         <OrbitSearchTabs
           tab={tab}
           onChange={(next) => dispatch({ type: "setSearchTab", tab: next })}
@@ -1076,7 +1145,34 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         </p>
       </div> : null}
       {!isPhone && !desktop && shown.length > 0 ? <MacroColumnHead /> : null}
-      {isPhone ? (
+      {preview ? (
+        <div ref={resultsListRef} className="food-search-results orb-results">
+          <preview.List
+            chip={chip}
+            onChip={changeChip}
+            hasQuery={hasQuery}
+            foods={shown}
+            frequent={frequent}
+            starred={favouriteIds}
+            meal={destinationMeal}
+            startingAmount={startingAmount}
+            exclusions={matchingExclusions}
+            usual={(food) => {
+              const usual = usualTop && results[usualTop.index]?.id === food.id ? usualTop.standing : undefined;
+              return usual ? usualExplanation(usual.query, usual.count, { fromSeveralQueries: usual.fromSeveralQueries }) : null;
+            }}
+            restoredId={restoredId}
+            actions={searchActions}
+            openFood={previewOpen}
+            onQuickAdd={quickAdd}
+            onLogEntry={logEntry}
+            isLogged={(entryId) => state.diary.some((entry) => entry.id === entryId)}
+            onToggleStar={toggleStar}
+            onDelete={deleteCustom}
+            more={search.more()}
+          />
+        </div>
+      ) : isPhone ? (
         <div ref={resultsListRef} className="food-search-results orb-results">
           <div className="orb-list-anim" key={tab}>
             {tab === "all" ? (
@@ -1246,7 +1342,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
           {favouriteFoods.length === 0 ? (
             <>
               <p className="strong">{t("No favorites yet")}</p>
-              <p className="card-body">{t("Tap the star on any food and it shows up here.")}</p>
+              <p className="card-body">{preview ? "Press and hold any food to add it here." : t("Tap the star on any food and it shows up here.")}</p>
             </>
           ) : (
             <p className="strong">{t("No favorites match this search.")}</p>
@@ -1273,6 +1369,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               <p className="strong">{t("No custom foods yet")}</p>
               <p className="card-body">{t("Add a food from its nutrition label and it shows up here.")}</p>
             </>
+          ) : preview && tab === "meals" && mealFoods.length === 0 && !hasQuery ? (
+            <p className="strong">{t("No custom meals yet")}</p>
           ) : (
             <>
               <p className="strong">{t("No foods match this search.")}</p>
