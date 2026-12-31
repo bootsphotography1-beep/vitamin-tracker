@@ -4,11 +4,13 @@ The upstream body is a bodybuilder sculpt: chest 118 cm, arms 47 cm, grooves cut
 
 What stays the same: the corners and triangles, the texture, the joints and their places, the head, the grip and the feet. So every clip still fits.
 
+The female has a flat, neutral mannequin chest on purpose, so nothing in the app can be read as nudity: `neutral` and `chest` in `shape.py` take the bust out of the shape, `plain_chest` in `rigs.py` takes its lines out of the picture. Keep it that way.
+
 ## Making it
 
 1. An upstream checkout, as for `pack.mjs`.
 2. A folder with these files from [MakeHuman](https://github.com/makehumancommunity/makehuman) `makehuman/data` (its assets are CC0): `3dobjs/base.obj`, `rigs/default.mhskel`, `rigs/default_weights.mhw`, and from `targets/macrodetails` the `{caucasian,asian,african}-{male,female}-young.target` and `universal-{male,female}-young-{averagemuscle,maxmuscle}-{minweight,averageweight,maxweight}.target` files.
-3. `sh body/make.sh <upstream> <MakeHuman folder> <job>` writes `<job>/rigs` in about a minute and prints a tape measure of both bodies.
+3. `sh body/make.sh <upstream> <MakeHuman folder> <job>` writes `<job>/rigs`, with her picture `female.jpg`, in about a minute and prints a tape measure of both bodies.
 4. `BODY=<job>/rigs node pack.mjs ...` packs the lifts with it. Without `BODY` the sculpt is packed.
 
 ## Files

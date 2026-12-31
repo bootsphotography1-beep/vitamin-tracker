@@ -26,6 +26,15 @@ def live(r):
     from sew import sew,cc
     n=len(r.rest);e=edges(r.tri);_,l=cc(sp.coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),(n,n)),False);on=l==np.bincount(l).argmax()
     keep=on[r.tri[:,0]];T=r.tri[keep];return on,keep,sew(r.rest,T,lambda *a:None)
+def chest(P,N,h,arm):
+    """How much a point belongs to the chest, from 0 to 1: collarbones to lower ribs, and below the armpits also round the sides. `arm` is its share of the arm.
+    Under the armpit that share is of no use: there ribs face outwards and the arm faces inwards."""
+    x,y=np.abs(P[:,0])/h,P[:,1]/h;back=-.005-.105*sm((.752-y)/.03)
+    return sm((x-.004)/.012)*sm((y-.664)/.014)*sm((.800-y)/.014)*sm((P[:,2]-back)/.02)*np.maximum(sm((.3-arm)/.2),sm((.748-y)/.012)*sm((.102-x)/.006)*sm((N[:,0]*np.sign(P[:,0])+.05)/.25))
+def neutral(V,F,h,arm):
+    """A mannequin chest: the smoothest surface between breastbone, collarbones, ribs and back takes the place of the bust."""
+    n=len(V);free=chest(V,normals(V,F),h,arm)>.5;L=lap(V,F,n);A=(L@sp.diags(1/areas(V,F,n))@L).tocsr();X=V.copy()
+    X[free]=splu(A[free][:,free].tocsc()).solve(-(A[free][:,~free]@V[~free]));return X
 def fit(sex,keep=.16,log=print):
     r=Rig('body-grip-'+sex,Path(UP+'/data/rigs'));on,kept,new=live(r);full=r.rest;ids=np.nonzero(on)[0];to=np.cumsum(on)-1
     P=full[ids];T=to[np.concatenate([r.tri[kept],new])];Y,stay=fit_(r,P,T,r.weight[ids],sex,keep,log,len(new))
@@ -33,7 +42,7 @@ def fit(sex,keep=.16,log=print):
     _,i=cKDTree(P).query(full);d=Y-P;return r,full,np.where(on[:,None],full+d[i],Y[i]),stay[i],ids,T,new,kept
 def fit_(r,Q,T,WG,sex,keep,log,extra):
     G=len(Q)
-    V,F,w,names,_=ref.load(sex,r,CENTRES[sex],MH);V,F,w=ref.refine(V,F,w,n=1);skull=w[:,[names.index(x) for x in('head','footL','footR','handL','handR')]].sum(1);RN=normals(V,F)
+    V,F,w,names,_=ref.load(sex,r,CENTRES[sex],MH);V=neutral(V,F,r.h,w[:,[names.index(x) for x in('upperL','upperR','foreL','foreR')]].sum(1)) if sex=='female' else V;V,F,w=ref.refine(V,F,w,n=1);skull=w[:,[names.index(x) for x in('head','footL','footR','handL','handR')]].sum(1);RN=normals(V,F)
     use=skull<.35;V,RN=V[use],RN[use]
     J=r.joints.index;W=r.weight
     L=lap(Q,T,G);M=areas(Q,T,G);h=r.h
@@ -99,6 +108,14 @@ def fit_(r,Q,T,WG,sex,keep,log,extra):
     # Bring back a little of the sculpted relief, along the new skin.
     fine=Q-base;N0=normals(base,T);N1=normals(X,T);relief=(fine*N0).sum(1);relief=np.clip(relief,-.004,.004)*sm(((N0*N1).sum(1)-.6)/.3)*(1-np.clip(fold,0,1))
     Y=X+N1*(relief*keep*(1-stay))[:,None]
+    if sex=='female':
+        # Nothing of the sculpted bust may come back on her chest: no relief, and one smooth sheet up to its edges.
+        c=chest(X,normals(X,T),h,WG[:,[J(x+s) for s in'LR' for x in('upper','fore0')]].sum(1))
+        for _ in range(3):c=np.maximum(c,.8*(A@c))
+        Z=X
+        for _ in range(3):Z=smoothed(Z,lap(Z,T,G),areas(Z,T,G),.02**2)
+        # Smoothing alone would sink the chest a little; take the slow part of that back.
+        d=smoothed(X-Z,lap(Z,T,G),areas(Z,T,G),.06**2);Y=Y*(1-c[:,None])+(Z+d)*c[:,None]
     Y=Q*stay[:,None]+Y*(1-stay[:,None])
     # The last few slivers that still face inwards lie down between their neighbours.
     for it in range(80):

@@ -257,7 +257,10 @@ for (const name of gear) {
   write(path.join(out, 'gear', `${name}.bin`), { groups: header.counts, colors: header.colors }, sections)
 }
 fs.mkdirSync(path.join(out, 'skins'), { recursive: true })
-for (const sex of SEXES) fs.copyFileSync(path.join(data, 'skins', `${sex}.jpg`), path.join(out, 'skins', `${sex}.jpg`))
+for (const sex of SEXES) {
+  const mine = body && path.join(body, `${sex}.jpg`)
+  fs.copyFileSync(mine && fs.existsSync(mine) ? mine : path.join(data, 'skins', `${sex}.jpg`), path.join(out, 'skins', `${sex}.jpg`))
+}
 fs.writeFileSync(path.join(out, 'catalog.json'), JSON.stringify(catalog, null, 2) + '\n')
 
 const mit = fs.readFileSync(path.join(upstream, 'LICENSE'), 'utf8').trim()

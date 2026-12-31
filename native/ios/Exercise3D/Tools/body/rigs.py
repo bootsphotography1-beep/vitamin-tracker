@@ -31,8 +31,26 @@ def corners(r,kept,new):
     y,x=np.unravel_index(sd.argmin(),sd.shape);spot=np.array([(x+.5)*k/im.shape[1],(y+.5)*k/im.shape[0]])
     ids,inv=np.unique(new,return_inverse=True);N=np.concatenate([I,inv.reshape(-1,3).astype(np.uint16)+len(weld)]).astype(np.uint16)
     return dict(weld=np.concatenate([weld,ids.astype(np.uint16)]).tobytes(),uv=np.concatenate([uv,np.tile((spot*65535).astype(np.uint16),(len(ids),1))]).tobytes(),indices=N.tobytes())
+def plain_chest(r,Y,W,out):
+    """Fades the fibre lines out of her chest in the picture: around a flat chest they still drew the shape of a bust."""
+    from PIL import Image
+    g=lambda k,t:np.frombuffer(r.raw[(o:=r.header['layout'][k])[0]:o[0]+o[1]],t)
+    I,weld,uv=g('indices',np.uint16).reshape(-1,3),g('weld',np.uint16),g('uv',np.uint16).reshape(-1,2)/65535
+    y=Y[:,1]/r.h;arm=W[:,[r.joints.index(x+s) for s in'LR' for x in('upper','fore0')]].sum(1)
+    m=sm((y-.664)/.016)*sm((.790-y)/.045)*sm((Y[:,2]+.045)/.05)*sm((.55-arm)/.4)*sm((np.abs(Y[:,0])/r.h-.002)/.012);m=m[weld]
+    im=Image.open(UP+f'/data/skins/{r.sex}.jpg').convert('RGB');A=np.asarray(im).astype(float);H,Wd=A.shape[:2];fade=np.zeros((H,Wd));light=np.full(3,.93*255)
+    for t in I[m[I].max(1)>.01]:
+        q=uv[t]*[Wd,H]-.5;lo=np.maximum(np.floor(q.min(0)).astype(int)-2,0);hi=np.minimum(np.ceil(q.max(0)).astype(int)+3,[Wd,H]);x,v=np.meshgrid(np.arange(lo[0],hi[0]),np.arange(lo[1],hi[1]))
+        d=(q[1]-q[0])[0]*(q[2]-q[0])[1]-(q[1]-q[0])[1]*(q[2]-q[0])[0]
+        if abs(d)<1e-9:continue
+        b=((x-q[0,0])*(q[2]-q[0])[1]-(v-q[0,1])*(q[2]-q[0])[0])/d;c=((q[1]-q[0])[0]*(v-q[0,1])-(q[1]-q[0])[1]*(x-q[0,0]))/d;a=1-b-c
+        # A little over the edge, so that no line stays along a seam.
+        e=1.5*max(np.linalg.norm(q[1]-q[0]),np.linalg.norm(q[2]-q[1]),np.linalg.norm(q[0]-q[2]))/abs(d);inside=np.minimum(np.minimum(a,b),c)>-e
+        f=np.clip(a*m[t[0]]+b*m[t[1]]+c*m[t[2]],0,1)*inside;k=fade[lo[1]:hi[1],lo[0]:hi[0]];np.maximum(k,f,out=k)
+    Image.fromarray((A*(1-fade[...,None])+light*fade[...,None]).round().astype(np.uint8)).save(Path(out,f'{r.sex}.jpg'),quality=92,subsampling=0)
 if __name__=='__main__':
     sex,out=sys.argv[1:3];Path(out).mkdir(parents=True,exist_ok=True)
     z=np.load(f'fit-{sex}.npz');W=np.load(f'weights-{sex}.npy')
     for f in Path(UP,'data/rigs').glob('*.bin'):
         if f.stem.endswith('-'+sex):write(f.stem,z['P'],z['Y'],W,Path(out,f.name),corners(Rig(f.stem,Path(UP+'/data/rigs')),z['kept'],z['new']))
+    if sex=='female':plain_chest(Rig('body-grip-'+sex,Path(UP+'/data/rigs')),z['Y'],W,out)
