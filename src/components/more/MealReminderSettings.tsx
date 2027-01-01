@@ -67,7 +67,7 @@ export function MealReminderSettings({ onBack }: { onBack: () => void }) {
               );
             })}
           </MoCard>
-          <p className="mo-footnote">{t("Auto uses your last 14 days on this device. Choose a time to set a fixed reminder.")}</p>
+          <p className="mo-footnote">{t("Auto uses your last 14 days. Choose a time to set a fixed reminder.")}</p>
         </MoSection>
         <MoSection>
           <MoCard>
