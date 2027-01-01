@@ -1,0 +1,35 @@
+/* Mike's dither: under the weight line, in the food search's wait and on a blank workout. Never behind text. */
+.dth-fill, .dth-line { position: relative; display: block; overflow: hidden; }
+.dth-fill canvas, .dth-line canvas { position: absolute; top: 0; left: 0; max-width: none; image-rendering: pixelated; }
+
+/* Under the line, its dot and the scrub rule. The line keeps its own arrival, timed with the fill. */
+.sl > .dth-fill { position: absolute; inset: 0; pointer-events: none; }
+.sl > .dth-fill + svg { position: relative; animation-duration: 420ms; }
+.sl > .dth-fill ~ .sl-at b { animation-delay: 300ms; }
+
+/* The blank workout: one still, plain text under it. */
+.dth-empty { display: flex; flex-direction: column; align-items: center; padding: 64px 24px 4px; text-align: center; }
+.dth-art { display: block; margin-bottom: 24px; animation: dth-in 420ms cubic-bezier(0.65, 0, 0.35, 1) both; }
+.dth-still { display: none; max-width: none; image-rendering: pixelated; user-select: none; -webkit-user-select: none; pointer-events: none; }
+.dth-still[data-for="light"] { display: block; }
+:root[data-theme="dark"] .dth-still[data-for="light"] { display: none; }
+:root[data-theme="dark"] .dth-still[data-for="dark"] { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dth-still[data-for="light"] { display: none; }
+  :root:not([data-theme="light"]) .dth-still[data-for="dark"] { display: block; }
+}
+.tr .dth-empty h2 { margin: 0; font-size: 20px; line-height: 24px; font-weight: 650; letter-spacing: -0.02em; color: var(--tr-ink); }
+.tr .dth-empty p { margin: 8px 0 0; max-width: 36ch; text-wrap: balance; font-size: 15px; line-height: 20px; color: var(--tr-muted); }
+@keyframes dth-in { from { opacity: 0; clip-path: inset(0 0 100% 0); } to { opacity: 1; clip-path: inset(0); } }
+
+/* The food search's wait. "Searching…" is plain text on the sheet, never over a pattern. */
+.mike-add-sheet.v7[data-sheet-route="search"] .food-search-empty.dth-wait { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 8px 0 0; text-align: start; }
+.dth-rows { order: 2; display: grid; color: var(--mike-ink); }
+.dth-row { display: flex; align-items: center; gap: 12px; height: 72px; }
+.dth-tile { flex: none; width: 40px; height: 40px; border-radius: 10px; overflow: hidden; }
+.dth-words { flex: 1; display: grid; gap: 8px; }
+.dth-line { height: 12px; }
+.dth-line + .dth-line { height: 8px; }
+.dth-tile > .dth-line { height: 40px; }
+
+@media (prefers-reduced-motion: reduce) { .dth-art, .sl > .dth-fill + svg, .sl > .dth-fill ~ .sl-at b { animation: none; } }

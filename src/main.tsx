@@ -68,10 +68,6 @@ if (import.meta.env.MODE === "canvas-preview" ||
 } else {
   (await import("./components/canvas/dashboard")).installDashboard();
 }
-if (import.meta.env.MODE === "dither-preview" ||
-    (import.meta.env.DEV && (new URLSearchParams(location.search).has("dither") || sessionStorage.getItem("mike:dither-preview")))) {
-  (await import("./lib/ditherPreview")).startDitherPreview();
-}
 installGlobalTapHaptics();
 
 type WelcomeAction = "get-started" | "sign-in";

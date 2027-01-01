@@ -947,6 +947,12 @@
         "components/MealsScreen.tsx:195"
       ]
     },
+    "Add one and log your sets as you go.": {
+      "part": "core",
+      "refs": [
+        "components/dither/BlankWorkout.tsx:41"
+      ]
+    },
     "Add quick swap": {
       "part": "core",
       "refs": [
@@ -15341,6 +15347,7 @@
     "No exercises yet": {
       "part": "core",
       "refs": [
+        "components/dither/BlankWorkout.tsx:40",
         "lib/train/plans.ts:68"
       ]
     },

@@ -1,8 +1,7 @@
-import { useId, type PointerEvent } from "react";
+import { useId, type ComponentType, type PointerEvent } from "react";
 import { haptic } from "../../lib/haptics";
 import "./stockLine.css";
 import { chartScrubProps } from "../motion/chartScrub";
-import { useDitherPreview } from "../dither/slot";
 
 /**
  * The one line every Trends card draws: a clean curve with a soft fill under it and a dot on the latest value,
@@ -11,6 +10,9 @@ import { useDitherPreview } from "../dither/slot";
  * `points` are placed by their own x (0..1), so days with nothing recorded leave a gap in time, not a dip.
  */
 export interface StockPoint { x: number; y: number }
+
+/** What a chart's own fill is given: the drawn line in this file's 0..100 box, and the key that redraws it. */
+export interface StockFillProps { points: readonly StockPoint[]; drawKey: string }
 
 const W = 100, H = 100, TOP = 8, BOTTOM = 10;
 
@@ -44,7 +46,7 @@ export function smoothPath(points: readonly StockPoint[]): string {
   return d;
 }
 
-/** The height of that curve at one x, for a fill drawn in cells (dither/Fill.tsx). */
+/** The height of that curve at one x, for a fill drawn in cells (dither/StepFill.tsx). */
 export function lineHeightAt(points: readonly StockPoint[], x: number): number {
   const n = points.length;
   if (n < 2) return points[0]?.y ?? 0;
@@ -60,7 +62,7 @@ export function evenPoints(values: readonly (number | null)[]): StockPoint[] {
   return values.flatMap((y, i) => y == null ? [] : [{ x: i / last, y }]);
 }
 
-export function StockLine({ points, color = "var(--mike-accent)", label, picked = null, onPick, drawKey = "" }: {
+export function StockLine({ points, color = "var(--mike-accent)", label, picked = null, onPick, drawKey = "", Fill }: {
   points: readonly StockPoint[];
   color?: string;
   /** Read aloud when the line stands on its own; leave out inside a square, whose button already says it. */
@@ -70,9 +72,10 @@ export function StockLine({ points, color = "var(--mike-accent)", label, picked 
   onPick?: (index: number) => void;
   /** Changing it draws the line again. */
   drawKey?: string;
+  /** Drawn under the line in place of the soft gradient. */
+  Fill?: ComponentType<StockFillProps>;
 }) {
   const id = useId();
-  const Fill = useDitherPreview()?.Fill;
   if (points.length < 2) return <span className="sl" data-empty="true" role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}/>;
   const ys = points.map(p => p.y), low = Math.min(...ys), high = Math.max(...ys);
   const at = (p: StockPoint): StockPoint => ({ x: p.x * W, y: high === low ? H / 2 : TOP + (1 - (p.y - low) / (high - low)) * (H - TOP - BOTTOM) });

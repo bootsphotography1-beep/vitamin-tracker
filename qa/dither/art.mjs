@@ -1,4 +1,4 @@
-/** Draws the still dithered illustrations for the three directions, light and dark, at 2x and 3x.
+/** Draws the still dithered illustrations for a blank workout, light and dark, at 2x and 3x.
  *
  *    node qa/dither/art.mjs [outDir=src/assets/dither]
  *
@@ -11,7 +11,7 @@ import { deflateSync } from "node:zlib";
 const out = process.argv[2] ?? "src/assets/dither";
 mkdirSync(out, { recursive: true });
 
-/* ---- ordered dither: the same matrices as src/components/dither/bayer.ts ---- */
+/* ---- ordered dither, as in src/components/dither/bayer.ts ---- */
 const bayer = (n) => {
   let m = [[0]];
   for (let size = 1; size < n; size *= 2) {
@@ -41,12 +41,12 @@ const nearest = (...parts) => parts.reduce((a, b) => (b[0] < a[0] ? b : a));
 
 /** [distance, part]. A part number separates pieces for the seam lines; `accent` parts print in the accent ink. */
 const OBJECTS = {
-  /** A: a hex dumbbell. */
+  /** A hex dumbbell. */
   dumbbell: {
     eye: [2.5, 1.75, 3.9], look: [0, 0, 0], zoom: 2.72, floor: -0.62, w: 208, h: 136, cell: 1, matrix: 8,
     map: (p) => nearest([hex(p, -1.02, 0.36, 0.6), 1], [hex(p, 1.02, 0.36, 0.6), 2], [rod(p, 0, 0.72, 0.15 + 0.035 * Math.cos(p[0] * 2.6), 0.02), 3], [rod(p, -0.62, 0.06, 0.25), 4], [rod(p, 0.62, 0.06, 0.25), 5]),
   },
-  /** B: a kettlebell, one band in the training accent. */
+  /** A kettlebell, one band in the training accent. */
   kettlebell: {
     eye: [1.5, 1.15, 4.4], look: [0, 0.28, 0], zoom: 2.1, floor: -0.82, w: 176, h: 152, cell: 2, matrix: 4, accent: 2,
     map: (p) => {
@@ -57,7 +57,7 @@ const OBJECTS = {
       return [body, Math.abs(p[1] + 0.02) < 0.15 ? 2 : 1];
     },
   },
-  /** C: a loaded barbell end: big plate, small plate, collar and sleeve. */
+  /** A loaded barbell end: big plate, small plate, collar and sleeve. */
   barbell: {
     eye: [3.3, 1.35, 3.1], look: [-0.18, -0.06, 0], zoom: 3.1, floor: -1.04, w: 232, h: 152, cell: 1, matrix: 4, flat: true,
     map: (p) => nearest([Math.max(rod(p, -0.32, 0.14, 1.02, 0.05), -(rod(p, -0.14, 0.07, 0.8, 0.02))), 1], [rod(p, 0.0, 0.1, 0.7, 0.04), 2], [rod(p, 0.22, 0.09, 0.27, 0.03), 3], [rod(p, 0.66, 0.62, 0.13, 0.02), 4], [rod(p, -1.1, 0.8, 0.085, 0.01), 5]),
@@ -108,7 +108,7 @@ function print(o, { cols, rows, cells }, dark) {
     let tone = dark ? c.tone : 1 - c.tone;
     // Pieces are parted by a seam: ink on a clear face, clear on a solid one.
     if (around.some((n) => n.part !== c.part && n.depth > c.depth + 0.001)) return tone > 0.62 ? 0 : ink;
-    // C keeps its faces plain: clear where it is lit, solid in shade, and dither only where one turns into the other.
+    // `flat` keeps faces plain: clear where it is lit, solid in shade, and dither only where one turns into the other.
     if (o.flat) tone = Math.min(1, Math.max(0, (tone - 0.34) / 0.34));
     else tone = dark ? 0.04 + tone * 1.02 : tone * 0.94 - 0.03;
     // The accent keeps enough cells to read as a colour on white too.
@@ -129,8 +129,8 @@ function png(px, cols, rows, scale, colours) {
 }
 
 const INK = { dark: [[0xec, 0xe8, 0xe2], [0x39, 0xcb, 0x86]], light: [[0x1c, 0x1c, 0x1e], [0x0d, 0x76, 0x45]] };
-for (const [id, name] of [["a", "dumbbell"], ["b", "kettlebell"], ["c", "barbell"]]) {
-  const o = OBJECTS[name], drawn = scene(o);
+for (const [id, o] of Object.entries(OBJECTS)) {
+  const drawn = scene(o);
   for (const theme of ["dark", "light"]) {
     const px = print(o, drawn, theme === "dark");
     for (const dpr of [2, 3]) { const file = png(px, drawn.cols, drawn.rows, o.cell * dpr, INK[theme]); writeFileSync(`${out}/${id}-${theme}@${dpr}x.png`, file); if (dpr === 3) console.log(id, theme, drawn.cols + "x" + drawn.rows, file.length + " bytes"); }
