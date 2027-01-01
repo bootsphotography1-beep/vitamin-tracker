@@ -32,7 +32,7 @@ export async function syncWorkoutActivity(workout: WorkoutActivity | null): Prom
 
 /** Plays the chime through the app's own audio session, which lowers music instead of
  *  stopping it. False when the web player should ring instead. Behind the lock screen
- *  the scheduled notification rings, so this stays quiet there. `volume` is a gain, 0 to 1. */
+ *  the native side rings on its own clock, so this stays quiet there. `volume` is a gain, 0 to 1. */
 export function playNativeRestChime(tone: RestToneId, volume: number, endAt?: number, failed?: () => void): boolean {
   const plugin = nativePlugin();
   if (!plugin) return false;

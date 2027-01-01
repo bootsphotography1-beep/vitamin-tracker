@@ -18,8 +18,8 @@ const mp3 = (tone?: RestToneId) => `${restTone(tone).file}.mp3`;
  * sound (on its own switch, so it plays even with app sound effects off). The
  * ticks use the ambient audio session: they mix with music and the silent
  * switch mutes them. In the iOS app the chime plays natively, lowers music for
- * a moment and is heard with the silent switch on. The volume slider sets both, but not the
- * notification: iOS plays that at the ringer volume. Haptics always play (Reduce
+ * a moment and is heard with the silent switch on. The volume slider sets both, on screen and
+ * off. If the notification has to ring instead, iOS plays it at the ringer volume. Haptics always play (Reduce
  * Motion aside): a tick per count, and a success buzz when rest is up.
  */
 export function preloadRestSounds(sound: boolean, tone?: RestToneId): void {

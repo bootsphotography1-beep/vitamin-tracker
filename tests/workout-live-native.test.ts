@@ -295,3 +295,36 @@ describe("the alert at the end of a rest", () => {
     expect(alert).not.toContain("Rest complete");
   });
 });
+
+describe("a rest that ends off screen with the silent switch on", () => {
+  const ringer = lf(plugin).slice(lf(plugin).indexOf("enum MikeRestRinger"));
+  const notifications = lf(readApp("MikeNotificationsPlugin.swift"));
+  const scene = lf(sceneDelegate);
+
+  it("may play audio in the background, and keeps awake only while a rest runs off screen", () => {
+    expect(lf(infoPlist)).toMatch(/<key>UIBackgroundModes<\/key>\s*<array>\s*<string>audio<\/string>/);
+    expect(scene).toMatch(/sceneWillResignActive[^{}]+\{\s*MikeRestRinger\.hold\(\)/);
+    expect(scene).toMatch(/sceneDidBecomeActive[^{}]+\{\s*MikeRestRinger\.letGo\(\)/);
+    expect(ringer).toContain("guard end > 0, left > 0, !MikeSpeechPlugin.isListening else { return }");
+    expect(ringer).toContain("guard MikeRestChime.pendingEnd > 0 else { return letGo() }");
+  });
+
+  it("waits under other audio without lowering it", () => {
+    expect(ringer).toMatch(/func mixOnly\(\) \{\s*try\? AVAudioSession\.sharedInstance\(\)\.setCategory\(\.playback, mode: \.default, options: \[\.mixWithOthers\]\)/);
+  });
+
+  it("rings once: the notification loses its sound only while the loop still plays", () => {
+    expect(ringer).toMatch(/guard silence\?\.isPlaying == true, inBackground else \{ return \}\s*MikeRestAlert\.mute\(endAt: end\)/);
+    expect(notifications).toContain("endAt < foregroundSince && endAt != muted?.endAt");
+  });
+
+  it("never ends in silence: the app takes the bell before the alert is muted, and gives it back if either step fails", () => {
+    const mute = notifications.slice(notifications.indexOf("static func mute(endAt: Double)"), notifications.indexOf("static func ringInstead"));
+    const taken = mute.indexOf("queue.sync { muted = (endAt, request?.content) }");
+    expect(taken).toBeGreaterThan(-1);
+    expect(taken).toBeLessThan(mute.indexOf("try await center.add("));
+    expect(mute).toMatch(/\} catch \{\s*(?:\/\/[^\n]*\s*)?queue\.sync \{ muted = nil \}/);
+    expect(notifications).toMatch(/static func ringInstead\(endAt: Double\)[\s\S]*guard let muted, muted\.endAt == endAt[\s\S]*UNNotificationRequest\(identifier: identifier, content: content, trigger: nil\)/);
+    expect(lf(plugin)).toMatch(/endAt: endAt\) \{ played in\s*if !played \{ MikeRestAlert\.ringInstead\(endAt: endAt\) \}\s*MikeRestRinger\.letGo\(\)/);
+  });
+});
