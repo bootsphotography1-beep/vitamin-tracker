@@ -1,7 +1,7 @@
 import { Component, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode, type Ref, type TouchEvent } from "react";
 import { LogMenu } from "./LogMenu";
 import { useQuickAdd } from "./QuickAddContext";
-import { createPortal, flushSync } from "react-dom";
+import { flushSync } from "react-dom";
 import { useAppState } from "../state/AppStateContext";
 import { haptic } from "../lib/haptics";
 import { RouteFooterContext } from "./AppShell";
@@ -307,12 +307,12 @@ export function AddFoodSheet({ open, searchInputRef, focusSearchRef, onClosing }
   }, [rendered]);
 
   // The compact and full stages share the keyed shell. Unclip from its actual
-  // presentation bounds, including a partly dragged sheet or an inline tray.
+  // presentation bounds, including the distance already dragged by the user.
   useLayoutEffect(() => {
     const el = sheetRef.current;
     if (!origin || !el || !quick) return;
     quick.origin.current = null;
-    openerRef.current = origin.request.trigger;
+    openerRef.current = origin.trigger;
     const from = origin.bounds;
     // Measure in the final coordinate space before moving the parent.
     const to = el.getBoundingClientRect();
@@ -322,7 +322,7 @@ export function AddFoodSheet({ open, searchInputRef, focusSearchRef, onClosing }
     const options = { duration, easing: MOTION_S_CURVE };
     const motion = !reduced && el.animate?.([
       { transform: `translate(${from.x - to.x}px, ${from.y - to.y}px)`,
-        clipPath: `inset(0px ${to.width - from.width}px ${to.height - from.height}px 0px round 26px)` },
+        clipPath: `inset(0px ${to.width - from.width}px ${to.height - from.height}px 0px round 28px 28px 0px 0px)` },
       { transform: "translate(0px, 0px)", clipPath: "inset(0px 0px 0px 0px round 28px 28px 0px 0px)" },
     ], options);
     // Keep the compact labels until the incoming field and rows are visible.
@@ -331,8 +331,6 @@ export function AddFoodSheet({ open, searchInputRef, focusSearchRef, onClosing }
     const incoming: Animation[] = [];
     if (typeof el.animate === "function") {
       outgoing.classList.add("qa-outgoing");
-      if (origin.request.variant === "B" && origin.request.card) outgoing.style.padding = "0";
-      if (origin.request.variant === "C") outgoing.style.padding = "0 24px 12px";
       outgoing.style.width = from.width + "px";
       el.appendChild(outgoing);
       const fadeIn = [{ opacity: 0 }, { opacity: 0, offset: 0.28 }, { opacity: 1 }];
@@ -348,6 +346,13 @@ export function AddFoodSheet({ open, searchInputRef, focusSearchRef, onClosing }
         ], options));
         el.querySelectorAll(".orb-search-head, .afs-chips, .orb-results, .mike-add-sheet-grab-bar, .afs-field-button")
           .forEach(node => incoming.push(node.animate(fadeIn, options)));
+        // When search starts below the actions, keep the results underneath
+        // the moving field all the way up the sheet.
+        if (y > 0) {
+          el.querySelectorAll(".afs-chips, .orb-results").forEach(node => {
+            incoming.push(node.animate([{ transform: `translateY(${y}px)` }, { transform: "translateY(0)" }], options));
+          });
+        }
       } else if (scrollRef.current) {
         incoming.push(scrollRef.current.animate(fadeIn, options));
       }
@@ -810,18 +815,13 @@ export function AddFoodSheet({ open, searchInputRef, focusSearchRef, onClosing }
     }
   };
 
-  if (compact && quick) {
-    const inline = compact.variant === "B" && compact.card;
-    const panel = (
-      <div key="surface" ref={sheetRef} className="qa-panel" data-variant={compact.variant} data-inline={inline ? "true" : undefined}>
-        <LogMenu request={compact} focusSearch={(defer) => { if (focusSearchRef) focusSearchRef.current = defer; }} />
-      </div>
-    );
-    if (inline) return createPortal(panel, inline);
+  if (compact) {
     return (
       <RouteFooterContext.Provider value={null}>
         <div key="backdrop" className="qa-backdrop" data-testid="log-menu-scrim" aria-hidden="true" />
-        {panel}
+        <div key="surface" ref={sheetRef} className="qa-panel">
+          <LogMenu request={compact} focusSearch={(defer) => { if (focusSearchRef) focusSearchRef.current = defer; }} />
+        </div>
       </RouteFooterContext.Provider>
     );
   }

@@ -6,10 +6,10 @@ import { todayKey } from "../lib/dates";
 import { useAppState } from "../state/AppStateContext";
 import { CustomMealSheet } from "./CustomMealSheet";
 
-export type Variant = "A" | "B" | "C";
+export type Variant = "C1" | "C2" | "C3";
 export type QuickAddRequest = {
   trigger: HTMLButtonElement;
-  card: HTMLElement | null;
+  fromCard: boolean;
   meal: MealId;
   variant: Variant;
 };
@@ -17,9 +17,9 @@ export type QuickAddRequest = {
 function variantAtOpen(): Variant {
   if (import.meta.env.DEV) {
     const value = new URLSearchParams(location.search).get("quickAdd");
-    if (value === "B" || value === "C") return value;
+    if (value === "C2" || value === "C3") return value;
   }
-  return "A";
+  return "C1";
 }
 
 function useController() {
@@ -27,7 +27,7 @@ function useController() {
   const [request, setRequest] = useState<QuickAddRequest | null>(null);
   const [builder, setBuilder] = useState<{ meal: MealId; initialStep: "ingredients" | "quick" } | null>(null);
   const [preview, setPreview] = useState<Variant>();
-  const origin = useRef<{ bounds: DOMRect; previous: HTMLElement; field: DOMRect; request: QuickAddRequest } | null>(null);
+  const origin = useRef<{ bounds: DOMRect; previous: HTMLElement; field: DOMRect; trigger: HTMLButtonElement } | null>(null);
   const clear = () => { setRequest(null); setBuilder(null); };
   useDismissOverlays(Boolean(request || builder), clear);
   useEffect(clear, [state.view]);
@@ -35,7 +35,7 @@ function useController() {
     if (request?.trigger === trigger) return;
     trigger.focus({ preventScroll: true });
     setRequest({
-      trigger, card: meal ? trigger.closest<HTMLElement>("[data-diary-meal]") : null,
+      trigger, fromCard: meal !== undefined,
       meal: addButtonMeal(getMealConfig(), meal), variant: preview ?? variantAtOpen(),
     });
   };

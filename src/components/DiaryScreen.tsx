@@ -956,7 +956,7 @@ export function MealGroup({
             className="mike-meal-add mike-icon-button"
             aria-label={t("Add food to {label}", { label: displayLabel })}
             aria-haspopup="dialog"
-            aria-expanded={!!quick?.request?.card && quick.request.meal === meal}
+            aria-expanded={!!quick?.request?.fromCard && quick.request.meal === meal}
             onClick={(event) => {
               haptic("light");
               quick?.show(event.currentTarget, meal);

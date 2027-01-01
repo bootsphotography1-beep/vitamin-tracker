@@ -1111,8 +1111,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
    * inert, so focus stays in the sheet (R6-MODAL). The page keeps its existing
    * aria-hidden: Playwright's role queries (and older AT) ignore inert subtrees. */
   const quick = useQuickAdd();
-  const menuModal = quick?.request && !(quick.request.card && quick.request.variant === "B");
-  const behindSheetInert = isAddFoodSheetOpen || menuModal || quick?.builder ? { inert: "" } : {};
+  const behindSheetInert = isAddFoodSheetOpen || quick?.request || quick?.builder ? { inert: "" } : {};
 
   return (
     <div

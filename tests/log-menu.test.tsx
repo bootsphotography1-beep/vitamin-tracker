@@ -5,7 +5,7 @@ import { AppStateProvider, useAppState, type AppState } from "../src/state/AppSt
 import { LoggingDock } from "./helpers/LoggingDock";
 import { NAV_ADD_LABEL } from "../src/components/navItems";
 import { QUICK_LOG_ENABLED, setQuickLogEnabled } from "../src/lib/mikeFeatures";
-import { suggestions } from "../src/components/LogMenu";
+import { recentPortions } from "../src/components/LogMenu";
 import { AuthProvider } from "../src/state/AuthContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
 import { writeStoredSession } from "../src/lib/supabaseAuth";
@@ -82,8 +82,8 @@ describe("the log menu behind the +", () => {
     tap(plus);
     await settle();
     expect(menu()?.getAttribute("data-state")).toBe("open");
-    expect(labels()).toEqual(["Search foods", "Scan barcode", "Create food", "Quick calories", "Log Supplements"]);
-    expect(document.querySelector(".qa-panel")?.getAttribute("data-variant")).toBe("A");
+    expect(labels()).toEqual(["Search foods", "Scan barcode", "Create food", "Create meal", "Quick calories", "Log Supplements"]);
+    expect(menu()?.getAttribute("data-variant")).toBe("C1");
     expect(menu()?.getAttribute("role")).toBe("dialog");
   });
 
@@ -92,7 +92,7 @@ describe("the log menu behind the +", () => {
     const { plus } = renderDock({ premium: true });
     tap(plus);
     await settle();
-    expect(labels()).toEqual(["Search foods", "Scan barcode", "Create food", "Quick calories", "Quick Log", "Log Supplements"]);
+    expect(labels()).toEqual(["Search foods", "Scan barcode", "Create food", "Create meal", "Quick calories", "Quick Log", "Log Supplements"]);
   });
 
   it("Log Supplements opens the supplement sheet for a free account and retires the menu under it", async () => {
@@ -117,7 +117,7 @@ describe("the log menu behind the +", () => {
     const { plus, state } = renderDock({ premium: false });
     tap(plus);
     await settle();
-    expect(labels()).toEqual(["Search foods", "Scan barcode", "Create food", "Quick calories", "Quick Log", "Log Supplements"]);
+    expect(labels()).toEqual(["Search foods", "Scan barcode", "Create food", "Create meal", "Quick calories", "Quick Log", "Log Supplements"]);
     tap(document.querySelector("[data-testid='log-menu-quick-log']")!);
     await settle();
     expect(state().quickLog.open).toBe(false);
@@ -201,32 +201,54 @@ describe("the log menu behind the +", () => {
     expect(state().search.open).toBe(false);
   });
 
-  it("ranks repeats by count, takes the latest portion and keeps Recent distinct", () => {
-    const history = ["a", "b", "a", "c", "b", "a", "d", "removed"].map((foodId, addedAt) => ({
+  it("shows only the last two distinct eligible portions, newest first", () => {
+    const history = ["a", "b", "a", "c", "c", "removed"].map((foodId, addedAt) => ({
       id: String(addedAt), date: "2026-12-31", meal: "lunch", foodId, name: foodId, grams: addedAt + 10, addedAt,
     }));
-    const { frequent, recent } = suggestions(history.reverse(), id => id !== "removed");
-    expect(frequent.map(e => [e.foodId, e.grams])).toEqual([["a", 15], ["b", 14]]);
-    expect(recent?.foodId).toBe("d");
+    const recent = recentPortions(history.reverse(), id => id !== "removed");
+    expect(recent.map(e => [e.foodId, e.grams])).toEqual([["c", 14], ["a", 12]]);
   });
 
-  for (const variant of ["B", "C"]) {
-    it(`opens variant ${variant}, switches meals and expands the same shell`, () => {
-      history.replaceState(null, "", "/?quickAdd=" + variant);
-      try {
-        const { plus, state } = renderDock();
-        tap(plus);
-        const panel = document.querySelector(".qa-panel")!;
-        expect(panel.getAttribute("data-variant")).toBe(variant);
-        expect(!!panel.querySelector(".qa-meal")).toBe(variant === "C");
-        const select = panel.querySelector("select")!;
-        act(() => { select.value = "lunch"; select.dispatchEvent(new Event("change", { bubbles: true })); });
-        tap(panel.querySelector(".qa-search")!);
-        expect(state().search.meal).toBe("lunch");
-        expect(document.querySelector(".mike-add-sheet")).toBe(panel);
-      } finally {
-        history.replaceState(null, "", "/");
+  it("cycles the development switch across the three short sheets", async () => {
+    const { plus } = renderDock();
+    for (const variant of ["C1", "C2", "C3"]) {
+      tap(plus);
+      const button = menu()!.querySelector(".qa-preview")!;
+      expect(button.textContent).toBe(variant);
+      tap(button);
+      await settle(420);
+    }
+    tap(plus);
+    expect(menu()?.getAttribute("data-variant")).toBe("C1");
+  });
+
+  it.each(["C1", "C2", "C3"])("%s switches the dock meal and expands the same sheet", variant => {
+    history.replaceState(null, "", "/?quickAdd=" + variant);
+    try {
+      const { plus, state } = renderDock();
+      tap(plus);
+      const panel = document.querySelector(".qa-panel")!;
+      expect(menu()?.getAttribute("data-variant")).toBe(variant);
+      expect(panel.querySelector(".qa-grab")).toBeTruthy();
+      const select = panel.querySelector("select");
+      if (variant === "C2") {
+        expect(select).toBeNull();
+        expect(labels().at(-1)).toBe("Search foods");
+        const next = panel.querySelector(".qa-title + button")!;
+        const destination = next.getAttribute("aria-label");
+        tap(next);
+        expect(menu()?.getAttribute("aria-label")).toBe(destination);
+      } else {
+        expect(labels()[0]).toBe("Search foods");
+        act(() => { select!.value = "lunch"; select!.dispatchEvent(new Event("change", { bubbles: true })); });
       }
-    });
-  }
+      const title = menu()?.getAttribute("aria-label");
+      tap(panel.querySelector(".qa-search")!);
+      expect(document.querySelector(".ins-meal-trigger")?.textContent).toContain(title);
+      expect(state().search.open).toBe(true);
+      expect(document.querySelector(".mike-add-sheet")).toBe(panel);
+    } finally {
+      history.replaceState(null, "", "/");
+    }
+  });
 });

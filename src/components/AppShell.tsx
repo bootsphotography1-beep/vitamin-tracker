@@ -732,7 +732,7 @@ export function BottomNav({ onNavigate, pager }: {
       className="ms-add-button"
       aria-label={t(NAV_ADD_LABEL)}
       aria-haspopup="dialog"
-      aria-expanded={logMenuOpen && !quick?.request?.card}
+      aria-expanded={logMenuOpen && !quick?.request?.fromCard}
       data-testid="ms-add-button"
       data-tour="log-plus"
       onClick={(event) => {

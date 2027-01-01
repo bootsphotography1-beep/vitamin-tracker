@@ -653,8 +653,8 @@
     "Account": {
       "part": "core",
       "refs": [
-        "App.tsx:1374",
-        "App.tsx:1398",
+        "App.tsx:1373",
+        "App.tsx:1397",
         "components/AccountScreen.tsx:109"
       ],
       "more": 1
@@ -912,7 +912,7 @@
     "Add food": {
       "part": "core",
       "refs": [
-        "App.tsx:1357",
+        "App.tsx:1356",
         "components/AddFoodSheet.tsx:864",
         "components/PackageScan.tsx:181"
       ],
@@ -1019,10 +1019,11 @@
     "Add to {meal}": {
       "part": "core",
       "refs": [
-        "components/LogMenu.tsx:55",
-        "components/SearchScreen.tsx:906",
-        "components/orbit/OrbitDetail.tsx:328"
-      ]
+        "components/LogMenu.tsx:204",
+        "components/LogMenu.tsx:54",
+        "components/SearchScreen.tsx:906"
+      ],
+      "more": 1
     },
     "Add to {meal} · {kcal} kcal": {
       "part": "core",
@@ -5841,14 +5842,14 @@
     "Create food": {
       "part": "core",
       "refs": [
-        "components/LogMenu.tsx:241",
+        "components/LogMenu.tsx:240",
         "components/foodSearch/Top.tsx:38"
       ]
     },
     "Create meal": {
       "part": "core",
       "refs": [
-        "components/LogMenu.tsx:242",
+        "components/LogMenu.tsx:241",
         "components/foodSearch/Top.tsx:39"
       ]
     },
@@ -6083,7 +6084,7 @@
     "Custom food": {
       "part": "core",
       "refs": [
-        "App.tsx:1359",
+        "App.tsx:1358",
         "components/CustomFoodScreen.tsx:281",
         "components/SearchScreen.tsx:1273"
       ],
@@ -9278,7 +9279,6 @@
     "Frequent": {
       "part": "core",
       "refs": [
-        "components/LogMenu.tsx:235",
         "components/foodSearch/List.tsx:138"
       ]
     },
@@ -10158,8 +10158,8 @@
     "Help": {
       "part": "core",
       "refs": [
-        "App.tsx:1380",
-        "App.tsx:1404",
+        "App.tsx:1379",
+        "App.tsx:1403",
         "components/PreferencesScreen.tsx:562"
       ],
       "more": 1
@@ -12450,7 +12450,7 @@
     "Log Supplements": {
       "part": "core",
       "refs": [
-        "components/LogMenu.tsx:247"
+        "components/LogMenu.tsx:246"
       ]
     },
     "Log a few days of food to see it next to your training.": {
@@ -13955,8 +13955,8 @@
     "Meal idea": {
       "part": "core",
       "refs": [
-        "App.tsx:1378",
-        "App.tsx:1402"
+        "App.tsx:1377",
+        "App.tsx:1401"
       ]
     },
     "Meal ideas are paused. You can still tell me what you ate to add it to your diary.": {
@@ -14854,7 +14854,7 @@
     "More": {
       "part": "core",
       "refs": [
-        "App.tsx:1394",
+        "App.tsx:1393",
         "components/PortionScreen.tsx:1059",
         "components/train/MealReviewScreen.tsx:87"
       ]
@@ -17779,7 +17779,7 @@
     "Portion": {
       "part": "core",
       "refs": [
-        "App.tsx:1358"
+        "App.tsx:1357"
       ]
     },
     "Portion for {name}": {
@@ -18810,7 +18810,7 @@
     "Quick Log": {
       "part": "core",
       "refs": [
-        "components/LogMenu.tsx:246",
+        "components/LogMenu.tsx:245",
         "components/premium/MikeProPaywall.tsx:31"
       ]
     },
@@ -18889,7 +18889,7 @@
     "Quick calories": {
       "part": "core",
       "refs": [
-        "components/LogMenu.tsx:243"
+        "components/LogMenu.tsx:242"
       ]
     },
     "Quick guides, short videos, and answers.": {
@@ -19288,7 +19288,7 @@
     "Recent": {
       "part": "core",
       "refs": [
-        "components/LogMenu.tsx:237",
+        "components/LogMenu.tsx:235",
         "components/SearchScreen.tsx:1170",
         "components/train/Exercises.tsx:380"
       ]
@@ -20663,7 +20663,7 @@
       "part": "core",
       "refs": [
         "components/BarcodeScan.tsx:441",
-        "components/LogMenu.tsx:240",
+        "components/LogMenu.tsx:239",
         "components/SearchScreen.tsx:955"
       ],
       "more": 3
@@ -20762,7 +20762,7 @@
       "part": "core",
       "refs": [
         "components/BarcodeScan.tsx:498",
-        "components/LogMenu.tsx:233",
+        "components/LogMenu.tsx:200",
         "components/SearchScreen.tsx:921"
       ],
       "more": 1
@@ -21748,8 +21748,8 @@
     "Sign in": {
       "part": "core",
       "refs": [
-        "App.tsx:1372",
-        "App.tsx:1400",
+        "App.tsx:1371",
+        "App.tsx:1399",
         "components/SigninScreen.tsx:378"
       ],
       "more": 4
@@ -23392,9 +23392,9 @@
     "Stats": {
       "part": "core",
       "refs": [
-        "App.tsx:1362",
-        "App.tsx:1366",
-        "App.tsx:1390"
+        "App.tsx:1361",
+        "App.tsx:1365",
+        "App.tsx:1389"
       ]
     },
     "Steady": {
@@ -25490,8 +25490,8 @@
     "Today": {
       "part": "core",
       "refs": [
-        "App.tsx:1382",
-        "App.tsx:1406",
+        "App.tsx:1381",
+        "App.tsx:1405",
         "components/DiaryScreen.tsx:546"
       ],
       "more": 7
@@ -25747,8 +25747,8 @@
     "Train": {
       "part": "core",
       "refs": [
-        "App.tsx:1368",
-        "App.tsx:1392",
+        "App.tsx:1367",
+        "App.tsx:1391",
         "components/navItems.ts:19"
       ],
       "more": 8
@@ -26918,8 +26918,8 @@
     "Vitamin guide": {
       "part": "core",
       "refs": [
-        "App.tsx:1376",
-        "App.tsx:1396",
+        "App.tsx:1375",
+        "App.tsx:1395",
         "components/EducationScreen.tsx:21"
       ],
       "more": 1

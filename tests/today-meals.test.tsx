@@ -104,7 +104,7 @@ const section = (id: string) => host.querySelector<HTMLElement>(`section[data-di
 const titleOf = (id: string) => section(id).querySelector(".mike-meal-title")?.textContent;
 
 describe("Today (phone) follows the person's meals", () => {
-  it.each(["A", "B", "C"])("keeps a renamed meal through quick add %s and search", async variant => {
+  it.each(["C1", "C2", "C3"])("keeps a renamed meal through quick add %s and search", async variant => {
     seedPersonalMeals();
     function Sheet() {
       return <AddFoodSheet open={useAppState().state.search.open} />;
@@ -115,12 +115,13 @@ describe("Today (phone) follows the person's meals", () => {
       const card = section(EXTRA_B);
       act(() => card.querySelector<HTMLButtonElement>(".mike-meal-add")!.click());
       const panel = host.querySelector(".qa-panel")!;
-      expect(panel.getAttribute("data-variant")).toBe(variant);
+      expect(panel.querySelector(".qa-content")?.getAttribute("data-variant")).toBe(variant);
       expect(panel.querySelector("select")).toBeNull();
-      expect(card.contains(panel)).toBe(variant === "B");
+      expect(panel.querySelectorAll(".qa-head button")).toHaveLength(1);
+      expect(panel.querySelectorAll(".qa-recent")).toHaveLength(variant === "C3" ? 1 : 0);
       act(() => panel.querySelector<HTMLButtonElement>(".qa-search")!.click());
       expect(host.querySelector(".ins-meal-trigger")?.textContent).toContain("Afternoon protein shake");
-      if (variant !== "B") expect(host.querySelector(".mike-add-sheet")).toBe(panel);
+      expect(host.querySelector(".mike-add-sheet")).toBe(panel);
     } finally {
       history.replaceState(null, "", "/");
     }
