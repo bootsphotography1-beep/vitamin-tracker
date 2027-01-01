@@ -45,7 +45,7 @@ import "./polish.css";
 import "./heartRate.css";
 import { BlankWorkout } from "../dither/BlankWorkout";
 import { RestPicker, RestPopover, RestStep } from "./RestPicker";
-import { RecordLabel, SetProgress, useRecordStyle } from "./SetProgress";
+import { RecordLabel, RowProgress, useRecordStyle } from "./SetProgress";
 import "./logger.css";
 
 type Panel = { type: "rest"; lift: Lift; row: Row; onlySet?: boolean } | { type: "set"; lift: Lift; row: Row } |
@@ -176,8 +176,9 @@ type FinishOutcome = { session: WorkoutSession } | { row: Row } | { add: true } 
 
 export function Workout({ draft: d }: { draft: Draft }) {
   const t = useT();
-  const { data, setData, premium, coaching, page, show, heartRateMessage, recentPR } = useTraining();
-  const recordStyle = useRecordStyle(recentPR);
+  const { data, setData, premium, coaching, page, show, heartRateMessage, setProgress } = useTraining();
+  const { records, glint } = setProgress;
+  const recordStyle = useRecordStyle(glint);
   const { showUndoToast, dismissUndoToast } = useUndoToast();
   const [now, tick] = useState(Date.now);
   const [panel, present] = useState<Panel>();
@@ -717,7 +718,8 @@ export function Workout({ draft: d }: { draft: Draft }) {
               const liveIndex = isGhost ? (leaving?.rowIndex ?? i) : real ? real.rows.findIndex(x => x.id === r.id) : i;
               const hint = rowHint(data, d, live, r, target);
               const rowLeaving = isGhost;
-              const record = recentPR?.rowId === r.id ? recentPR : undefined;
+              const record = records?.has(r.id);
+              const glinting = glint?.rowId === r.id;
               const unit = r.weight ? r.unit ?? d.unit : hint?.weight ? hint.unit : d.unit;
               return <div key={r.id} className="tr-collapse" data-open={!rowLeaving} data-entering={entering === r.id || undefined}
                 data-leaving={rowLeaving || undefined} {...(rowLeaving ? { inert: "", "aria-hidden": true } : {})}><div>
@@ -725,7 +727,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
                 onOpenChange={next => setSwiped(next ? r.id : cur => (cur === r.id ? "" : cur))}
                 onDelete={() => { setSwiped(""); remove(live, r); }}>
               <div className="tr-set" id={r.id} data-done={!!r.done} data-invalid={invalid === r.id}
-                data-auto-logged={r.autoLogged} style={record && recordStyle}>
+                data-auto-logged={r.autoLogged} data-pr={record || undefined} style={glinting ? recordStyle : undefined}>
                 <SetNumber index={liveIndex + 1} kind={r.kind} onClick={() => openPanel({ type: "set", lift: live, row: r })}/>
                 <span className="tr-prev">{previousText(previousSet(lastTime.get(live.slot.exerciseId), live, r), d.unit, body)}</span>
                 {!body && <label><input inputMode="none" data-set-keypad="decimal" autoComplete="off"
@@ -738,7 +740,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
                   onChange={e => edit(live, r, { reps: e.target.value.replace(/\D/g, "").slice(0, 3) })}/>
                 <button type="button" className="tr-check-btn" data-swipe-protect aria-label={t("Complete set {index}", { index: liveIndex + 1 })} aria-pressed={!!r.done}
                   onClick={() => check(live, r, exercise)}><Icon name="check" size={20}/></button>
-                <SetProgress share={r.done ? 1 : 0} record={record}/>
+                <RowProgress glinting={glinting}/>
                 {record && <RecordLabel/>}
               </div>
               </SwipeRow>

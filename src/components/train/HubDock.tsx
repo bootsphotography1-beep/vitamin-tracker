@@ -56,8 +56,9 @@ function scrollerOf(el: HTMLElement | null): HTMLElement | Window {
  */
 export function HubDock({ draft }: { draft: Draft }) {
   const t = useT();
-  const { premium, show, recentPR } = useTraining();
-  const recordStyle = useRecordStyle(recentPR);
+  const { premium, show, setProgress } = useTraining();
+  const { records, glint } = setProgress;
+  const recordStyle = useRecordStyle(glint);
   const discard = useDiscardWorkout();
   const card = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);
@@ -105,7 +106,7 @@ export function HubDock({ draft }: { draft: Draft }) {
         aria-label={t("Resume workout, {name}, {done} of {total} sets", { name: draft.name, done, total: rows.length })}>
         <span className="tr-hub-mark">
           <Icon name="train"/>
-          {recentPR && <RecordLabel key={recentPR.rowId}/>}
+          {!!records?.size && <RecordLabel/>}
         </span>
         <span className="tr-hub-dock-text">
           <b>{t("Workout in progress · {tier}", { tier: premium ? t("Premium") : t("Free") })}</b>
@@ -118,7 +119,7 @@ export function HubDock({ draft }: { draft: Draft }) {
         <Icon name="close" size={20}/>
       </button>
       <span className="tr-hub-dock-track" aria-hidden="true">
-        <SetProgress share={share} record={recentPR}/>
+        <SetProgress share={share} total={rows.length} records={records} glintId={glint?.rowId}/>
         <span className="tr-set-count">{t("{done} of {total} sets", { done, total: rows.length })}</span>
       </span>
     </div>

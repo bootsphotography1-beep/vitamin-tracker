@@ -13,6 +13,7 @@ vi.mock("../src/components/train/TrainingContext", () => ({
 }));
 
 import { TrainScreen } from "../src/components/train/TrainScreen";
+import { useSetRecord } from "../src/components/train/useSetRecord";
 import { UndoToastProvider } from "../src/components/motion/UndoToast";
 
 function renderTrain() {
@@ -31,6 +32,7 @@ function renderTrain() {
     training.current = {
       data,
       setData,
+      setProgress: useSetRecord(data.draft, data.sessions),
       today: "2026-12-16",
       premium: false,
       subscribed: false,

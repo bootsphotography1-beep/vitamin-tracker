@@ -18,7 +18,7 @@ import { useWatchWorkout } from "./useWatchWorkout";
 import { useHealthWorkouts } from "./useHealthWorkouts";
 import { useWorkoutSync, type WorkoutSyncApi } from "./useWorkoutSync";
 import { navItem, type NavItemId } from "../navItems";
-import { useSetRecord, type SetRecord } from "./useSetRecord";
+import { useSetRecord } from "./useSetRecord";
 import "./train.css";
 
 type Page = "mealEntry" | "workoutEntry" | "logger" | "chat" | "quick" | "summary" | "records" | null;
@@ -26,7 +26,7 @@ interface Value {
   health: ReturnType<typeof useHealthWorkouts>;
   sync: WorkoutSyncApi;
   heartRateMessage: string;
-  recentPR?: SetRecord;
+  setProgress: ReturnType<typeof useSetRecord>;
   saveSession: (session: Training["sessions"][number], attachTo?: string) => boolean;
   data: Training; setData: Dispatch<SetStateAction<Training>>; today: string;
   premium: boolean; coaching: boolean;
@@ -88,7 +88,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
     return true;
   }
   const draft = suspended ? undefined : data.draft;
-  const recentPR = useSetRecord(draft, data.sessions);
+  const setProgress = useSetRecord(draft, data.sessions);
   // suspendedDraft tells the heart-rate hook a hidden draft is still stored:
   // disarming the native detector then would erase sets logged while locked.
   const heartRateMessage = useWorkoutHeartRate(draft && data.settings.heartRate, draft, setData, {
@@ -116,7 +116,7 @@ export function TrainingProvider({ children, suspended }: { children: ReactNode;
   useEffect(() => { void syncWorkoutActivity(activity ? JSON.parse(activity) : null); }, [activity]);
   useTrainingWidget(data);
   useWatchWorkout(data, setData);
-  return <Context.Provider value={{ data, setData, health, sync, heartRateMessage, recentPR, saveSession, today, premium, coaching, page, backLabel, show }}>
+  return <Context.Provider value={{ data, setData, health, sync, heartRateMessage, setProgress, saveSession, today, premium, coaching, page, backLabel, show }}>
     {children}
     {!suspended && <TrainOverlays />}
     {failed && <div role="alert" className="tr-storage">{t("Device storage is full. Your latest changes haven’t been saved.")}</div>}

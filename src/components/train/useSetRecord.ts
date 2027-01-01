@@ -1,54 +1,71 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { sessionPRs } from "../../lib/train/stats";
-import { finishDraft, needsSetDetails, type Draft, type Training } from "../../lib/train/workout";
+import { rowCounts } from "../../lib/train/suggestions";
+import { finishDraft, needsSetDetails, type Draft, type Row, type Training } from "../../lib/train/workout";
 
-export type SetRecord = { rowId: string; start: number };
+/** Reconstruct what Past Lifts would have awarded at each check, in completion
+ * order. A later, stronger set doesn't take the earlier set's gold away.
+ * No flags to persist or reconcile when a set is edited, undone or restored. */
+export function setRecords(draft: Draft, sessions: Training["sessions"]) {
+  const completed = draft.lifts.flatMap(lift => lift.rows.filter(rowCounts).map(row => ({ lift, row })))
+    .sort((a, b) => a.row.done!.localeCompare(b.row.done!));
+  const records = new Map<string, number>();
+  const groups = new Map<string, { rows: Row[]; history: Training["sessions"] }>();
+  for (const [index, { lift, row }] of completed.entries()) {
+    if (needsSetDetails(draft, lift, row)) continue;
+    const exercise = lift.slot.exerciseId;
+    let group = groups.get(exercise);
+    if (!group) {
+      const history = sessions.filter(s => !s.deletedAt && s.endedAt && s.endedAt < row.done! &&
+        s.exercises.some(e => e.exerciseId === exercise));
+      group = { rows: [], history };
+      groups.set(exercise, group);
+    }
+    group.rows.push(row);
+    const session = finishDraft({ ...draft, lifts: [{ ...lift, rows: group.rows }] });
+    if (session && sessionPRs(session, group.history).some(pr => pr.set.id === row.id)) {
+      records.set(row.id, index);
+    }
+  }
+  return records;
+}
 
-/** Only a new check can start a celebration. A restored draft is already at rest.
- * Use the same logged sets and PR attribution as Past Lifts, without saving a session. */
 export function useSetRecord(draft: Draft | undefined, sessions: Training["sessions"]) {
+  const records = useMemo(() => draft && setRecords(draft, sessions), [draft, sessions]);
   const previous = useRef(draft);
-  const [record, setRecord] = useState<SetRecord>();
+  const [glint, setGlint] = useState<{ rowId: string; start: number }>();
 
+  // Only the glint is transient. Opening a saved draft already shows the final fills.
   useLayoutEffect(() => {
     const before = previous.current;
     previous.current = draft;
     if (!draft || before?.id !== draft.id) {
-      setRecord(undefined);
+      setGlint(undefined);
       return;
     }
     if (before.lifts === draft.lifts) return;
     const old = new Map(before.lifts.flatMap(l => l.rows.map(r => [r.id, r.done] as const)));
-    let completed: { id: string; exercise: string } | undefined;
+    let completed: string | undefined;
     for (const lift of draft.lifts) for (const row of lift.rows) {
       if (!row.done) continue;
-      if (old.has(row.id) && !old.get(row.id)) completed = { id: row.id, exercise: lift.slot.exerciseId };
+      if (old.has(row.id) && !old.get(row.id)) completed = row.id;
       old.delete(row.id);
     }
-    // Any previously completed row left over was unchecked or removed.
-    if (!completed || document.hidden) {
-      if ([...old.values()].some(Boolean) || document.hidden) setRecord(undefined);
-      return;
+    if (completed || [...old.values()].some(Boolean)) {
+      setGlint(completed && records?.has(completed) && !document.hidden
+        ? { rowId: completed, start: performance.now() } : undefined);
     }
-    const { id, exercise } = completed;
-    const lifts = draft.lifts.filter(l => l.slot.exerciseId === exercise)
-      .map(l => ({ ...l, rows: l.rows.filter(r => !needsSetDetails(draft, l, r)) }))
-      .filter(l => l.rows.length);
-    const session = finishDraft({ ...draft, lifts });
-    const hit = session && sessionPRs(session, sessions.filter(s => s.endedAt && s.endedAt < session.endedAt!))
-      .some(pr => pr.set.id === id);
-    setRecord(hit ? { rowId: id, start: performance.now() } : undefined);
-  }, [draft, sessions]);
+  }, [draft, records]);
 
   useEffect(() => {
-    if (!record) return;
-    const clear = () => setRecord(undefined);
-    const timer = window.setTimeout(clear, 2040);
+    if (!glint) return;
+    const clear = () => setGlint(undefined);
+    const timer = window.setTimeout(clear, 1120);
     document.addEventListener("visibilitychange", clear);
     return () => {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", clear);
     };
-  }, [record]);
-  return record;
+  }, [glint]);
+  return { records, glint };
 }

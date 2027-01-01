@@ -7,6 +7,7 @@ import { PremiumProvider } from "../src/state/PremiumContext";
 import { UndoToastProvider } from "../src/components/motion/UndoToast";
 import { TrainingProvider, useTraining } from "../src/components/train/TrainingContext";
 import { trainingInUnit } from "../src/components/train/unitSwitchModel";
+import { setRecords } from "../src/components/train/useSetRecord";
 import { COACH_STORAGE_KEY } from "../src/lib/coach/types";
 import {
   equipment,
@@ -134,7 +135,7 @@ describe("workout logger", () => {
     localStorage.clear();
   });
 
-  it("marks only a newly checked PR, cancels it on undo or the next check and never replays on restore", () => {
+  it("keeps PR gold after another check and on restore, cancels just the glint and clears gold on undo", () => {
     const draft = seed();
     const [first, second] = draft.lifts[0].rows;
     Object.assign(first, { weight: "50", reps: "8" });
@@ -146,13 +147,14 @@ describe("workout logger", () => {
       openLogger();
       check(1);
       expect(document.querySelector(".tr-pr")?.textContent).toBe("PR");
-      expect(document.getElementById(first.id)?.querySelector(".tr-progress-gold")).toBeTruthy();
-      expect(document.getElementById(second.id)?.querySelector(".tr-progress-gold")).toBeNull();
+      expect(document.getElementById(first.id)?.querySelector(".tr-row-fill[data-glint]")).toBeTruthy();
+      expect(document.getElementById(second.id)?.hasAttribute("data-pr")).toBe(false);
       check(1);
       expect(document.querySelector(".tr-pr")).toBeNull();
       check(1);
       check(2);
-      expect(document.querySelector(".tr-pr")).toBeNull();
+      expect(document.getElementById(first.id)?.querySelector(".tr-pr")).toBeTruthy();
+      expect(document.querySelector("[data-glint]")).toBeNull();
       check(1);
       check(1);
       expect(document.querySelector(".tr-pr")).toBeTruthy();
@@ -160,9 +162,22 @@ describe("workout logger", () => {
     const resumed = renderLogger();
     try {
       openLogger();
-      expect(document.querySelector(".tr-pr")).toBeNull();
-      expect(document.querySelectorAll(".tr-progress-ink[data-full=true]")).toHaveLength(2);
+      expect(document.getElementById(first.id)?.querySelector(".tr-pr")).toBeTruthy();
+      expect(document.querySelector("[data-glint]")).toBeNull();
+      expect(document.querySelectorAll(".tr-set[data-done=true] .tr-row-fill")).toHaveLength(2);
     } finally { resumed.unmount(); }
+  });
+
+  it("keeps each record in completion order when the same exercise sets a higher PR", () => {
+    const draft = makeDraft();
+    const [later, earlier] = draft.lifts[0].rows;
+    Object.assign(earlier, { weight: "40", reps: "8", done: "2026-12-02T09:01:00Z" });
+    Object.assign(later, { weight: "50", reps: "8", done: "2026-12-02T09:03:00Z" });
+    expect([...setRecords(draft, [prevSession()])]).toEqual([[earlier.id, 0], [later.id, 1]]);
+    earlier.done = undefined;
+    expect([...setRecords(draft, [prevSession()])]).toEqual([[later.id, 0]]);
+    later.weight = "20";
+    expect(setRecords(draft, [prevSession()]).size).toBe(0);
   });
 
   it("does not celebrate a first workout, a warmup or a tie", () => {
