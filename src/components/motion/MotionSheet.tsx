@@ -47,6 +47,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { useSwipeDownClose } from "../trends/useSwipeDownClose";
 import { useReducedMotion } from "./useReducedMotion";
 import { usePresence, type Presence } from "./usePresence";
 import { useDismissOverlays } from "../../lib/dismissOverlays";
@@ -99,6 +100,7 @@ export interface MotionSheetProps {
   children?: ReactNode;
   size?: "auto" | "tall";
   stagger?: boolean;
+  swipeDown?: boolean;
   onExited?: () => void;
   className?: string;
   /** Tap on the backdrop closes. Default true. */
@@ -115,6 +117,7 @@ export function MotionSheet({
   children,
   size = "auto",
   stagger = false,
+  swipeDown = false,
   onExited,
   className,
   dismissOnBackdrop = true,
@@ -124,6 +127,7 @@ export function MotionSheet({
   const reduced = useReducedMotion();
   const { mounted, phase, panelRef } = useSheetPresence(open, onExited);
   useDismissOverlays(open, onClose);
+  useSwipeDownClose(panelRef, swipeDown && phase === "open", onClose);
 
   // Remember the opener when the sheet opens; hand focus back when it closes.
   useEffect(() => {

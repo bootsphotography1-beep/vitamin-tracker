@@ -105,6 +105,7 @@ export async function askForRestAlerts(): Promise<boolean> {
 }
 
 interface MikeNotificationsPlugin {
+  sendFoundingNotice?(): Promise<{ sent: boolean }>;
   setRestEnd?(options: RestAlert): Promise<void>;
   getNotificationAccessStatus(): Promise<MikeNotificationAccessResult>;
   requestNotificationAccess(): Promise<MikeNotificationAccessResult>;
@@ -143,6 +144,15 @@ function nativePlugin(): MikeNotificationsPlugin | null {
     return candidate && typeof candidate === "object" ? candidate as MikeNotificationsPlugin : null;
   } catch {
     return null;
+  }
+}
+
+/** The native side checks both app state and existing permission immediately before delivery. */
+export async function sendFoundingNotice(): Promise<boolean> {
+  try {
+    return (await nativePlugin()?.sendFoundingNotice?.())?.sent === true;
+  } catch {
+    return false;
   }
 }
 

@@ -47,10 +47,9 @@ import { SigninScreen } from "../SigninScreen";
 import { FoundingPaywall } from "./FoundingPaywall";
 import { PaywallSheet } from "./PaywallSheet";
 import { useDismissOverlays } from "../../lib/dismissOverlays";
-import { PaywallClaimedScreen } from "./PaywallClaimedScreen";
 import { msg, useT } from "../../i18n";
 
-type PaywallModalMode = "closed" | "paywall" | "signin" | "claimed";
+type PaywallModalMode = "closed" | "paywall" | "signin";
 
 const ROOT_TABS = new Set(["diary", "nutrients", "recommendations", "preferences"]);
 
@@ -263,7 +262,7 @@ export function PremiumPaywallProvider({
       trackPremiumPaywallViewed(variant, activeTrigger);
       return;
     }
-    if (mode === "closed" || mode === "claimed") {
+    if (mode === "closed") {
       viewedSessionRef.current = false;
     }
   }, [mode, resolvedVariant, accountVariant, activeTrigger]);
@@ -302,13 +301,7 @@ export function PremiumPaywallProvider({
       if (trigger === "banner") {
         trackPremiumBannerTapped(variant);
       }
-      if (isClaimed) {
-        setStatusMessage(
-          record?.pendingClaimAt && !accountClaimedAt ? OFFLINE_CLAIM_SAVED_MESSAGE : null,
-        );
-        setMode("claimed");
-        return;
-      }
+      if (isClaimed) return;
       if (premium?.isPremium) return;
       if (!isOfferOpen(nowOverride)) {
         // The founding offer is over: the entry points sell Mike Pro instead, but only while
@@ -324,7 +317,7 @@ export function PremiumPaywallProvider({
       setStatusMessage(null);
       setMode("paywall");
     },
-    [resolvedVariant, accountVariant, isClaimed, premium?.isPremium, premium?.paywallEnabled, record?.pendingClaimAt, accountClaimedAt, nowOverride, dispatch, t],
+    [resolvedVariant, accountVariant, isClaimed, premium?.isPremium, premium?.paywallEnabled, nowOverride, dispatch, t],
   );
 
   const handleDismiss = useCallback(
@@ -356,16 +349,16 @@ export function PremiumPaywallProvider({
           setMode("closed");
           return;
         }
-        setStatusMessage(
-          result.status === "pending" ? result.message ?? OFFLINE_CLAIM_SAVED_MESSAGE : null,
-        );
+        if (result.status === "pending") {
+          dispatch({ type: "toast", toast: { kind: "info", message: result.message ?? OFFLINE_CLAIM_SAVED_MESSAGE } });
+        }
         trackPremiumClaimed(activeVariant, wasGuest);
-        setMode("claimed");
+        setMode("closed");
       } finally {
         setClaimBusy(false);
       }
     },
-    [auth, activeVariant, accountClaimedAt],
+    [auth, activeVariant, accountClaimedAt, dispatch],
   );
 
   const handleCtaTap = useCallback(() => {
@@ -388,7 +381,7 @@ export function PremiumPaywallProvider({
     void runClaim(true);
   }, [runClaim]);
 
-  const handleDoneClaimed = useCallback(() => {
+  const closeModal = useCallback(() => {
     setStatusMessage(null);
     setMode("closed");
   }, []);
@@ -396,7 +389,7 @@ export function PremiumPaywallProvider({
   // A widget's link closes the offer like its own close button. A claim on its way to the account stays.
   useDismissOverlays(mode !== "closed" && !claimBusy, () => {
     if (mode === "paywall") handleDismiss("close");
-    else handleDoneClaimed();
+    else closeModal();
   });
 
   const firstName = profile.firstName?.trim() || auth?.user?.firstName?.trim() || null;
@@ -411,10 +404,6 @@ export function PremiumPaywallProvider({
     }),
     [isClaimed, effectiveClaimedAt, offerOpen, showTodayBanner, openPaywall],
   );
-
-  const claimedStatus =
-    statusMessage ??
-    (record?.pendingClaimAt && !accountClaimedAt ? OFFLINE_CLAIM_SAVED_MESSAGE : null);
 
   return (
     <PremiumPaywallContext.Provider value={contextValue}>
@@ -450,13 +439,6 @@ export function PremiumPaywallProvider({
           />
         </div>
       </PaywallSheet>
-
-      <PaywallClaimedScreen
-        open={mode === "claimed"}
-        claimedAt={effectiveClaimedAt}
-        statusMessage={claimedStatus}
-        onDone={handleDoneClaimed}
-      />
     </PremiumPaywallContext.Provider>
   );
 }

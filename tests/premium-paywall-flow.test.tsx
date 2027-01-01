@@ -89,6 +89,7 @@ function Harness({
   return (
     <div>
       <button data-testid="open-offer" onClick={() => paywall?.openPaywall("account")}>View offer</button>
+      <div data-testid="toast-message">{state.toast?.message}</div>
       <div data-testid="auth-status">{auth.status}</div>
       <div data-testid="paywall-claimed">{String(Boolean(paywall?.isClaimed))}</div>
       <div data-testid="paywall-offer-open">{String(Boolean(paywall?.isOfferOpen))}</div>
@@ -506,7 +507,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
     expect(viewed[0].properties).toMatchObject({ variant: "claim", trigger: "banner" });
   });
 
-  it("6. signed-in user tapping CTA fires premium_paywall_cta_tapped, claims via API, fires premium_claimed (was_guest: false), and shows PaywallClaimedScreen", async () => {
+  it("6. signed-in user tapping CTA fires premium_paywall_cta_tapped, claims via API, fires premium_claimed (was_guest: false), without granting a pass from metadata", async () => {
     // Claiming checks the real clock, and the founding offer has since closed.
     vi.useFakeTimers({ toFake: ["Date"], now: OFFER_OPEN_NOW });
     seedStoredSession({ paywallVariant: "subscribe", firstName: "Alex" });
@@ -520,7 +521,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
     act(() => ctaBtn.click());
     await flushMicrotasks();
 
-    expect(queryDialog("You're a founding member")).not.toBeNull();
+    expect(document.querySelector('[data-testid="founding-notice"]')).toBeNull();
     expect(mockClaimFoundingPremium).toHaveBeenCalledTimes(1);
 
     const cta = events.filter((e) => e.event === "premium_paywall_cta_tapped");
@@ -581,7 +582,7 @@ describe("PremiumPaywallController end-to-end flow", () => {
     });
     await flushMicrotasks();
 
-    expect(queryDialog("You're a founding member")).not.toBeNull();
+    expect(document.querySelector('[data-testid="founding-notice"]')).toBeNull();
     expect(mockClaimFoundingPremium).toHaveBeenCalledTimes(1);
 
     const claimed = events.filter((e) => e.event === "premium_claimed");
@@ -605,16 +606,14 @@ describe("PremiumPaywallController end-to-end flow", () => {
     act(() => queryButtonByText(/Claim my free Premium/i)!.click());
     await flushMicrotasks();
 
-    const claimedDialog = queryDialog("You're a founding member");
-    expect(claimedDialog).not.toBeNull();
-    expect(claimedDialog!.textContent).toContain(OFFLINE_CLAIM_SAVED_MESSAGE);
+    expect(document.querySelector('[data-testid="toast-message"]')?.textContent).toContain(OFFLINE_CLAIM_SAVED_MESSAGE);
 
     const raw = JSON.parse(localStorage.getItem(PREMIUM_PAYWALL_STORAGE_KEY) || "{}");
     expect(raw.pendingClaimAt).toBeTruthy();
     expect(raw.claimedAt).toBeTruthy();
   });
 
-  it("9. already-claimed account never auto-shows paywall and Account row opens PaywallClaimedScreen directly", async () => {
+  it("9. a claim alone suppresses the old paywall but cannot open a founding notice", async () => {
     seedStoredSession({
       paywallVariant: "subscribe",
       foundingPremiumClaimedAt: "2026-12-01T12:00:00.000Z",
@@ -626,12 +625,8 @@ describe("PremiumPaywallController end-to-end flow", () => {
     expect(queryDialog("Free Founding Member Premium")).toBeNull();
     expect(document.body.querySelector('[data-testid="today-premium-banner"]')).toBeNull();
 
-    const viewPassBtn = queryButtonByText(/^View pass$/)!;
-    expect(viewPassBtn).not.toBeNull();
-    act(() => viewPassBtn.click());
-    await flushMicrotasks();
-
-    expect(queryDialog("You're a founding member")).not.toBeNull();
+    expect(queryButtonByText(/^View pass$/)).toBeNull();
+    expect(document.querySelector('[data-testid="founding-notice"]')).toBeNull();
   });
 
   it("10. ?paywall=subscribe and ?paywall=claim dev overrides force the respective variant", async () => {

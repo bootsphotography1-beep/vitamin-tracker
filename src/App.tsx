@@ -3,6 +3,7 @@ import { useScreenAnalytics } from "./lib/useScreenAnalytics";
 import { createPortal, flushSync } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type TrainPage, type View } from "./state/AppStateContext";
 import type { TrendsPage } from "./lib/webRoutes";
+import { FoundingNoticeProvider } from "./components/premium/FoundingNoticeProvider";
 import { TrainingProvider, useTrainingOptional } from "./components/train/TrainingContext";
 import { DashboardDots } from "./components/motion/DashboardDots";
 import { resetTrainBookmarks } from "./components/canvas/left";
@@ -337,7 +338,11 @@ function FirstMealHost({
       onboardingFinished={Boolean(api.firstMeal?.onboarding.finished)}
       showsOnboardingFlow={showsFlow}
     >
-      {desktop ? content : <TrainingProvider suspended={showsFlow}>{content}</TrainingProvider>}
+      {desktop ? content : (
+        <TrainingProvider suspended={showsFlow}>
+          <FoundingNoticeProvider suspended={showsFlow}>{content}</FoundingNoticeProvider>
+        </TrainingProvider>
+      )}
     </PremiumPaywallProvider>
   );
 }

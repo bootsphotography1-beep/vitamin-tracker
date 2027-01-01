@@ -123,6 +123,8 @@ export const EVENT_PROPERTY_ALLOWLIST = {
   premium_paywall_cta_tapped: ["variant", "trigger"],
   premium_paywall_dismissed: ["variant", "method"],
   premium_signin_started: ["variant"],
+  founding_notice_shown: [],
+  founding_notice_dismissed: [],
   premium_claimed: ["variant", "was_guest"],
   premium_banner_tapped: ["variant"],
   // RevenueCat purchases through Mike's own paywall screens (revenueCat.ts). Coarse error

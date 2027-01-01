@@ -59,6 +59,7 @@ export function useSwipeDownClose(card: RefObject<HTMLElement>, live: boolean, c
     el.addEventListener("touchend", end);
     el.addEventListener("touchcancel", end);
     return () => {
+      if (pulling || pulled) rest();
       el.removeEventListener("touchstart", start);
       el.removeEventListener("touchmove", move);
       el.removeEventListener("touchend", end);
