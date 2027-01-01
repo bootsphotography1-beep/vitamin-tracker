@@ -580,7 +580,7 @@ export function DiaryScreen() {
         switch (id) {
           case "week": return <CanvasSlot screen="todayWeek" data={{}}><WeekStrip /></CanvasSlot>;
           case "summary": return (
-            <CanvasSlot screen="todayCard" data={{ date, eaten: totals.totals.energy.sum, goal: calories.trackOnly || proteinFocus ? null : targets.energy, macros, micros: score, openMicros }}>
+            <CanvasSlot screen="todayCard" data={{ date, calories, eaten: totals.totals.energy.sum, goal: calories.trackOnly || proteinFocus ? null : targets.energy, macros, micros: score, openMicros }}>
               <DiaryNutrientPreview
                 score={score}
                 deltaText={deltaText}
@@ -624,6 +624,7 @@ export function DiaryScreen() {
                     {totals.totals.energy.sum == null ? EM_DASH : formatNumber(totals.totals.energy.sum, "kcal")} kcal
                   </span>
                 </div>
+                {!editing && !mealEntries.length ? <CanvasSlot key={`empty-${date}`} screen="todayMealStatus" data={{}}>{null}</CanvasSlot> : null}
                 <DiaryMealDrag key={date} date={date} enabled={!previewing && !editing} entries={mealEntries}>
                   {mealGroups.map((group) => (
                     <MealGroup

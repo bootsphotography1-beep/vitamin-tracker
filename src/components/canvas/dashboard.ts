@@ -16,6 +16,14 @@ const dashboard: Partial<CanvasScreens> = {
   trends: RingTrends, microsTop: ScoreTop, train: RingTrain, muscles: RingMuscles,
 };
 
+// Local comparison only. A release build keeps the chosen Ring and omits the alternatives.
+const comparison = import.meta.env.DEV || import.meta.env.MODE === "today-preview"
+  ? new URLSearchParams(location.search).get("today") : null;
+if (comparison === "A" || comparison === "B" || comparison === "C") {
+  const { todayScreens } = await import("../today/TodayComparison");
+  Object.assign(dashboard, todayScreens(comparison));
+}
+
 /** Swap the phone layout as a unit on resize. Wide screens keep their existing layout. */
 export function installDashboard() {
   const phone = window.matchMedia("(max-width: 767.98px), (pointer: coarse) and (max-height: 549px)");

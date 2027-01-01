@@ -6,6 +6,8 @@ import { arrived, isOn, REVEAL_MS, sCurve, stepTone } from "../src/components/di
 import { BlankWorkout } from "../src/components/dither/BlankWorkout";
 import { StepFill } from "../src/components/dither/StepFill";
 import { StepRows } from "../src/components/dither/StepRows";
+import { TodayCard } from "../src/components/today/TodayComparison";
+import type { TodayCardCanvas } from "../src/components/canvas/slot";
 import { evenPoints, lineHeightAt, smoothPath, StockLine } from "../src/components/trends/StockLine";
 
 const read = (path: string) => readFileSync(path, "utf8");
@@ -193,5 +195,42 @@ describe("the food search's wait", () => {
 
   it("has no looping animation in the styles", () => {
     expect(read("src/components/dither/dither.css")).not.toMatch(/infinite|alternate/);
+  });
+});
+
+describe("Today comparison", () => {
+  const day: TodayCardCanvas = {
+    date: "2027-01-01", eaten: 400, goal: 2000, micros: { covered: 2, total: 28 }, openMicros: vi.fn(),
+    calories: { leftText: "1,600", eatenAmount: "400", targetAmount: "2,000", eatenText: "400 eaten",
+      targetText: "2,000 target", isOver: false, fill: 0.2 },
+    macros: [{ id: "protein", label: "Protein", grams: 33, targetGrams: 100,
+      personalized: true, valueText: "33.3", targetText: "100 g", fill: 1 / 3 }],
+  };
+  it.each(["A", "B", "C"] as const)("keeps %s's ink away from words and buttons at rest", choice => {
+    reduce = true;
+    const host = render(<TodayCard choice={choice} {...day}/>);
+    expect(host.querySelector(".td-figure")?.textContent).toContain("1,600 kcal left");
+    expect(host.querySelector(".td-figure canvas, button canvas, b canvas")).toBeNull();
+    expect(host.querySelectorAll(".td-horizon")).toHaveLength(choice === "B" ? 1 : 0);
+    expect(host.querySelectorAll(".td-reveal")).toHaveLength(choice === "C" ? 1 : 0);
+    expect(queue).toHaveLength(0);
+    const clip = host.querySelector<HTMLElement>(".td-bar .dth-fill")!.style.clipPath;
+    expect(parseFloat(clip.split(" ")[1])).toBeCloseTo(200 / 3, 6);
+  });
+  it("continues from the last painted fraction and comes to rest", () => {
+    const host = render(<TodayCard choice="C" {...day}/>);
+    const fraction = () => parseFloat(host.querySelector<HTMLCanvasElement>(".td-orbit canvas")!.style.maskImage.split("black ")[1]);
+    play(0, REVEAL_MS / 2);
+    expect(fraction()).toBeCloseTo(0.1);
+    act(() => mounted!.root.render(<TodayCard {...day} choice="C" calories={{ ...day.calories, fill: 0.6 }}/>));
+    expect(fraction()).toBeCloseTo(0.1);
+    play(300, 300 + REVEAL_MS);
+    expect(fraction()).toBe(0.6);
+    expect(queue).toHaveLength(0);
+  });
+  it("keeps a track-only diary free of budgets", () => {
+    const host = render(<TodayCard {...day} choice="B" goal={null} macros={[{ ...day.macros[0], trackOnly: true, personalized: false }]}/>);
+    expect(host.textContent).toContain("400 kcal logged");
+    expect(host.querySelector(".td-orbit, .td-bar")).toBeNull();
   });
 });

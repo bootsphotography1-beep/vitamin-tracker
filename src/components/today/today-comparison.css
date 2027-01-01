@@ -1,0 +1,86 @@
+/* The preview is installed only in the phone dashboard. Text and controls have
+   their own space, entirely outside the texture layers. */
+:root[data-canvas][data-today-choice]:has(.phone-shell .mike-today) {
+  --gl-dots: none; --gl-dots-head: none;
+}
+.cv.td-card {
+  --track: color-mix(in srgb, var(--cv-ink) 8%, transparent);
+  padding: 20px 20px 6px;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  box-shadow: 0 0 0 1px var(--cv-line);
+  background: var(--orb-card);
+}
+.td-hero { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.td-figure { flex: 1 1 9rem; min-width: 0; }
+.td-figure p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 1.125rem; font-weight: 600; letter-spacing: -0.025em; }
+.td-figure strong { font-size: clamp(2.5rem, 16cqi, 3.5rem); font-weight: 700; letter-spacing: -0.055em; line-height: 1.08; }
+.cv .td-figure small { display: block; margin-top: 6px; font-size: .9375rem; color: var(--orb-ink-2); }
+.td-card .dth-fill, .td-card canvas, .td-orbit, .td-bar, .td-loading .dth-rows, .td-empty .dth-art { pointer-events: none; }
+.td-orbit { display: grid; place-items: center; position: relative; flex: none; width: 96px; height: 96px; color: var(--cv-ink); }
+.td-orbit .dth-fill {
+  position: absolute; inset: 0; border-radius: 50%; background: var(--track);
+  mask-image: radial-gradient(circle closest-side, transparent 65%, black 66%);
+}
+.td-orbit svg { width: 30px; height: 30px; stroke-width: 1.7; }
+.td-horizon { height: 56px; margin: 0 -20px; color: var(--cv-ink); }
+.td-reveal { height: 20px; margin-bottom: -20px; }
+.td-bar { display: block; background: var(--track); border-radius: 3px; overflow: hidden; }
+.td-bar .dth-fill { height: 10px; clip-path: inset(0 100% 0 0); background: color-mix(in srgb, currentColor 25%, transparent); }
+.cv .td-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; list-style: none; padding: 0; margin: 20px 0; }
+.td-facts li { display: grid; grid-template-rows: auto 1fr auto; gap: 4px; overflow-wrap: anywhere; }
+.td-facts li > span { font-size: .9375rem; font-weight: 600; }
+.td-facts [data-macro="protein"] > span { color: var(--food-protein-text); }
+.td-facts [data-macro="carbohydrates"] > span { color: var(--food-carbs-text); }
+.td-facts [data-macro="totalFat"] > span { color: var(--food-fat-text); }
+.td-facts b { font-size: 1.125rem; letter-spacing: -.035em; }
+.td-facts li small { font-size: .875rem; color: var(--orb-ink-2); white-space: nowrap; }
+.td-facts .td-bar { margin-top: 5px; }
+.cv.td-card .cvg-more { margin: 0; min-height: 44px; padding: 0; border-top: 1px solid var(--cv-line); border-radius: 0; background: none; }
+.td-card .cvg-more::before { content: none; }
+@container (max-width: 17rem) {
+  .td-orbit { width: 76px; height: 76px; }
+  .cv .td-facts { gap: 10px; }
+  .td-facts li small { display: block; }
+}
+.td-empty, .td-loading { display: grid; justify-items: center; padding: 12px 0 20px; color: var(--mike-ink); }
+.td-empty .dth-art { margin-bottom: 10px; }
+.td-empty h3 { margin: 0; color: inherit; font: 600 1.125rem/1.3 -apple-system, system-ui, sans-serif; letter-spacing: -.02em; }
+.mike-today .td-empty button {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px;
+  padding: 0 22px; border-radius: 22px; margin-top: 14px; background: var(--orb-pill); color: var(--orb-on-pill);
+  border: 0; font: 600 1rem -apple-system, system-ui, sans-serif; touch-action: manipulation;
+}
+.td-loading { justify-items: stretch; font-size: .9375rem; }
+.td-loading .dth-rows { margin-top: 8px; }
+:root[data-canvas][data-today-choice]:not(#_) .mike-today .diary-meals .mike-meal {
+  background: var(--orb-card); border-radius: 24px;
+  box-shadow: 0 0 0 1px var(--mike-rule); border: 0;
+}
+:root[data-canvas][data-today-choice] .mike-today .diary-meals .mike-meal-rows { border-radius: 0 0 10px 10px; }
+:root[data-canvas][data-today-choice] .mike-today .halo-ring > svg { mask-image: var(--td-fine); pointer-events: none; }
+:root[data-canvas][data-today-choice] .mike-today .halo-ring,
+:root[data-canvas][data-today-choice] .mike-today .halo-star svg { transform: none; }
+:root[data-canvas][data-today-choice] .mike-today .halo-macros,
+:root[data-canvas][data-today-choice] .mike-today .halo-kcal { font-family: -apple-system, system-ui, sans-serif; }
+:root[data-canvas][data-today-choice] .mike-today .diary-meals .mike-meal-head { column-gap: 0; }
+:root[data-canvas][data-today-choice] .mike-today .diary-meals .mike-meal-head > .mike-icon-button {
+  width: 44px; min-width: 44px; height: 44px; border-radius: 50%; background: none;
+}
+:root[data-canvas][data-today-choice] .mike-today .diary-meals .mike-meal-head > .mike-meal-add {
+  background: radial-gradient(circle closest-side, var(--v7-pill) 72%, transparent 74%);
+}
+:root[data-canvas][data-today-choice] .mike-today .diary-meals .mike-icon-button::before { content: none; }
+:root[data-canvas][data-today-choice="C"] .mike-today :is(.mike-meal-tile, .halo-ring .mike-food-thumb) {
+  position: relative; isolation: isolate; background: transparent; pointer-events: none;
+}
+:root[data-canvas][data-today-choice="C"] .mike-today :is(.mike-meal-tile, .halo-ring .mike-food-thumb)::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1; pointer-events: none;
+  background: linear-gradient(145deg, transparent 10%, var(--mike-ink)); opacity: .5; mask-image: var(--td-icon);
+}
+:root[data-canvas][data-today-choice="C"] .mike-today .halo-ring .mike-food-thumb img {
+  filter: grayscale(1) contrast(1.35); mask-image: var(--td-fine);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-canvas][data-today-choice="C"] .td-card { animation: td-enter 420ms var(--cv-ease) both; }
+}
+@keyframes td-enter { from { opacity: 0; } to { opacity: 1; } }
