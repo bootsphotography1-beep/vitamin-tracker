@@ -67,6 +67,57 @@ describe("Daily reminder UI & ReminderContext", () => {
     vi.useRealTimers();
   });
 
+  it("only asks on opt-in, cancels today's meal immediately and keeps tomorrow's and the other meals", async () => {
+    let dispatch!: ReturnType<typeof useAppState>["dispatch"];
+    function Probe() {
+      dispatch = useAppState().dispatch;
+      return <PreferencesScreen />;
+    }
+    await act(async () => { root.render(<Providers><Probe /></Providers>); });
+    const click = async (id: string) => {
+      const row = host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+      expect(row, id).not.toBeNull();
+      await act(async () => { row!.click(); });
+    };
+    const ids = () => (syncSpy.mock.calls.at(-1)![0].items as { id: string }[]).map(x => x.id);
+    await click("open-meal-reminders");
+    expect(requestAccessSpy).not.toHaveBeenCalled();
+    await click("meal-reminders-toggle");
+    expect(requestAccessSpy).toHaveBeenCalledOnce();
+    expect(ids()).toContain("lunch@2026-12-08");
+    await act(async () => {
+      dispatch({ type: "saveEntry", entry: { id: "synthetic", date: "2026-12-08", meal: "lunch",
+        name: "Example", foodId: "example", grams: 1, addedAt: Date.now() } });
+    });
+    expect(ids()).not.toContain("lunch@2026-12-08");
+    expect(ids()).toContain("lunch@2026-12-09");
+    expect(ids()).toContain("breakfast@2026-12-08");
+    await click("meal-time-dinner");
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-testid="mo-choice-19:30"]')!.click(); });
+    const dinner = () => (syncSpy.mock.calls.at(-1)![0].items as { id: string; fireAt: string }[])
+      .find(x => x.id === "dinner@2026-12-08")!;
+    expect(new Date(dinner().fireAt).getMinutes()).toBe(30);
+    await click("meal-time-dinner");
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-testid="mo-choice-auto"]')!.click(); });
+    expect(new Date(dinner().fireAt).getMinutes()).toBe(5);
+    await click("meal-reminders-breakfast");
+    expect(ids().some(id => id.startsWith("breakfast@"))).toBe(false);
+    clearSpy.mockClear();
+    await click("meal-reminders-toggle");
+    expect(clearSpy).toHaveBeenCalledOnce();
+  });
+
+  it("keeps meal reminders off if iOS declines access", async () => {
+    requestAccessSpy.mockResolvedValueOnce({ supported: true, status: "denied", widgetKitAvailable: false });
+    await act(async () => { root.render(<Providers><PreferencesScreen /></Providers>); });
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-testid="open-meal-reminders"]')!.click(); });
+    const toggle = host.querySelector<HTMLButtonElement>('[data-testid="meal-reminders-toggle"]')!;
+    await act(async () => { toggle.click(); });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(host.textContent).toContain("Allow notifications in iOS Settings");
+    expect(syncSpy).not.toHaveBeenCalled();
+  });
+
   it("toggles daily reminder in PreferencesScreen, sets manual time, and syncs native items", async () => {
     await act(async () => {
       root.render(

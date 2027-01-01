@@ -370,14 +370,20 @@ function DeepLinks({ showsFlow }: { showsFlow: boolean }) {
     }
     // A link this build does not know opens nothing.
     if (detail.route != null && detail.route !== "gaps") return;
-    dispatch({ type: "navigate", view: "diary" });
-    dispatch({ type: "setDate", date: todayKey() });
     // mike://gaps?note=<opaque id>: the Gaps sheet over Today with the named nutrients outlined.
     if (detail.route === "gaps") {
+      dispatch({ type: "navigate", view: "diary" });
+      dispatch({ type: "setDate", date: todayKey() });
       const note = typeof detail.note === "string" && /^n[0-9a-f]{16}$/.test(detail.note) ? detail.note : null;
       openGaps?.(note);
       return;
     }
+    // A notification can arrive while a full-screen page or nutrient offer covers Today.
+    dismissOverlays();
+    showTraining?.(null);
+    closeGaps?.();
+    closeExplainer?.();
+    dispatch({ type: "applyWebRoute", route: { kind: "day", date: todayKey() } });
     const meal = detail.meal;
     // A meal the person has hidden (or one this device does not know) falls back to their first visible meal.
     const slot = deepLinkMeal(getMealConfig(), meal);

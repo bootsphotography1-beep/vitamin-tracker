@@ -365,13 +365,15 @@ export function NutrientNudgeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!offerPending || !accessKnown) return;
     setOfferPending(false);
+    // Opening Today behind a meal deep link must leave Add Food on top.
+    if (appState.search.open) return;
     if (!native || access === "denied" || access === "unsupported") return;
     const t = Date.now();
     const { settings, history } = storeRef.current;
     if (!shouldOfferNudgeExplainer({ loggedDays, enabled: settings.enabled, shownAt: history.explainerShownAt, nowMs: t })) return;
     setExplainerOpen(true);
     setStore((prev) => ({ ...prev, history: { ...prev.history, explainerShownAt: [...prev.history.explainerShownAt, t] } }));
-  }, [offerPending, accessKnown, native, access, loggedDays]);
+  }, [offerPending, accessKnown, native, access, loggedDays, appState.search.open]);
   const openExplainer = useCallback(() => setExplainerOpen(true), []);
   const closeExplainer = useCallback(() => setExplainerOpen(false), []);
   const recordOnboardingOffer = useCallback(() => {

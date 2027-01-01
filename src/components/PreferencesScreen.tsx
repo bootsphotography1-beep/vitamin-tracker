@@ -57,6 +57,7 @@ import { effectiveReminderTime, loadOpenHours } from "../lib/dailyReminder";
 import { selectDiaryTargets } from "./diaryNutrientPreviewModel";
 import { MoAvatar, MoCard, MoPageHead, MoReveal, MoRow, MoSection, MoToggleRow } from "./more/MoreUi";
 import { MoChoiceSheet, MoRegionSheet } from "./more/MoSheets";
+import { MealReminderSettings } from "./more/MealReminderSettings";
 import { YouScreen } from "./more/YouScreen";
 import { LanguageSettings, LanguageSettingsRow } from "./language/LanguageSettings";
 import { AppleHealthSettings } from "./more/AppleHealthSettings";
@@ -100,6 +101,7 @@ export function PreferencesScreen() {
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showGlp1, setShowGlp1] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showMealReminders, setShowMealReminders] = useState(false);
   const [showMeals, setShowMeals] = useState(false);
   const [showLanguage, setShowLanguage] = useState(false);
   const [sheet, setSheet] = useState<"cutoff" | "reminderTime" | "region" | null>(null);
@@ -243,6 +245,8 @@ export function PreferencesScreen() {
               ? "glp1"
             : showNotifications
               ? "notifications"
+            : showMealReminders
+              ? "mealReminders"
             : showMeals
               ? "meals"
             : showAgents
@@ -281,6 +285,7 @@ export function PreferencesScreen() {
     setShowPrivacy(false);
     setShowGlp1(false);
     setShowNotifications(false);
+    setShowMealReminders(false);
     setShowMeals(false);
     setShowLanguage(false);
   };
@@ -399,6 +404,8 @@ export function PreferencesScreen() {
         <Glp1Settings onBack={() => setShowGlp1(false)} />
       ) : showNotifications && nudges ? (
         <NotificationSettings onBack={() => setShowNotifications(false)} />
+      ) : showMealReminders ? (
+        <MealReminderSettings onBack={() => setShowMealReminders(false)} />
       ) : showMeals ? (
         <MealsScreen onBack={() => setShowMeals(false)} />
       ) : showAgents ? (
@@ -461,6 +468,9 @@ export function PreferencesScreen() {
             <MoCard>
               {reminderAvailable && reminderTime ? (
                 <>
+                  <MoRow icon="mealGeneric" title={t("Meal reminders")} arrow testId="open-meal-reminders"
+                    detail={reminders?.mealSettings?.enabled ? reminderBlocked ? t("Off in iOS Settings") : t("On") : t("Off")}
+                    onClick={() => setShowMealReminders(true)} />
                   <MoToggleRow
                     icon="flame"
                     title={t("Streak reminder")}

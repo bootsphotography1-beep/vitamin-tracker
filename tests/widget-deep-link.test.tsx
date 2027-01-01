@@ -345,6 +345,19 @@ describe("mike://train?page=start", () => {
 });
 
 describe("links that are not a widget's", () => {
+  it("opens the requested snack search over an existing nutrient sheet, without a camera", async () => {
+    mountApp();
+    await flush();
+    act(() => { window.dispatchEvent(new CustomEvent("mike:deep-link", { detail: { route: "gaps" } })); });
+    await flush();
+    expect(find(".nn-sheet")).not.toBeNull();
+    act(() => { window.dispatchEvent(new CustomEvent("mike:deep-link", { detail: { meal: "snacks" } })); });
+    await flush();
+    expect(find(".nn-sheet")).toBeNull();
+    expect(document.body.textContent).toContain("Add to Snacks");
+    expect(find('input[capture]')).toBeNull();
+  });
+
   it.each([
     { route: "train" }, { route: "train", page: "logger" }, { route: "train", page: "" }, { route: "nutrients" },
     { route: "settings" }, { route: "constructor" }, { route: 7 },
