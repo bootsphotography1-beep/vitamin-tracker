@@ -1,5 +1,8 @@
 import type { DiaryEntry } from "./storage";
 
+/** A diary entry's private nutrient snapshot. Saved agent foods have a separate agent: id. */
+export const isAgentSnapshot = (id: string) => id.startsWith("snap-agent:");
+
 /** Who logged a diary entry through a connected agent. The MCP server writes it into the entry's
  *  `servings_snapshot` as `{ agent: { client, grantId } }`; the app copies it onto the local entry. */
 export type AgentMarker = NonNullable<DiaryEntry["agent"]>;

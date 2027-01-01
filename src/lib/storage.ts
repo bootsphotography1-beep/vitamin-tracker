@@ -4,6 +4,7 @@ import type { MealId } from "./diaryMeals";
 import { sanitizeFirstMeal, type FirstMealState } from "./firstMeal";
 import { isValidKey } from "./dates";
 import { t } from "../i18n";
+import { isAgentSnapshot } from "./agentSource";
 import { migrateRowUnits } from "./loggedAmount";
 
 export interface DiaryEntry {
@@ -337,7 +338,7 @@ function sanitize(s: PersistedState): PersistedState {
   ).map(migrateRowUnits);
   const customFoods = (Array.isArray(s.customFoods) ? s.customFoods : []).filter(
     (c) => c && typeof c.id === "string" && typeof c.name === "string" && Number.isFinite(c.servingGrams) && c.servingGrams > 0,
-  );
+  ).map((food) => isAgentSnapshot(food.id) && !food.archived ? { ...food, archived: true } : food);
   const preferences = s.preferences ?? { diet: "none", exclusions: [] };
   // v6 saved portions are validated one by one. A payload written before v6
   // simply has no field; that is a valid empty list, not an error.

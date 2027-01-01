@@ -16,6 +16,7 @@ import { Icon } from "./ui/Icon";
 import { WhenControl } from "./v7/WhenControl";
 import { whenTimestamp, type LogWhen } from "../lib/logWhen";
 import { useExitGhost } from "./motion/exitGhost";
+import { isAgentSnapshot } from "../lib/agentSource";
 import { isSupplementEntry } from "../lib/supplements/foods";
 
 export interface CopyMealSheetProps {
@@ -94,6 +95,7 @@ export function CopyMealSheet({ open, targetDate: openedDate, targetMeal: opened
     for (const entry of state.diary) {
       if (entry.date === targetDate && entry.meal === targetMeal) continue;
       if (filterMode === "same" && entry.meal !== targetMeal) continue;
+      if (isAgentSnapshot(entry.foodId)) continue;
       if (excludeSupplements && isSupplementEntry(entry)) continue;
       const key = `${entry.date}|${entry.meal}`;
       const existing = bucket.get(key);

@@ -1,4 +1,5 @@
 import type { Food } from "../data/foodTypes";
+import { isAgentSnapshot } from "./agentSource";
 import { scaleFood } from "./nutrition";
 import { getMealConfig, isMealId, mealName, type MealId } from "./diaryMeals";
 import type { DiaryEntry, SavedPortion } from "./storage";
@@ -129,7 +130,7 @@ export function recentShortcuts(
   const seen = new Set<string>();
   const out: RecentShortcut[] = [];
   for (const entry of sorted) {
-    if (!Number.isFinite(entry.grams) || entry.grams <= 0) continue;
+    if (isAgentSnapshot(entry.foodId) || !Number.isFinite(entry.grams) || entry.grams <= 0) continue;
     const key = `${entry.foodId}|${entry.grams}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -160,7 +161,7 @@ export function mealShortcuts(
 ): MealShortcut[] {
   const groups = new Map<string, MealShortcut>();
   for (const entry of diary) {
-    if (!Number.isFinite(entry.grams) || entry.grams <= 0) continue;
+    if (isAgentSnapshot(entry.foodId) || !Number.isFinite(entry.grams) || entry.grams <= 0) continue;
     if (opts.excludeDate === entry.date && opts.excludeMeal === entry.meal) continue;
     const key = `${entry.date}|${entry.meal}`;
     const existing = groups.get(key);
@@ -204,7 +205,7 @@ export function savedShortcuts(
   savedPortions: SavedPortion[],
   getFood: (id: string) => Food | undefined,
 ): SavedShortcut[] {
-  return [...savedPortions]
+  return savedPortions.filter((portion) => !isAgentSnapshot(portion.foodId))
     .sort((a, b) => b.savedAt - a.savedAt)
     .map((portion) => ({ portion, food: getFood(portion.foodId) }));
 }
@@ -250,7 +251,7 @@ function resolvePick(pick: QuickLogPick, ctx: ResolveContext): ResolvedItem[] | 
     const entry = [...diary]
       .sort((a, b) => b.addedAt - a.addedAt)
       .find((e) => e.foodId === pick.foodId && e.grams === pick.grams);
-    if (!entry) return null;
+    if (!entry || isAgentSnapshot(entry.foodId)) return null;
     return [
       { foodId: entry.foodId, grams: entry.grams, ...loggedAmountOf(entry), name: entry.name, qualifier: entry.qualifier, food: getFood(entry.foodId) },
     ];
@@ -258,7 +259,7 @@ function resolvePick(pick: QuickLogPick, ctx: ResolveContext): ResolvedItem[] | 
 
   if (pick.kind === "saved") {
     const portion = savedPortions.find((p) => p.id === pick.savedId);
-    if (!portion) return null;
+    if (!portion || isAgentSnapshot(portion.foodId)) return null;
     return [
       { foodId: portion.foodId, grams: portion.grams, ...loggedAmountOf(portion), name: portion.name, qualifier: portion.qualifier, food: getFood(portion.foodId) },
     ];

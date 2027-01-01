@@ -146,7 +146,15 @@ export function createDiaryDb(cfg: SupabaseConfig, userId: string, session: Sess
       }
     },
     async insertCustomFoods(rows) {
-      if (rows.length) await call("custom_foods", { method: "POST", body: rows, prefer: "return=minimal" });
+      if (!rows.length) return;
+      const insert = (body: CustomFoodRow[]) => call("custom_foods", { method: "POST", body, prefer: "return=minimal" });
+      try {
+        await insert(rows);
+      } catch (error) {
+        // Match app sync on servers predating the per_serving column. The entry always keeps the full snapshot.
+        if (!(error instanceof DbError) || error.code !== "PGRST204") throw error;
+        await insert(rows.map(({ per_serving: _, ...legacy }) => legacy));
+      }
     },
     async insertEntries(rows) {
       if (rows.length) await call("diary_entries", { method: "POST", body: rows, prefer: "return=minimal" });

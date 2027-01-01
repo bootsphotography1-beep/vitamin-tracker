@@ -46,7 +46,7 @@ import { useUndoToastOptional } from "./motion/UndoToast";
 import "../styles/today-widgets.css";
 import { GlucoseDetailPage, TodayGlucoseCard, useGlucoseOverview } from "./GlucoseCharts";
 import { GetStartedCard } from "./GetStartedCard";
-import { agentSourceOf } from "../lib/agentSource";
+import { agentSourceOf, isAgentSnapshot } from "../lib/agentSource";
 import "../styles/v7/v7.css";
 import "../styles/v7/today-v7.css";
 import "../styles/v7/today-surface.css";
@@ -845,7 +845,7 @@ export function MealGroup({
     if (!menuOpen) return EMPTY_ENTRIES;
     const yesterday = addDays(activeDate, -1);
     // Supplements logged under Snacks have their own group here; repeating Snacks leaves them out.
-    return mealOf(state.diary.filter((e) => e.date === yesterday && !isSupplementEntry(e)), meal);
+    return mealOf(state.diary.filter((e) => e.date === yesterday && !isSupplementEntry(e) && !isAgentSnapshot(e.foodId)), meal);
   }, [menuOpen, state.diary, activeDate, meal]);
 
   const yesterdayKcalText = useMemo(() => {
@@ -1199,7 +1199,7 @@ function FoodList({
   return (
     <div className={`mike-meal-rows${clearing ? " is-clearing" : ""}`}>
       {displayRows.map(({ entry: e, food, rawCustom, kcal, micros }, i) => {
-        const isQuick = Boolean(rawCustom?.quickMacro);
+        const isQuick = Boolean(rawCustom?.quickMacro) && !isAgentSnapshot(e.foodId);
         const actionsId = `${rowPrefix}-${e.id}-move`;
         const timeLabel = formatLogTime(e.addedAt);
         const agent = agentSourceOf(e);

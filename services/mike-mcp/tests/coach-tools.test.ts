@@ -9,7 +9,7 @@ const open = (extra: Parameters<typeof harness>[0] = {}) => harness({ now: NOW, 
 /* ------------------------------------------------------------------ photo and quick logging */
 
 describe("log_meal from a photo", () => {
-  it("keeps the portion, the source and the note, and get_day gives them back", async () => {
+  it("photo log this keeps the portion, nutrients and note without creating a custom food", async () => {
     const h = await open();
     const r = await h.call("log_meal", {
       request_id: "photo-lunch-1", timezone: "UTC", meal: "lunch", source: "photo", note: "restaurant portion",
@@ -23,6 +23,9 @@ describe("log_meal from a photo", () => {
     expect(r.data.items[1].kcal).toBe(540);
 
     const stew = h.mock.tables.diary_entries[1] as any;
+    expect(h.mock.tables.custom_foods).toHaveLength(0);
+    expect(stew).toMatchObject({ food_ref_type: "catalogue", food_ref_id: null, food_name: "zzyzx house stew" });
+    expect(stew.servings_snapshot.mike.foodId).toBe(`snap-${stew.client_entry_id}`);
     expect(stew.servings_snapshot.servings).toEqual([{ label: "bowl", grams: 300 }]); // the app offers it as "bowl (300 g)"
     expect(stew.servings_snapshot.agent).toMatchObject({ source: "photo", note: "restaurant portion", serving: { count: 1.5, label: "bowl" } });
 
@@ -58,6 +61,17 @@ describe("log_meal from a photo", () => {
 });
 
 describe("quick_log", () => {
+  it("saves only on explicit request and preserves the food after deleting the log", async () => {
+    const h = await open();
+    const args = { request_id: "save-quick-1", name: "Test mix", kcal: 80, carbs_g: 20, save_as_custom_food: true };
+    const logged = await h.call("quick_log", args);
+    expect(h.mock.tables.custom_foods).toHaveLength(1);
+    expect(h.mock.tables.custom_foods[0].per_serving).toEqual({ energy: 80, carbohydrates: 20 });
+    expect((await h.call("quick_log", { ...args, save_as_custom_food: false })).data.error).toBe("request_id_reused");
+    expect((await h.call("delete_entry", { entry_id: logged.data.items[0].entry_id })).isError).toBe(false);
+    expect(h.mock.tables.custom_foods[0].deleted_at).toBeNull();
+  });
+
   it("logs exactly what it is given, leaves the rest unknown, replays and undoes", async () => {
     const h = await open();
     const args = { request_id: "quick-shake-1", timezone: "UTC", meal: "snacks", name: "Banana shake", kcal: 260, protein_g: 31, micros: { calcium: 300 }, source: "text" };
@@ -66,12 +80,13 @@ describe("quick_log", () => {
     expect(r.data.items[0]).toMatchObject({ matched: "Banana shake", kcal: 260, protein_g: 31, carbs_g: null, fat_g: null });
     const row = h.mock.tables.diary_entries[0] as any;
     expect(row).toMatchObject({ food_name: "Banana shake", food_qualifier: "quick log", grams: 100, per_100g_snapshot: { energy: 260, protein: 31, calcium: 300 } });
+    expect(h.mock.tables.custom_foods).toHaveLength(0);
     expect(row.servings_snapshot.servings).toEqual([{ label: "1 serving", grams: 100 }]);
 
     expect((await h.call("quick_log", args)).data.already_logged).toBe(true);
     expect((await h.call("quick_log", { ...args, kcal: 300 })).data.error).toBe("request_id_reused");
     expect(h.mock.tables.diary_entries).toHaveLength(1);
-    expect((await h.call("undo_last")).data).toMatchObject({ count: 1, custom_foods_removed: 1 });
+    expect((await h.call("undo_last")).data).toMatchObject({ count: 1, custom_foods_removed: 0 });
   });
 
   it("needs permission to write", async () => {

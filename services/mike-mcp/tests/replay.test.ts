@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { harness, type Harness } from "./support/harness";
 import { SupabaseMock } from "./support/supabase-mock";
 
 const RID = "lunch-2026-12-08-a";
 const BANANA = { name: "banana", grams: 118 };
-const LASAGNA = { name: "grandma's lasagna", grams: 300, estimate: { kcal: 540, protein_g: 30, carbs_g: 60, fat_g: 20, fiber_g: 4 } };
+const LASAGNA = { save_as_custom_food: true, name: "grandma's lasagna", grams: 300, estimate: { kcal: 540, protein_g: 30, carbs_g: 60, fat_g: 20, fiber_g: 4 } };
 const ITEMS = [BANANA, LASAGNA];
 
 const ids = (data: { items: { entry_id: string }[] }) => data.items.map((i) => i.entry_id);
@@ -94,6 +94,23 @@ describe("log_meal request_id: a retry is a replay, never a second meal", () => 
     expect(h.mock.tables.diary_entries).toHaveLength(2);
   });
 
+  it("saves on older databases without per_serving and keeps full nutrients on the entry", async () => {
+    const mock = new SupabaseMock();
+    const request = mock.fetch;
+    vi.spyOn(mock, "fetch").mockImplementation(async (url, init) => {
+      if (String(url).endsWith("/custom_foods") && String(init?.body).includes('"per_serving"')) {
+        return Response.json({ code: "PGRST204" }, { status: 400 });
+      }
+      return request(url, init);
+    });
+    const h = await harness({ mock });
+    const result = await h.call("log_meal", { timezone: "UTC", items: [LASAGNA] });
+    expect(result.isError).toBe(false);
+    expect(mock.tables.custom_foods).toHaveLength(1);
+    expect(mock.tables.custom_foods[0].per_serving).toBeUndefined();
+    expect(mock.tables.diary_entries[0].per_100g_snapshot).toMatchObject({ carbohydrates: 20 });
+  });
+
   it("a retry after a failure that stored the custom food but not the entry reuses that custom food", async () => {
     const h = await harness();
     await h.call("log_meal", { request_id: RID, timezone: "UTC", items: [LASAGNA] });
@@ -172,6 +189,13 @@ describe("log_meal request_id: a retry is a replay, never a second meal", () => 
   });
 });
 
+// Rows from before explicit saves have no savedAsCustomFood marker.
+function markLegacy(h: Harness) {
+  for (const row of h.mock.tables.diary_entries) {
+    delete (row.servings_snapshot as { agent: { savedAsCustomFood?: boolean } }).agent.savedAsCustomFood;
+  }
+}
+
 describe("undo and delete remove the estimate foods they orphan, and nothing else", () => {
   it("undo_last soft-deletes an estimate food only that meal used, and keeps one another live entry still uses", async () => {
     const h = await harness({ now: "2026-12-08T12:30:00Z" });
@@ -180,6 +204,7 @@ describe("undo and delete remove the estimate foods they orphan, and nothing els
 
     h.setNow("2026-12-08T13:00:00Z");
     await h.call("log_meal", { timezone: "UTC", items: [{ ...LASAGNA, grams: 250 }] }); // meal B
+    markLegacy(h);
     const sharedId = h.mock.tables.custom_foods[1].id as string;
     h.mock.tables.diary_entries.push(appEntryUsing(h, sharedId)); // the app also uses meal B's food
 
@@ -200,6 +225,7 @@ describe("undo and delete remove the estimate foods they orphan, and nothing els
     const logged = await h.call("log_meal", { timezone: "UTC", items: ITEMS });
     const customId = h.mock.tables.custom_foods[0].id as string;
 
+    markLegacy(h);
     const r = await h.call("delete_entry", { entry_id: logged.data.items[1].entry_id });
     expect(r.data).toMatchObject({ already_deleted: false });
     expect(customFood(h, customId).deleted_at).not.toBeNull();
