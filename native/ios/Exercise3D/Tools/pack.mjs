@@ -20,6 +20,7 @@ import path from 'node:path'
 import { build, gearIn } from './bob.mjs'
 import { halfway, NAMES } from './body/halfway.mjs'
 import { helpers, shoulderSkin } from './body/girdle.mjs'
+import { cervical, neckSkin } from './body/cervical.mjs'
 import { settle } from './body/settle.mjs'
 import { gripRig } from './body/handles.mjs'
 import { MADE, makeLift } from './made-lifts.mjs'
@@ -101,7 +102,10 @@ function bodyRig(name, old) {
   const added = (sections.indices.length - old.sections.indices.length) / 2
   // Corners of its own, like those of the closed hands, come after the old ones.
   if (added < 0 || sections.spans.length < old.sections.spans.length) throw new Error(`${name}: made for another sculpt`)
-  return { joints: [...joints, ...helpers], sections: shoulderSkin(sections, joints, name.endsWith('-female') ? 'female' : 'male'), added }
+  const sex = name.endsWith('-female') ? 'female' : 'male'
+  const names = [...joints, ...helpers, ...cervical]
+  const raised = shoulderSkin(sections, joints, sex)
+  return { joints: names, sections: neckSkin(raised, names, sex), added }
 }
 
 /** Closes pinholes in the skin: loops of up to six open edges. Returns the new indices. */
@@ -216,7 +220,7 @@ for (const lift of LIFTS) {
     for (const key of ['depth', 'pose', 'faces', 'bar', 'parts', 'rigid']) {
       if (arrays[key]) sections[key] = Buffer.from(arrays[key].buffer)
     }
-    if (body) sections.pose = Buffer.from(halfway(arrays.pose, sex).buffer)
+    if (body) sections.pose = Buffer.from(halfway(arrays.pose, sex, lift.id).buffer)
     const pieces = (h.pieces ?? []).map(([name, ...place]) => ({ name, place }))
     for (const n of [h.prop, h.stationary, ...pieces.map((p) => p.name), ...(h.rigid ?? []), ...(h.parts ?? []).map(([shape]) => shape)]) if (typeof n === 'string') gear.add(n)
     // The source bounds leave out the machines and the ends of the bar.

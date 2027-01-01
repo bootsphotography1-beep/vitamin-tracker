@@ -194,6 +194,16 @@ private struct Golden: Decodable {
 @Suite struct CameraTests {
   private let hero = Lift.Hero(yaw: 148, pitch: 10)
 
+  @Test func sideViewClearsThePressPlatesOnlyForOverheadLifts() {
+    for lift in ["barbell-overhead-press", "barbell-push-press", "dumbbell-seated-overhead-press", "arnold-press"] {
+      let side = OrbitCamera.pose(.side, for: hero, liftID: lift)
+      let degrees: Float = lift.hasPrefix("barbell-") ? 48 : 54
+      #expect(abs(side.yaw * 180 / .pi - degrees) < 0.001)
+      #expect(OrbitCamera.pose(.front, for: hero, liftID: lift).yaw == 0)
+    }
+    #expect(OrbitCamera.pose(.side, for: hero, liftID: "barbell-squat").yaw == .pi / 2)
+  }
+
   @Test func sCurveIsSlowFastSlow() {
     let curve = CubicBezier.sCurve
     #expect(curve(0) == 0 && curve(1) == 1)

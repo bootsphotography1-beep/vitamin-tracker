@@ -212,7 +212,7 @@ export function relive(id, clip) {
     if (o.shape === 'overhead') {
       const past = bell(q, 0.24, 0.42), through = ease((q - 0.6) / 0.4), waist = pose.waist()
       pose.move(['chest', ...ARMS], about(waist, X, -5.5 * past + 1.5 * through))
-      pose.move(['head'], about(waist, X, -5.5 * past + 1.5 * through)).move(['head'], about(neck(pose), X, -4 * past + 3 * through))
+      pose.move(['head'], about(waist, X, -5.5 * past + 1.5 * through))
       pose.move(WHOLE, shift(v(0, 0, 0.012 * past)))
       carry(v(0, 0, -0.35 * Math.max(0, place.z - mix(ends.low.z, ends.high.z, q))))
     }

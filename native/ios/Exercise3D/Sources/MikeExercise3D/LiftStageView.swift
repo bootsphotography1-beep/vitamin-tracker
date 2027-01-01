@@ -185,7 +185,7 @@ public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
         }
         guard let self, !Task.isCancelled, let material = Self.materialCache else { return }
         try self.build(lift, assets, skinner, first, material, fibre)
-        if !keepsAngle { self.orbit = OrbitCamera(OrbitCamera.pose(self.picked, for: lift.hero)) }
+        if !keepsAngle { self.orbit = OrbitCamera(OrbitCamera.pose(self.picked, for: lift.hero, liftID: lift.id)) }
         self.placeCamera()
         self.updateClock()
         self.meter.loadMilliseconds = (CACurrentMediaTime() - asked) * 1000
@@ -396,7 +396,7 @@ public final class LiftStageView: UIView, UIGestureRecognizerDelegate {
   public func go(to angle: StageAngle) {
     picked = angle
     guard let scene else { return }
-    orbit.fly(to: OrbitCamera.pose(angle, for: scene.lift.hero), at: CACurrentMediaTime(),
+    orbit.fly(to: OrbitCamera.pose(angle, for: scene.lift.hero, liftID: scene.lift.id), at: CACurrentMediaTime(),
               animated: !UIAccessibility.isReduceMotionEnabled)
     placeCamera()
     updateClock()

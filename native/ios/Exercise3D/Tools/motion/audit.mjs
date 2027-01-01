@@ -2,11 +2,13 @@
 import fs from 'node:fs'
 import { open, Skinner, turn } from '../page/skinner.js'
 import { helpers } from '../body/girdle.mjs'
+import { pressFamily } from '../body/cervical.mjs'
 import { Pose, bodyOf } from '../poser.mjs'
 import { angles } from './anatomy.mjs'
 import { contacts, surface } from './contact.mjs'
 import { handle } from '../body/handles.mjs'
 import { probes, meshLimit, meshDepth } from './mesh.mjs'
+import { neckTurns, neckLimits, checkNeck } from './cervical.mjs'
 import { chains, rotations, compare, forearmLimit, twistLimits, stepLimit, rollStepLimit, degrees } from './rotation.mjs'
 
 const [, , loops, tutorials, report] = process.argv
@@ -86,6 +88,7 @@ for (const [dir, kind] of [
     }
     sk.solve(sk.frames - 1)
     let previous = sampleRotations()
+    let priorNeck = neckTurns(pose.joints)
     const trace = []
     let badFrames = 0
     for (let k = 0; k < sk.frames; k++) {
@@ -102,7 +105,10 @@ for (const [dir, kind] of [
         }
       }
       if (clearance < 0) hit('grip/handle', -clearance)
-      Object.assign(values, meshDepth(sk, patches, hit))
+      Object.assign(values, meshDepth(sk, patches, hit, pressFamily.has(lift)))
+      const neck = neckTurns(pose.joints)
+      Object.assign(values, checkNeck(lift, priorNeck, neck, hit))
+      priorNeck = neck
       const current = sampleRotations()
       compare(previous, current, hit)
       if (process.env.TRACE && kind === 'loop') {
@@ -162,7 +168,7 @@ const summary = ['loop', 'tutorial'].map((kind) => {
     badFrames: bad.reduce((n, r) => n + r.badFrames, 0),
     forms: bad.filter((r) => r.form.length).length,
     ...Object.fromEntries(
-      ['joint', 'self', 'gear', 'grip', 'jump', 'twist', 'rollStep', 'mesh'].map((c) => [
+      ['joint', 'self', 'gear', 'grip', 'jump', 'twist', 'rollStep', 'mesh', 'cervical'].map((c) => [
         c,
         bad.filter((r) => Object.keys(r.flags).some((k) => (k.includes('/') ? k.split('/')[0] : 'joint') === c)).length,
       ]),
@@ -173,7 +179,7 @@ console.log(summary)
 fs.writeFileSync(
   report,
   JSON.stringify(
-    { summary, limits, twistLimits, forearmLimit, stepLimit, rollStepLimit, meshLimit, results },
+    { summary, limits, twistLimits, forearmLimit, stepLimit, rollStepLimit, meshLimit, neckLimits, results },
     (k, v) => (typeof v === 'number' ? +v.toFixed(4) : v),
     2,
   ),

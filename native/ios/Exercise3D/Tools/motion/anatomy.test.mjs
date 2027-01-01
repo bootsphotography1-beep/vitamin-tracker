@@ -12,6 +12,8 @@ import { girdle, helpers } from '../body/girdle.mjs'
 import { turn } from '../page/skinner.js'
 import { followLoad } from './constrain.mjs'
 import { meshDepth } from './mesh.mjs'
+import { cervical, pressChain } from '../body/cervical.mjs'
+import { checkNeck, neckTurns } from './cervical.mjs'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-5, a + ' vs ' + b)
 function standing() {
@@ -186,4 +188,55 @@ test('a local inward dent fails on either joint, preserving sculpted creases and
   assert.deepEqual(hits, ['mesh/shoulderL', 'mesh/elbowR'])
   sk.points[2] *= -1
   meshDepth(sk, patches, assert.fail)
+})
+
+test('each press link rotates around the end of its parent and the skull stays level', () => {
+  const p = standing()
+  const neck = p.rest.neck()
+  for (const [pitch, height] of [[-5, 0.22], [2, 0.61], [-18, 0.27]]) {
+    const chest = about(p.waist(), X, pitch)
+    const frames = pressChain(chest, p.rest, height, pitch !== -18)
+    let parent = chest
+    for (const [i, child] of frames.entries()) {
+      const pivot = neck.clone().addScaledVector(Y, [-0.12, -0.055, 0.004, 0.064][i])
+      near(pivot.clone().applyMatrix4(parent).distanceTo(pivot.clone().applyMatrix4(child)), 0)
+      parent = child
+    }
+    const joints = Object.fromEntries([...cervical, 'head'].map((name, i) => [name, frames[i]]))
+    const q = neckTurns({ chest, ...joints })
+    checkNeck(pitch === -18 ? 'dumbbell-seated-overhead-press' : 'barbell-overhead-press', q, q, assert.fail)
+    assert.ok(q.head.angleTo(new Quaternion()) * degrees < 3)
+    assert.ok(q.lowerCervicalLocal.angleTo(new Quaternion()) > 0)
+    assert.ok(q.upperCervicalLocal.angleTo(new Quaternion()) > 0)
+  }
+})
+
+test('neck limits reject extension, flexion, side bend, axial roll and a sudden turn independently', () => {
+  const { joints } = standing()
+  const rest = neckTurns(joints)
+  for (const [axis, by, key] of [[X, -46, 'Pitch'], [X, 46, 'Pitch'], [Z, 46, 'Bend'], [Y, 81, 'Rotation']]) {
+    const sample = neckTurns({ ...joints, head: about(v(), axis, by) })
+    const flags = []
+    checkNeck('barbell-squat', sample, sample, (key) => flags.push(key))
+    assert.ok(flags.includes('cervical/neck' + key))
+    assert.ok(flags.includes('cervical/headLocal' + key))
+  }
+  const tilted = neckTurns({ ...joints, head: about(v(), X, 7) })
+  const flags = []
+  checkNeck('barbell-squat', tilted, rest, (key) => flags.push(key))
+  assert.ok(flags.includes('cervical/headStep') && flags.includes('cervical/neckStep'))
+})
+
+test('a rotating torso cannot hide a press neck twist and opposing strain does not cancel', () => {
+  const p = standing()
+  p.move(['chest', 'head'], about(p.waist(), Y, 5))
+  const q = neckTurns(p.joints)
+  const flags = []
+  checkNeck('arnold-press', q, q, (key) => flags.push(key))
+  assert.ok(flags.includes('cervical/chestRotation') && flags.includes('cervical/headRotation'))
+  const sk = { points: [0, 0, 0, 0.012, 0, 0, -0.008, 0, 0], normals: [0, 0, 1] }
+  const patch = [{ at: 0, ring: [3, 6], base: 0, lengths: [[3, 0.01], [6, 0.01]] }]
+  const metrics = meshDepth(sk, { nape: patch, trapezius: patch }, (key) => flags.push(key), true)
+  near(metrics.strainnape, 20)
+  assert.ok(flags.includes('mesh/strainnape') && flags.includes('mesh/straintrapezius'))
 })

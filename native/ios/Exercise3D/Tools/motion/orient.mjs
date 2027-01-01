@@ -101,7 +101,11 @@ function times(states, press) {
       roll = 0
     for (const name in q) step = Math.max(step, q[name].angleTo(next.q[name]) * degrees)
     for (const name in twists) roll = Math.max(roll, Math.abs(wrap(twists[name] - next.twists[name])))
-    return Math.max(step / (press ? 6.6 : 9.1), roll / 4.3)
+    // Both ends drive the cervical chain. A steady gaze can mask a
+    // fast turn at its base, particularly on a loaded hip hinge.
+    const head = q.head.angleTo(next.q.head) * degrees
+    const chest = q.chest.angleTo(next.q.chest) * degrees
+    return Math.max(step / (press ? 6.6 : 9.1), roll / 4.3, head / 5.5, chest / 5.8)
   })
   if (Math.max(...rate) <= 1) return null
   // Pad local peaks on both sides to avoid a sudden change in speed.

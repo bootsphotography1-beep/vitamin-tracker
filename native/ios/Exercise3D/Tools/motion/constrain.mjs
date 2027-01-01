@@ -4,6 +4,7 @@ import { orientClip, smoothKeys } from './orient.mjs'
 import { about, arm, BODIES, JOINTS, leg, Movement, shift, v, X, Y, Z, ARMS, TORSO } from '../poser.mjs'
 import { angles, wrist } from './anatomy.mjs'
 import { clamp, ease } from './timing.mjs'
+import { pressChain, pressFamily } from '../body/cervical.mjs'
 
 const sides = ['L', 'R']
 const sign = (s) => (s === 'L' ? -1 : 1)
@@ -23,7 +24,11 @@ function trunk(id, p, a) {
     const turn = about(p.waist(), along(p.joints.pelvis, Y), -0.29 * a.spineTurn)
     p.move(['chest', 'head', ...ARMS], turn)
   }
-  if (id.endsWith('hip-thrust')) p.move(['head'], about(p.at('head', p.rest.neck()), X, -0.12 * a.neckFlex))
+  // Keep the chin gently tucked on thrusts. On the rollout look down
+  // along the arms instead of craning to see the horizon.
+  if (id.endsWith('hip-thrust') || id === 'ab-wheel-rollout' || id === 'machine-plate-loaded-front-military-press') {
+    p.move(['head'], about(p.at('head', p.rest.neck()), along(p.joints.chest, X), -0.55 * a.neckFlex))
+  }
   // Share a deep hinge with the lower back. Keep the shoulder line and the load.
   const pitch = soft(Math.max(a.hipL, a.hipR) - 122, 7)
   if (pitch) p.move(['pelvis'], about(hips, along(p.joints.pelvis, X), -pitch))
@@ -444,7 +449,7 @@ function transfer(p, delta) {
 export function followLoad(id, p, bar, progress, drop) {
   const before = average(p, 'hand')
   const upper = ['chest', 'head', ...ARMS]
-  if (['barbell-overhead-press', 'barbell-push-press', 'dumbbell-seated-overhead-press', 'arnold-press'].includes(id)) {
+  if (pressFamily.has(id)) {
     const seated = id.startsWith('dumbbell-seated')
     const drive = id === 'barbell-push-press'
     const barbell = id.startsWith('barbell')
@@ -465,9 +470,15 @@ export function followLoad(id, p, bar, progress, drop) {
     delta.z += barbell ? 0.012 * pass - 0.017 * finish : -0.014 * finish
     p.move(ARMS, about(shoulder, X, 0.8 * through))
     p.move(ARMS, shift(delta))
-    const tuck = barbell ? pass : 0.35 * pass
-    p.move(['head'], about(p.at('head', p.rest.neck()), X, -2 * tuck + 1.5 * through))
-    p.move(['head'], shift(v(0, 0, 0.009 * through - 0.008 * tuck)))
+    // Share clearance with the torso. Reduce the combined lean from the
+    // recorded press and the load pass, keeping both arms in chest space.
+    if (id === 'barbell-overhead-press') {
+      const up = along(p.joints.chest, Y)
+      const adjustment = -0.39 * Math.atan2(up.z, up.y) / radians
+      p.move(upper, about(p.waist(), X, adjustment))
+    }
+    const rise = average(p, 'hand').y - average(p, 'shoulder').y
+    p.joints.head = pressChain(p.joints.chest, p.rest, rise, barbell).at(-1)
   } else if (['barbell-squat', 'front-squat', 'bodyweight-squat', 'dumbbell-goblet-squat', 'kettlebell-front-squat'].includes(id)) {
     // Sit back into the descent, then ease the knees forward at depth.
     // Counterbalance the added trunk pitch to keep the load over midfoot.
