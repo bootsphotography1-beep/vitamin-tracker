@@ -23,10 +23,15 @@
  *                       `screens_viewed` this visit.
  */
 import { sessionBuckets } from "./retention";
-import { trackEvent } from "./analytics";
+import {
+  analyticsRelease, canPersistAnalyticsVisit, detectAnalyticsPlatform,
+  getAnalyticsDistinctId, onAnalyticsIdentityChange, trackEvent,
+} from "./analytics";
 import { recordAppOpenHour } from "./dailyReminder";
 
 const LAUNCH_KEY = "mike:analytics-launches:v1";
+const VISITS_KEY = "mike:pending-visits:v1";
+const CHECKPOINT_MS = 5_000;
 
 /** Ignore sub-second flicker (a screen replaced within one render pass). */
 const MIN_COUNTED_MS = 300;
@@ -52,6 +57,92 @@ let screensThisVisit = 0;
 let backgroundedAt: number | null = null;
 let started = false;
 let removeLifecycleListeners: (() => void) | null = null;
+let checkpointTimer: ReturnType<typeof setInterval> | undefined;
+
+interface Visit {
+  owner: string;
+  start: number;
+  at: number;
+  release: ReturnType<typeof analyticsRelease>;
+  duration: number;
+  views: number;
+  screen: string | null;
+  layout?: ScreenProps["layout"];
+  screenSeconds: number;
+}
+
+// An iOS app has one webview. Browser tabs must never recover a sibling's
+// still-running visit. Keep closed visits until the deferred SDK accepts them.
+let pending: Visit[] = [];
+function visitStorage() {
+  return detectAnalyticsPlatform() === "web" ? sessionStorage : localStorage;
+}
+
+function persistVisits() {
+  try {
+    if (pending.length) visitStorage().setItem(VISITS_KEY, JSON.stringify(pending));
+    else visitStorage().removeItem(VISITS_KEY);
+  } catch { /* Storage can be unavailable. */ }
+}
+
+function checkpoint(): Visit | undefined {
+  if (!foregroundAt || backgroundedAt !== null) return;
+  const at = now();
+  const persist = canPersistAnalyticsVisit();
+  const visit: Visit = {
+    owner: persist ? getAnalyticsDistinctId() : "", start: foregroundAt, at, release: analyticsRelease(),
+    duration: seconds(Math.max(0, at - foregroundAt)), views: screensThisVisit,
+    screen: current, layout: currentProps.layout,
+    screenSeconds: current ? seconds(Math.max(0, at - enteredAt)) : 0,
+  };
+  if (persist) {
+    pending = [...pending.filter(v => v.start !== foregroundAt), visit].slice(-32);
+  } else {
+    pending = [];
+  }
+  persistVisits();
+  return visit;
+}
+
+function finishVisit(visit: Visit, recovered: boolean) {
+  const { at, release, screen, layout, duration, views, screenSeconds } = visit;
+  if (screen && screenSeconds >= MIN_COUNTED_MS / 1000) {
+    trackEvent("screen_exited", {
+      screen, layout, seconds: screenSeconds, next_screen: "background", recovered: recovered || undefined,
+    }, { at, release });
+  }
+  trackEvent("app_backgrounded", {
+    last_screen: screen, layout, foreground_seconds: duration,
+    duration_seconds: duration, screens_viewed: views, recovered: recovered || undefined,
+  }, {
+    at, release, onCaptured: () => {
+      pending = pending.filter(v => v !== visit);
+      persistVisits();
+    },
+  });
+}
+
+function recoverVisits() {
+  pending = [];
+  try {
+    const saved: unknown = JSON.parse(visitStorage().getItem(VISITS_KEY) ?? "[]");
+    if (canPersistAnalyticsVisit() && Array.isArray(saved)) {
+      const owner = getAnalyticsDistinctId();
+      pending = saved.slice(-32).filter((v: Visit) =>
+        v?.owner === owner && Number.isFinite(v.start) && Number.isFinite(v.at) &&
+        v.start > 0 && v.start <= v.at && v.at <= now() && v.duration === seconds(v.at - v.start) &&
+        Number.isInteger(v.views) && v.views >= 0 && Number.isFinite(v.screenSeconds) &&
+        v.screenSeconds >= 0 && v.screenSeconds <= v.duration &&
+        (v.screen === null || (typeof v.screen === "string" && /^[a-z_][a-z0-9_-]{0,63}$/.test(v.screen))) &&
+        (v.layout === undefined || v.layout === "phone" || v.layout === "desktop") &&
+        typeof v.release?.$app_build === "string" && /^[\w.+-]{1,24}$/.test(v.release.$app_build) &&
+        typeof v.release.app_version === "string" && /^[\w.+-]{1,24}$/.test(v.release.app_version)
+      );
+    }
+  } catch { /* Ignore corrupt or unavailable storage. */ }
+  persistVisits();
+  for (const visit of pending) finishVisit(visit, true);
+}
 
 function now(): number {
   return Date.now();
@@ -96,6 +187,7 @@ function enter(screen: string, props: ScreenProps, previous: string | null): voi
   currentProps = props;
   enteredAt = now();
   screensThisVisit += 1;
+  checkpoint();
   trackEvent("$pageview", {
     $current_url: urlFor(screen),
     $pathname: pathFor(screen),
@@ -202,6 +294,8 @@ function recordOpen(cold: boolean, awayMs: number | null): void {
   recordAppOpenHour(new Date(now()));
   foregroundAt = now();
   screensThisVisit = 0;
+  checkpoint();
+  if (canPersistAnalyticsVisit()) checkpointTimer = setInterval(checkpoint, CHECKPOINT_MS);
   if (cold || (awayMs ?? 0) >= 30 * 60_000) {
     trackEvent("session_started", sessionBuckets(now(), next.firstAt));
   }
@@ -228,19 +322,12 @@ function recordOpen(cold: boolean, awayMs: number | null): void {
 function onHidden(): void {
   if (backgroundedAt != null) return;
   const hiddenAt = now();
-  const activeMs = foregroundAt > 0 ? Math.max(0, hiddenAt - foregroundAt) : 0;
-  const activeSeconds = seconds(activeMs);
-  exitCurrent("background");
-  trackEvent("app_backgrounded", {
-    last_screen: current,
-    layout: currentProps.layout,
-    foreground_seconds: activeSeconds,
-    duration_seconds: activeSeconds,
-    screens_viewed: screensThisVisit,
-  });
+  clearInterval(checkpointTimer);
+  const visit = checkpoint();
   backgroundedAt = hiddenAt;
   foregroundAt = 0;
   current = null;
+  if (visit) finishVisit(visit, false);
 }
 
 function onVisible(): void {
@@ -260,6 +347,8 @@ function onVisible(): void {
 export function startScreenTracking(): void {
   if (started || typeof document === "undefined") return;
   started = true;
+  recoverVisits();
+  const offIdentity = onAnalyticsIdentityChange(checkpoint);
   if (document.visibilityState === "hidden") {
     // Launched while hidden: don't accrue foreground time until visible.
     backgroundedAt = now();
@@ -285,6 +374,8 @@ export function startScreenTracking(): void {
   // Native iOS SceneDelegate lifecycle bridge (deduped via backgroundedAt guard).
   window.addEventListener("mike:app-lifecycle", onNativeLifecycle);
   removeLifecycleListeners = () => {
+    clearInterval(checkpointTimer);
+    offIdentity();
     document.removeEventListener("visibilitychange", onVisibilityChange);
     window.removeEventListener("pagehide", onHidden);
     window.removeEventListener("pageshow", onPageShow);
@@ -309,4 +400,5 @@ export function resetScreenTrackingForTests(): void {
   screensThisVisit = 0;
   backgroundedAt = null;
   started = false;
+  pending = [];
 }

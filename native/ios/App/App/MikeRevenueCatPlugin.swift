@@ -53,6 +53,16 @@ enum MikeRevenueCat {
         return Purchases.isConfigured
     }
 
+    // The default cache policy can answer without contacting RevenueCat.
+    // Refresh last-seen on launch and resume, retaining offline purchases.
+    static func currentCustomer() async throws -> CustomerInfo {
+        do {
+            return try await Purchases.shared.customerInfo(fetchPolicy: .fetchCurrent)
+        } catch {
+            return try await Purchases.shared.customerInfo(fetchPolicy: .fromCacheOnly)
+        }
+    }
+
     /// The only customer facts the web layer needs: is `mike_pro` active, which
     /// entitlements are active, and when the active one ends. No receipts.
     static func customerPayload(_ info: CustomerInfo?) -> [String: Any] {
@@ -222,7 +232,7 @@ public final class MikeRevenueCatPlugin: CAPPlugin, CAPBridgedPlugin, PurchasesD
             do {
                 let info: CustomerInfo
                 if Purchases.shared.appUserID == userId {
-                    info = try await Purchases.shared.customerInfo()
+                    info = try await MikeRevenueCat.currentCustomer()
                 } else {
                     info = try await Purchases.shared.logIn(userId).customerInfo
                 }
@@ -306,7 +316,7 @@ public final class MikeRevenueCatPlugin: CAPPlugin, CAPBridgedPlugin, PurchasesD
         }
         Task {
             do {
-                call.resolve(MikeRevenueCat.customerPayload(try await Purchases.shared.customerInfo()))
+                call.resolve(MikeRevenueCat.customerPayload(try await MikeRevenueCat.currentCustomer()))
             } catch {
                 call.reject("RevenueCat customer info unavailable.", MikeRevenueCat.errorCode(error))
             }

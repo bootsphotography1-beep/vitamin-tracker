@@ -280,13 +280,13 @@ describe("PostHog before_send and person properties", () => {
     updateAnalyticsPersonProperties({ entitlement_source: "superwall" as never, is_premium: "yes" as never });
     await settle();
     const identifies = phMock.identify.mock.calls as Array<[string, Record<string, unknown>?]>;
-    expect(identifies.length).toBeGreaterThan(0);
-    const last = identifies[identifies.length - 1];
-    expect(last[0]).toBe(USER_UUID);
-    expect(last[1]).toMatchObject({ is_premium: true, entitlement_source: "grandfathered", platform: "ios", app_version: "1.6.2", auth_provider: "apple" });
-    expect(JSON.stringify(identifies)).not.toContain("jane@");
-    expect(JSON.stringify(identifies)).not.toContain("weight");
-    expect(JSON.stringify(identifies)).not.toContain("superwall");
+    expect(identifies).toEqual([[USER_UUID, { auth_provider: "apple" }]]);
+    const sets = phMock.capture.mock.calls.filter(([event]) => event === "$set");
+    expect(sets).toHaveLength(1);
+    expect(sets[0][1].$set).toEqual({
+      is_premium: true, entitlement_source: "grandfathered", platform: "ios", app_version: "1.6.2",
+    });
+    expect(JSON.stringify([identifies, sets])).not.toMatch(/jane@|weight|superwall/);
   });
 });
 

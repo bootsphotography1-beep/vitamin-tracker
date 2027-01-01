@@ -429,7 +429,7 @@ export function NutritionSetup({ onFinish, onBack, initialStep = "profile", skip
   useEffect(() => {
     if (lastTrackedStep.current === mappedStep) return;
     lastTrackedStep.current = mappedStep;
-    trackOnboardingStep(mappedStep, { step_index: stepNum || undefined, unit_system: units });
+    trackOnboardingStep(mappedStep, { step_index: stepNum || undefined, unit_system: units, from_you: !firstRun });
     // Track once per step entry (StrictMode-deduped), not on unit toggle inside the step
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mappedStep]);

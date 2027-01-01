@@ -664,8 +664,16 @@ final class MikeBridgeViewController: CAPBridgeViewController {
         } else {
             storedLiteral = "null"
         }
+        // Xcode Cloud can change CFBundleVersion after the web bundle is built.
+        // Inject the installed values before even the first foreground event.
+        let release = [
+            "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+            "build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        ]
+        let releaseJSON = (try? JSONSerialization.data(withJSONObject: release))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         content.addUserScript(WKUserScript(
-            source: "window.__mikeAnalyticsInstallId = \(storedLiteral);",
+            source: "window.__mikeAnalyticsInstallId = \(storedLiteral); window.__mikeRelease = \(releaseJSON);",
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true
         ))

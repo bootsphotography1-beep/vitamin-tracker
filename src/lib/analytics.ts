@@ -43,7 +43,7 @@ export type OnboardingStepName = typeof onboardingSteps[number];
 
 // One allowlist for every event: established product metadata only. Health,
 // nutrient, diary, food and goal values (including numeric weight goals) stay local.
-export const SUPER_PROPERTY_ALLOWLIST = ["paywall_variant"] as const;
+export const SUPER_PROPERTY_ALLOWLIST = ["paywall_variant", "$app_build", "app_version"] as const;
 export const IDENTIFY_TRAIT_ALLOWLIST = ["auth_provider", "is_premium", "entitlement_source", "app_version", "platform"] as const;
 export type IdentifyTraitName = (typeof IDENTIFY_TRAIT_ALLOWLIST)[number];
 export type EntitlementSource = "grandfathered" | "revenuecat" | "manual" | "none";
@@ -136,10 +136,10 @@ export const EVENT_PROPERTY_ALLOWLIST = {
   app_startup_timed: ["ready_ms", "ready_bucket", "launch_kind"],
   $pageview: ["$current_url", "$pathname", "$screen_name", "title", "screen", "layout", "previous_screen"],
   tab_viewed: ["tab", "previous_tab", "layout"],
-  screen_exited: ["screen", "layout", "seconds", "next_screen"],
+  screen_exited: ["screen", "layout", "seconds", "next_screen", "recovered"],
   app_opened: ["cold_start", "open_count", "days_since_first_open", "away_minutes"],
   app_foregrounded: ["cold_start", "open_count", "away_seconds"],
-  app_backgrounded: ["last_screen", "layout", "foreground_seconds", "duration_seconds", "screens_viewed"],
+  app_backgrounded: ["last_screen", "layout", "foreground_seconds", "duration_seconds", "screens_viewed", "recovered"],
   food_logged: ["items", "first_meal", "from_screen", "layout"],
   mike_message_sent: ["route", "characters_bucket", "layout"],
   charts_range_changed: ["range"],
@@ -224,6 +224,10 @@ function canSendAnalytics(config: PostHogConfig): boolean {
   return false;
 }
 
+export function canPersistAnalyticsVisit(): boolean {
+  return canSendAnalytics(readPostHogConfig());
+}
+
 function validHost(raw: string): boolean {
   if (!raw) return false;
   try {
@@ -262,9 +266,15 @@ function detectPlatform(): "ios" | "android" | "web" {
   return "web";
 }
 
+interface CaptureOptions {
+  timestamp: Date;
+  send_instantly: true;
+  transport?: "sendBeacon";
+}
+
 interface PostHogClientLike {
   init: (token: string, config?: Record<string, unknown>) => void;
-  capture: (event: string, properties?: Record<string, unknown>) => void;
+  capture: (event: string, properties?: Record<string, unknown>, options?: CaptureOptions) => unknown;
   identify: (distinctId: string, properties?: Record<string, unknown>) => void;
   register?: (properties: Record<string, unknown>) => void;
   reset: () => void;
@@ -393,8 +403,16 @@ interface PersistedIdentifiedState {
   traitsKey: string;
 }
 
+type PendingCapture = {
+  kind: "capture";
+  event: AnalyticsEventName | "$set";
+  properties: Record<string, unknown>;
+  options?: CaptureOptions;
+  onCaptured?: () => void;
+};
+
 type PendingOp =
-  | { kind: "capture"; event: AnalyticsEventName; properties: Record<string, unknown> }
+  | PendingCapture
   | { kind: "exception"; error: Error; properties: Record<string, unknown> }
   | { kind: "identify"; userId: string; traits?: Record<string, unknown> }
   | { kind: "register"; properties: Record<string, unknown> }
@@ -637,13 +655,27 @@ function enqueue(op: PendingOp): void {
   if (queue.length > MAX_PENDING_ANALYTICS_OPS) queue.shift();
 }
 
+function captureOrQueue(op: PendingCapture) {
+  if (!client || !initialized) {
+    enqueue(op);
+    initAnalytics();
+    return;
+  }
+  try {
+    if (!op.options) client.capture(op.event, op.properties);
+    else if (client.capture(op.event, op.properties, op.options)) op.onCaptured?.();
+  } catch {
+    // Keep an interrupted visit on disk if the SDK could not accept it.
+  }
+}
+
 function flushQueue() {
   if (!client || !initialized) return;
   while (queue.length > 0) {
     const op = queue.shift()!;
     try {
       if (op.kind === "capture") {
-        client.capture(op.event, op.properties);
+        captureOrQueue(op);
       } else if (op.kind === "exception") {
         client.captureException?.(op.error, op.properties);
       } else if (op.kind === "identify") {
@@ -794,6 +826,7 @@ function loadPostHog(cfg: PostHogConfig): void {
         before_send: beforeSendToPostHog,
       });
       client = ph;
+      ph.register?.(analyticsRelease());
       initialized = true;
       subscribeRemoteFlags(ph);
       flushQueue();
@@ -940,7 +973,11 @@ export function scrubPostHogEvent<T extends PostHogEventLike | null>(event: T): 
  */
 export function beforeSendToPostHog(capture: CaptureResult | null): CaptureResult | null {
   const scrubbed = scrubPostHogEvent(capture);
-  return scrubbed ? sanitizePostHogCaptureForSend(scrubbed) : null;
+  if (!scrubbed) return null;
+  const result = sanitizePostHogCaptureForSend(scrubbed);
+  // Includes SDK events during init, exceptions and the first event after reset.
+  if (result.properties.recovered !== true) Object.assign(result.properties, analyticsRelease());
+  return result;
 }
 
 /**
@@ -977,6 +1014,17 @@ let personTraits: Record<string, unknown> = {};
 
 const SAFE_VERSION_RE = /^[\w.+-]{1,24}$/;
 
+export function analyticsRelease() {
+  const native = typeof window === "undefined" ? undefined
+    : (window as Window & { __mikeRelease?: { version?: string; build?: string } }).__mikeRelease;
+  const version = native?.version ?? (typeof __MIKE_VERSION__ === "string" ? __MIKE_VERSION__ : "");
+  const build = native?.build ?? (detectPlatform() === "web" ? "web" : "");
+  return {
+    $app_build: typeof build === "string" && SAFE_VERSION_RE.test(build) ? build : "unknown",
+    app_version: typeof version === "string" && SAFE_VERSION_RE.test(version) ? version : "unknown",
+  };
+}
+
 /** Allowlisted person properties with value checks: nothing free-form reaches a profile. */
 function sanitizeTraits(traits: Record<string, unknown> | undefined): Record<string, unknown> {
   const picked = pickAllowlisted(traits, IDENTIFY_TRAIT_ALLOWLIST);
@@ -996,17 +1044,17 @@ function sanitizeTraits(traits: Record<string, unknown> | undefined): Record<str
 
 /**
  * Update the signed-in person's allowlisted properties (`is_premium`, `entitlement_source`…),
- * e.g. when RevenueCat or Supabase entitlements resolve. Sent with the next identify (deduped);
- * anonymous visitors never get a person profile.
+ * independent of the persisted identify marker. Queue in identity order so
+ * a sign-out or account switch before first paint cannot retarget a $set.
  */
-export function updateAnalyticsPersonProperties(traits: Partial<Record<IdentifyTraitName, unknown>>): void {
+export function updateAnalyticsPersonProperties(traits: Partial<Record<IdentifyTraitName, unknown>>, userId?: string): void {
   const safe = sanitizeTraits(traits as Record<string, unknown>);
   if (Object.keys(safe).length === 0) return;
-  personTraits = { ...personTraits, ...safe };
   const cfg = readPostHogConfig();
   if (!canSendAnalytics(cfg)) return;
   hydrateIdentityOnce(cfg.apiKey);
-  if (currentIdentifiedUserId) identifyUser(currentIdentifiedUserId);
+  if (!currentIdentifiedUserId || (userId && userId !== currentIdentifiedUserId)) return;
+  captureOrQueue({ kind: "capture", event: "$set", properties: { ...analyticsRelease(), $set: safe } });
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
@@ -1106,6 +1154,7 @@ export function trackFirst(event: Milestone) {
 export function trackEvent(
   event: AnalyticsEventName,
   properties: Record<string, unknown> = {},
+  visit?: { at: number; release: ReturnType<typeof analyticsRelease>; onCaptured?: () => void },
 ): void {
   // Unknown event names never reach listeners, the queue or PostHog.
   if (!Object.hasOwn(EVENT_PROPERTY_ALLOWLIST, event)) return;
@@ -1114,16 +1163,17 @@ export function trackEvent(
   const enriched: Record<string, unknown> = {
     app_name: "mike",
     app_platform: detectPlatform(),
-    ...localTimeProperties(),
+    ...localTimeProperties(visit ? new Date(visit.at) : undefined),
     ...superProperties,
     ...safeProperties,
+    ...(visit ? { $app_build: visit.release.$app_build, app_version: visit.release.app_version } : analyticsRelease()),
   };
 
   if (listeners.size > 0) {
     const record: AnalyticsRecord = {
       event,
       properties: enriched,
-      timestamp: Date.now(),
+      timestamp: visit?.at ?? Date.now(),
     };
     for (const listener of listeners) {
       try {
@@ -1137,17 +1187,13 @@ export function trackEvent(
   const cfg = readPostHogConfig();
   if (!canSendAnalytics(cfg)) return;
 
-  if (client && initialized) {
-    try {
-      client.capture(event, enriched);
-    } catch {
-      // Never break app flow.
-    }
-    return;
-  }
-
-  enqueue({ kind: "capture", event, properties: enriched });
-  initAnalytics();
+  captureOrQueue({
+    kind: "capture", event, properties: enriched, onCaptured: visit?.onCaptured,
+    options: visit && {
+      timestamp: new Date(visit.at), send_instantly: true,
+      ...(safeProperties.recovered ? {} : { transport: "sendBeacon" as const }),
+    },
+  });
 }
 
 export function trackOnboardingStep(
@@ -1200,7 +1246,8 @@ export function identifyUser(userId: string, traits?: Record<string, unknown>): 
 }
 
 export function registerSuperProperties(properties: Record<string, unknown>): void {
-  const safe = pickAllowlisted(properties, SUPER_PROPERTY_ALLOWLIST);
+  // Build and version come only from the installed release.
+  const safe = pickAllowlisted(properties, ["paywall_variant"]);
   if (Object.keys(safe).length === 0) return;
   superProperties = { ...superProperties, ...safe };
   const cfg = readPostHogConfig();

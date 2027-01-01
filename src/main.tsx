@@ -31,7 +31,7 @@ import { installGlobalTapHaptics } from "./lib/haptics";
 import { FirstMealWelcome, type WelcomeHandoffState } from "./components/firstmeal/FirstMealWelcome";
 import { SPLASH_LANDED_EVENT } from "./components/firstmeal/WelcomeNutrientRing";
 import type { AppBootstrapProps } from "./AppBootstrap";
-import { initAnalytics, trackEvent } from "./lib/analytics";
+import { initAnalytics, trackEvent, trackOnboardingStep } from "./lib/analytics";
 import { installGlobalCrashHandlers } from "./lib/crashReporting";
 import { reportAppReady } from "./lib/perfTiming";
 import { startScreenTracking } from "./lib/screenTracking";
@@ -112,6 +112,12 @@ function FreshLaunchShell({ withSplash }: { withSplash: boolean }) {
     fromSplash: withSplash,
   });
   const [splashUp, setSplashUp] = useState(withSplash);
+  const welcomeTracked = useRef(false);
+  useEffect(() => {
+    if (welcomeTracked.current) return;
+    welcomeTracked.current = true;
+    trackOnboardingStep("welcome", { from_you: false });
+  }, []);
   /** The splash's ring has landed (or the splash ended some other way): the
    *  Welcome starts its sweep, in the commit that removes the splash. */
   const releaseSplash = useRef(() => {

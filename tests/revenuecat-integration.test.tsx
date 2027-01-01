@@ -11,6 +11,7 @@
 import { act, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as analytics from "../src/lib/analytics";
 import { getAnalyticsDistinctId, resetAnalytics, trackFirst, onAnalyticsEvent, resetAnalyticsForTests, type AnalyticsRecord } from "../src/lib/analytics";
 import {
   APP_STORE_SUBSCRIPTIONS_URL,
@@ -44,6 +45,7 @@ import {
   SESSION_PAYWALL_THRESHOLD,
 } from "../src/lib/sessionPaywall";
 import { writeStoredSession } from "../src/lib/supabaseAuth";
+import { startScreenTracking, resetScreenTrackingForTests } from "../src/lib/screenTracking";
 import { defaultState, STORAGE_KEY } from "../src/lib/storage";
 import { AuthProvider } from "../src/state/AuthContext";
 import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
@@ -367,6 +369,59 @@ describe("RevenueCat bridge", () => {
 // =================================================================
 
 describe("PremiumProvider — entitlement resolution", () => {
+  it("tags fresh server grants and revocations even when RevenueCat cannot configure", async () => {
+    seedHostedSession();
+    const rows: EntitlementRow[] = [
+      { entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null },
+    ];
+    serveEntitlements(rows);
+    const { plugin } = installNativeRevenueCat();
+    plugin.configure.mockResolvedValue({ configured: false });
+    const update = vi.spyOn(analytics, "updateAnalyticsPersonProperties");
+    startScreenTracking();
+    try {
+      mountPremium(AFTER_DEADLINE, true);
+      await flush(100);
+      expect(update).toHaveBeenCalledWith(expect.objectContaining({
+        is_premium: true, entitlement_source: "grandfathered",
+      }), USER_UUID);
+      rows.length = 0;
+      for (const state of ["background", "foreground"]) {
+        window.dispatchEvent(new CustomEvent("mike:app-lifecycle", { detail: { state } }));
+      }
+      await flush(60);
+      expect(update).toHaveBeenLastCalledWith(expect.objectContaining({
+        is_premium: false, entitlement_source: "none",
+      }), USER_UUID);
+    } finally {
+      update.mockRestore();
+      resetScreenTrackingForTests();
+    }
+  });
+
+  it("refreshes the same subscriber once on native resume even with selling disabled", async () => {
+    seedHostedSession();
+    serveEntitlements([]);
+    const { plugin } = installNativeRevenueCat();
+    setFeatureFlagOverridesForTests({ revenuecat_enabled: false });
+    startScreenTracking();
+    try {
+      mountPremium(AFTER_DEADLINE, true);
+      await flush(100);
+      expect(plugin.configure).toHaveBeenCalledTimes(1);
+      expect(plugin.logIn).toHaveBeenCalledWith({ appUserId: USER_UUID });
+      plugin.getCustomerInfo.mockClear();
+      for (const state of ["background", "foreground", "foreground"]) {
+        window.dispatchEvent(new CustomEvent("mike:app-lifecycle", { detail: { state } }));
+      }
+      await flush(60);
+      expect(plugin.getCustomerInfo).toHaveBeenCalledTimes(1);
+      expect(plugin.logIn).toHaveBeenCalledTimes(1);
+    } finally {
+      resetScreenTrackingForTests();
+    }
+  });
+
   it("an active RevenueCat mike_pro is Premium: photo logging, Coach and Ask Mike never open the paywall", async () => {
     const { plugin } = installNativeRevenueCat({ customer: PRO_CUSTOMER });
     const host = mountPremium();
