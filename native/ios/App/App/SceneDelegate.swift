@@ -908,11 +908,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// (a transient resign, e.g. Control Center, can leave the keyboard up); entering the background
     /// also tells the page the keyboard is closed.
     func sceneDidBecomeActive(_ scene: UIScene) {
+        MikeRestRinger.letGo()
         let controller = window?.rootViewController as? MikeBridgeViewController
         controller?.refreshSafeAreaInsets()
     }
 
     func sceneWillResignActive(_ scene: UIScene) {
+        MikeRestRinger.hold()
         let controller = window?.rootViewController as? MikeBridgeViewController
         controller?.resetKeyboardState(notifyWeb: false)
     }

@@ -80,7 +80,7 @@ export interface RestAlert {
   sound: boolean;
   /** Which bundled sound rings, when `sound` is on. */
   tone: RestToneId;
-  /** Foreground player gain. iOS controls notification volume separately. */
+  /** The chime's gain. iOS controls notification volume separately. */
   volume?: number;
   title: string;
   /** What the alert says, with the length of the rest in it. */

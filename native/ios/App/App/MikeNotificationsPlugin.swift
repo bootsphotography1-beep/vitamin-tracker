@@ -635,13 +635,15 @@ enum MikeRestAlert {
     // A deadline crossed off screen belongs to iOS, even if WebKit resumes
     // inside the foreground bell's 1.5 second grace period.
     private static var foregroundSince: Double = 0
+    // The deadline the chime rings off screen, and its alert as it was with the sound.
+    private static var muted: (endAt: Double, content: UNNotificationContent?)?
 
     static func setForeground(_ visible: Bool) {
         queue.sync { foregroundSince = visible ? Date().timeIntervalSince1970 * 1000 : .infinity }
     }
 
     static func systemOwnsBell(endAt: Double) -> Bool {
-        queue.sync { endAt < foregroundSince }
+        queue.sync { endAt < foregroundSince && endAt != muted?.endAt }
     }
 
     private static var lastTask: Task<Void, Never>?
@@ -699,6 +701,49 @@ enum MikeRestAlert {
                     await MainActor.run { UIApplication.shared.endBackgroundTask(taskID) }
                 }
                 completion?()
+            }
+        }
+    }
+
+    /// Takes the sound off the pending alert, because the chime itself is about to
+    /// play. The app takes the bell first: if iOS is slow to answer, two rings are
+    /// better than none. Without a request (alerts not allowed) the chime is the
+    /// only bell.
+    static func mute(endAt: Double) {
+        queue.async {
+            let previous = lastTask
+            lastTask = Task {
+                await previous?.value
+                let center = UNUserNotificationCenter.current()
+                let request = await center.pendingNotificationRequests().first { $0.identifier == identifier }
+                if let request, request.content.userInfo["endAt"] as? Double != endAt { return }
+                let left = endAt / 1000 - Date().timeIntervalSince1970
+                guard left > 0.1 else { return }
+                queue.sync { muted = (endAt, request?.content) }
+                guard let content = request?.content.mutableCopy() as? UNMutableNotificationContent else { return }
+                content.sound = nil
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: left, repeats: false)
+                do {
+                    try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+                } catch {
+                    // The request still has its sound: the bell goes back to iOS.
+                    queue.sync { muted = nil }
+                }
+            }
+        }
+    }
+
+    /// The chime could not start after its alert was muted (a phone call, for
+    /// example). The same alert goes out again, now, with its sound.
+    static func ringInstead(endAt: Double) {
+        queue.async {
+            guard let muted, muted.endAt == endAt, let content = muted.content else { return }
+            Self.muted = nil
+            let previous = lastTask
+            lastTask = Task {
+                await previous?.value
+                try? await UNUserNotificationCenter.current()
+                    .add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
             }
         }
     }
