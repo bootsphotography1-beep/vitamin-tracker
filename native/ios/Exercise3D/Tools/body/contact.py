@@ -58,7 +58,9 @@ def touch(old,new,clip,moments=8,near=.006,hang=.03):
         for s,S in zip(surfaces(old,h,g,f),surfaces(new,H,G,f)):
             e,_=depth(P,old,s)
             if e[ok].min()>near:continue
-            E,N=depth(Q,new,S);main2=main
+            E,N=depth(Q,new,S)
+            # The body's own corners come first and keep the sculpt's part. Those of the hand are extra.
+            main2=np.r_[main,main2[len(main):]]
             for part in np.unique(main[ok]):
                 if part.startswith('foot') and s[0]=='floor':continue
                 a=lowest(e,ok&(main==part));b=lowest(E,ok2&(main2==part))

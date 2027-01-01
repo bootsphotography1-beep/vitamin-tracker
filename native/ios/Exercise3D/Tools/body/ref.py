@@ -1,7 +1,8 @@
 """The reference: an average, trained adult from the CC0 MakeHuman body, stood on our skeleton."""
 import json,re,numpy as np
 from pathlib import Path
-def load(sex,rig,cent,folder=Path("mh"),muscle=None,heavy=None):
+def load(sex,rig,cent,folder=Path("mh"),muscle=None,heavy=None,hand=False):
+    """With `hand` it also returns the body as it was before it was stood on our skeleton, its joints and its hand weights."""
     muscle=muscle or(.86 if sex=="male" else .92);heavy=heavy or(.42 if sex=="male" else .12)
     V=[];F=[];g='';groups={}
     for l in open(folder/'base.obj'):
@@ -77,6 +78,11 @@ def load(sex,rig,cent,folder=Path("mh"),muscle=None,heavy=None):
         k=np.clip(1.6-np.linalg.norm(O-tip,axis=1)/.022,0,1)[:,None]
         for _ in range(25):
             S=np.zeros_like(O);c=np.zeros(len(O));np.add.at(S,e[:,0],O[e[:,1]]);np.add.at(S,e[:,1],O[e[:,0]]);np.add.at(c,e.ravel(),1);O=O+.5*k*(S/np.maximum(c,1)[:,None]-O)
+    if hand:
+        bones=[b for b in W if b.endswith('.L') and re.match('finger',b)];fw=np.zeros((len(V),len(bones)))
+        for i,b in enumerate(bones):
+            a=np.array(W[b]);fw[a[:,0].astype(int),i]=a[:,1]
+        return O[ids],inv.reshape(-1,3),w[ids],names,V[ids],bones,fw[ids],{b:(J(b),V[sk['joints'][b+'____tail']].mean(0)) for b in bones+['wrist.L']}
     return O[ids],inv.reshape(-1,3),w[ids],names,report
 def refine(V,F,W=None,n=1):
     """Loop subdivision, so that the reference is smooth."""

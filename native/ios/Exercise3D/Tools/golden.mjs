@@ -36,11 +36,17 @@ function rigOf(name) {
 
 const round = (list) => Array.from(list, (v) => +v.toFixed(5) + 0)
 const threes = (list, at) => at.map((v) => round(list.subarray(3 * v, 3 * v + 3)))
+/** The corners of every real triangle. The sculpt's old hands are still in the list, shrunk to a point: nothing to compare. */
+function drawnCorners({ triangles: t }) {
+  const used = new Set()
+  for (let i = 0; i < t.length; i += 3) if (t[i] !== t[i + 1] && t[i + 1] !== t[i + 2] && t[i + 2] !== t[i]) used.add(t[i]).add(t[i + 1]).add(t[i + 2])
+  return [...used].sort((a, b) => a - b)
+}
 const golden = []
 for (const { id } of JSON.parse(fs.readFileSync(path.join(bundle, 'catalog.json')))) {
   for (const sex of ['male', 'female']) {
     const clip = clipOf(`${id}-${sex}`), skin = new Skin(clip, rigOf(clip.header.rig))
-    const vertices = Array.from({ length: Math.ceil(skin.points.length / 3 / 331) }, (_, i) => 331 * i)
+    const drawn = drawnCorners(skin), vertices = Array.from({ length: Math.ceil(drawn.length / 331) }, (_, i) => drawn[331 * i])
     // The start, and the frame in the middle of the first stroke, where every joint is on its way.
     for (const frame of [0, Math.round(skin.frames * 0.15)]) {
       skin.pose(frame)

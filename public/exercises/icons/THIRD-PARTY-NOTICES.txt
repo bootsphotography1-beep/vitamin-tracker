@@ -23,7 +23,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-Proportions of the body: MakeHuman base mesh, CC0 1.0, makehumancommunity.org
+Proportions of the body, and the closed hands: MakeHuman base mesh, CC0 1.0, makehumancommunity.org
 
 
 Timing and body mechanics of the movements

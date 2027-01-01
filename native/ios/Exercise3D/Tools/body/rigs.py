@@ -1,6 +1,7 @@
 """Writes the rigs with a new skin: rigs.py <sex> <out folder>"""
 import json
 from shape import *
+from hand import mount
 def mk3d(file,joints,parts):
     layout,o={},b''
     for k,v in parts.items():layout[k]=[len(o),len(v)];o+=v+b'\0'*(-len(v)%4)
@@ -17,6 +18,16 @@ def write(name,P0,Y,W,out,holes):
             b=r.bones[c]
             if b in grips:x=r.bind[c].copy();x[:3]+=x[3]*(grips[b].T@D[v]);rows.append((b,x))
         rows+=[(j,np.append(new[v]*W[v,j],W[v,j])) for j in np.nonzero(W[v]>1e-3)[0] if j not in grips]
+        t=sum(x[3] for _,x in rows);rows=sorted([(b,x/t) for b,x in rows],key=lambda q:-q[1][3]);sp_.append(len(rows));bo+=[b for b,_ in rows];bi+=[x for _,x in rows]
+    mk3d(out,joints,dict(**holes,spans=np.array(sp_,np.uint8).tobytes(),bones=np.array(bo,np.uint8).tobytes(),bind=np.array(bi,'<f4').tobytes()))
+def write_new(r,rest,W,out,holes):
+    """`rest` is the whole new skin. Hand corners are kept in the axes of their hand."""
+    grips={r.joints.index('grip'+k):(r.at['gripR'+k],r.at['grip'+k]) for k in'LR'}
+    joints=r.joints+['hipL','kneeL','hipR','kneeR'] if W.shape[1]==23 else r.joints;sp_,bo,bi=[],[],[]
+    for v in range(len(rest)):
+        rows=[]
+        for j in np.nonzero(W[v]>1e-3)[0]:
+            w=W[v,j];rows.append((j,np.append(((rest[v]-grips[j][1])@grips[j][0] if j in grips else rest[v])*w,w)))
         t=sum(x[3] for _,x in rows);rows=sorted([(b,x/t) for b,x in rows],key=lambda q:-q[1][3]);sp_.append(len(rows));bo+=[b for b,_ in rows];bi+=[x for _,x in rows]
     mk3d(out,joints,dict(**holes,spans=np.array(sp_,np.uint8).tobytes(),bones=np.array(bo,np.uint8).tobytes(),bind=np.array(bi,'<f4').tobytes()))
 def old_indices(file):
@@ -52,5 +63,10 @@ if __name__=='__main__':
     sex,out=sys.argv[1:3];Path(out).mkdir(parents=True,exist_ok=True)
     z=np.load(f'fit-{sex}.npz');W=np.load(f'weights-{sex}.npy')
     for f in Path(UP,'data/rigs').glob('*.bin'):
-        if f.stem.endswith('-'+sex):write(f.stem,z['P'],z['Y'],W,Path(out,f.name),corners(Rig(f.stem,Path(UP+'/data/rigs')),z['kept'],z['new']))
+        if not f.stem.endswith('-'+sex):continue
+        r=Rig(f.stem,Path(UP+'/data/rigs'))
+        # Flat hands stay as they are. Hands that hold something close around it.
+        if '-palm-' in f.stem:write(f.stem,z['P'],z['Y'],W,Path(out,f.name),corners(r,z['kept'],z['new']));continue
+        rest,w,kept,new=mount(sex,r,r.rest+z['Y']-z['P'],W,z['kept'],z['new'],np.load(f'hand-{sex}.npz'))
+        write_new(r,rest,w,Path(out,f.name),corners(r,kept,new))
     if sex=='female':plain_chest(Rig('body-grip-'+sex,Path(UP+'/data/rigs')),z['Y'],W,out)

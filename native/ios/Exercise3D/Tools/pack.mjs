@@ -96,7 +96,8 @@ function bodyRig(name, old) {
   if (joints.join() !== NAMES.join()) throw new Error(`${name}: the joints are not those of body/halfway.mjs`)
   const sections = Object.fromEntries(Object.entries(layout).map(([key, [at, length]]) => [key, bytes.subarray(start + at, start + at + length)]))
   const added = (sections.indices.length - old.sections.indices.length) / 2
-  if (added < 0 || !sections.spans.length || sections.spans.length !== old.sections.spans.length) throw new Error(`${name}: made for another sculpt`)
+  // Corners of its own, like those of the closed hands, come after the old ones.
+  if (added < 0 || sections.spans.length < old.sections.spans.length) throw new Error(`${name}: made for another sculpt`)
   return { joints, sections, added }
 }
 
@@ -271,7 +272,7 @@ if (!mit.includes('Mustafa Cihat Aykaş') || !gym.includes('devteamdrew')) throw
 fs.writeFileSync(
   path.join(out, 'THIRD-PARTY-NOTICES.txt'),
   `3D exercise player, body models, movements and free weights\n\n${mit}\n\n\n` +
-    (body ? 'Proportions of the body: MakeHuman base mesh, CC0 1.0, makehumancommunity.org\n\n\n' : '') +
+    (body ? 'Proportions of the body, and the closed hands: MakeHuman base mesh, CC0 1.0, makehumancommunity.org\n\n\n' : '') +
     `Timing and body mechanics of the movements\n\n${fs.readFileSync(new URL('./motion/CREDITS.txt', import.meta.url), 'utf8').trim()}\n\n\n` +
     `Gym machines and benches (gym3d)\n\n${gym}\n`,
 )

@@ -32,6 +32,23 @@ def spread(sex,Y,r,W,T):
             p,q=out[:,a].copy(),out[:,b].copy()
             m=np.minimum(p,q);out[:,a]-=m;out[:,b]-=m;out[:,c]+=2*m
     return out
+def ribs(sex,Y,r,out,T):
+    """Ribs and lats stay on the trunk when an arm goes up. The spread above gave that skin up to half of the arm, and there is no
+    shoulder blade to hold it back, so his lats swung out by a third. Here everything on the trunk below the armpit belongs to
+    the chest, everything on the arm to the arm, and only the fold between them shares, like the real one that stretches."""
+    J=r.joints.index;h=r.h;n=len(Y);V,F,w,names,_=ref.load(sex,r,CENTRES[sex],MH);g=lambda *k:w[:,[names.index(x) for x in k]].sum(1)
+    use=g('handL','handR','footL','footR','head')<.3;tree=cKDTree(np.hstack([V,normals(V,F)*.06])[use]);d,i=tree.query(np.hstack([Y,normals(Y,T)*.06]),k=4);q=1/(d+1e-3);q/=q.sum(1,keepdims=True)
+    L=lap(Y,T,n).tocsr();y=Y[:,1]/h;out=out.copy()
+    for s,k in((-1,'L'),(1,'R')):
+        arm=(g('upper'+k,'fore'+k)[use][i]*q).sum(1);a,b=r.at['shoulder'+k],r.at['elbow'+k];t=(Y-a)@(b-a)/((b-a)@(b-a));side=Y[:,0]*s>0
+        trunk=~side|((arm<.5)&(y<ARMPIT[sex]))|(np.abs(Y[:,0])<.045*h);limb=side&~trunk&(((arm>.5)&(t>.42))|(y<.60))
+        free=~(trunk|limb);u=limb.astype(float);u[free]=splu(L[free][:,free].tocsc()).solve(-(L[free][:,limb]@np.ones(limb.sum())))
+        u=np.clip(u,0,1)**1.8
+        up=[J('upper'+k),J('fore0'+k)];now=out[:,up].sum(1);low=side*sm((.768-y)/.05);new=now*(1-low)+np.minimum(now,u)*low
+        less=np.where(now>1e-9,new/np.maximum(now,1e-9),1);take=(out[:,up]*(1-less)[:,None]).sum(1);out[:,up]*=less[:,None];out[:,J('chest')]+=take
+    out[out<.004]=0;return out/out.sum(1,keepdims=True)
+# Where the arm leaves the trunk, as a share of the height.
+ARMPIT=dict(male=.722,female=.715)
 if __name__=='__main__':
-    sex=sys.argv[1];r=Rig('body-grip-'+sex,Path(UP+'/data/rigs'));z=np.load(f'fit-{sex}.npz');ids=z['ids'];B=spread(sex,z['Y'][ids],r,r.weight[ids],z['T'])
+    sex=sys.argv[1];r=Rig('body-grip-'+sex,Path(UP+'/data/rigs'));z=np.load(f'fit-{sex}.npz');ids=z['ids'];B=ribs(sex,z['Y'][ids],r,spread(sex,z['Y'][ids],r,r.weight[ids],z['T']),z['T'])
     _,i=cKDTree(z['P'][ids]).query(z['P']);W=B[i];np.save(f'weights-{sex}.npy',W);print(sex,'joints per point',(W>1e-3).sum(1).mean(),'was',(r.weight>1e-3).sum(1).mean())

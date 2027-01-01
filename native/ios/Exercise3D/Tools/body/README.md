@@ -4,15 +4,19 @@ The upstream body is a bodybuilder sculpt: chest 118 cm, arms 47 cm, grooves cut
 
 How muscular they look is set in `shape.py`: `MUSCLE` is how much of the sculpt's extra size comes back, `RELIEF` how much of its surface detail. The amounts give a gym-fit build, roughly a third of the way from an ordinary adult back to the sculpt. The glutes and the strip between the legs get next to none, so they stay plain when these go up.
 
-What stays the same: the corners and triangles, the texture, the joints and their places, the head, the grip and the feet. So every clip still fits.
+What stays the same: the corners and triangles, the texture, the joints and their places, the head, the flat hands and the feet. So every clip still fits. The closed hand is new, but it holds the bar in the same place.
 
 The female has a flat, neutral mannequin chest on purpose, so nothing in the app can be read as nudity: `neutral` and `chest` in `shape.py` take the bust out of the shape, `plain_chest` in `rigs.py` takes its lines out of the picture. Keep it that way.
+
+The ribs and lats belong to the chest, not to the arms: `ribs` in `weights.py`. Only the fold of the armpit is shared, so the lats stretch a little when the arms go up and the trunk keeps its width. Check a change on the overhead press and the pulldown.
+
+The closed hand is the reference's, which has bones in its fingers. `hand.py` bends them around a bar of 14 mm radius, the barbell, and lays the thumb over them. All grips share that one hand, so the fingertips sink up to 3 or 4 mm into the thickest handles, such as the pulldown bar.
 
 ## Making it
 
 1. An upstream checkout, as for `pack.mjs`.
 2. A folder with these files from [MakeHuman](https://github.com/makehumancommunity/makehuman) `makehuman/data` (its assets are CC0): `3dobjs/base.obj`, `rigs/default.mhskel`, `rigs/default_weights.mhw`, and from `targets/macrodetails` the `{caucasian,asian,african}-{male,female}-young.target` and `universal-{male,female}-young-{averagemuscle,maxmuscle}-{minweight,averageweight,maxweight}.target` files.
-3. `sh body/make.sh <upstream> <MakeHuman folder> <job>` writes `<job>/rigs`, with her picture `female.jpg`, in about a minute and prints a tape measure of both bodies.
+3. `sh body/make.sh <upstream> <MakeHuman folder> <job>` writes `<job>/rigs`, with her picture `female.jpg`, in about two minutes and prints a tape measure of both bodies.
 4. `BODY=<job>/rigs node pack.mjs ...` packs the lifts with it. Without `BODY` the sculpt is packed.
 5. After a change of build, rest him on the equipment again. Pack the lifts once without `BODY` and once with it, then run
    `python body/settle.py <without> <with> body/settle.json [male|female]`, and pack with `BODY` again, until the numbers stay the same.
@@ -25,7 +29,8 @@ The female has a flat, neutral mannequin chest on purpose, so nothing in the app
 | `ref.py` | The reference: a fit adult from MakeHuman, stood on Mike's skeleton. Its build is set by `muscle` and `heavy` in `load` |
 | `sew.py` | Closes the slits and open edges in the sculpt. Adds triangles only |
 | `shape.py` | Fits the skin to the reference, slides out the folds and brings back part of the sculpted muscle |
-| `weights.py` | Shares the skin gently between the joints |
+| `weights.py` | Shares the skin gently between the joints, and keeps ribs and lats with the chest |
+| `hand.py` | Closes the reference's hand around the bar and puts it on both wrists |
 | `rigs.py` | Writes the rigs for all four grips |
 | `halfway.mjs` | Four extra joints that turn half as far as the hips and knees, so those fold softly. `pack.mjs` adds them to every clip |
 | `measure.py` | The tape measure |
