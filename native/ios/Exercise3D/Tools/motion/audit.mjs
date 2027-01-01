@@ -5,6 +5,7 @@ import { Pose, bodyOf } from '../poser.mjs'
 import { angles } from './anatomy.mjs'
 import { contacts, surface } from './contact.mjs'
 import { handle } from '../body/handles.mjs'
+import { chains, rotations, compare, forearmLimit, twistLimits, stepLimit, rollStepLimit, degrees } from './rotation.mjs'
 
 const [, , loops, tutorials, report] = process.argv
 const icons = JSON.parse(fs.readFileSync(new URL('../icons.json', import.meta.url)))
@@ -69,6 +70,10 @@ for (const [dir, kind] of [
     sk.shade = () => {}
     const flags = {},
       range = {}
+    const skeleton = chains(bodyOf(h), h.rig.includes('-palm-'))
+    sk.solve(sk.frames - 1)
+    let previous = rotations(pose, skeleton)
+    const trace = []
     let badFrames = 0
     for (let k = 0; k < sk.frames; k++) {
       const frame = sk.solve(k),
@@ -84,6 +89,16 @@ for (const [dir, kind] of [
         }
       }
       if (clearance < 0) hit('grip/handle', -clearance)
+      const current = rotations(pose, skeleton)
+      compare(previous, current, hit)
+      if (process.env.TRACE && kind === 'loop') {
+        const row = { ...current.twists }
+        for (const [n, q] of Object.entries(current.q)) row['step' + n] = q.angleTo(previous.q[n]) * degrees
+        trace.push(row)
+      }
+      previous = current
+      for (const [n, x] of Object.entries(current.twists)) values['twist' + n] = x
+      for (const [s, x] of Object.entries(current.forearms)) values['twistforearm' + s] = x
       for (const [key, value] of Object.entries(values)) {
         if (!Number.isFinite(value)) throw Error(lift + ' ' + key + ' ' + k)
         const r = (range[key] ??= [value, value])
@@ -95,6 +110,7 @@ for (const [dir, kind] of [
       contacts(pose, h, frame, (n) => gear.get(n), hit)
       if (seen.size) badFrames++
     }
+    if (trace.length) fs.writeFileSync(process.env.TRACE + '/' + id + '.json', JSON.stringify(trace))
     const form = []
     for (const s of ['L', 'R']) {
       const [straight, bent] = range['elbow' + s],
@@ -132,7 +148,7 @@ const summary = ['loop', 'tutorial'].map((kind) => {
     badFrames: bad.reduce((n, r) => n + r.badFrames, 0),
     forms: bad.filter((r) => r.form.length).length,
     ...Object.fromEntries(
-      ['joint', 'self', 'gear', 'grip'].map((c) => [
+      ['joint', 'self', 'gear', 'grip', 'jump', 'twist', 'rollStep'].map((c) => [
         c,
         bad.filter((r) => Object.keys(r.flags).some((k) => (k.includes('/') ? k.split('/')[0] : 'joint') === c)).length,
       ]),
@@ -142,6 +158,10 @@ const summary = ['loop', 'tutorial'].map((kind) => {
 console.log(summary)
 fs.writeFileSync(
   report,
-  JSON.stringify({ summary, limits, results }, (k, v) => (typeof v === 'number' ? +v.toFixed(4) : v), 2),
+  JSON.stringify(
+    { summary, limits, twistLimits, forearmLimit, stepLimit, rollStepLimit, results },
+    (k, v) => (typeof v === 'number' ? +v.toFixed(4) : v),
+    2,
+  ),
 )
 process.exitCode = failed.length ? 1 : 0

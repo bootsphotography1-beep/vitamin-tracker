@@ -68,3 +68,18 @@ The report gives ranges in degrees and the worst frame and excess per violation.
 `motion/constrain.mjs` solves the poses during packing. Repack and redraw affected lifts after edits.
 The audit uses interior limb probes, gear surfaces, cable shapes and nominal grip radii. Check the rendered
 contact points as well, especially on bent handles or padded surfaces.
+
+The rotation pass checks every transition including the last frame back to the first.
+`jump/` measures the shortest angular distance between two orientations, in the
+world frame and relative to the parent. `twist/` measures axial rotation about
+the segment's bind axis. `rollStep/` measures the change in signed axial angle.
+The thresholds in `motion/rotation.mjs` assume this library's 30 fps. A single
+frame can have several flags. Each flag reports its worst excess in degrees.
+To plot the joint traces, set `TRACE` to an existing directory before running the audit.
+It writes one JSON file per exercise ID with one row per frame.
+
+`motion/orient.mjs` transports elbow and knee hints through lockout and filters
+rotations on the short quaternion arc. It separates swing and twist, distributes
+pronation along the forearm, and allocates time across the whole rep including
+the equipment. Keep all of that work in the packer so videos and live tutorials
+use the same authored motion.

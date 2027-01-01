@@ -1,6 +1,6 @@
 // Offline final IK pass after the body has been seated. All distances in metres.
 import { Matrix4, Quaternion } from 'three'
-import { pivots, tidy } from './path.mjs'
+import { orientClip, smoothKeys } from './orient.mjs'
 import { about, arm, BODIES, JOINTS, leg, Movement, shift, v, X, Y, Z, ARMS, TORSO } from '../poser.mjs'
 import { angles, wrist } from './anatomy.mjs'
 import { clamp, ease } from './timing.mjs'
@@ -128,6 +128,12 @@ function moveLoad(p, delta, bar) {
   if (bar) for (const [i, n] of delta.toArray().entries()) bar[i] += n
 }
 export function setup(id, p, bar, progress) {
+  // A flexible band allows a semi-pronated grip. Leave room for the
+  // forearm to roll as the hands come together.
+  if (id === 'band-pull-apart')
+    for (const s of sides) {
+      p.move(['grip' + s], about(p.hand(s), along(p.joints['grip' + s], Y), -14 * sign(s)))
+    }
   if (id === 'sumo-deadlift') moveLoad(p, v(0, 0, 0.009 * (1 - progress)), bar)
   if (['barbell-bench-press', 'barbell-incline-bench-press', 'barbell-overhead-press'].includes(id)) {
     const inset = p.rest === BODIES.female ? (id === 'barbell-overhead-press' ? 0.024 : 0.052) : 0.011
@@ -441,10 +447,31 @@ export function constrain(id, clip) {
     legs(id, p, a, rigid?.subarray(k * count), progress)
     trunk(id, p, angles(p))
     setup(id, p, bar?.subarray(k * 3), progress)
+    if (id === 'cable-rope-overhead-tricep-extension') {
+      // Keep the elbows in front of the ears instead of taking the upper
+      // arms behind vertical. Carry the rope and its cable eye with them.
+      const pitch = about(average(p, 'shoulder'), X, 30)
+      p.move(ARMS, pitch)
+      const rope = parts.subarray(k * step)
+      for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13])
+        v()
+          .fromArray(rope, 3 * i)
+          .applyMatrix4(pitch)
+          .toArray(rope, 3 * i)
+    }
     for (const s of sides) armFit(p, s, clip.header.rig.includes('-palm-'), id)
+    if (['barbell-overhead-press', 'barbell-push-press', 'dumbbell-seated-overhead-press', 'arnold-press'].includes(id)) {
+      // Let the shoulder blades elevate with the press, but keep the upper
+      // arms seated. Move the load with both arms, preserving lockout.
+      const rise = average(p, 'shoulder').y - p.at('chest', p.rest.shoulder('L').lerp(p.rest.shoulder('R'), 0.5)).y
+      const lower = 0.48 * soft(rise - 0.009, 0.012)
+      p.move(ARMS, shift(v(0, -lower, 0)))
+      if (bar) bar[k * 3 + 1] -= lower
+    }
     fitGear(id, p, parts?.subarray(k * step), rigid?.subarray(k * count))
   }
   smoothKeys(poses)
+  orientClip(id, poses, clip.arrays, clip.header.rig.includes('-palm-'))
   const pose = Float32Array.from(
     poses.flatMap((p) =>
       JOINTS.flatMap((n) => {
@@ -454,26 +481,4 @@ export function constrain(id, clip) {
     ),
   )
   return { ...clip, arrays: { ...clip.arrays, pose } }
-}
-
-// One cyclic filter including the wrap. Restore orthonormal rotations at each
-// anatomical pivot instead of averaging rotation matrices into a shorter bone.
-function smoothKeys(poses) {
-  const n = poses.length - 1,
-    axes = pivots(poses[0].rest)
-  for (const name of JOINTS.filter((x) => !TORSO.includes(x) && !x.startsWith('grip'))) {
-    const before = poses.map((p) => p.joints[name])
-    for (let k = 0; k <= n; k++) {
-      const mat = new Matrix4(),
-        a = mat.elements
-      a.fill(0)
-      for (let j = -6; j <= 6; j++) {
-        const e = before[(k + j + n) % n].elements,
-          w = Math.exp((-j * j) / 8)
-        for (let i = 0; i < 16; i++) a[i] += w * e[i]
-      }
-      mat.multiplyScalar(1 / a[15])
-      poses[k].joints[name] = tidy(mat, axes[name])
-    }
-  }
 }

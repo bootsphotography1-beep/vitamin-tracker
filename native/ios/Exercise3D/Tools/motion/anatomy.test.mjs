@@ -6,6 +6,8 @@ import { angles, hinge } from './anatomy.mjs'
 import { contacts, surface } from './contact.mjs'
 import { ease } from './timing.mjs'
 import { gripRig } from '../body/handles.mjs'
+import { split, shortest, compare, degrees } from './rotation.mjs'
+import { stablePoles } from './orient.mjs'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-5, a + ' vs ' + b)
 function standing() {
@@ -82,4 +84,48 @@ test('the wider grip preserves the original body and palm variants', () => {
   assert.equal(gripRig('lat-pulldown', 'body-grip-female'), 'body-grip-wide-female')
   assert.equal(gripRig('push-up', 'body-palm-male'), 'body-palm-male')
   assert.equal(gripRig('barbell-squat', 'body-grip-male'), 'body-grip-male')
+})
+
+test('opposite quaternion signs take the same short arc across the seam', () => {
+  const a = new Quaternion().setFromAxisAngle(Y, 179 / degrees)
+  const b = new Quaternion().setFromAxisAngle(Y, -179 / degrees)
+  near(shortest(a, b, 0.5).angleTo(a) * degrees, 1)
+  near(shortest(a, new Quaternion(-a.x, -a.y, -a.z, -a.w), 0.5).angleTo(a), 0)
+})
+
+test('swing and twist remain distinct even when the axis is nearly inverted', () => {
+  const swing = new Quaternion().setFromAxisAngle(Z, 179.9 / degrees)
+  const q = swing.clone().multiply(new Quaternion().setFromAxisAngle(Y, -107 / degrees))
+  const result = split(q, Y)
+  near(result.angle, -107)
+  near(swing.angleTo(result.swing), 0)
+  near(split(new Quaternion().setFromAxisAngle(X, Math.PI), Y, 42).angle, 42)
+})
+
+test('a straight sample borrows a stable pole across the loop seam', () => {
+  const hints = stablePoles(
+    [0, -0.001, 0.02, 0.03, 0.04, 0.02],
+    () => v(),
+    (x) => v(x, 0.5, 0),
+    () => Y.clone(),
+  )
+  for (const hint of hints) near(hint.dot(X), 1)
+})
+
+test('a jump, excess roll and a sudden twist step each fail independently', () => {
+  const flags = []
+  const sample = (angle, twist) => ({
+    q: { shoulderR: new Quaternion().setFromAxisAngle(X, angle / degrees) },
+    twists: { hipL: twist },
+    forearms: { L: 0, R: 0 },
+  })
+  compare(sample(0, 39), sample(12, 46), (key) => flags.push(key))
+  assert.deepEqual(flags, ['jump/shoulderR', 'twist/hipL', 'rollStep/hipL'])
+})
+
+test('two legal roll bones can still exceed the forearm excursion', () => {
+  const frame = { q: {}, twists: {}, forearms: { L: -166, R: 165 } }
+  const flags = []
+  compare(frame, frame, (key, by) => flags.push([key, by]))
+  assert.deepEqual(flags, [['twist/forearmL', 1]])
 })
