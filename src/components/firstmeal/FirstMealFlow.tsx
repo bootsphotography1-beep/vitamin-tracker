@@ -275,7 +275,8 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
   // PostHog onboarding funnel tracking: started once per mount + each viewed step
   // (ref-guarded so React StrictMode double-effects never duplicate events).
   const startedTrackedRef = useRef(false);
-  const lastTrackedStepKeyRef = useRef<string | null>(null);
+  // FreshLaunchShell already counted the visible welcome before hydration.
+  const lastTrackedStepKeyRef = useRef<string | null>(welcomeHandoff ? "welcome:" : null);
   const completedTrackedRef = useRef(false);
   const firstMealLoggedRef = useRef(false);
 
@@ -316,7 +317,9 @@ export function FirstMealFlow({ initialWelcomeAction, welcomeHandoff }: FirstMea
       return;
     }
     const trackedStep: OnboardingStepName | null =
-      screen === "account"
+      screen === "notifications"
+        ? "reminders"
+        : screen === "account"
         ? "account"
         : screen === "name"
           ? "name"

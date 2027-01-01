@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resetScreenTrackingForTests, setBaseScreen, startScreenTracking } from "../src/lib/screenTracking";
 
 /* posthog-js is a separate chunk that must only be requested after first paint.
  * Events captured before it loads queue in memory (bounded) and flush in order.
@@ -55,6 +57,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resetScreenTrackingForTests();
+  localStorage.removeItem("mike:pending-visits:v1");
   setWebdriver(true);
   localStorage.removeItem(consentKey);
   document.cookie = `${consentKey}=; Max-Age=0`;
@@ -79,6 +83,112 @@ function captured() {
 }
 
 describe("deferred PostHog load", () => {
+  it("sets traits after a persisted identify, including a downgrade, without aliasing again", async () => {
+    configure();
+    const auth = { auth_provider: "supabase" };
+    analytics.identifyUser("user-1", auth);
+    analytics.resetAnalyticsRuntimeForTests();
+    analytics.identifyUser("user-1", auth);
+    analytics.updateAnalyticsPersonProperties({ is_premium: true }, "user-1");
+    analytics.updateAnalyticsPersonProperties({ is_premium: false }, "user-2");
+    analytics.updateAnalyticsPersonProperties({ is_premium: false }, "user-1");
+    analytics.resetAnalytics();
+    analytics.updateAnalyticsPersonProperties({ is_premium: true });
+    paintTwoFrames();
+    runIdle();
+    await vi.dynamicImportSettled();
+    expect(ph.calls.map(c => c[0])).toEqual(["init", "register", "capture", "capture", "reset"]);
+    expect(captured()).toEqual(["$set", "$set"]);
+    expect(ph.calls.slice(2, 4).map(c => (c[2] as Record<string, unknown>).$set))
+      .toEqual([{ is_premium: true }, { is_premium: false }]);
+  });
+
+  it("recovers a killed iOS visit once with the original screen, build, day and foreground time", async () => {
+    configure();
+    vi.useFakeTimers();
+    vi.stubGlobal("Capacitor", { getPlatform: () => "ios" });
+    vi.stubGlobal("__mikeRelease", { build: "216", version: "1.0" });
+    const start = Date.now();
+    startScreenTracking();
+    paintTwoFrames();
+    runIdle();
+    await vi.dynamicImportSettled();
+    setBaseScreen("today");
+    vi.advanceTimersByTime(3_000);
+    setBaseScreen("charts");
+    vi.advanceTimersByTime(4_000);
+    resetScreenTrackingForTests();
+    analytics.resetAnalyticsRuntimeForTests();
+    ph.calls.length = 0;
+    vi.setSystemTime(start + 86_400_000);
+    vi.stubGlobal("__mikeRelease", { build: "217", version: "1.1" });
+    startScreenTracking();
+    paintTwoFrames();
+    runIdle();
+    await vi.dynamicImportSettled();
+    expect(ph.calls[1]).toEqual(["register", { $app_build: "217", app_version: "1.1" }]);
+    expect(ph.calls.find(c => c[1] === "screen_exited")?.[2]).toMatchObject({ screen: "charts", seconds: 2, recovered: true });
+    const recovered = ph.calls.filter(c => c[1] === "app_backgrounded");
+    expect(recovered).toHaveLength(1);
+    expect(recovered[0][2]).toMatchObject({
+      $app_build: "216", app_version: "1.0", recovered: true, foreground_seconds: 5, screens_viewed: 2,
+    });
+    expect(recovered[0][3]).toMatchObject({ timestamp: new Date(start + 5_000) });
+    expect(ph.calls.find(c => c[1] === "app_foregrounded")?.[2]).toMatchObject({ $app_build: "217" });
+    const lifecycle: string[] = [];
+    expect(inits()).toBe(1);
+    analytics.onAnalyticsEvent(record => lifecycle.push(record.event));
+    window.dispatchEvent(new CustomEvent("mike:app-lifecycle", { detail: { state: "background" } }));
+    expect(lifecycle).toEqual(["app_backgrounded"]);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(ph.calls.filter(c => c[1] === "app_backgrounded")).toHaveLength(2);
+    expect(localStorage.getItem("mike:pending-visits:v1")).toBeNull();
+    const swift = readFileSync("native/ios/App/App/SceneDelegate.swift", "utf8");
+    expect(swift).toMatch(/func sceneDidEnterBackground[^}]*publishAppLifecycle\(state: "background"\)/);
+    expect(swift).toMatch(/func sceneWillEnterForeground[^}]*publishAppLifecycle\(state: "foreground"\)/);
+    expect(swift).toContain("window.dispatchEvent(new CustomEvent('mike:app-lifecycle'");
+  });
+
+  it("keeps an early background until PostHog accepts it and never counts the wait", async () => {
+    configure();
+    vi.useFakeTimers();
+    vi.stubGlobal("Capacitor", { getPlatform: () => "ios" });
+    startScreenTracking();
+    vi.advanceTimersByTime(1200);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(localStorage.getItem("mike:pending-visits:v1")).toBeTruthy();
+    resetScreenTrackingForTests();
+    analytics.resetAnalyticsRuntimeForTests();
+    vi.setSystemTime(Date.now() + 90_000);
+    startScreenTracking();
+    paintTwoFrames();
+    runIdle();
+    await vi.dynamicImportSettled();
+    expect(ph.calls.find(c => c[1] === "app_backgrounded")?.[2]).toMatchObject({
+      recovered: true, foreground_seconds: 1.2,
+    });
+    window.dispatchEvent(new Event("pagehide"));
+    expect(localStorage.getItem("mike:pending-visits:v1")).toBeNull();
+  });
+
+  it.each(["opt-out", "account switch"])("discards interrupted visits after %s", (reason) => {
+    configure();
+    vi.useFakeTimers();
+    vi.stubGlobal("Capacitor", { getPlatform: () => "ios" });
+    analytics.identifyUser("user-1");
+    startScreenTracking();
+    vi.advanceTimersByTime(6_000);
+    resetScreenTrackingForTests();
+    analytics.resetAnalyticsRuntimeForTests();
+    if (reason === "opt-out") localStorage.setItem(consentKey, "0");
+    else analytics.identifyUser("user-2");
+    const seen: string[] = [];
+    analytics.onAnalyticsEvent(r => seen.push(r.event));
+    startScreenTracking();
+    expect(seen).not.toContain("app_backgrounded");
+    if (reason === "opt-out") expect(localStorage.getItem("mike:pending-visits:v1")).toBeNull();
+  });
+
   it("does not request posthog-js before first paint, then loads and flushes in order", async () => {
     configure();
     analytics.initAnalytics();
@@ -97,9 +207,9 @@ describe("deferred PostHog load", () => {
 
     await vi.waitFor(() => expect(captured()).toHaveLength(3));
     expect(inits()).toBe(1);
-    expect(ph.calls.map((c) => c[0])).toEqual(["init", "capture", "capture", "identify", "capture"]);
+    expect(ph.calls.map((c) => c[0])).toEqual(["init", "register", "capture", "capture", "identify", "capture"]);
     expect(captured()).toEqual(["app_opened", "help_faq_opened", "onboarding_started"]);
-    expect(ph.calls[3]).toEqual(["identify", "user-1", undefined]);
+    expect(ph.calls[4]).toEqual(["identify", "user-1", undefined]);
   });
 
   it("captures synchronously once loaded", async () => {
@@ -181,7 +291,7 @@ describe("deferred PostHog load", () => {
     paintTwoFrames();
     runIdle();
     await vi.waitFor(() => expect(ph.calls.some((c) => c[0] === "reset")).toBe(true));
-    expect(ph.calls.map((c) => c[0])).toEqual(["init", "register", "capture", "reset"]);
+    expect(ph.calls.map((c) => c[0])).toEqual(["init", "register", "register", "capture", "reset"]);
   });
 
   it("never loads or schedules posthog-js with no key", async () => {
@@ -265,11 +375,12 @@ describe("deferred PostHog load", () => {
     runIdle();
     await vi.dynamicImportSettled();
     expect(ph.calls.slice(1)).toEqual([
+      ["register", analytics.analyticsRelease()],
       ["register", { paywall_variant: "claim" }],
       ["identify", "user-1", { auth_provider: "supabase" }],
       ["capture", "app_opened", expect.objectContaining({ open_count: 2, paywall_variant: "claim" })],
     ]);
-    const sent = ph.calls[3][2];
+    const sent = ph.calls[4][2];
     expect(sent).not.toHaveProperty("weight_kg");
     expect(sent).not.toHaveProperty("away_minutes");
     expect(sent).not.toHaveProperty("sleep");
@@ -340,7 +451,7 @@ describe("first-contentful-paint gate", () => {
     vi.useRealTimers();
     await vi.waitFor(() => expect(captured()).toEqual(["app_opened"]));
     expect(inits()).toBe(1);
-    expect(ph.calls.map((c) => c[0])).toEqual(["init", "capture", "identify"]);
+    expect(ph.calls.map((c) => c[0])).toEqual(["init", "register", "capture", "identify"]);
 
     // A late first-contentful-paint must not schedule a second load.
     observers[0]({ getEntriesByName: () => [{}] });

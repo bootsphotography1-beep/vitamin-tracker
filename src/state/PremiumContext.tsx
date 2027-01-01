@@ -28,6 +28,7 @@ import {
 } from "react";
 import { PremiumUpgradeSheet } from "../components/premium/PremiumUpgradeSheet";
 import {
+  analyticsRelease,
   detectAnalyticsPlatform,
   trackEvent,
   updateAnalyticsPersonProperties,
@@ -101,8 +102,6 @@ export interface PremiumContextValue {
 
 const PremiumContext = createContext<PremiumContextValue | null>(null);
 
-const APP_VERSION = typeof __MIKE_VERSION__ === "string" ? __MIKE_VERSION__ : "";
-
 type ServerState = "none" | "loading" | "fresh" | "stale";
 
 interface UpgradeState {
@@ -156,10 +155,12 @@ export function PremiumProvider({
 
   const [customer, setCustomer] = useState<RevenueCatCustomer | null>(null);
   const [rcReady, setRcReady] = useState(!native);
+  const [rcCheckedFor, setRcCheckedFor] = useState<string | null>(null);
   const [serverRows, setServerRows] = useState<EntitlementRow[]>(() =>
     hostedUserId ? readCachedEntitlements(hostedUserId) : [],
   );
   const [serverState, setServerState] = useState<ServerState>(hostedUserId ? "loading" : "none");
+  const [serverOwner, setServerOwner] = useState(hostedUserId);
   const [upgrade, setUpgrade] = useState<UpgradeState>(CLOSED_UPGRADE);
   const upgradeResolver = useRef<((result: PaywallPresentationResult) => void) | null>(null);
   const upgradePromise = useRef<Promise<PaywallPresentationResult> | null>(null);
@@ -180,13 +181,20 @@ export function PremiumProvider({
     // Another account's purchases must not carry over: wait for this account's answer.
     setCustomer(null);
     setRcReady(false);
-    void (async () => {
-      const loggedIn = hostedUserId ? await logInRevenueCat(hostedUserId) : null;
-      const next = loggedIn ?? (await getRevenueCatCustomer());
-      if (active) applyCustomer(next);
-    })();
+    setRcCheckedFor(null);
+    // Same UUID uses getCustomerInfo. Retry configure/login after an offline launch.
+    // Never fall back to a different subscriber if switching accounts failed.
+    const refresh = async () => {
+      const next = hostedUserId ? await logInRevenueCat(hostedUserId) : await getRevenueCatCustomer();
+      if (!active) return;
+      if (next?.configured) applyCustomer(next);
+      setRcCheckedFor(hostedUserId);
+    };
+    void refresh();
+    const off = onAppOpen(({ cold }) => { if (!cold) void refresh(); });
     return () => {
       active = false;
+      off();
     };
   }, [native, hostedUserId, applyCustomer]);
 
@@ -199,6 +207,7 @@ export function PremiumProvider({
   const refreshEntitlements = useCallback(async () => {
     if (!hostedUserId) return;
     const result = await fetchServerEntitlements(hostedUserId);
+    setServerOwner(hostedUserId);
     setServerRows(result.rows);
     setServerState(result.ok ? "fresh" : "stale");
   }, [hostedUserId]);
@@ -214,6 +223,7 @@ export function PremiumProvider({
     let active = true;
     void fetchServerEntitlements(hostedUserId).then((result) => {
       if (!active) return;
+      setServerOwner(hostedUserId);
       setServerRows(result.rows);
       setServerState(result.ok ? "fresh" : "stale");
     });
@@ -246,19 +256,28 @@ export function PremiumProvider({
   const { isPremium, isFoundingMember, hasSubscription, source } = resolution;
   const premiumResolved = rcReady && (serverState === "fresh" || serverState === "none");
 
-  // Allowlisted person properties, once every source has answered.
-  const personKey = premiumResolved ? JSON.stringify([isPremium, source, userId]) : null;
+  // A missing SDK key must not block fresh server grants. Pending offline
+  // claims and editable account metadata are never founding analytics grants.
+  const analyticsSource = customer?.active ? "revenuecat" : resolution.serverSource ?? "none";
+  const rcChecked = !native || rcCheckedFor === hostedUserId;
+  const serverChecked = serverOwner === hostedUserId && serverState === "fresh";
+  const personKey = hostedUserId && rcChecked && (serverChecked || customer?.active)
+    ? JSON.stringify([hostedUserId, analyticsSource]) : null;
   const lastPersonKey = useRef<string | null>(null);
   useEffect(() => {
-    if (!personKey || !userId || lastPersonKey.current === personKey) return;
+    if (!personKey || !hostedUserId) {
+      lastPersonKey.current = null;
+      return;
+    }
+    if (lastPersonKey.current === personKey) return;
     lastPersonKey.current = personKey;
     updateAnalyticsPersonProperties({
-      is_premium: isPremium,
-      entitlement_source: source,
+      is_premium: analyticsSource !== "none",
+      entitlement_source: analyticsSource,
       platform: detectAnalyticsPlatform(),
-      ...(APP_VERSION ? { app_version: APP_VERSION } : {}),
-    });
-  }, [personKey, userId, isPremium, source]);
+      app_version: analyticsRelease().app_version,
+    }, hostedUserId);
+  }, [personKey, hostedUserId, analyticsSource]);
 
   /* -------------------------------------------------------------- upgrade paywall */
 
