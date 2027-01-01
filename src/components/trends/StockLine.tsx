@@ -2,6 +2,7 @@ import { useId, type PointerEvent } from "react";
 import { haptic } from "../../lib/haptics";
 import "./stockLine.css";
 import { chartScrubProps } from "../motion/chartScrub";
+import { useDitherPreview } from "../dither/slot";
 
 /**
  * The one line every Trends card draws: a clean curve with a soft fill under it and a dot on the latest value,
@@ -13,14 +14,11 @@ export interface StockPoint { x: number; y: number }
 
 const W = 100, H = 100, TOP = 8, BOTTOM = 10;
 
-/** A smooth curve through every point that never overshoots one (monotone cubic). */
-export function smoothPath(points: readonly StockPoint[]): string {
+/** The curve's slope at every point, chosen so it never overshoots one. */
+function tangents(points: readonly StockPoint[]): number[] {
   const n = points.length;
-  if (!n) return "";
-  const f = (v: number) => v.toFixed(2);
-  if (n === 1) return `M${f(points[0].x)} ${f(points[0].y)}`;
   const slope = Array.from({ length: n - 1 }, (_, i) => (points[i + 1].y - points[i].y) / (points[i + 1].x - points[i].x || 1e-6));
-  const tangent = points.map((_, i) => {
+  return points.map((_, i) => {
     if (i === 0) return slope[0];
     if (i === n - 1) return slope[n - 2];
     const a = slope[i - 1], b = slope[i];
@@ -29,12 +27,31 @@ export function smoothPath(points: readonly StockPoint[]): string {
     const w0 = 2 * h1 + h0, w1 = h1 + 2 * h0;
     return (w0 + w1) / (w0 / a + w1 / b);
   });
+}
+
+/** A smooth curve through every point that never overshoots one (monotone cubic). */
+export function smoothPath(points: readonly StockPoint[]): string {
+  const n = points.length;
+  if (!n) return "";
+  const f = (v: number) => v.toFixed(2);
+  if (n === 1) return `M${f(points[0].x)} ${f(points[0].y)}`;
+  const tangent = tangents(points);
   let d = `M${f(points[0].x)} ${f(points[0].y)}`;
   for (let i = 0; i < n - 1; i++) {
     const a = points[i], b = points[i + 1], h = (b.x - a.x) / 3;
     d += `C${f(a.x + h)} ${f(a.y + tangent[i] * h)} ${f(b.x - h)} ${f(b.y - tangent[i + 1] * h)} ${f(b.x)} ${f(b.y)}`;
   }
   return d;
+}
+
+/** The height of that curve at one x, for a fill drawn in cells (dither/Fill.tsx). */
+export function lineHeightAt(points: readonly StockPoint[], x: number): number {
+  const n = points.length;
+  if (n < 2) return points[0]?.y ?? 0;
+  let i = 0;
+  while (i < n - 2 && x > points[i + 1].x) i++;
+  const a = points[i], b = points[i + 1], h = b.x - a.x || 1e-6, t = Math.min(1, Math.max(0, (x - a.x) / h)), tangent = tangents(points);
+  return (1 + 2 * t) * (1 - t) ** 2 * a.y + t * (1 - t) ** 2 * h * tangent[i] + t * t * (3 - 2 * t) * b.y + t * t * (t - 1) * h * tangent[i + 1];
 }
 
 /** Numbers in order, spread evenly; null leaves its slot empty. */
@@ -55,6 +72,7 @@ export function StockLine({ points, color = "var(--mike-accent)", label, picked 
   drawKey?: string;
 }) {
   const id = useId();
+  const Fill = useDitherPreview()?.Fill;
   if (points.length < 2) return <span className="sl" data-empty="true" role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}/>;
   const ys = points.map(p => p.y), low = Math.min(...ys), high = Math.max(...ys);
   const at = (p: StockPoint): StockPoint => ({ x: p.x * W, y: high === low ? H / 2 : TOP + (1 - (p.y - low) / (high - low)) * (H - TOP - BOTTOM) });
@@ -76,10 +94,11 @@ export function StockLine({ points, color = "var(--mike-accent)", label, picked 
   };
   return <span className="sl" role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}
     data-live={onPick ? "true" : undefined} {...chartScrubProps(!!onPick, onPick ? { onPointerDown: start } : {})} onPointerMove={onPick ? pick : undefined} style={{ color }}>
+    {Fill ? <Fill points={drawn} drawKey={drawKey}/> : null}
     <svg key={drawKey} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
       <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stopColor="currentColor" stopOpacity=".26"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></linearGradient></defs>
-      <path className="sl-fill" fill={`url(#${id})`} d={`${line}L${last.x.toFixed(2)} ${H}L${first.x.toFixed(2)} ${H}Z`}/>
+      {Fill ? null : <path className="sl-fill" fill={`url(#${id})`} d={`${line}L${last.x.toFixed(2)} ${H}L${first.x.toFixed(2)} ${H}Z`}/>}
       <path className="sl-line" d={line}/>
     </svg>
     <i className="sl-rule" data-on={picked != null || undefined} style={{ transform: `translateX(${shown.x}%)` }}/>

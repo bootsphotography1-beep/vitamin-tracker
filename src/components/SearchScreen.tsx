@@ -28,6 +28,7 @@ import {
 } from "../lib/usualFoods";
 import { DeferredScreen, deferredScreen } from "./DeferredScreen";
 import { PackageScan } from "./DeferredPackageScan";
+import { useDitherPreview } from "./dither/slot";
 import { Icon } from "./ui/Icon";
 import { usePresence } from "./motion/usePresence";
 import { useUndoToastOptional } from "./motion/UndoToast";
@@ -194,6 +195,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   };
   const tab: FoodSearchTab = draft ? "all" : desktop ? (desktopTab === "mine" ? "my" : desktopTab === "meals" ? "meals" : "all") : state.search.tab;
   const isPhone = !draft && !desktop;
+  const Waiting = useDitherPreview()?.Loader;
   /* The phone's chips: the search's own tabs, and Protein, which narrows All. */
   const [proteinChip, setProteinChip] = useState(false);
   const chip: SearchChip = isPhone && proteinChip && tab === "all" ? "protein" : tab;
@@ -987,6 +989,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
         </div>
       ) : results.length === 0 && onlinePending ? (
         <div className="food-search-empty" role="status" aria-live="polite" data-testid="search-pending">
+          {isPhone && Waiting ? <Waiting/> : null}
           <p className="card-body">{t("Searching…")}</p>
         </div>
       ) : results.length === 0 && onlineFailed ? (

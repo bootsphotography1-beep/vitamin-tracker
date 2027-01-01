@@ -43,6 +43,7 @@ import { useDiscardWorkout } from "./HubDock";
 import "./workout.css";
 import "./polish.css";
 import "./heartRate.css";
+import { useDitherPreview } from "../dither/slot";
 import { RestPicker, RestPopover, RestStep } from "./RestPicker";
 import "./logger.css";
 
@@ -204,6 +205,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
   const finishingRef = useRef(false);
   const scroll = useRef<HTMLDivElement>(null);
   const groups = workoutGroups(d.lifts);
+  const Blank = useDitherPreview()?.Empty;
   const open = page === "logger";
   const reduce = useReducedMotion();
   const captureOrder = useOrderMotion(reduce);
@@ -769,6 +771,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
         })}
         {/* Build 158: Add exercise is the last thing in the list, reached by scrolling to the end,
             never attached to the floating rest timer. */}
+        {groups.length === 0 && Blank ? <Blank/> : null}
         <div className="tr-list-actions">
           <button type="button" className="tr-add-exercise" data-testid="workout-add-exercise"
             onClick={() => openPanel({ type: "add" })}>
