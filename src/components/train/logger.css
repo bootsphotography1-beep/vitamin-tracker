@@ -5,7 +5,6 @@
   --tr-gutter: 16px;
   --tr-s: cubic-bezier(.65, 0, .35, 1);
   --tr-soft: light-dark(#f1f2f3, #1c1c1c);
-  --tr-done: light-dark(#dff3e7, #12301f);
   /* Set · Previous · Weight · Reps · Done */
   --set-cols: 40px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .8fr) 44px;
 }
@@ -126,15 +125,30 @@
 .tr .tr-check-btn:active { scale: .9; }
 .tr .tr-check-btn:focus-visible { outline-offset: -4px; border-radius: 14px; }
 
-/* Done: green runs across the whole row from the check, and back again when it is taken off. */
-.tr-set[id]::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; background: var(--tr-done);
-  transform: scaleX(0); transform-origin: right; transition: transform 320ms var(--tr-s);
+/* The strip has its own space below the controls, including the outer PR rim. */
+.tr-set[id] { padding-bottom: 6px; }
+.tr-set > .tr-progress { position: absolute; inset: auto var(--tr-gutter) 2px; height: 4px; --rim: 1.5px; }
+.tr-set > .tr-pr { position: absolute; left: var(--tr-gutter); bottom: 10px; width: 40px; justify-content: center; }
+.tr .tr-set:has(.tr-pr) .tr-kind-trigger {
+  padding-bottom: 14px;
+  animation: tr-pr-space 2040ms var(--tr-s) var(--pr-delay) both;
 }
-.tr-set[data-done=true]::before { transform: none; }
+@keyframes tr-pr-space {
+  0%, 15.686%, 100% { padding-bottom: 0; }
+  25.49%, 84.314% { padding-bottom: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr .tr-set:has(.tr-pr) .tr-kind-trigger { animation: none; }
+}
+.tr .tr-set .tr-kind-trigger, .tr-set-count, .tr .tr-set-count small {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
 .tr .tr-set[data-done=true] .tr-check-btn { color: light-dark(#fff, #06170e); }
 .tr-set[data-done=true] .tr-check-btn::before { background: var(--tr-green); }
-.tr-set[data-done=true] .tr-check-btn path { stroke-dasharray: 25; animation: wl-check 260ms var(--tr-s); }
+/* A transition runs only on a new check, never on a restored completed row. */
+.tr-set .tr-check-btn path { stroke-dashoffset: 25; }
+.tr-set[data-done=true] .tr-check-btn path { stroke-dasharray: 25; stroke-dashoffset: 0; transition: stroke-dashoffset 260ms var(--tr-s); }
 .tr-set[data-done=true] .tr-prev { color: light-dark(#47634f, #9db8a8); }
 .tr .tr-set[data-done=true] :is(label:focus-within, input:focus) { background: color-mix(in srgb, var(--tr-bg) 55%, transparent); }
 .tr .tr-set[data-done=true] label input:focus { background: transparent; }
@@ -155,8 +169,6 @@
 .tr .tr-add-exercise { flex-grow: 3; background: var(--tr-ink); color: var(--tr-bg); }
 
 @media (prefers-reduced-motion: reduce) {
-  .tr-set[id]::before { transform: none; opacity: 0; }
-  .tr-set[data-done=true]::before { opacity: 1; }
   .tr.tr-logger [data-lifted] .tr-lift-head { scale: none; }
   .tr-lift-note { transition: none; }
 }

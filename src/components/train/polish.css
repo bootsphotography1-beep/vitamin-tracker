@@ -100,12 +100,22 @@
   display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-width: 0; min-height: 48px;
   text-align: left; color: inherit;
 }
-.tr-hub-dock .tr-tile { width: 40px; height: 40px; background: #25be84; color: #fff; }
-.tr-hub-dock-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.tr-hub-mark { display: grid; place-items: center; flex: none; width: 40px; height: 40px; }
+.tr-hub-mark > svg, .tr-hub-mark .tr-pr { grid-area: 1 / 1; width: 100%; height: 100%; }
+.tr-hub-mark > svg { border-radius: 50%; padding: 10px; background: #25be84; color: #fff; }
+.tr-hub-mark .tr-pr { justify-content: center; background: var(--tr-ink); }
+.tr-hub-dock-text { container-type: inline-size; display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.tr-hub-dock-text small > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .tr-hub-dock-text b { font-size: 15px; font-weight: 750; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tr .tr-hub-dock-text small {
   display: flex; align-items: center; gap: 3px; margin-top: 2px; color: inherit; opacity: .72;
   font-size: 13px; white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums;
+}
+/* With a rest timer, give the name and elapsed time a line each. */
+@container (max-width: 190px) {
+  .tr-hub-dock-text b, .tr-hub-dock-text small > span:nth-child(2) { display: none; }
+  .tr .tr-hub-dock-text small { align-items: flex-start; flex-direction: column; gap: 0; opacity: 1; }
+  .tr-hub-dock-text small > span:first-child { max-width: 100%; font-size: 15px; font-weight: 700; }
 }
 .tr-hub-dock-rest {
   display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 34px; padding: 0 10px;
@@ -115,17 +125,19 @@
 .tr-hub-dock .tr-hub-dock-main > svg:last-child { flex: none; opacity: .7; rotate: calc(90deg * var(--dock)); }
 .tr .tr-hub-dock-x { width: 44px; height: 44px; border-radius: 999px; color: inherit; opacity: .8; }
 .tr-hub-dock-track {
-  grid-column: 1 / -1; display: block; height: 4px; margin: 0 4px 2px; border-radius: 999px;
-  background: color-mix(in srgb, var(--tr-bg) 20%, transparent); overflow: hidden;
-  opacity: var(--dock); max-height: calc(4px * var(--dock));
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin: 0 10px 4px 6px;
+  font-size: 13px; line-height: 16px; pointer-events: none;
 }
-.tr-hub-dock-track > i { display: block; height: 100%; border-radius: inherit; background: #25be84; transform-origin: left; transition: transform 360ms var(--tr-spring); }
+.tr-hub-dock-track .tr-progress {
+  flex: 1; height: 10px; color: light-dark(#39cb86, #0d7645);
+  --track: color-mix(in srgb, var(--tr-bg) 16%, transparent);
+}
 .tr-hub-dock-slot { height: 0; }
 
 /* The hub leaves room under its last card for the docked card and band, so
    every card scrolls clear of them and the card joins the list at the end. */
 .phone-shell[data-route=recommendations] .page-content:has(.tr-home .tr-hub-dock) {
-  padding-bottom: calc(128px + var(--safe-bottom)) !important;
+  padding-bottom: calc(144px + var(--safe-bottom)) !important;
 }
 
 /* The hub shows its own card, so the global bubble steps aside there. */
@@ -135,7 +147,7 @@ body:has(.phone-shell[data-route=recommendations] .tr-hub-dock) .tr.tr-bubble {
 /* An Undo toast clears the docked card the same way it clears the bubble. */
 :root:has(.tr-hub-dock[data-docked="true"]):not(:has(.tr-logger[data-open=true])) .mike-undo-toast.mike-undo-toast--train,
 :root:has(.tr-hub-dock[data-docked="true"]) .mike-undo-toast--compact {
-  bottom: calc(var(--safe-bottom, 0px) + 172px);
+  bottom: calc(var(--safe-bottom, 0px) + 188px);
 }
 
 @media (prefers-reduced-motion: reduce) {

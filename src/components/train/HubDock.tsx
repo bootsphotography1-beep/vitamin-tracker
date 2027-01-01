@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
+import { RecordLabel, SetProgress, useRecordStyle } from "./SetProgress";
 import { Icon } from "../ui/Icon";
 import { haptic } from "../../lib/haptics";
 import { setVisibleInterval } from "../../lib/visibleInterval";
@@ -51,12 +52,12 @@ function scrollerOf(el: HTMLElement | null): HTMLElement | Window {
  * docks above the tab bar, a high-contrast pill like the minimized bubble it
  * replaces on the hub. As the list scrolls up to its slot it tracks the
  * scroll 1:1 and compresses into an inline card: the radius eases from pill
- * to card, the float shadow drains away and the set progress fades in. All of
- * it is driven by one scroll-linked value written on the card itself.
+ * to card and the float shadow drains away. Progress stays visible in both.
  */
 export function HubDock({ draft }: { draft: Draft }) {
   const t = useT();
-  const { premium, show } = useTraining();
+  const { premium, show, recentPR } = useTraining();
+  const recordStyle = useRecordStyle(recentPR);
   const discard = useDiscardWorkout();
   const card = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);
@@ -99,13 +100,16 @@ export function HubDock({ draft }: { draft: Draft }) {
   const share = rows.length ? done / rows.length : 0;
 
   return <>
-    <div ref={card} className="tr-hub-dock" data-docked="true" data-testid="train-hub-dock">
+    <div ref={card} style={recordStyle} className="tr-hub-dock" data-docked="true" data-testid="train-hub-dock">
       <button type="button" className="tr-hub-dock-main" onClick={() => { haptic("light"); show("logger"); }}
         aria-label={t("Resume workout, {name}, {done} of {total} sets", { name: draft.name, done, total: rows.length })}>
-        <span className="tr-tile"><Icon name="train"/></span>
+        <span className="tr-hub-mark">
+          <Icon name="train"/>
+          {recentPR && <RecordLabel key={recentPR.rowId}/>}
+        </span>
         <span className="tr-hub-dock-text">
           <b>{t("Workout in progress · {tier}", { tier: premium ? t("Premium") : t("Free") })}</b>
-          <small>{draft.name} · <Odometer value={elapsed}/> · {t("{done} of {total} sets", { done, total: rows.length })}</small>
+          <small><span>{draft.name}</span><span aria-hidden="true"> · </span><Odometer value={elapsed}/></small>
         </span>
         {left > 0 && <span className="tr-hub-dock-rest"><Icon name="timer" size={16}/><Odometer value={clock(left)}/></span>}
         <Icon name="chevronUp"/>
@@ -113,7 +117,10 @@ export function HubDock({ draft }: { draft: Draft }) {
       <button type="button" className="tr-hub-dock-x" aria-label={t("Discard workout")} onClick={() => discard(draft)}>
         <Icon name="close" size={20}/>
       </button>
-      <span className="tr-hub-dock-track" aria-hidden="true"><i style={{ transform: "scaleX(" + share + ")" }}/></span>
+      <span className="tr-hub-dock-track" aria-hidden="true">
+        <SetProgress share={share} record={recentPR}/>
+        <span className="tr-set-count">{t("{done} of {total} sets", { done, total: rows.length })}</span>
+      </span>
     </div>
     <div ref={slot} className="tr-hub-dock-slot" aria-hidden="true"/>
   </>;

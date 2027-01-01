@@ -45,6 +45,7 @@ import "./polish.css";
 import "./heartRate.css";
 import { BlankWorkout } from "../dither/BlankWorkout";
 import { RestPicker, RestPopover, RestStep } from "./RestPicker";
+import { RecordLabel, SetProgress, useRecordStyle } from "./SetProgress";
 import "./logger.css";
 
 type Panel = { type: "rest"; lift: Lift; row: Row; onlySet?: boolean } | { type: "set"; lift: Lift; row: Row } |
@@ -175,7 +176,8 @@ type FinishOutcome = { session: WorkoutSession } | { row: Row } | { add: true } 
 
 export function Workout({ draft: d }: { draft: Draft }) {
   const t = useT();
-  const { data, setData, premium, coaching, page, show, heartRateMessage } = useTraining();
+  const { data, setData, premium, coaching, page, show, heartRateMessage, recentPR } = useTraining();
+  const recordStyle = useRecordStyle(recentPR);
   const { showUndoToast, dismissUndoToast } = useUndoToast();
   const [now, tick] = useState(Date.now);
   const [panel, present] = useState<Panel>();
@@ -522,8 +524,8 @@ export function Workout({ draft: d }: { draft: Draft }) {
       return { ...old, draft: completeSet(draft, lift, accepted, at) };
     });
     setRestEndedFor("");
-    // One haptic per tap: the set's success buzz also marks the rest start.
-    haptic("success");
+    // One soft tap covers the check, rest start and any record.
+    haptic("light");
   }
   const close = () => present(undefined);
   /** Put another exercise on the card, straight away, with a way back. */
@@ -624,7 +626,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
         <dl className="tr-stats">
           <div><dt>{t("Duration")}</dt><dd>{elapsed}</dd></div>
           <div><dt>{t.ctx("workout", "Volume")}</dt><dd><Odometer value={formatNumber(draftVolume(d))}/><small>{unitLabel(d.unit)}</small></dd></div>
-          <div><dt>{t("Sets")}</dt><dd><span aria-hidden="true"><Odometer value={String(doneSets)}/><small>/ {rows.length}</small></span>
+          <div><dt>{t("Sets")}</dt><dd><span className="tr-set-count" aria-hidden="true">{doneSets}<small>/ {rows.length}</small></span>
             <span className="sr-only">{t("{done} of {total} sets", { done: doneSets, total: rows.length })}</span></dd></div>
         </dl>
       </div>
@@ -715,6 +717,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
               const liveIndex = isGhost ? (leaving?.rowIndex ?? i) : real ? real.rows.findIndex(x => x.id === r.id) : i;
               const hint = rowHint(data, d, live, r, target);
               const rowLeaving = isGhost;
+              const record = recentPR?.rowId === r.id ? recentPR : undefined;
               const unit = r.weight ? r.unit ?? d.unit : hint?.weight ? hint.unit : d.unit;
               return <div key={r.id} className="tr-collapse" data-open={!rowLeaving} data-entering={entering === r.id || undefined}
                 data-leaving={rowLeaving || undefined} {...(rowLeaving ? { inert: "", "aria-hidden": true } : {})}><div>
@@ -722,7 +725,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
                 onOpenChange={next => setSwiped(next ? r.id : cur => (cur === r.id ? "" : cur))}
                 onDelete={() => { setSwiped(""); remove(live, r); }}>
               <div className="tr-set" id={r.id} data-done={!!r.done} data-invalid={invalid === r.id}
-                data-auto-logged={r.autoLogged}>
+                data-auto-logged={r.autoLogged} style={record && recordStyle}>
                 <SetNumber index={liveIndex + 1} kind={r.kind} onClick={() => openPanel({ type: "set", lift: live, row: r })}/>
                 <span className="tr-prev">{previousText(previousSet(lastTime.get(live.slot.exerciseId), live, r), d.unit, body)}</span>
                 {!body && <label><input inputMode="none" data-set-keypad="decimal" autoComplete="off"
@@ -735,6 +738,8 @@ export function Workout({ draft: d }: { draft: Draft }) {
                   onChange={e => edit(live, r, { reps: e.target.value.replace(/\D/g, "").slice(0, 3) })}/>
                 <button type="button" className="tr-check-btn" data-swipe-protect aria-label={t("Complete set {index}", { index: liveIndex + 1 })} aria-pressed={!!r.done}
                   onClick={() => check(live, r, exercise)}><Icon name="check" size={20}/></button>
+                <SetProgress share={r.done ? 1 : 0} record={record}/>
+                {record && <RecordLabel/>}
               </div>
               </SwipeRow>
               <InlineReveal>{r.autoLogged && needsSetDetails(d, live, r) &&

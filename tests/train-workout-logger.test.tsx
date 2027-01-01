@@ -134,6 +134,55 @@ describe("workout logger", () => {
     localStorage.clear();
   });
 
+  it("marks only a newly checked PR, cancels it on undo or the next check and never replays on restore", () => {
+    const draft = seed();
+    const [first, second] = draft.lifts[0].rows;
+    Object.assign(first, { weight: "50", reps: "8" });
+    Object.assign(second, { weight: "28", reps: "8" });
+    localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), sessions: [prevSession()], draft }));
+    const check = (i: number) => act(() => byLabel(`Complete set ${i}`)!.click());
+    const view = renderLogger();
+    try {
+      openLogger();
+      check(1);
+      expect(document.querySelector(".tr-pr")?.textContent).toBe("PR");
+      expect(document.getElementById(first.id)?.querySelector(".tr-progress-gold")).toBeTruthy();
+      expect(document.getElementById(second.id)?.querySelector(".tr-progress-gold")).toBeNull();
+      check(1);
+      expect(document.querySelector(".tr-pr")).toBeNull();
+      check(1);
+      check(2);
+      expect(document.querySelector(".tr-pr")).toBeNull();
+      check(1);
+      check(1);
+      expect(document.querySelector(".tr-pr")).toBeTruthy();
+    } finally { view.unmount(); }
+    const resumed = renderLogger();
+    try {
+      openLogger();
+      expect(document.querySelector(".tr-pr")).toBeNull();
+      expect(document.querySelectorAll(".tr-progress-ink[data-full=true]")).toHaveLength(2);
+    } finally { resumed.unmount(); }
+  });
+
+  it("does not celebrate a first workout, a warmup or a tie", () => {
+    const draft = seed();
+    const [first, second] = draft.lifts[0].rows;
+    Object.assign(first, { weight: "50", reps: "8", kind: "warmup" });
+    Object.assign(second, { weight: "30", reps: "10" });
+    for (const sessions of [[], [prevSession()]]) {
+      localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify({ ...initialTraining(), sessions, draft }));
+      const view = renderLogger();
+      try {
+        openLogger();
+        for (const i of [1, 2]) {
+          act(() => byLabel(`Complete set ${i}`)!.click());
+          expect(document.querySelector(".tr-pr")).toBeNull();
+        }
+      } finally { view.unmount(); }
+    }
+  });
+
   it("retags a checked row without losing its values or restarting rest", () => {
     const draft = seed(90);
     const row = draft.lifts[0].rows[0];
