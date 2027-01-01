@@ -1,3 +1,4 @@
+import { MEAL_PHOTOS_ENABLED, setMealPhotosEnabled } from "../src/lib/mikeFeatures";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { act, createElement, useEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -248,7 +249,25 @@ describe("chips and lists", () => {
     expect(host.querySelector('[data-testid="search-chips"]')).toBe(chips);
   });
 
-  it("Frequent comes first with the four actions under it; with no history it is All foods", () => {
+  it("keeps clear, optional camera and barcode together at the end of the phone field", () => {
+    expect(MEAL_PHOTOS_ENABLED).toBe(false);
+    const host = render();
+    const tools = () => [...host.querySelectorAll(".search-field button")].map(el => el.getAttribute("aria-label"));
+    expect(tools()).toEqual(["Scan barcode"]);
+    type(field(host), "oats");
+    expect(tools()).toEqual(["Clear search", "Scan barcode"]);
+    try {
+      setMealPhotosEnabled(true);
+      type(field(host), "oat");
+      expect(tools()).toEqual(["Clear search", "Take photo", "Scan barcode"]);
+      click(host.querySelector('[aria-label="Clear search"]'));
+      expect(tools()).toEqual(["Take photo", "Scan barcode"]);
+    } finally {
+      setMealPhotosEnabled(false);
+    }
+  });
+
+  it("Frequent comes first with the three actions under it; with no history it is All foods", () => {
     const host = render([entry("e1", BANANA, 5), entry("e2", MILK, 6), entry("e3", MILK, 7)]);
     expect(host.querySelector(".afs-heading")?.textContent).toBe("Frequent");
     expect(ids(host)).toEqual([MILK, BANANA]);
@@ -265,7 +284,8 @@ describe("chips and lists", () => {
     type(field(host), "banana");
     expect(ids(host)).toContain(BANANA);
     expect(host.querySelectorAll(".afs-heading")).toHaveLength(0);
-    expect(actions()).toEqual(["Scan barcode", "Create food", "Create meal", "Favorites"]);
+    expect(host.querySelectorAll('.search-field [aria-label="Scan barcode"]')).toHaveLength(1);
+    expect(actions()).toEqual(["Create food", "Create meal", "Favorites"]);
     click(chip(host, "my"));
     type(field(host), "zzzzz");
     const none = host.querySelector('[data-testid="search-empty"]')!;

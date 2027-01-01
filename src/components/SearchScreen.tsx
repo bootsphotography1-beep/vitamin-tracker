@@ -1,3 +1,4 @@
+import { mealPhotosEnabled } from "../lib/mikeFeatures";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useAppState } from "../state/AppStateContext";
@@ -727,8 +728,6 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     toggleFavourite({ foodId: food.id, name: food.name, qualifier: food.qualifier });
   };
   const searchActions: SearchActions = {
-    preloadScan: BarcodeScan.preload,
-    scan: () => setScannerOpen(true),
     createFood: () => { saveQuery(); dispatch({ type: "openCustom" }); },
     createMeal: () => setMealSheetOpen(true),
   };
@@ -945,6 +944,17 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               onClick={() => changeQuery("")}
             >
               <Icon name="close" size={16} />
+            </button>
+          )}
+          {isPhone && mealPhotosEnabled() && (
+            <button type="button" className="afs-field-button" disabled aria-label={t("Take photo")}>
+              <Icon name="camera" size={20} />
+            </button>
+          )}
+          {isPhone && (
+            <button type="button" className="afs-field-button" data-testid="search-action-scan" aria-label={t("Scan barcode")}
+              onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
+              <Icon name="barcode" size={20} />
             </button>
           )}
           {query.length === 0 && !desktop && !isPhone ? (

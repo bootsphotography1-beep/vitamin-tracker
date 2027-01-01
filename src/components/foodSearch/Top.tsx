@@ -25,17 +25,16 @@ export function Top({ chip, onChip, head, field }: {
   );
 }
 
-/** Scan barcode ("Barcode" to stay on one line), Create food, Create meal, Favorites. One quiet row under the foods, also while typing. */
+/** Create food, Create meal, Favorites. One quiet row under the foods, also while typing. */
 export function QuickActions({ actions, onFavorites }: { actions: SearchActions; onFavorites: () => void }) {
   const t = useT();
-  const item = (id: string, icon: ReactNode, label: string, run: () => void, preload?: () => void, name?: string) => (
-    <button type="button" className="afs-action" aria-label={name} data-testid={`search-action-${id}`} onPointerDown={preload} onFocus={preload} onClick={run}>
+  const item = (id: string, icon: ReactNode, label: string, run: () => void) => (
+    <button type="button" className="afs-action" data-testid={`search-action-${id}`} onClick={run}>
       {icon}<span>{label}</span>
     </button>
   );
   return (
     <div className="afs-actions" data-testid="search-actions">
-      {item("scan", <Icon name="barcode" size={24} />, t("Barcode"), actions.scan, actions.preloadScan, t("Scan barcode"))}
       {item("food", <Icon name="edit" size={24} />, t("Create food"), actions.createFood)}
       {item("meal", <Icon name="mealGeneric" size={24} />, t("Create meal"), actions.createMeal)}
       {item("favorites", <svg className="ui-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={STAR} /></svg>, t("Favorites"), onFavorites)}

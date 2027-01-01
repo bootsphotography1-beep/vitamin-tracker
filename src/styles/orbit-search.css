@@ -87,8 +87,8 @@
   background: var(--orb-well);
   border: 0;
   box-shadow: none;
-  padding-inline: 16px 14px;
-  gap: 10px;
+  padding: 3px 3px 3px 16px;
+  gap: 0;
   display: flex;
   align-items: center;
 }
@@ -97,6 +97,7 @@
   box-shadow: none;
 }
 .mike-add-sheet.v7[data-sheet-route="search"] .orb-search-row .search-input.search-input {
+  position: static; width: 0; padding: 0 4px 0 10px;
   font: 500 16px/22px var(--v7-sans, -apple-system, system-ui, sans-serif);
   letter-spacing: -0.2px;
   color: var(--orb-ink);
@@ -111,6 +112,12 @@
   color: var(--orb-ink-2);
   flex: none;
 }
+.orb-search-row .search-field :is(.afs-field-button, .search-clear) {
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px;
+  margin: 0; padding: 0; border: 0; border-radius: 22px; background: transparent; color: var(--afs-ink);
+  transition: background-color 160ms var(--mike-ease-s);
+}
+.orb-search-row .afs-field-button:active { background: var(--afs-soft); }
 /* ---- Quiet create buttons under an empty list ---- */
 .mike-add-sheet.v7[data-sheet-route="search"] .orb-create-actions {
   display: flex;

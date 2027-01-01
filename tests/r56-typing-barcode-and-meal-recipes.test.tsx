@@ -96,13 +96,12 @@ afterEach(() => {
 });
 
 describe("R56 · Barcode button stays reachable while typing in SearchScreen", () => {
-  it("keeps Barcode under the foods when empty, while typing, and after clear", () => {
+  it("keeps Barcode in the field when empty, while typing, and after clear", () => {
     const mounted = mount(withProviders(createElement(SearchScreen)));
     try {
-      // It moved from beside the field to the row of actions that ends the list (Fin's pick B, 2026-12-30).
       const barcode = () => mounted.host.querySelector('[data-testid="search-action-scan"][aria-label="Scan barcode"]');
       expect(barcode()).not.toBeNull();
-      expect(mounted.host.querySelector("button.ins-barcode-in-field")).toBeNull();
+      expect(barcode()?.closest(".search-field")).not.toBeNull();
 
       const input = mounted.host.querySelector<HTMLInputElement>("#food-search")!;
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
