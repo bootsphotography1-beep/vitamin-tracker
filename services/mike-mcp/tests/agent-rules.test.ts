@@ -34,6 +34,21 @@ describe("agent rules in the server instructions", () => {
 });
 
 describe("agent rules in the tool descriptions", () => {
+  it("publishes a false default and asks about a picture only for explicit saves", async () => {
+    const h = await harness();
+    const tools = (await h.client.listTools()).tools;
+    for (const name of ["log_meal", "quick_log"]) {
+      const tool = tools.find((t) => t.name === name)!;
+      const fields = tool.inputSchema.properties as any;
+      const flag = (name === "log_meal" ? fields.items.items.properties : fields).save_as_custom_food;
+      expect(flag).toMatchObject({ type: "boolean", default: false });
+      expect(tool.description).toMatch(/save_as_custom_food.*explicit/i);
+    }
+    for (const guidance of [SERVER_INSTRUCTIONS, LOG_FOOD_PHOTO_PROMPT({}), agentGuide]) {
+      expect(guidance).toMatch(/save_as_custom_food.*explicit.*take a picture/i);
+    }
+  });
+
   it("log_meal says one call per meal, the request_id retry and the undo", async () => {
     const h = await harness();
     const tools = new Map((await h.client.listTools()).tools.map((t) => [t.name, t.description ?? ""] as const));

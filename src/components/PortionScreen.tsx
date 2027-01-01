@@ -12,6 +12,7 @@ import { useAppState, labelMeal } from "../state/AppStateContext";
 import { GramsAmountInput } from "./GramsAmountInput";
 import { cue } from "../lib/sfx";
 import { useRouteFooterTarget } from "./AppShell";
+import { isAgentSnapshot } from "../lib/agentSource";
 import { useFoodResolver } from "../lib/foods";
 import { computeTotals, scaleFood, type DiaryEntryLike } from "../lib/nutrition";
 import { formatAmountWithUnit } from "./macroTotalsModel";
@@ -729,7 +730,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
               <Icon name="chevronLeft" size={24} />
             </button>
             <p className="ins-detail-title" data-testid="portion-title">{existing ? t("Edit entry") : t("Food details")}</p>
-            <FavouriteStar foodId={food.id} name={food.name} qualifier={food.qualifier} className="ins-detail-star" />
+            {!isAgentSnapshot(food.id) && <FavouriteStar foodId={food.id} name={food.name} qualifier={food.qualifier} className="ins-detail-star" />}
           </div>
           <div className="ins-detail-id">
             <span className="ins-detail-tile" aria-hidden="true">
@@ -770,7 +771,7 @@ export function PortionScreen({ draft, desktop = false }: { draft?: PortionDraft
         {draft && <FoodTile name={food.name} id={food.id} size={44} radius={13} />}
         <h1 className="heading" tabIndex={-1} data-testid="portion">{food.name}</h1>
         <p className="food-detail-brand">{food.brand ? food.brand : sourceLineFor(food)}</p>
-        {food.custom ? <CustomFoodVerificationBlock foodId={food.id} /> : null}
+        {food.custom && !isAgentSnapshot(food.id) ? <CustomFoodVerificationBlock foodId={food.id} /> : null}
       </div>
 
       </>

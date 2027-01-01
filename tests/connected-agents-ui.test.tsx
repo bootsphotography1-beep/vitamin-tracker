@@ -8,13 +8,15 @@ import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { PremiumPaywallContext } from "../src/state/PremiumPaywallContext";
 import { ReminderProvider } from "../src/state/ReminderContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
+import { SearchScreen } from "../src/components/SearchScreen";
+import { UndoToastProvider } from "../src/components/motion/UndoToast";
 import { DiaryScreen } from "../src/components/DiaryScreen";
 import { QuickLogScreen } from "../src/components/QuickLogScreen";
 import { PreferencesScreen } from "../src/components/PreferencesScreen";
 import { ConnectedAgentsScreen } from "../src/components/ConnectedAgentsScreen";
 import { haptic } from "../src/lib/haptics";
 import { AUTH_SESSION_KEY } from "../src/lib/supabaseAuth";
-import { STORAGE_KEY, type DiaryEntry } from "../src/lib/storage";
+import { STORAGE_KEY, type CustomFood, type DiaryEntry } from "../src/lib/storage";
 
 vi.mock("../src/lib/haptics", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/lib/haptics")>();
@@ -74,12 +76,13 @@ function todayKey(): string {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
-function seedDiary(entries: DiaryEntry[]): void {
+function seedDiary(entries: DiaryEntry[], customFoods: CustomFood[] = []): void {
   window.localStorage.setItem(
     STORAGE_KEY,
     JSON.stringify({
       version: 1,
       diary: entries,
+      customFoods,
       firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
     }),
   );
@@ -146,6 +149,46 @@ afterEach(() => {
   }
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+describe("MCP diary-only foods in the app", () => {
+  beforeEach(() => {
+    // A cached snapshot from an older build, plus the separate food the person can reuse.
+    const foodId = "snap-agent:test:meal:0";
+    const name = "Synthetic bowl";
+    const serving = { servingGrams: 100, servingLabel: "100 g", perServing: { energy: 120 }, createdAt: 1 };
+    seedDiary([
+      { id: "old", foodId, name, date: todayKey(), grams: 450, amount: 1.5, unit: "bowl", meal: "lunch", addedAt: 2, agent: { client: "Test", grantId: "test" } },
+      { id: "other", foodId: "agent:test:saved:0", name: "Saved example", date: todayKey(), grams: 100, meal: "lunch", addedAt: 1 },
+    ], [
+      { id: foodId, name, ...serving, quickMacro: true },
+      { id: "agent:test:saved:0", name: "Saved example", ...serving },
+    ]);
+  });
+
+  it("renders a legacy log with its serving and calories in Today", () => {
+    const host = mount(withProviders(createElement(DiaryScreen)));
+    const row = host.querySelector('[data-testid="diary-swipe-row-old"]');
+    expect(row?.textContent).toContain("Synthetic bowl");
+    expect(row?.textContent).toContain("540");
+    expect(row?.textContent).toMatch(/(?:1.5|1 ?\u00bd).*bowl/);
+    expect(row?.textContent).not.toContain("Custom meal");
+  });
+
+  it("omits the snapshot from quick log and keeps the saved food", () => {
+    const host = mount(withProviders(createElement(QuickLogScreen)));
+    expect(host.textContent).toContain("Saved example");
+    expect(host.textContent).not.toContain("Synthetic bowl");
+  });
+
+  it("keeps snapshots out of search, custom foods and custom meals", () => {
+    const host = mount(withProviders(createElement(UndoToastProvider, null, createElement(SearchScreen))));
+    for (const tab of ["all", "my", "meals"]) {
+      click(host.querySelector(`[data-testid="search-chip-${tab}"]`));
+      expect(host.textContent).not.toContain("Synthetic bowl");
+      if (tab === "my") expect(host.textContent).toContain("Saved example");
+    }
+  });
 });
 
 describe("Today: the 'via <agent>' tag", () => {

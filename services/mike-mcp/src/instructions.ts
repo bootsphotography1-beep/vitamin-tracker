@@ -4,10 +4,12 @@
  */
 const photoGuidance = "Call get_portion_references once before estimating. Compare the weighed photo grid and macros for scale only. Never log the examples. Ask before logging if food type, preparation or scale is unclear.";
 
+export const SAVE_GUIDANCE = "Leave save_as_custom_food false for ordinary logs. Set it true only for a food the person explicitly asks to save. Then ask if they want to take a picture of what it looks like.";
+
 export const SERVER_INSTRUCTIONS = `Mike is the person's own food diary (28 vitamins and minerals per entry, from a USDA-backed catalogue) and workout log. You can log their meals, read their nutrition and workouts, and coach them from those numbers.
 
 Rules for agents:
-1. Log a whole meal in ONE log_meal call. Put every food in items (1 to 20), each with a name and grams.
+1. Log a whole meal in ONE log_meal call. Put every food in items (1 to 20), each with a name and grams. ${SAVE_GUIDANCE}
 2. Do not call search_foods before logging: log_meal matches names itself. If log_meal returns unresolved_items, call search_foods for those foods only, then call log_meal again with their catalogue_id. Also use search_foods when the person asks you to choose between matches. Never invent a catalogue_id; use one only if search_foods returned it in this conversation.
 3. Always send a request_id: a unique id for this meal (8 to 64 characters: letters, digits, _ or -). After a network error or timeout, retry ONCE with the SAME request_id. Never change the request_id for the same meal.
 4. Tell the person what was logged, from the names and numbers log_meal returns. Its day_totals are the day's totals. Do not call get_day after a log.
@@ -25,7 +27,7 @@ Rules for agents:
 export const LOG_FOOD_PHOTO_PROMPT = (opts: { meal?: string; note?: string }) =>
   `Log the meal in the photo I sent into my Mike food diary.
 
-Look carefully and list each food you can see. ${photoGuidance} Estimate its weight in grams, or count servings and give the grams of one. Then call log_meal once, with every food as an item and source set to photo, and always pass a request_id: a unique id you make up for this meal. If you have to retry, reuse the same request_id. Do not search for each food first; log_meal matches names itself. Only if log_meal returns unresolved_items, call search_foods for those foods and retry once.${
+${SAVE_GUIDANCE} Look carefully and list each food you can see. ${photoGuidance} Estimate its weight in grams, or count servings and give the grams of one. Then call log_meal once, with every food as an item and source set to photo, and always pass a request_id: a unique id you make up for this meal. If you have to retry, reuse the same request_id. Do not search for each food first; log_meal matches names itself. Only if log_meal returns unresolved_items, call search_foods for those foods and retry once.${
     opts.meal ? ` This was ${opts.meal}.` : " If you cannot tell whether this was breakfast, lunch, dinner or a snack, ask me before logging."
   }${opts.note ? ` Extra context from me: ${opts.note}` : ""}
 

@@ -148,12 +148,27 @@ describe("catalogue matching and the estimate fallback", () => {
     expect(r.data.items[0]).toMatchObject({ source: "catalogue", match: "name_match", confidence: "high", matched: expect.stringContaining("Banana") });
   });
 
-  it("creates an agent-estimate custom food when there is no confident match", async () => {
+  it("saves only explicitly requested items, even with a catalogue match, and keeps them after undo", async () => {
+    const h = await harness();
+    const args = { timezone: "UTC", request_id: "mixed-save", items: [
+      { name: "banana", grams: 100, save_as_custom_food: true },
+      { name: "Test mix", grams: 100, use_estimate: true, estimate: { kcal: 100, protein_g: 2, carbs_g: 14, fat_g: 4 } },
+    ] };
+    const result = await h.call("log_meal", args);
+    expect(result.isError).toBe(false);
+    expect(h.mock.tables.custom_foods.map((f) => f.name)).toEqual(["banana"]);
+    expect(result.data.items.map((i: any) => i.saved_as_custom_food)).toEqual([true, false]);
+    expect((await h.call("log_meal", args)).data.already_logged).toBe(true);
+    expect((await h.call("undo_last")).data.custom_foods_removed).toBe(0);
+    expect(h.mock.tables.custom_foods[0].deleted_at).toBeNull();
+  });
+
+  it("an explicit request creates one permanent custom food with all nutrients", async () => {
     const h = await harness();
     const r = await h.call("log_meal", {
       timezone: "UTC",
       meal: "dinner",
-      items: [{ name: "grandma's lasagna", grams: 300, estimate: { kcal: 540, protein_g: 30, carbs_g: 60, fat_g: 20, fiber_g: 4, micros: { calcium: 300, vitaminC: 6 } } }],
+      items: [{ name: "grandma's lasagna", save_as_custom_food: true, grams: 300, estimate: { kcal: 540, protein_g: 30, carbs_g: 60, fat_g: 20, fiber_g: 4, micros: { calcium: 300, vitaminC: 6 } } }],
     });
     expect(r.isError).toBe(false);
     expect(r.data.items[0]).toMatchObject({ source: "agent_estimate", grams: 300, kcal: 540, protein_g: 30, carbs_g: 60, fat_g: 20 });
@@ -164,6 +179,7 @@ describe("catalogue matching and the estimate fallback", () => {
       owner_id: h.user.id,
       client_entry_id: expect.stringMatching(/^agent:grant-A:/),
       name: "grandma's lasagna",
+      per_serving: { energy: 540, protein: 30, carbohydrates: 60, totalFat: 20, fiber: 4, calcium: 300, vitaminC: 6 },
       serving_grams: 300,
       serving_label: "300 g",
       energy: 540,
@@ -194,15 +210,15 @@ describe("catalogue matching and the estimate fallback", () => {
       grams: 300,
       meal: "dinner",
     });
-    // per-100 g snapshot is the portion scaled to 100 g; carbs and fat (no custom_foods column) live here
+    // The diary retains the original portion scaled to 100 g even if the saved food changes.
     expect(entry.per_100g_snapshot).toEqual({ energy: 180, protein: 10, carbohydrates: 20, totalFat: 6.667, fiber: 1.333, calcium: 100, vitaminC: 2 });
     expect(entry.servings_snapshot).toEqual({
       mike: { foodId: `snap-${entry.client_entry_id}` },
       servings: [{ label: "300 g", grams: 300 }],
-      agent: { client: "Claude", grantId: "grant-A", batch: expect.stringMatching(UUID), estimate: true },
+      agent: { client: "Claude", grantId: "grant-A", batch: expect.stringMatching(UUID), estimate: true, savedAsCustomFood: true },
     });
     // the packed food id is the app's own snapshot-food id, so the app rebuilds the food from the entry's FULL snapshot
-    // (carbs, fat, micros) instead of the 10-column custom_foods row
+    // (carbs, fat, micros) even on databases with only the legacy custom food columns.
     expect(unpackFoodId(entry.servings_snapshot)!.startsWith(SNAPSHOT_FOOD_PREFIX)).toBe(true);
     expect(adapterSource).toContain(`const SNAP_PREFIX = "${SNAPSHOT_FOOD_PREFIX}";`); // pinned to the app's own constant
   });

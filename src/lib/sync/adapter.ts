@@ -44,7 +44,7 @@ import { isLabelRegion } from "../labelRegion";
 
 import type { CustomFood, DiaryEntry } from "../storage";
 import { sanitizeUncookedServing } from "../cookedWeight";
-import { agentMarkerFromSnapshot } from "../agentSource";
+import { agentMarkerFromSnapshot, isAgentSnapshot } from "../agentSource";
 import { GRAMS_UNIT, loggedAmountOf, rescaleLoggedAmount, type LoggedAmount } from "../loggedAmount";
 import type { Food } from "../../data/foodTypes";
 import { clearDocumentsDeviceState, clearDocumentsSession, retainDocumentsBaseline } from "./documents";
@@ -939,8 +939,11 @@ function snapshotFood(entry: SyncEntry): CustomFood {
   const perServing: Record<string, number | null> = {};
   for (const [key, value] of Object.entries(entry.per100gSnapshot ?? {})) if (finite(value)) perServing[key] = value;
   const added = parseTime(entry.addedAt);
+  const id = `${SNAP_PREFIX}${entry.clientEntryId}`;
   return {
-    id: `${SNAP_PREFIX}${entry.clientEntryId}`,
+    id,
+    // Archived helpers still resolve in the diary, but stay out of search, meals and quick add.
+    ...(isAgentSnapshot(id) ? { archived: true } : {}),
     name: entry.name,
     servingGrams: 100,
     servingLabel: "100 g",
@@ -1326,14 +1329,24 @@ export function applyRemoteBatch(shadow: ShadowState, local: LocalSnapshot, batc
     };
     const current = diary.get(localId);
     // Only grams travel (the remote row and its servings snapshot stay exactly as they are). The unit a food was logged
-    // in is local: keep it, and if another device changed the grams, scale the same-unit amount. A row never seen here is grams.
-    const logged = current ? rescaleLoggedAmount(current, remote.grams) : { amount: remote.grams, unit: GRAMS_UNIT };
+    // in is local. New agent snapshots can also carry a counted serving.
+    const logged = current ? rescaleLoggedAmount(current, remote.grams)
+      : (isAgentSnapshot(foodId) ? agentPortion(remote) : null) ?? { amount: remote.grams, unit: GRAMS_UNIT };
     if (!current || !sameJson(withoutLoggedAmount(current), next) || !sameLoggedAmount(loggedAmountOf(current), logged)) {
       diary.set(localId, { ...next, ...logged });
       changed = true;
     }
   }
   return { local: { diary: [...diary.values()], customFoods: [...foods.values()] }, changed, overridden };
+}
+
+/** Restore the original counted portion on first pull. A later edit may have changed the weight. */
+function agentPortion(entry: SyncEntry): LoggedAmount | null {
+  const snapshot = entry.servingsSnapshot as { agent?: { serving?: { count?: number; label?: string } }; servings?: { grams?: number }[] } | null;
+  const serving = snapshot?.agent?.serving;
+  const grams = snapshot?.servings?.[0]?.grams;
+  if (!serving || typeof serving.label !== "string" || !serving.label.trim() || !finite(serving.count) || serving.count <= 0 || !finite(grams) || grams <= 0) return null;
+  return rescaleLoggedAmount({ amount: serving.count, unit: serving.label, grams: grams * serving.count }, entry.grams);
 }
 
 function withoutLoggedAmount(entry: DiaryEntry): Omit<DiaryEntry, "amount" | "unit"> {

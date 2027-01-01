@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { getFoodResolver } from "../src/lib/foods";
+import { isDeletedFood } from "../src/lib/deletedFoods";
+import { mealShortcuts, recentShortcuts } from "../src/lib/quickLog";
+import { scaleFood } from "../src/lib/nutrition";
 import { agentMarkerFromSnapshot, agentSourceOf } from "../src/lib/agentSource";
 import { applyRemoteBatch, emptyShadow, observeLocal, type AdapterContext, type LocalSnapshot } from "../src/lib/sync/adapter";
 import type { RemoteBatch } from "../src/lib/sync/engine";
@@ -36,6 +40,31 @@ function batch(entries: SyncEntry[]): RemoteBatch {
 }
 
 const EMPTY: LocalSnapshot = { diary: [], customFoods: [] };
+
+describe("agent estimate snapshots", () => {
+  it.each(["catalogue", "custom"] as const)("renders %s entries from the snapshot without offering it for reuse", (refType) => {
+    const clientEntryId = "agent:grant-1:meal-abc:0";
+    const id = `snap-${clientEntryId}`;
+    const remote = remoteEntry({
+      clientEntryId, refType, customFoodClientId: refType === "custom" ? clientEntryId : null,
+      name: "Synthetic stew", source: "label", fdcId: null, grams: 450,
+      per100gSnapshot: { energy: 120, carbohydrates: 10, iron: 1 },
+      servingsSnapshot: { mike: { foodId: id }, servings: [{ label: "bowl", grams: 300 }],
+        agent: { client: "Test", estimate: true, serving: { count: 1.5, label: "bowl" } } },
+    });
+    const shadow = emptyShadow();
+    const { local } = applyRemoteBatch(shadow, EMPTY, batch([remote]), { ...ctx, lookupFor: getFoodResolver });
+    const [entry] = local.diary;
+    expect(entry).toMatchObject({ foodId: id, name: "Synthetic stew", grams: 450, amount: 1.5, unit: "bowl" });
+    const food = getFoodResolver(local.customFoods)(entry.foodId)!;
+    expect(scaleFood(food, entry.grams)).toMatchObject({ energy: 540, carbohydrates: 45, iron: 4.5 });
+    expect(local.customFoods.filter((f) => !f.archived)).toEqual([]);
+    expect(isDeletedFood(id, local.customFoods)).toBe(true);
+    expect(recentShortcuts(local.diary, getFoodResolver(local.customFoods))).toEqual([]);
+    expect(mealShortcuts(local.diary, getFoodResolver(local.customFoods))).toEqual([]);
+    expect(observeLocal(shadow, EMPTY, local, ctx).customFoods).toEqual([]);
+  });
+});
 
 describe("agentMarkerFromSnapshot", () => {
   it("reads the agent marker out of a servings snapshot, next to the app's own keys", () => {

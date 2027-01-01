@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Food } from "../../data/foodTypes";
 import type { NutrientId } from "../../data/nutrients";
 import { formatDate, formatNumber } from "../../i18n";
+import { isAgentSnapshot } from "../../lib/agentSource";
 import { readAppleHealthSleep } from "../../lib/appleHealth";
 import { deleteManualWeightEntry, formatSleepDuration, saveManualWeightEntry } from "../../lib/bodyMetrics";
 import { addDays, localDateKey, todayKey } from "../../lib/dates";
@@ -79,7 +80,7 @@ export function useUsualMeals(date: string, entries: readonly DiaryEntry[], getF
   const list = useMemo(() => visible.filter(meal => !entries.some(e => e.meal === meal.id)).flatMap(meal => {
     const before = state.diary.filter(e => e.meal === meal.id && e.date < date);
     const last = before.reduce((max, e) => e.date > max ? e.date : max, "");
-    const foods = bites(before.filter(e => e.date === last), getFood);
+    const foods = bites(before.filter(e => e.date === last && !isAgentSnapshot(e.foodId)), getFood);
     return foods.length ? [{ id: meal.id, name: displayMealName(nameOf(meal.id)), from: last, foods, kcal: foods.reduce((n, f) => n + f.kcal, 0), hour: foods[0].hour }] : [];
   }), [visible, nameOf, entries, state.diary, date, getFood]);
   const repeat = (id: string) => {

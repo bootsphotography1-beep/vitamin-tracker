@@ -21,7 +21,7 @@ import {
   type NutrientId,
 } from "./app";
 import { catalogueSize, getFoodById, matchByName, per100gOf, searchFoods, type MatchConfidence } from "./catalogue";
-import { LOG_FOOD_PHOTO_PROMPT } from "./instructions";
+import { LOG_FOOD_PHOTO_PROMPT, SAVE_GUIDANCE } from "./instructions";
 import { resolveAccountMeal } from "./meals";
 import { registerActiveWorkoutTools } from "./activeWorkoutTools";
 import { referenceImage, referenceLegend, weighedPortions } from "../../../references/food-portions/visualReferences";
@@ -79,6 +79,7 @@ interface AgentMeta {
   grantId?: string;
   batch?: string;
   estimate?: boolean;
+  savedAsCustomFood?: boolean;
   /** How the agent knew: a photo, a package label, what the person said. */
   source?: string;
   note?: string;
@@ -120,7 +121,10 @@ const estimateSchema = z
   })
   .describe("Your own nutrition estimate for this food. Used when there is no confident catalogue match, or when use_estimate is true.");
 
+const saveAsCustomFood = z.boolean().default(false).describe(SAVE_GUIDANCE);
+
 const itemSchema = z.object({
+  save_as_custom_food: saveAsCustomFood,
   name: z.string().trim().min(1).max(120).describe('What the food is, e.g. "grilled chicken breast". Used to find the catalogue record when catalogue_id is not given.'),
   grams: z.number().min(1).max(3000).optional().describe("Estimated weight eaten, in grams. Required unless servings is given."),
   servings: z
@@ -207,7 +211,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Log a meal to the person's Mike diary",
       description:
-        "Log a WHOLE meal in one call: every food in items (1 to 20), each with a name and grams. Mike matches names to its USDA catalogue itself, so do not search first. For a photo, look at it yourself and send each food you see with its portion (grams, or servings) and source \"photo\"; add an estimate with calories, macros and any micros you know for foods Mike may not have. Always pass a request_id; after a network error, retry ONCE with the SAME request_id (a replay returns the original result with already_logged true and logs nothing twice). Returns each item as logged, the meal and day totals, and how many of the 28 nutrients the meal reached 10% of a day. If an item has no confident match the call logs nothing and returns unresolved_items: search_foods for that item, or add its estimate. Undo the whole call with undo_last.",
+        "Log a WHOLE meal in one call: every food in items (1 to 20), each with a name and grams. Mike matches names to its USDA catalogue itself, so do not search first. For a photo, look at it yourself and send each food you see with its portion (grams, or servings) and source \"photo\"; add an estimate with calories, macros and any micros you know for foods Mike may not have. Always pass a request_id; after a network error, retry ONCE with the SAME request_id (a replay returns the original result with already_logged true and logs nothing twice). Returns each item as logged, the meal and day totals, and how many of the 28 nutrients the meal reached 10% of a day. If an item has no confident match the call logs nothing and returns unresolved_items: search_foods for that item, or add its estimate. Undo the whole call with undo_last. " + SAVE_GUIDANCE,
       inputSchema: {
         request_id: REQUEST_ID.optional().describe("a unique id for this meal; reuse it when you retry the same call. 8–64 characters: letters, digits, _ or -."),
         ...whenFields,
@@ -225,7 +229,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
         for (const [index, item] of input.items.entries()) {
           const r = resolveItem(item);
           if ("problem" in r) problems.push(`items[${index}] "${item.name.slice(0, 60)}": ${r.problem}`);
-          else resolved.push(r);
+          else resolved.push({ ...r, save: item.save_as_custom_food });
         }
         if (problems.length) {
           return fail("unresolved_items", `Nothing was logged. ${problems.join(" ")}`, { problems });
@@ -241,9 +245,10 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Quick-log calories and macros",
       description:
-        "Log ONE entry with numbers you already have, exactly as given: calories, and any macros, vitamins and minerals the person told you or you read from a label. Nothing is matched to the catalogue, and anything you leave out stays unknown, not zero. Use log_meal instead whenever you know the foods, because it fills in all 28 nutrients. Always pass a request_id and retry ONCE with the SAME request_id. undo_last removes it.",
+        "Log ONE entry with numbers you already have, exactly as given: calories, and any macros, vitamins and minerals the person told you or you read from a label. Nothing is matched to the catalogue, and anything you leave out stays unknown, not zero. Use log_meal instead whenever you know the foods, because it fills in all 28 nutrients. Always pass a request_id and retry ONCE with the SAME request_id. undo_last removes it. " + SAVE_GUIDANCE,
       inputSchema: {
         request_id: REQUEST_ID.optional().describe("A unique id for this entry; reuse it when you retry the same call. 8–64 characters: letters, digits, _ or -."),
+        save_as_custom_food: saveAsCustomFood,
         name: z.string().trim().min(1).max(120).describe('What to call it in the diary, e.g. "Protein shake" or "Lunch out".'),
         kcal: z.number().min(0).max(10_000).describe("Calories in total."),
         protein_g: z.number().min(0).max(1000).optional().describe("Protein in grams, in total."),
@@ -259,7 +264,7 @@ export function registerMikeTools(server: McpServer, ctx: ToolContext): void {
     async (input) => {
       const denied = needScope(ctx, "diary:write");
       if (denied) return denied;
-      return track(() => logFoods(ctx, input, [estimated(input.name, input.grams ?? QUICK_GRAMS, input, { quick: true })]));
+      return track(() => logFoods(ctx, input, [estimated(input.name, input.grams ?? QUICK_GRAMS, input, { quick: true, save: input.save_as_custom_food })]));
     },
   );
 
@@ -548,13 +553,13 @@ async function logFoods(ctx: ToolContext, input: LogRequest, resolved: Resolved[
   const batch = ctx.uuid();
   const dayRow = await ctx.db.getOrCreateDay(day.date, day.timezone, nowIso, ctx.uuid());
 
-  // 2. custom foods first (entries reference them). With a request_id their keys are deterministic, so a retry reuses them.
+  // 2. Only explicitly requested custom foods need a row. With a request_id their keys are deterministic, so a retry reuses them.
   const owner = ctx.props.userId;
   const client = ctx.props.clientName.slice(0, 80);
   const customRows: CustomFoodRow[] = [];
   const customClientOf = new Map<number, string>();
   for (const [index, r] of resolved.entries()) {
-    if (r.kind !== "estimate") continue;
+    if (!r.save) continue;
     const clientId = requestId ? replayKey(grantId, requestId, index) : `agent:${grantId}:${ctx.uuid()}`;
     customRows.push(customFoodRow(r, owner, ctx.uuid(), clientId, nowIso));
     customClientOf.set(index, clientId);
@@ -573,20 +578,19 @@ async function logFoods(ctx: ToolContext, input: LogRequest, resolved: Resolved[
       grantId,
       batch,
       ...(r.kind === "estimate" ? { estimate: true } : {}),
+      ...(r.save ? { savedAsCustomFood: true } : {}),
       ...(input.source ? { source: input.source } : {}),
       ...(input.note ? { note: input.note } : {}),
       ...(r.serving ? { serving: { count: r.serving.count, label: r.serving.label } } : {}),
     };
-    let foodRefId: string | null = null;
+    const foodRefId = storedIds.get(customClientOf.get(index) ?? "") ?? null;
+    if (r.save && !foodRefId) throw new Error("missing explicitly saved custom food");
     let servingsSnapshot: unknown;
     if (r.kind === "catalogue") {
       servingsSnapshot = { ...(packServingsSnapshot(r.food.id, r.food.servings) as object), agent };
     } else {
-      foodRefId = storedIds.get(customClientOf.get(index) ?? "") ?? null;
-      if (!foodRefId) throw new Error("custom food missing for an estimate item");
-      // custom_foods has only 10 nutrient columns; the entry's snapshot has everything. Pack the app's own snapshot-food id
-      // (`snap-<clientEntryId>`, see sync/adapter.ts) so the app builds the food from the full snapshot instead of resolving
-      // the 10-column row, which would drop carbs, fat and the other micros from its day totals.
+      // The app resolves snap- ids from immutable entry data, independent of any saved food.
+      // Its normal snapshot-only wire format is catalogue with a null food_ref_id.
       servingsSnapshot = { ...(packServingsSnapshot(`${SNAPSHOT_FOOD_PREFIX}${clientEntryId}`, [r.serving ? { label: r.serving.label, grams: r.serving.grams } : { label: r.quick ? "1 serving" : `${r.grams} g`, grams: r.grams }]) as object), agent };
     }
     const per100 = r.kind === "catalogue" ? per100gOf(r.food) : r.per100;
@@ -595,7 +599,7 @@ async function logFoods(ctx: ToolContext, input: LogRequest, resolved: Resolved[
       owner_id: owner,
       diary_day_id: dayRow.id,
       client_entry_id: clientEntryId,
-      food_ref_type: r.kind === "catalogue" ? "catalogue" : "custom",
+      food_ref_type: foodRefId ? "custom" : "catalogue",
       food_ref_id: foodRefId,
       food_name: r.kind === "catalogue" ? r.food.name : r.name,
       food_qualifier: r.kind === "catalogue" ? (r.food.qualifier ?? null) : r.quick ? QUICK_QUALIFIER : AGENT_QUALIFIER,
@@ -673,6 +677,7 @@ function itemOut(r: Resolved, row: EntryRow): Record<string, unknown> {
   return {
     entry_id: row.id,
     requested: r.requestedName,
+    saved_as_custom_food: agentMeta(row).savedAsCustomFood === true,
     matched: row.food_name + (row.food_qualifier && r.kind === "catalogue" ? `, ${row.food_qualifier}` : ""),
     source: r.kind === "catalogue" ? "catalogue" : "agent_estimate",
     ...(r.kind === "catalogue" ? { match: r.how, confidence: r.confidence } : { note: r.exact ? "Logged with exactly the numbers you gave (only those nutrients are known)." : "No confident catalogue match: logged from your estimate (only the nutrients you gave are known)." }),
@@ -694,7 +699,7 @@ async function replayMeal(ctx: ToolContext, grantId: string, requestId: string, 
   const rowsInOrder = resolved.map((_, index) => byKey.get(replayKey(grantId, requestId, index)));
   const sameFoods = resolved.every((r, index) => {
     const row = rowsInOrder[index];
-    return !!row && Number(row.grams) === r.grams && row.food_name === (r.kind === "catalogue" ? r.food.name : r.name)
+    return !!row && !!r.save === !!agentMeta(row).savedAsCustomFood && Number(row.grams) === r.grams && row.food_name === (r.kind === "catalogue" ? r.food.name : r.name)
       // numbers given to be logged exactly are part of what makes it the same request
       && !(r.kind === "estimate" && r.exact && Number((row.per_100g_snapshot as Record<string, number>).energy) !== r.per100.energy);
   });
@@ -720,6 +725,7 @@ async function replayMeal(ctx: ToolContext, grantId: string, requestId: string, 
  * than duplicated, but only if it describes the same food. Returns the stored id per key, or null when the reused food differs.
  */
 async function storeCustomFoods(ctx: ToolContext, rows: CustomFoodRow[], replayable: boolean): Promise<Map<string, string> | null> {
+  if (!rows.length) return new Map();
   const keyOf = (row: { client_entry_id: string | null }) => row.client_entry_id ?? "";
   try {
     await ctx.db.insertCustomFoods(rows);
@@ -740,11 +746,12 @@ async function storeCustomFoods(ctx: ToolContext, rows: CustomFoodRow[], replaya
 }
 
 /**
- * After entries are soft-deleted: soft-delete the agent-created custom foods they used, but only those that no live entry of this
- * person still uses. RLS has no hard delete, so a soft delete is the cleanup. Returns how many custom foods were removed.
+ * Soft-delete legacy auto-created foods when their last live entry is removed. Explicit saves survive undo.
  */
 async function removeOrphanedFoods(ctx: ToolContext, grantId: string, entries: EntryRow[], nowIso: string): Promise<number> {
-  const ids = [...new Set(entries.filter((e) => e.food_ref_type === "custom" && e.food_ref_id).map((e) => e.food_ref_id as string))];
+  const ids = new Set(entries.flatMap((e) =>
+    e.food_ref_type === "custom" && e.food_ref_id && !agentMeta(e).savedAsCustomFood ? [e.food_ref_id] : [],
+  ));
   let removed = 0;
   for (const id of ids) {
     const food = await ctx.db.getCustomFood(id);
@@ -757,16 +764,17 @@ async function removeOrphanedFoods(ctx: ToolContext, grantId: string, entries: E
 
 /* ------------------------------------------------------------------ item resolution */
 
-type Resolved =
+type Resolved = { save?: boolean } & (
   | { kind: "catalogue"; food: Food; grams: number; serving?: Item["servings"]; requestedName: string; how: "catalogue_id" | "name_match"; confidence: MatchConfidence | "given" }
-  | { kind: "estimate"; name: string; grams: number; serving?: Item["servings"]; requestedName: string; per100: Record<string, number>; perPortion: Partial<Record<NutrientId, number>>; exact?: boolean; quick?: boolean };
+  | { kind: "estimate"; name: string; grams: number; serving?: Item["servings"]; requestedName: string; per100: Record<string, number>; perPortion: Partial<Record<NutrientId, number>>; exact?: boolean; quick?: boolean }
+);
 
 /** A food from the agent's own numbers for the whole portion. A nutrient it left out stays unknown. */
 function estimated(
   name: string,
   grams: number,
   n: { kcal: number; protein_g?: number; carbs_g?: number; fat_g?: number; fiber_g?: number; micros?: Partial<Record<NutrientId, number>> },
-  how: { exact?: boolean; quick?: boolean; serving?: Item["servings"] } = {},
+  how: { exact?: boolean; quick?: boolean; save?: boolean; serving?: Item["servings"] } = {},
 ): Extract<Resolved, { kind: "estimate" }> {
   const perPortion: Partial<Record<NutrientId, number>> = {};
   const given: [NutrientId, number | undefined][] = [["energy", n.kcal], ["protein", n.protein_g], ["carbohydrates", n.carbs_g], ["totalFat", n.fat_g], ["fiber", n.fiber_g]];
@@ -804,14 +812,20 @@ function resolveItem(item: Item): Resolved | { problem: string } {
   return { problem: `no confident catalogue match.${near} Call search_foods, then pass catalogue_id; or include an estimate (kcal, protein_g, carbs_g, fat_g).` };
 }
 
-function customFoodRow(r: Extract<Resolved, { kind: "estimate" }>, owner: string, id: string, clientEntryId: string, nowIso: string): CustomFoodRow {
+function customFoodRow(r: Resolved, owner: string, id: string, clientEntryId: string, nowIso: string): CustomFoodRow {
+  // Preserve one labelled serving and all known nutrients for reuse. Estimates are totals for the portion.
+  const grams = r.serving?.grams ?? r.grams;
+  const amounts = r.kind === "catalogue" ? per100gOf(r.food) : r.perPortion;
+  const factor = r.kind === "catalogue" ? grams / 100 : grams / r.grams;
+  const perServing = Object.fromEntries(Object.entries(amounts).map(([key, value]) => [key, round(value * factor, 6)]));
   const row: CustomFoodRow = {
     id,
     owner_id: owner,
     client_entry_id: clientEntryId,
-    name: r.name,
-    serving_grams: r.grams,
-    serving_label: `${r.grams} g`,
+    name: r.requestedName,
+    serving_grams: grams,
+    serving_label: r.serving?.label ?? `${grams} g`,
+    per_serving: perServing,
     energy: null,
     protein: null,
     fiber: null,
@@ -827,9 +841,9 @@ function customFoodRow(r: Extract<Resolved, { kind: "estimate" }>, owner: string
     edit_version: 1,
     deleted_at: null,
   };
-  // custom_foods keeps amounts PER SERVING (here: the portion eaten) in its ten columns only; the rest lives in the entry's snapshot.
+  // Mirror the legacy columns for older clients.
   for (const [key, column] of Object.entries(CUSTOM_FOOD_COLUMNS)) {
-    const v = r.perPortion[key as NutrientId];
+    const v = perServing[key];
     if (typeof v === "number") (row as unknown as Record<string, number | null>)[column] = v;
   }
   return row;
