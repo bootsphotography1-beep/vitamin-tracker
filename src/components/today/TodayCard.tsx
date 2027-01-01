@@ -4,15 +4,13 @@ import { MACRO_COLORS } from "../../lib/macroColors";
 import { haptic } from "../../lib/haptics";
 import { useAppState } from "../../state/AppStateContext";
 import { useSyncStatus } from "../../state/SyncContext";
-import type { CanvasScreens, TodayCardCanvas } from "../canvas/slot";
+import type { TodayCardCanvas } from "../canvas/slot";
 import { Behind } from "../canvas/ring";
-import { arrived, isOn, stepTone } from "../dither/bayer";
+import { isOn, stepTone } from "../dither/bayer";
 import { StepRows } from "../dither/StepRows";
 import { useCells, type Plan } from "../dither/useCells";
 import { Icon } from "../ui/Icon";
-import "./today-comparison.css";
-
-type Choice = "A" | "B" | "C";
+import "./today-card.css";
 
 // Use the exact diary fraction, before the grams are rounded for display.
 // The host clips the final cell. The empty part of the track never gets ink.
@@ -37,38 +35,7 @@ function Steps({ fill, ring = false }: { fill: number; ring?: boolean }) {
   </span>;
 }
 
-// A separate strip below the readout. Only the slopes of the two ridges break into pixels.
-function Horizon() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const plan: Plan = (w, h) => {
-    const ridges = Array.from({ length: w }, (_, x) => {
-      const u = x / w;
-      return [0.45 + 0.19 * Math.sin(8 * u - 1) + 0.11 * Math.cos(15 * u),
-        0.73 - 0.17 * Math.sin(7 * u + 0.3) + 0.07 * Math.cos(12 * u)];
-    });
-    return (x, y, eased) => {
-      const [back, front] = ridges[x], v = y / h;
-      const sun = Math.hypot(x - w * 0.37, y - h * 0.46) < h * 0.32;
-      const tone = v > front ? Math.min(1, 0.34 + 2.8 * (v - front)) : v > back ? 0.12 + 0.46 * (v - back) : sun ? 1 : 0;
-      return isOn(tone * arrived(x / w, eased), x, y);
-    };
-  };
-  useCells(ref, plan, { alpha: 0.83, runKey: "horizon", cell: 1 });
-  return <span className="td-horizon dth-fill" aria-hidden="true"><canvas ref={ref}/></span>;
-}
-
-// A transient front in the gutter between the hero and macros. It leaves the gutter clear.
-function Reveal() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const plan: Plan = (w, h) => (x, y, eased) => {
-    const front = arrived(x / w, eased);
-    return isOn(front * (1 - front) * (1 - Math.abs((y + 0.5) / h - 0.5) * 2) * 2, x, y);
-  };
-  useCells(ref, plan, { alpha: 0.6, runKey: "reveal" });
-  return <span className="td-reveal dth-fill" aria-hidden="true"><canvas ref={ref}/></span>;
-}
-
-export function TodayCard({ choice, calories, goal, macros, openMicros, date }: TodayCardCanvas & { choice: Choice }) {
+export function TodayCard({ calories, goal, macros, openMicros }: TodayCardCanvas) {
   const t = useT();
   const budget = goal != null && goal > 0;
   const label = !budget ? t("kcal logged") : calories.isOver ? t("kcal over") : t("kcal left");
@@ -80,8 +47,6 @@ export function TodayCard({ choice, calories, goal, macros, openMicros, date }: 
       </div>
       {budget && <Steps ring fill={calories.fill}/>}
     </div>
-    {choice === "B" && <Horizon/>}
-    {choice === "C" && <Reveal key={date}/>}
     <ul className="td-facts">
       {macros.map(m => <li key={m.id} data-macro={m.id}>
         <span>{m.label}</span>
@@ -115,32 +80,23 @@ function EmptyDay() {
   </div>;
 }
 
-function MealStatus({ wait }: { wait: boolean }) {
+/** Mounted only for a day without meals. A background refresh never hides a logged meal. */
+export function MealStatus() {
   const t = useT();
   const sync = useSyncStatus();
-  return wait || (sync.phase === "syncing" && !sync.roundTripConfirmed)
+  return sync.phase === "syncing" && !sync.roundTripConfirmed
     ? <div role="status" className="td-loading">{t("Loading foods…")}<StepRows/></div>
     : <EmptyDay/>;
 }
 
 // A one-point mask keeps the actual OrbitRing arcs, gaps and food art intact.
-function fineMask(tone: number) {
+function fineMask() {
   const cells = Array.from({ length: 16 }, (_, i) => {
     const x = i % 4, y = Math.floor(i / 4);
-    return isOn(tone, x, y) ? `M${x} ${y}h1v1h-1z` : "";
+    return isOn(13 / 16, x, y) ? `M${x} ${y}h1v1h-1z` : "";
   }).join("");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><path d="${cells}"/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
-export function todayScreens(choice: Choice): Partial<CanvasScreens> {
-  const html = document.documentElement;
-  html.dataset.todayChoice = choice;
-  html.style.setProperty("--td-fine", fineMask(0.8125));
-  html.style.setProperty("--td-icon", fineMask(0.5));
-  const wait = new URLSearchParams(location.search).has("wait");
-  return {
-    todayCard: props => <TodayCard {...props} choice={choice}/>,
-    todayMealStatus: () => <MealStatus wait={wait}/>,
-  };
-}
+export const foodRingMask = fineMask();
