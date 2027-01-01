@@ -49,6 +49,7 @@ const exitAlert = (page: Page) => page.getByRole("alertdialog", { name: "Leave t
 
 async function openSearchSheet(page: Page) {
   await addFoodToBreakfast(page).tap();
+  await page.getByTestId("log-menu-search").tap();
   await expect(sheet(page)).toBeVisible();
   await page.waitForTimeout(700);
 }

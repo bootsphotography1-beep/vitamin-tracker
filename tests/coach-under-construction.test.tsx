@@ -9,7 +9,7 @@ import { writeStoredSession } from "../src/lib/supabaseAuth";
 import { resetFeatureFlagsForTests, setFeatureFlagOverridesForTests } from "../src/lib/featureFlags";
 import { TrainingProvider } from "../src/components/train/TrainingContext";
 import { TrainScreen } from "../src/components/train/TrainScreen";
-import { BottomNav } from "../src/components/AppShell";
+import { LoggingDock } from "./helpers/LoggingDock";
 import {
   COACH_ENABLED,
   QUICK_LOG_ENABLED,
@@ -161,7 +161,7 @@ describe("Coach and Quick Log under-construction gating", () => {
 
   it("omits the Quick Log bubble when the feature is disabled", () => {
     setQuickLogEnabled(false);
-    const view = renderApp(createElement(BottomNav));
+    const view = renderApp(createElement(LoggingDock));
     try {
       act(() => view.host.querySelector<HTMLButtonElement>('[data-testid="ms-add-button"]')!.click());
       expect(document.querySelector('[data-testid="log-menu-quick-log"]')).toBeNull();
@@ -193,7 +193,7 @@ describe("Coach and Quick Log under-construction gating", () => {
     }
 
     // Quick Log is Premium only: a free account can tap it, but gets the calm unavailable screen, never a paywall.
-    const quickView = renderApp(createElement(BottomNav));
+    const quickView = renderApp(createElement(LoggingDock));
     try {
       act(() => quickView.host.querySelector<HTMLButtonElement>('[data-testid="ms-add-button"]')!.click());
       const entry = document.querySelector<HTMLButtonElement>('[data-testid="log-menu-quick-log"]');
@@ -252,7 +252,7 @@ describe("Coach and Quick Log under-construction gating", () => {
       trainView.unmount();
     }
 
-    const quickView = renderApp(createElement(BottomNav));
+    const quickView = renderApp(createElement(LoggingDock));
     try {
       act(() => quickView.host.querySelector<HTMLButtonElement>('[data-testid="ms-add-button"]')!.click());
       const entry = document.querySelector<HTMLButtonElement>('[data-testid="log-menu-quick-log"]');

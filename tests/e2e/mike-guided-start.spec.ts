@@ -51,6 +51,7 @@ async function seedNewUser(page: Page) {
 
 async function openOatsPortion(page: Page) {
   await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).click();
+  await page.getByTestId("log-menu-search").click();
   const searchInput = page.getByRole("searchbox", { name: "Search foods" });
   await expect(searchInput).toBeVisible();
   await searchInput.fill("Oats");

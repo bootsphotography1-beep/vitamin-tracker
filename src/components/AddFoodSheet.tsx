@@ -1,5 +1,7 @@
 import { Component, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode, type Ref, type TouchEvent } from "react";
-import { flushSync } from "react-dom";
+import { LogMenu } from "./LogMenu";
+import { useQuickAdd } from "./QuickAddContext";
+import { createPortal, flushSync } from "react-dom";
 import { useAppState } from "../state/AppStateContext";
 import { haptic } from "../lib/haptics";
 import { RouteFooterContext } from "./AppShell";
@@ -108,6 +110,10 @@ export function AddFoodSheet({ open, searchInputRef, focusSearchRef, onClosing }
   const t = useT();
   const { state, dispatch } = useAppState();
   const reduced = useReducedMotion();
+  const quick = useQuickAdd();
+  const compact = !open && quick?.request;
+  const origin = open && quick?.origin.current;
+  const [morphing, setMorphing] = useState(false);
   const [rendered, setRendered] = useState(open);
   /* "resuming" is the one commit in which a sheet that is still sliding out is
    * re-opened: it keeps its exit animation so the layout effect can read where
@@ -146,9 +152,10 @@ export function AddFoodSheet({ open, searchInputRef, focusSearchRef, onClosing }
    * The old effect mounted the sheet one commit later and started the rise there. */
   if (open !== prevOpen) {
     setPrevOpen(open);
+    setMorphing(Boolean(origin));
     if (open) {
       setRendered(true);
-      setPhase(rendered ? "resuming" : "entering");
+      setPhase(rendered && !origin ? "resuming" : "entering");
       setExitKind("drop");
       setSwipedAway(false);
     } else if (swipedAway) {
@@ -237,7 +244,7 @@ export function AddFoodSheet({ open, searchInputRef, focusSearchRef, onClosing }
       wasOpen.current = true;
       searchScroll.current = 0;
       const active = document.activeElement;
-      openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+      openerRef.current ??= active instanceof HTMLElement && active !== document.body ? active : null;
       return undefined;
     }
     if (!open && wasOpen.current) {
@@ -299,13 +306,74 @@ export function AddFoodSheet({ open, searchInputRef, focusSearchRef, onClosing }
     return () => el.removeEventListener("touchmove", hold);
   }, [rendered]);
 
+  // The compact and full stages share the keyed shell. Unclip from its actual
+  // presentation bounds, including a partly dragged sheet or an inline tray.
+  useLayoutEffect(() => {
+    const el = sheetRef.current;
+    if (!origin || !el || !quick) return;
+    quick.origin.current = null;
+    openerRef.current = origin.request.trigger;
+    const from = origin.bounds;
+    // Measure in the final coordinate space before moving the parent.
+    const to = el.getBoundingClientRect();
+    const field = el.querySelector<HTMLElement>(".orb-search-row");
+    const target = field?.getBoundingClientRect();
+    const duration = reduced ? 120 : 360;
+    const options = { duration, easing: MOTION_S_CURVE };
+    const motion = !reduced && el.animate?.([
+      { transform: `translate(${from.x - to.x}px, ${from.y - to.y}px)`,
+        clipPath: `inset(0px ${to.width - from.width}px ${to.height - from.height}px 0px round 26px)` },
+      { transform: "translate(0px, 0px)", clipPath: "inset(0px 0px 0px 0px round 28px 28px 0px 0px)" },
+    ], options);
+    // Keep the compact labels until the incoming field and rows are visible.
+    // The copy is inert and removed even if navigation interrupts the morph.
+    const outgoing = origin.previous;
+    const incoming: Animation[] = [];
+    if (typeof el.animate === "function") {
+      outgoing.classList.add("qa-outgoing");
+      if (origin.request.variant === "B" && origin.request.card) outgoing.style.padding = "0";
+      if (origin.request.variant === "C") outgoing.style.padding = "0 24px 12px";
+      outgoing.style.width = from.width + "px";
+      el.appendChild(outgoing);
+      const fadeIn = [{ opacity: 0 }, { opacity: 0, offset: 0.28 }, { opacity: 1 }];
+      if (field && target?.width && !reduced) {
+        // Move the live field independently of the labels. Two overlapping
+        // copies of the placeholder are distracting as the keyboard comes up.
+        const x = origin.field.left - from.left - (target.left - to.left);
+        const y = origin.field.top - from.top - (target.top - to.top);
+        outgoing.querySelector<HTMLElement>(".qa-search")!.style.visibility = "hidden";
+        incoming.push(field.animate([
+          { transform: `translate(${x}px, ${y}px) scaleX(${origin.field.width / target.width})`, transformOrigin: "left" },
+          { transform: "translate(0px, 0px) scaleX(1)", transformOrigin: "left" },
+        ], options));
+        el.querySelectorAll(".orb-search-head, .afs-chips, .orb-results, .mike-add-sheet-grab-bar, .afs-field-button")
+          .forEach(node => incoming.push(node.animate(fadeIn, options)));
+      } else if (scrollRef.current) {
+        incoming.push(scrollRef.current.animate(fadeIn, options));
+      }
+      outgoing.animate([{ opacity: 1 }, { opacity: 0, offset: 0.36 }, { opacity: 0 }], { ...options, fill: "forwards" });
+    }
+    const finish = () => {
+      outgoing.remove();
+      setPhase(current => current === "entering" ? "open" : current);
+    };
+    const timer = window.setTimeout(finish, motion ? 1000 : duration);
+    if (motion) void motion.finished.then(finish, () => {});
+    return () => {
+      window.clearTimeout(timer);
+      outgoing.remove();
+      if (motion) motion.cancel();
+      incoming.forEach(animation => animation.cancel());
+    };
+  }, [open]);
+
   /* Entering → open only once the rise has really finished. The old wall-clock
    * timer (590 ms from the effect) raced the 520 ms CSS animation: a rise that
    * started late was cut when the class dropped. The class is only there so a
    * finished sheet can take the swipe-to-dismiss inline transform (a running
    * animation overrides it); removing it at the end changes nothing visible. */
   useLayoutEffect(() => {
-    if (phase !== "entering") return;
+    if (phase !== "entering" || morphing) return;
     const el = sheetRef.current;
     let done = false;
     const timers: number[] = [];
@@ -742,6 +810,21 @@ export function AddFoodSheet({ open, searchInputRef, focusSearchRef, onClosing }
     }
   };
 
+  if (compact && quick) {
+    const inline = compact.variant === "B" && compact.card;
+    const panel = (
+      <div key="surface" ref={sheetRef} className="qa-panel" data-variant={compact.variant} data-inline={inline ? "true" : undefined}>
+        <LogMenu request={compact} focusSearch={(defer) => { if (focusSearchRef) focusSearchRef.current = defer; }} />
+      </div>
+    );
+    if (inline) return createPortal(panel, inline);
+    return (
+      <RouteFooterContext.Provider value={null}>
+        <div key="backdrop" className="qa-backdrop" data-testid="log-menu-scrim" aria-hidden="true" />
+        {panel}
+      </RouteFooterContext.Provider>
+    );
+  }
   if (!rendered) return null;
 
   const activeContent = open ? (
@@ -765,10 +848,12 @@ export function AddFoodSheet({ open, searchInputRef, focusSearchRef, onClosing }
     <RouteFooterContext.Provider value={footerEl}>
       <RouteSnapshot route={open ? subRoute : null} beforeLeave={beforeRouteLeaves} />
       <div
+        key="backdrop"
         className={`mike-add-sheet-backdrop${open ? " is-open" : ""}`}
         aria-hidden="true"
       />
       <div
+        key="surface"
         ref={sheetRef}
         className={`mike-add-sheet${visibleRoute === "portion" || visibleRoute === "search" ? " v7" : ""}${phase === "entering" ? " is-entering" : ""}${isExiting ? " is-exiting" : ""}`}
         data-testid="mike-add-sheet"
@@ -778,7 +863,7 @@ export function AddFoodSheet({ open, searchInputRef, focusSearchRef, onClosing }
         aria-modal="true"
         aria-label={visibleRoute === "portion" && state.portion?.entryId ? t("Edit entry") : t("Add food")}
         tabIndex={-1}
-        style={{ outline: "none" }}
+        style={{ outline: "none", animation: morphing && phase === "entering" ? "none" : undefined }}
         aria-hidden={isExiting || undefined}
         onKeyDown={onSheetKeyDown}
         onClickCapture={onClickCapture}

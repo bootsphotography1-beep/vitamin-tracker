@@ -137,6 +137,7 @@ test.skip("R7: a dirty search offers Keep editing / Save for later / Discard", a
   const today = await dateKey(page, 0);
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByLabel("Search foods").fill("banana");
 
   await page.getByRole("button", { name: "Close" }).click();
@@ -216,6 +217,7 @@ test("R7: × on a dirty new portion closes at once with no prompt, and nothing i
   await seed(page, { firstMeal: finishedFirstMeal() });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByLabel("Search foods").fill("banana");
   await page.getByText("Banana", { exact: true }).first().click();
   await expect(page.getByTestId("portion")).toBeVisible();
@@ -238,6 +240,7 @@ test("R7: Save portion pins the current amount without touching the diary", asyn
   await seed(page, { firstMeal: finishedFirstMeal() });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByLabel("Search foods").fill("banana");
   await page.getByText("Banana", { exact: true }).first().click();
   await page.getByLabel("Amount (g)").fill("60");
@@ -497,6 +500,7 @@ test.skip("R7: an earlier draft survives a later discard and a later successful 
 
   // A is a deferred search for banana.
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByLabel("Search foods").fill("banana");
   await page.getByRole("button", { name: "Close" }).click();
   await page.getByRole("alertdialog", { name: "Leave this search?" }).getByTestId("foodlog-save-later").click();
@@ -504,6 +508,7 @@ test.skip("R7: an earlier draft survives a later discard and a later successful 
 
   // B is independently started later: a portion of oats. × discards B at once; A is untouched.
   await page.getByRole("button", { name: "Add food to Lunch" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByLabel("Search foods").fill("oats");
   await page.getByText("Rolled oats, dry", { exact: true }).first().click();
   await page.getByLabel("Amount (g)").fill("60");
@@ -520,6 +525,7 @@ test.skip("R7: an earlier draft survives a later discard and a later successful 
   // Complete a NEW independent draft; A must still survive the add.
   await page.reload();
   await page.getByRole("button", { name: "Add food to Lunch" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByLabel("Search foods").fill("oats");
   await page.getByText("Rolled oats, dry", { exact: true }).first().click();
   await page.getByLabel("Amount (g)").fill("80");
@@ -537,6 +543,7 @@ test.skip("R7: a failed search checkpoint keeps the dialog and the retry closes 
   await seed(page, { firstMeal: finishedFirstMeal() });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByLabel("Search foods").fill("banana");
   await page.getByRole("button", { name: "Close" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Leave this search?" });
@@ -559,6 +566,7 @@ test.skip("R7: a failed search discard keeps the draft recoverable until the ret
   await seed(page, { firstMeal: finishedFirstMeal() });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByLabel("Search foods").fill("banana");
   await page.getByRole("button", { name: "Close" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Leave this search?" });
@@ -578,6 +586,7 @@ test("R7: a failed portion discard keeps the editor open with its error, and the
   await seed(page, { firstMeal: finishedFirstMeal() });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByLabel("Search foods").fill("banana");
   await page.getByText("Banana", { exact: true }).first().click();
   await page.getByLabel("Amount (g)").fill("60");
@@ -659,6 +668,7 @@ test.skip("R7: a resumed, changed input closes at once and discards the resumed 
   await seed(page, { firstMeal: finishedFirstMeal() });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByLabel("Search foods").fill("banana");
   await page.getByText("Banana", { exact: true }).first().click();
   await page.getByLabel("Amount (g)").fill("60");
@@ -684,6 +694,7 @@ test("R8 addendum: choosing from a blank search and closing unchanged is browsin
   await seed(page, { firstMeal: finishedFirstMeal() });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   // No query is typed; a food is chosen straight from the blank search.
   await page.locator("[data-result-row]").first().click();
   await expect(page.getByTestId("portion")).toBeVisible();
@@ -707,6 +718,7 @@ test("R8 addendum: × on an edited blank preview (zero or empty) closes at once 
 
   for (const invalid of ["0", ""]) {
     await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+    await page.getByTestId("log-menu-search").click();
     await page.locator("[data-result-row]").first().click();
     await expect(page.getByTestId("portion")).toBeVisible();
     await page.getByTestId("portion-amount-input").fill(invalid);
@@ -739,6 +751,7 @@ test.skip("R8 addendum: a typed search carries its id, query, filter and destina
   });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByTestId("search-tab-custom").click();
   await page.getByLabel("Search foods").fill("berry");
   const row = page.locator(".food-search-results .food-row").first();
@@ -774,6 +787,7 @@ test("R8 addendum: Save portion pins the amount but keeps the edited draft and e
   await seed(page, { firstMeal: finishedFirstMeal() });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByLabel("Search foods").fill("banana");
   await page.locator(`[data-result-row="${BANANA}"]`).first().click();
   await page.getByLabel("Amount (g)").fill("60");
@@ -808,6 +822,7 @@ test("R8: switching a filter on a blank search is browsing, not an unfinished lo
   });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByTestId("search-chip-my").click();
   await expect(page.getByTestId("search-chip-my")).toHaveAttribute("aria-selected", "true");
 
@@ -825,6 +840,7 @@ test.skip("R8: a real query keeps the chosen filter in its checkpoint", async ({
   await seed(page, { firstMeal: finishedFirstMeal() });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByLabel("Search foods").fill("banana");
   await page.getByTestId("search-tab-custom").click();
   await page.getByRole("button", { name: "Close" }).click();
@@ -841,6 +857,7 @@ test("R8: Save portion is followed by its Quick Log reuse hint", async ({ page }
   await clearStorage(page);
   await seed(page, { firstMeal: finishedFirstMeal() });
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByLabel("Search foods").fill("banana");
   await page.getByText("Banana", { exact: true }).first().click();
 
@@ -911,6 +928,7 @@ test.skip("R8: removal confirms the exact entry and restores only that row", asy
 
 async function addBanana60(page: Page) {
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByLabel("Search foods").fill("banana");
   await page.getByText("Banana", { exact: true }).first().click();
   await page.getByTestId("portion-unit-select").click();
@@ -1078,6 +1096,7 @@ test("R13: closing a freshly searched portion unchanged closes at once and leave
   await seed(page, { firstMeal: finishedFirstMeal() });
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByLabel("Search foods").fill("banana");
   await page.locator(`[data-result-row="${BANANA}"]`).first().click();
   await expect(page.getByTestId("portion")).toBeVisible();

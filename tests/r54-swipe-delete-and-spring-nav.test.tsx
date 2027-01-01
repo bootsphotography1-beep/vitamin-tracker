@@ -311,7 +311,7 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
     expect(rules).not.toMatch(/#(?:7c3aed|8b5cf6|a855f7|c084fc)\b|:\s*(?:purple|violet|indigo|fuchsia)\s*[;}]/i);
   });
 
-  it("holds the sheet in its entering phase until the slower rise has finished", () => {
+  it("holds the entering phase until the quick-add expansion finishes", () => {
     vi.useFakeTimers();
     const originalMatchMedia = window.matchMedia;
     window.matchMedia = vi.fn().mockImplementation((query: string) => ({
@@ -339,9 +339,9 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
       const sheet = () => mounted.host.querySelector<HTMLElement>('[data-testid="mike-add-sheet"]');
       expect(sheet()?.className).toContain("is-entering");
 
-      // The 580 ms rise is still running half a second in.
+      // The 360 ms expansion still guards keyboard scrolling at 300 ms.
       act(() => {
-        vi.advanceTimersByTime(500);
+        vi.advanceTimersByTime(300);
       });
       expect(sheet()?.className).toContain("is-entering");
 
@@ -393,7 +393,7 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
     }
   });
 
-  it("re-opened while still sliding out, the sheet does not restart its entering animation", () => {
+  it("while the full sheet exits, reopening from quick add suppresses the bottom rise", () => {
     vi.useFakeTimers();
     const originalMatchMedia = window.matchMedia;
     window.matchMedia = vi.fn().mockImplementation((query: string) => ({
@@ -439,10 +439,9 @@ describe("R54 · Full-screen Add Food and dock motion", () => {
         document.querySelector<HTMLButtonElement>('[data-testid="log-menu-search"]')
           ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
-      // The same node stays: no remount, no is-entering restart from the bottom edge,
-      // and it is interactive again straight away.
+      // Expansion owns the movement even if the previous visit was still exiting.
       expect(sheet()).not.toBeNull();
-      expect(sheet()!.className).not.toContain("is-entering");
+      expect(sheet()!.style.animation).toBe("none");
       expect(sheet()!.className).not.toContain("is-exiting");
       expect(sheet()!.getAttribute("aria-hidden")).toBeNull();
       act(() => {

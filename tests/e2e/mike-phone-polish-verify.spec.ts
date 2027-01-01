@@ -63,6 +63,7 @@ async function openBananaPortion(page: Page) {
   const addFood = page.getByRole("button", { name: "Add food to Breakfast", exact: true });
   await addFood.scrollIntoViewIfNeeded();
   await addFood.tap();
+  await page.getByTestId("log-menu-search").tap();
   await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
   await page.locator('[data-result-row="usda-173944"]').tap();
   await sheetAtRest(page);
@@ -72,6 +73,7 @@ async function openLongNamePortion(page: Page) {
   const addFood = page.getByRole("button", { name: "Add food to Breakfast", exact: true });
   await addFood.scrollIntoViewIfNeeded();
   await addFood.tap();
+  await page.getByTestId("log-menu-search").tap();
   await page.getByRole("searchbox", { name: "Search foods" }).fill("Oatmeal");
   await page.locator('[data-result-row="usda-173905"]').tap();
   await expect(portionSheet(page).getByTestId("portion")).toHaveText("Oatmeal, cooked with water");

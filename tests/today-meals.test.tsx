@@ -7,7 +7,9 @@ import { DayCompletion } from "../src/components/DayCompletion";
 import { CopyMealSheet } from "../src/components/CopyMealSheet";
 import { DiaryMealDrag, DiaryMoveActions } from "../src/components/DiaryMealDrag";
 import { NUTRIENT_MAP } from "../src/data/nutrients";
-import { AppStateProvider } from "../src/state/AppStateContext";
+import { AddFoodSheet } from "../src/components/AddFoodSheet";
+import { QuickAddProvider } from "../src/components/QuickAddContext";
+import { AppStateProvider, useAppState } from "../src/state/AppStateContext";
 import { MEAL_CONFIG_KEY, resetMealConfigForTests } from "../src/lib/diaryMeals";
 import { readDisclosureState } from "../src/lib/disclosureState";
 import { todayKey } from "../src/lib/dates";
@@ -102,6 +104,28 @@ const section = (id: string) => host.querySelector<HTMLElement>(`section[data-di
 const titleOf = (id: string) => section(id).querySelector(".mike-meal-title")?.textContent;
 
 describe("Today (phone) follows the person's meals", () => {
+  it.each(["A", "B", "C"])("keeps a renamed meal through quick add %s and search", async variant => {
+    seedPersonalMeals();
+    function Sheet() {
+      return <AddFoodSheet open={useAppState().state.search.open} />;
+    }
+    history.replaceState(null, "", "/?quickAdd=" + variant);
+    try {
+      await mount(<QuickAddProvider><DiaryScreen /><Sheet /></QuickAddProvider>);
+      const card = section(EXTRA_B);
+      act(() => card.querySelector<HTMLButtonElement>(".mike-meal-add")!.click());
+      const panel = host.querySelector(".qa-panel")!;
+      expect(panel.getAttribute("data-variant")).toBe(variant);
+      expect(panel.querySelector("select")).toBeNull();
+      expect(card.contains(panel)).toBe(variant === "B");
+      act(() => panel.querySelector<HTMLButtonElement>(".qa-search")!.click());
+      expect(host.querySelector(".ins-meal-trigger")?.textContent).toContain("Afternoon protein shake");
+      if (variant !== "B") expect(host.querySelector(".mike-add-sheet")).toBe(panel);
+    } finally {
+      history.replaceState(null, "", "/");
+    }
+  });
+
   it("shows the four defaults, unchanged, for a person with no meals config", async () => {
     seed([entry("b1", "breakfast")]);
     await mount(<DiaryScreen />);

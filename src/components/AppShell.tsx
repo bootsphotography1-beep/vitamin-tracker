@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MikeWordmark } from "./motion/MikeWordmark";
 import type {
   CSSProperties,
@@ -17,11 +17,7 @@ import type { MikePose } from "./motion/motionModel";
 import { Icon } from "./ui/Icon";
 import { TrackingStreaks } from "./TrackingStreaks";
 import { AppDepthLayer } from "./AppDepthLayer";
-import { LogMenu, type LogMenuAction } from "./LogMenu";
-import { useTrainingOptional } from "./train/TrainingContext";
-import { quickLogEnabled } from "../lib/mikeFeatures";
-import { useQuickLogGate } from "../lib/useQuickLogGate";
-import { openSupplementSheet } from "../lib/supplements/sheetStore";
+import { useQuickAdd } from "./QuickAddContext";
 import {
   STREAKS_VISIBLE_KEY,
   STREAK_PREFS_EVENT,
@@ -332,10 +328,8 @@ interface DockDrag {
 const PILL_CATCH_MS = 180;
 const ease = (q: number) => { const c = Math.min(1, Math.max(0, q)); return c * c * (3 - 2 * c); };
 
-export function BottomNav({ onNavigate, onAdd, pager }: {
+export function BottomNav({ onNavigate, pager }: {
   onNavigate?: (view: View, animate: boolean) => void;
-  /** Opens food search from the floating "+". */
-  onAdd?: (trigger: HTMLButtonElement) => void;
   pager?: DockPager;
 }) {
   const t = useT();
@@ -677,93 +671,8 @@ export function BottomNav({ onNavigate, onAdd, pager }: {
     selectTab(item.id, true);
   };
 
-  /** The floating "+" opens the log menu (Search food, Scan barcode,
-   *  Custom food). It is outside the pill, so a scrub across the tabs can
-   *  never reach it. A second tap closes it, or catches it mid-melt and
-   *  pulls it back out: nothing queues. */
-  const [logMenuOpen, setLogMenuOpen] = useState(false);
-  const [logMenuOut, setLogMenuOut] = useState(false);
-  const addRef = useRef<HTMLButtonElement>(null);
-  const toggleLogMenu = useCallback(() => {
-    setLogMenuOpen((open) => {
-      if (!open) setLogMenuOut(true);
-      return !open;
-    });
-  }, []);
-  const openLog = () => {
-    haptic("medium");
-    toggleLogMenu();
-  };
-  const closeLogMenu = useCallback((reason: "dismiss" | "action") => {
-    setLogMenuOpen(false);
-    if (reason === "dismiss") addRef.current?.focus({ preventScroll: true });
-  }, []);
-  const settleLogMenu = useCallback(() => setLogMenuOut(false), []);
-  const showTraining = useTrainingOptional()?.show;
-  // Quick Log is Premium: mike_pro and grandfathered founding members only (Fin, 2026-12-20).
-  // The entry stays visible; a tap by anyone else goes through the quick_log gate, which shows the
-  // calm founding-members note while paywall_enabled is off and the Mike Pro upgrade flow when on.
-  const quickLogAllowed = quickLogEnabled();
-  const gateQuickLog = useQuickLogGate();
-  const openQuickLog = () => {
-    void gateQuickLog({ feedback: showTraining ? "caller" : "toast" }).then(({ allowed, result }) => {
-      if (allowed) {
-        if (showTraining) showTraining("quick", activeId ?? "diary");
-        else dispatch({ type: "openQuickLog" });
-        return;
-      }
-      // Phone: the Train overlay already has the calm "not available" screen for Quick Log
-      // (paywall_enabled off). When the paywall is on, the gate has presented the upgrade flow.
-      if (showTraining && !result.allowed && result.reason === "unavailable") showTraining("quick", activeId ?? "diary");
-      else if (!result.allowed && result.webMessage && showTraining) {
-        dispatch({ type: "toast", toast: { kind: "info", message: result.webMessage } });
-      }
-    });
-  };
-  const logActions = useMemo<LogMenuAction[]>(() => {
-    const actions: LogMenuAction[] = [
-      {
-        id: "search",
-        label: t("Search food"),
-        icon: "search",
-        run: () => {
-          const trigger = addRef.current;
-          if (onAdd && trigger) onAdd(trigger);
-          else dispatch({ type: "openDockSearch" });
-        },
-      },
-      {
-        id: "scan",
-        label: t("Scan barcode"),
-        icon: "barcode",
-        run: () => dispatch({ type: "openDockSearch", autoScan: true }),
-      },
-      {
-        id: "custom",
-        label: t("Custom food"),
-        icon: "custom",
-        run: () => dispatch({ type: "openCustom" }),
-      },
-    ];
-    if (quickLogAllowed) {
-      actions.push({ id: "quick-log", label: t("Quick Log"), icon: "quickLog", run: openQuickLog });
-    }
-    // One bubble above Quick Log. Free for everyone, so it stays when Quick Log is hidden.
-    actions.push({
-      id: "supplement",
-      label: t("Log Supplements"),
-      icon: "pill",
-      run: () => openSupplementSheet({ source: "menu" }),
-    });
-    return actions;
-  }, [dispatch, onAdd, showTraining, quickLogAllowed, gateQuickLog, activeId, t]);
-  // Leaving the screen behind the menu (a tab swipe, a pushed page) closes it.
-  const viewRef = useRef(state.view);
-  useEffect(() => {
-    if (viewRef.current === state.view) return;
-    viewRef.current = state.view;
-    setLogMenuOpen(false);
-  }, [state.view]);
+  const quick = useQuickAdd();
+  const logMenuOpen = !!quick?.request;
 
   /** The click a drag generates lands on the dock itself, because the
    *  pointer was captured. It is consumed here: it never opens anything,
@@ -777,7 +686,7 @@ export function BottomNav({ onNavigate, onAdd, pager }: {
   };
 
   return (
-    <div className="ms-tabbar" data-log-menu={logMenuOpen ? "open" : logMenuOut ? "closing" : undefined}>
+    <div className="ms-tabbar" data-log-menu={logMenuOpen ? "open" : undefined}>
     <AppDepthLayer />
     <nav
       ref={navRef}
@@ -819,26 +728,20 @@ export function BottomNav({ onNavigate, onAdd, pager }: {
       ))}
     </nav>
     <button
-      ref={addRef}
       type="button"
       className="ms-add-button"
       aria-label={t(NAV_ADD_LABEL)}
-      aria-haspopup="menu"
-      aria-expanded={logMenuOpen}
+      aria-haspopup="dialog"
+      aria-expanded={logMenuOpen && !quick?.request?.card}
       data-testid="ms-add-button"
       data-tour="log-plus"
-      onClick={openLog}
+      onClick={(event) => {
+        haptic("medium");
+        quick?.show(event.currentTarget);
+      }}
     >
       <Icon name="plus" size={24} />
     </button>
-    <LogMenu
-      open={logMenuOpen}
-      anchor={addRef.current}
-      actions={logActions}
-      onClose={closeLogMenu}
-      onToggle={toggleLogMenu}
-      onSettled={settleLogMenu}
-    />
     </div>
   );
 }

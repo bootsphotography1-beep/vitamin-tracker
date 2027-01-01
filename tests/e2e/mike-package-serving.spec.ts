@@ -34,6 +34,7 @@ async function open(page: Page, dark: boolean, logged = false, hits = HITS) {
 }
 async function pickFromSearch(page: Page, id: string) {
   await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).tap();
+  await page.getByTestId("log-menu-search").tap();
   await page.locator("#food-search").fill("zorbla");
   await page.locator(`[data-result-row="${id}"]`).tap();
   await expect(page.getByTestId("portion-amount-input")).toBeVisible();
@@ -113,6 +114,7 @@ test("smoked salmon with a lost unit opens at 2 oz and is logged as 2 oz", async
     serving_size: "2 1 (56 g)", serving_quantity: 56, serving_quantity_unit: "g",
     nutriments: { "energy-kcal_100g": 178.57, proteins_100g: 19.64, carbohydrates_100g: 1.79, fat_100g: 9.82 } }]);
   await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).tap();
+  await page.getByTestId("log-menu-search").tap();
   await page.locator("#food-search").fill("smoked salmon kirkland");
   const row = page.locator('[data-result-row="off-0096619999996"]');
   await expect(row).toContainText("2 oz");
@@ -152,6 +154,7 @@ test("Smart Harvest opens at 2/3 cup and entering that fraction in Cups preserve
   await open(page, false, false, [{ code: "0850054726827", product_name: "Smart Harvest Organic Mediterranean Grilled Mix",
     serving_size: "2 | (85 g)", serving_quantity: 85, serving_quantity_unit: "g", nutriments }]);
   await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).tap();
+  await page.getByTestId("log-menu-search").tap();
   await page.locator("#food-search").fill("smart harvest");
   await page.locator('[data-result-row="off-0850054726827"]').tap();
   const serving = page.getByTestId("portion-unit-select");

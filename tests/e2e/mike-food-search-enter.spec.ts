@@ -18,6 +18,7 @@ async function openSearch(page: Page, dark: boolean) {
   await page.goto("/");
   await expect(page.locator(".cold-start-splash")).toHaveCount(0, { timeout: 15_000 });
   await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).tap();
+  await page.getByTestId("log-menu-search").tap();
   await expect(page.locator("#food-search")).toBeVisible();
   await page.waitForTimeout(600);
 }

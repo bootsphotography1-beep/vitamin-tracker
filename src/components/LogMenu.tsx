@@ -1,277 +1,250 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { createPortal } from "react-dom";
-import { haptic } from "../lib/haptics";
-import { useDismissOverlays } from "../lib/dismissOverlays";
-import { springCss } from "../lib/spring";
-import { Icon, type IconName } from "./ui/Icon";
-import { useReducedMotion } from "./motion/useReducedMotion";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { flushSync } from "react-dom";
+import { useAppState } from "../state/AppStateContext";
+import { useDiaryMeals } from "../state/useDiaryMeals";
 import { useT } from "../i18n";
+import { haptic } from "../lib/haptics";
+import { displayMealName } from "../lib/mealDisplay";
+import { quickLogEnabled } from "../lib/mikeFeatures";
+import { openSupplementSheet } from "../lib/supplements/sheetStore";
+import { isSupplementEntry } from "../lib/supplements/foods";
+import { useQuickLogGate } from "../lib/useQuickLogGate";
+import { formatRowAmount, loggedAmountOf } from "../lib/loggedAmount";
+import { useFoodResolver } from "../lib/foods";
+import type { DiaryEntry } from "../lib/storage";
+import { todayKey } from "../lib/dates";
+import { whenTimestamp } from "../lib/logWhen";
+import { focusWaitsForSheet } from "../lib/keyboardViewport";
+import { useTrainingOptional } from "./train/TrainingContext";
+import { activeNavId } from "./AppShell";
+import { Icon, type IconName } from "./ui/Icon";
+import { useQuickAdd, type QuickAddRequest } from "./QuickAddContext";
+import { useReducedMotion } from "./motion/useReducedMotion";
+import { MOTION_S_CURVE } from "./motion/motionTokens";
 import "../styles/log-menu.css";
 
-/* Build 158 · the main + opens a Cronometer-style action menu that melts out of
- * the button (after @visualexplr / @florian_btc's melting menu, blended with
- * @rit3zh's liquid-glass tab bar).
- *
- *  - The + turns 45° into an ×.
- *  - Round action blobs are pulled up out of the button on an elastic spring.
- *    The blobs live in one SVG group under a goo filter (feGaussianBlur, then
- *    an feColorMatrix alpha-contrast threshold), so while a blob is close to
- *    the button, or to its neighbour, the two share one liquid outline that
- *    stretches and snaps apart as it travels.
- *  - Each action's name unrolls beside it on a frosted glass capsule with a
- *    tight, quick stagger; the tab bar shrinks back under a dark frosted scrim.
- *  - Closing reverses it: names roll away first, then the blobs fall back into
- *    the button, squeezed into teardrops, and melt into it.
- *
- * Every moving part animates with transitions on transform and opacity, so a
- * second tap mid-flight retargets from where things are instead of jumping.
- * The icons and names sit in a separate unfiltered layer, so text stays crisp.
- * Reduced motion: no travel and no goo, the menu fades in place. */
-
-export interface LogMenuAction {
-  id: string;
-  label: string;
-  icon: IconName;
-  run: (trigger: HTMLButtonElement) => void;
+export function suggestions(entries: DiaryEntry[], eligible: (id: string) => boolean) {
+  const foods = new Map<string, { entry: DiaryEntry; count: number }>();
+  for (const entry of entries) {
+    if (isSupplementEntry(entry) || !(entry.grams > 0)) continue;
+    const previous = foods.get(entry.foodId);
+    if (!previous) foods.set(entry.foodId, { entry, count: 1 });
+    else {
+      previous.count++;
+      if (entry.addedAt > previous.entry.addedAt) previous.entry = entry;
+    }
+  }
+  const byTime = [...foods.values()].filter(({ entry }) => eligible(entry.foodId))
+    .sort((a, b) => b.entry.addedAt - a.entry.addedAt);
+  const frequent = byTime.filter(f => f.count > 1).sort((a, b) => b.count - a.count).slice(0, 2);
+  const recent = byTime.find(f => !frequent.includes(f));
+  return { frequent: frequent.map(f => f.entry), recent: recent?.entry };
 }
 
-type Phase = "closed" | "pre" | "open" | "closing";
-
-/** Blob centres above the button's centre, nearest first. */
-const FIRST_OFFSET = 82;
-const STEP = 70;
-const BLOB_R = 26;
-/** Room around the drawing for the blur, so the filter never clips. */
-const PAD = 24;
-
-export const LOG_MENU_OPEN_SPRING = springCss(0.5, 0.62);
-export const LOG_MENU_ICON_SPRING = springCss(0.42, 0.72);
-/** The melt back into the button: strong in-out, quick. */
-export const LOG_MENU_CLOSE_MS = 300;
-export const LOG_MENU_CLOSE_EASE = "cubic-bezier(0.77, 0, 0.175, 1)";
-const STAGGER_MS = 34;
-const CLOSE_STAGGER_MS = 24;
-
-interface Anchor { x: number; y: number; r: number }
-
-export function blobOffset(index: number): number {
-  return FIRST_OFFSET + index * STEP;
-}
-
-/** Per action: where it rests, and its place in the opening and closing staggers.
- *  Opening runs from the + outward; closing pulls the farthest in first. */
-function itemVars(index: number, count: number): CSSProperties {
-  const reverse = count - 1 - index;
-  return {
-    "--mlm-lift": `${-blobOffset(index)}px`,
-    "--mlm-in": `${index * STAGGER_MS}ms`,
-    "--mlm-label-in": `${150 + index * STAGGER_MS}ms`,
-    "--mlm-out": `${60 + reverse * CLOSE_STAGGER_MS}ms`,
-    "--mlm-label-out": `${reverse * 16}ms`,
-  } as CSSProperties;
-}
-
-export function LogMenu({ open, anchor, actions, onClose, onToggle, onSettled }: {
-  open: boolean;
-  /** The real + in the dock: the menu draws its own copy exactly over it. */
-  anchor: HTMLButtonElement | null;
-  actions: readonly LogMenuAction[];
-  onClose: (reason: "dismiss" | "action") => void;
-  /** The + copy: closes an open menu, and reopens one that is still melting back. */
-  onToggle: () => void;
-  /** After the melt back has finished and the menu is gone. */
-  onSettled?: () => void;
+export function LogMenu({ request, focusSearch }: {
+  request: QuickAddRequest;
+  focusSearch: (defer: boolean) => void;
 }) {
   const t = useT();
+  const quick = useQuickAdd()!;
+  const { state, dispatch } = useAppState();
+  const { trigger, card, variant } = request;
+  const inline = variant === "B" && !!card;
+  const meals = useDiaryMeals();
+  const [meal, setMeal] = useState(request.meal);
+  const title = t("Add to {meal}", { meal: displayMealName(meals.nameOf(meal)) });
   const reduced = useReducedMotion();
-  const [phase, setPhase] = useState<Phase>("closed");
-  const [handoff, setHandoff] = useState(false);
-  const [box, setBox] = useState<Anchor | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-  const raf = useRef(0);
-  const layer = useRef<HTMLDivElement>(null);
-  const fabRef = useRef<HTMLButtonElement>(null);
-  const phaseRef = useRef<Phase>("closed");
-  const settledRef = useRef(onSettled);
-  settledRef.current = onSettled;
-  phaseRef.current = phase;
-  useDismissOverlays(open, () => onClose("dismiss"));
+  const content = useRef<HTMLDivElement>(null);
+  const [closing, setClosing] = useState(false);
+  const showTraining = useTrainingOptional()?.show;
+  const gateQuickLog = useQuickLogGate();
+  const getFood = useFoodResolver(state.customFoods);
+  const picks = useMemo(() => {
+    if (variant !== "A") return null;
+    const excluded = new Set(state.customFoods.filter(f => f.archived || f.quickMacro || f.supplement).map(f => f.id));
+    return suggestions(state.diary, id => !excluded.has(id) && !!getFood(id));
+  }, [state.diary, state.customFoods, getFood, variant]);
 
-  const measure = useCallback(() => {
-    if (!anchor) return;
-    const r = anchor.getBoundingClientRect();
-    setBox({ x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 });
-  }, [anchor]);
-
+  const dismiss = () => setClosing(true);
   useLayoutEffect(() => {
-    window.clearTimeout(timer.current);
-    cancelAnimationFrame(raf.current);
-    if (open) {
-      setHandoff(false);
-      measure();
-      if (phaseRef.current === "closed") {
-        // Mount tucked inside the button; the effect below flushes those styles and opens in the same frame.
-        setPhase("pre");
-      } else {
-        setPhase("open");
-      }
-      return;
+    const panel = content.current!.parentElement!;
+    const from = trigger.getBoundingClientRect();
+    if (variant !== "C" && !inline) {
+      const bottom = card ? from.bottom : from.top - 18;
+      const top = card && from.top + panel.offsetHeight < innerHeight - 24 ? from.top : bottom - panel.offsetHeight;
+      panel.style.setProperty("--qa-top", "max(calc(var(--safe-top, 0px) + 12px), " + top + "px)");
     }
-    if (phaseRef.current === "closed") return;
-    setPhase("closing");
-    const total = handoff ? 150 : reduced ? 180 : LOG_MENU_CLOSE_MS + 60 + actions.length * CLOSE_STAGGER_MS + 40;
-    timer.current = window.setTimeout(() => {
-      setPhase("closed");
-      settledRef.current?.();
-    }, total);
-  }, [open, measure, reduced, actions.length, handoff]);
+    // Force the closed geometry before enabling transitions. Otherwise WebKit
+    // may interpolate from the default top-left corner on the first open.
+    const to = panel.getBoundingClientRect();
+    panel.style.setProperty("--qa-x", (from.left - to.left) + "px");
+    panel.style.setProperty("--qa-y", (from.top - to.top) + "px");
+    panel.style.setProperty("--qa-w", from.width + "px");
+    panel.style.setProperty("--qa-h", from.height + "px");
+    panel.style.setProperty("--qa-color", getComputedStyle(trigger).backgroundColor);
+    void getComputedStyle(panel).transform;
+    panel.dataset.shown = "true";
+    content.current!.querySelector<HTMLElement>(".qa-search")?.focus({ preventScroll: true });
+    if (inline) {
+      const scroller = card.closest<HTMLElement>(".scroll-viewport");
+      const bottom = document.querySelector(".ms-tabbar")?.getBoundingClientRect().top ?? innerHeight;
+      const shift = to.top + content.current!.scrollHeight - bottom + 20;
+      if (scroller && shift > 0) scroller.scrollBy?.({ top: shift, behavior: reduced ? "instant" : "smooth" });
+    }
+    return () => {
+      delete panel.dataset.shown;
+      for (const key of ["top", "x", "y", "w", "h", "color", "pull"]) panel.style.removeProperty("--qa-" + key);
+    };
+  }, [trigger, variant, inline, card, reduced]);
 
-  useEffect(() => () => {
-    window.clearTimeout(timer.current);
-    cancelAnimationFrame(raf.current);
+  useEffect(() => {
+    const panel = content.current!.parentElement!;
+    panel.dataset.shown = String(!closing);
+    if (!closing) return;
+    const timer = window.setTimeout(() => {
+      quick.setRequest(null);
+      trigger.focus({ preventScroll: true });
+    }, reduced ? 130 : 330);
+    return () => clearTimeout(timer);
+  }, [closing, reduced, trigger, quick.setRequest]);
+
+  useEffect(() => {
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !content.current?.contains(event.target)) dismiss();
+    };
+    document.addEventListener("click", outside, true);
+    return () => document.removeEventListener("click", outside, true);
   }, []);
 
-  // "pre" is committed with every part at rest inside the +. Reading layout here
-  // makes WebKit compute those styles, so switching to "open" before paint runs
-  // real transitions from them: no extra frames between the tap and the motion.
-  useLayoutEffect(() => {
-    if (phase !== "pre") return;
-    void layer.current?.getBoundingClientRect();
-    if (layer.current) void getComputedStyle(layer.current.querySelector(".mlm-item") ?? layer.current).transform;
-    setPhase("open");
-  }, [phase]);
-
-  // Rotating or resizing the window moves the +: close rather than float away from it.
-  useEffect(() => {
-    if (phase !== "open") return undefined;
-    const onResize = () => onClose("dismiss");
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [phase, onClose]);
-
-  // Keyboard and VoiceOver: focus lands on the nearest action once the menu is open.
-  useEffect(() => {
-    if (phase !== "open") return;
-    layer.current?.querySelector<HTMLButtonElement>(".mlm-item")?.focus({ preventScroll: true });
-  }, [phase]);
-
-  const dismiss = () => {
+  const handoff = (run: () => void) => {
+    if (closing) return;
     haptic("light");
-    onClose("dismiss");
+    quick.setRequest(null);
+    run();
+  };
+  const expand = (action: "search" | "scan" | "custom") => {
+    if (closing) return;
+    const previous = content.current!.cloneNode(true) as HTMLElement;
+    previous.inert = true;
+    previous.setAttribute("aria-hidden", "true");
+    previous.removeAttribute("role");
+    previous.querySelectorAll("[data-testid]").forEach(el => el.removeAttribute("data-testid"));
+    previous.removeAttribute("data-testid");
+    quick.origin.current = {
+      bounds: content.current!.parentElement!.getBoundingClientRect(),
+      field: content.current!.querySelector(".qa-search")!.getBoundingClientRect(),
+      request, previous,
+    };
+    const defer = focusWaitsForSheet();
+    flushSync(() => handoff(() => {
+      if (state.quickLog.open) dispatch({ type: "closeQuickLog" });
+      dispatch({ type: "openSearch", meal, autoScan: action === "scan" });
+      if (action === "custom") dispatch({ type: "openCustom" });
+      if (action === "search") focusSearch(defer);
+    }));
+    if (action === "search" && !defer) document.getElementById("food-search")?.focus({ preventScroll: true });
   };
 
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      dismiss();
-      return;
-    }
-    if (event.key !== "ArrowUp" && event.key !== "ArrowDown" && event.key !== "Tab") return;
-    const items = [...(layer.current?.querySelectorAll<HTMLButtonElement>(".mlm-item, .mlm-fab") ?? [])];
-    if (!items.length) return;
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
-    // Items run from the + upward: ArrowUp walks away from the +.
-    const forward = event.key === "ArrowUp" || (event.key === "Tab" && !event.shiftKey);
-    const next = items[(at + (forward ? 1 : -1) + items.length) % items.length];
-    event.preventDefault();
-    next.focus({ preventScroll: true });
+  const openQuickLog = () => {
+    const tab = activeNavId(state.view) ?? "diary";
+    void gateQuickLog({ feedback: showTraining ? "caller" : "toast" }).then(({ allowed, result }) => {
+      if (allowed) {
+        if (showTraining) showTraining("quick", tab);
+        else dispatch({ type: "openQuickLog" });
+      } else if (showTraining && !result.allowed) {
+        if (result.reason === "unavailable") showTraining("quick", tab);
+        else if (result.webMessage) dispatch({ type: "toast", toast: { kind: "info", message: result.webMessage } });
+      }
+    });
   };
-
-  if (phase === "closed" || !box || typeof document === "undefined") return null;
-
-  const n = actions.length;
-  const top = blobOffset(n - 1) + BLOB_R + PAD;
-  const width = (box.r + PAD) * 2;
-  const height = top + box.r + PAD;
-  const cx = width / 2;
-  const cy = height - box.r - PAD;
-  const goo = !reduced;
-  const style = {
-    "--mlm-x": `${box.x}px`,
-    "--mlm-y": `${box.y}px`,
-    "--mlm-r": `${box.r}px`,
-    "--mlm-open-ms": `${LOG_MENU_OPEN_SPRING.durationMs}ms`,
-    "--mlm-open-ease": LOG_MENU_OPEN_SPRING.easing,
-    "--mlm-icon-ms": `${LOG_MENU_ICON_SPRING.durationMs}ms`,
-    "--mlm-icon-ease": LOG_MENU_ICON_SPRING.easing,
-    "--mlm-close-ms": `${LOG_MENU_CLOSE_MS}ms`,
-    "--mlm-close-ease": LOG_MENU_CLOSE_EASE,
-  } as CSSProperties;
-  const live = phase === "open";
-
-  return createPortal(
-    <div className="mlm" data-state={handoff ? "open" : phase} {...(handoff ? { inert: "", "aria-hidden": true } : {})} data-still={reduced ? "true" : undefined} style={style} data-testid="log-menu">
-      <div className="mlm-scrim" aria-hidden="true" onClick={dismiss} data-testid="log-menu-scrim" />
-      <svg
-        className="mlm-goo"
-        width={width}
-        height={height}
-        viewBox={`0 0 ${width} ${height}`}
-        style={{ left: box.x - cx, top: box.y - cy }}
-        aria-hidden="true"
-      >
-        <defs>
-          <filter id="mlm-goo-filter" x="-40%" y="-20%" width="180%" height="140%" colorInterpolationFilters="sRGB">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur" />
-            <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10" result="goo" />
-            <feComposite in="SourceGraphic" in2="goo" operator="atop" />
-          </filter>
-        </defs>
-        <g filter={goo ? "url(#mlm-goo-filter)" : undefined}>
-          <circle className="mlm-blob mlm-blob-fab" cx={cx} cy={cy} r={box.r} />
-          {actions.map((action, i) => (
-            <circle
-              key={action.id}
-              className="mlm-blob"
-              cx={cx}
-              cy={cy}
-              r={BLOB_R}
-              style={itemVars(i, n)}
-            />
-          ))}
-        </g>
-      </svg>
-      <div ref={layer} className="mlm-layer" role="menu" aria-label={t("Log")} onKeyDown={onKeyDown}>
-        {actions.map((action, i) => (
-          <button
-            key={action.id}
-            type="button"
-            role="menuitem"
-            className="mlm-item"
-            data-testid={`log-menu-${action.id}`}
-            tabIndex={live ? 0 : -1}
-            style={itemVars(i, n)}
-            onClick={(event) => {
-              // Out, or still unrolling (the first frames): a melting menu takes no taps.
-              if (phaseRef.current === "closing" || phaseRef.current === "closed") return;
-              haptic("selection");
-              // The portalled + sits above full-screen pages and sheets. Retire it and
-              // all of its hit targets together as Quick Log or the supplement sheet
-              // slides over it, instead of melting back on top of them.
-              if (action.id === "quick-log" || action.id === "supplement") setHandoff(true);
-              onClose("action");
-              action.run(event.currentTarget);
-            }}
-          >
-            <span className="mlm-label">{action.label}</span>
-            <span className="mlm-icon" aria-hidden="true"><Icon name={action.icon} size={24} /></span>
-          </button>
-        ))}
-        <button
-          ref={fabRef}
-          type="button"
-          className="mlm-fab"
-          aria-label={t("Close log menu")}
-          data-testid="log-menu-close"
-          onClick={() => {
-            haptic("light");
-            onToggle();
-          }}
-        >
-          <span className="mlm-fab-icon" aria-hidden="true"><Icon name="plus" size={24} /></span>
-        </button>
-      </div>
-    </div>,
-    document.body,
+  const row = (id: string, icon: IconName, text: string, run: () => void, entry?: DiaryEntry) => (
+    <button key={id} type="button" className={"qa-row qa-" + id} data-testid={"log-menu-" + id} onClick={run}>
+      <Icon name={icon} size={20} />
+      <span>{text}{entry && <small>{formatRowAmount(entry)}</small>}</span>
+      <Icon name={entry ? "plus" : "chevronRight"} size={20} />
+    </button>
   );
+  const food = (entry: DiaryEntry) => row(entry.id, "history", entry.name, () => handoff(() => {
+    const date = state.selectedDate ?? todayKey();
+    dispatch({ type: "saveEntry", entry: {
+      id: `entry-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, meal, date, addedAt: whenTimestamp(date, ""),
+      foodId: entry.foodId, name: entry.name, qualifier: entry.qualifier, grams: entry.grams, ...loggedAmountOf(entry),
+    } });
+  }), entry);
+
+  const keyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape") { e.preventDefault(); dismiss(); }
+    if (e.key !== "Tab" || inline) return;
+    const items = e.currentTarget.querySelectorAll<HTMLElement>("button,select");
+    const next = e.shiftKey ? items.length - 1 : 0;
+    if (e.target === items[e.shiftKey ? 0 : items.length - 1]) { e.preventDefault(); items[next].focus(); }
+  };
+
+  const drag = useRef<{ start: number; time: number; dy: number } | null>(null);
+  const startDrag = (e: PointerEvent<HTMLDivElement>) => {
+    if (variant !== "C" || !e.isPrimary || (e.target as Element).closest("select")) return;
+    // Capture on the hit element so fast movement beyond the top edge keeps
+    // tracking, while a stationary tap still reaches its original button.
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    drag.current = { start: e.clientY, time: e.timeStamp, dy: 0 };
+  };
+  const moveDrag = (e: PointerEvent<HTMLDivElement>) => {
+    const grip = drag.current;
+    if (!grip || !e.isPrimary) return;
+    grip.dy = grip.start - e.clientY;
+    if (Math.abs(grip.dy) < 5 && !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.currentTarget.parentElement!.style.setProperty("--qa-pull", grip.dy + "px");
+  };
+  const endDrag = (e: PointerEvent<HTMLDivElement>) => {
+    const grip = drag.current;
+    drag.current = null;
+    if (!grip || !e.isPrimary) return;
+    const projected = grip.dy * (1 + 100 / Math.max(60, e.timeStamp - grip.time));
+    if (e.type === "pointerup" && projected > 60) return expand("search");
+    const panel = e.currentTarget.parentElement!;
+    const old = panel.getBoundingClientRect();
+    panel.style.removeProperty("--qa-pull");
+    if (e.type === "pointerup" && projected < -70) dismiss();
+    else if (!reduced && Math.abs(grip.dy) >= 5) panel.animate?.([{ height: old.height + "px" }, { height: panel.offsetHeight + "px" }], { duration: 200, easing: MOTION_S_CURVE });
+  };
+
+  return <div ref={content} className="qa-content" data-state={closing ? "closing" : "open"} data-testid="log-menu"
+    role="dialog" aria-label={title} aria-modal={!inline} aria-hidden={closing || undefined}
+    onKeyDown={keyDown} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
+    {variant === "C" && <div className="qa-grab" aria-hidden="true" />}
+    {!inline && <div className="qa-head">
+      <div className="qa-title">
+        <span>{title}</span>
+        {!card && <>
+          <Icon name="chevronDown" size={16} />
+          <select value={meal} aria-label={title} onChange={(e) => setMeal(e.target.value)}>
+            {meals.visible.map(m => <option key={m.id} value={m.id}>{displayMealName(meals.nameOf(m.id))}</option>)}
+          </select>
+        </>}
+      </div>
+      {import.meta.env.DEV && !card && <button type="button" className="qa-preview" aria-label={`Quick add ${variant}`}
+        onClick={() => {
+          quick.setPreview(variant === "A" ? "B" : variant === "B" ? "C" : "A");
+          dismiss();
+        }}>{variant}</button>}
+      <button type="button" aria-label={t("Close")} data-testid="log-menu-close" onClick={() => setClosing(!closing)}><Icon name="close" size={20} /></button>
+    </div>}
+    {row("search", "search", t("Search foods"), () => expand("search"))}
+    {picks && <>
+      {!!picks.frequent.length && <h3>{t("Frequent")}</h3>}
+      {picks.frequent.map(food)}
+      {picks.recent && <><h3>{t("Recent")}</h3>{food(picks.recent)}</>}
+    </>}
+    <div className="qa-group">
+      {row("scan", "barcode", t("Scan barcode"), () => expand("scan"))}
+      {row("custom", "edit", t("Create food"), () => expand("custom"))}
+      {variant === "C" && row("meal", "mealGeneric", t("Create meal"), () => handoff(() => quick.setBuilder({ meal, initialStep: "ingredients" })))}
+      {row("calories", "energy", t("Quick calories"), () => handoff(() => quick.setBuilder({ meal, initialStep: "quick" })))}
+    </div>
+    <div className="qa-group qa-extra">
+      {quickLogEnabled() && row("quick-log", "quickLog", t("Quick Log"), () => handoff(openQuickLog))}
+      {row("supplement", "pill", t("Log Supplements"), () => handoff(() => openSupplementSheet({ source: "menu" })))}
+    </div>
+  </div>;
 }

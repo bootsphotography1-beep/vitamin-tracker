@@ -107,6 +107,7 @@ async function checkLayout(page: Page, label: string) {
 
 async function scanByNumber(page: Page) {
   await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByRole("button", { name: "Scan barcode", exact: true }).click();
   await page.getByRole("dialog", { name: "Use the barcode number" }).getByRole("button", { name: "Type barcode" }).click();
   await page.getByRole("textbox", { name: "Barcode number" }).fill(BARCODE);
@@ -122,6 +123,7 @@ for (const source of ["camera", "library"] as const) {
       await dialog.getByRole("button", { name: "Close" }).click();
     });
     await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).click();
+    await page.getByTestId("log-menu-search").click();
     await page.getByTestId("search-action-food").click();
     const scan = page.getByRole("button", { name: "Take a picture", exact: true });
     await expect(scan).toBeInViewport({ ratio: 1 });

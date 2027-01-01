@@ -94,6 +94,7 @@ async function openAddForMeal(page: Page, meal: "Breakfast" | "Lunch" | "Dinner"
   const add = page.getByRole("button", { name: `Add food to ${meal}`, exact: true });
   await add.scrollIntoViewIfNeeded();
   await add.tap();
+  await page.getByTestId("log-menu-search").tap();
   await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toBeVisible();
 }
 

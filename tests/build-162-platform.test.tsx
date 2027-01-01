@@ -67,7 +67,7 @@ import { DeferredScreen } from "../src/components/DeferredScreen";
 import { AppStateProvider } from "../src/state/AppStateContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
 import { TrainingProvider } from "../src/components/train/TrainingContext";
-import { BottomNav } from "../src/components/AppShell";
+import { LoggingDock } from "./helpers/LoggingDock";
 import { LocalLog } from "../src/components/train/LocalLog";
 import { AuthProvider } from "../src/state/AuthContext";
 import { UNAVAILABLE_MESSAGES, isFeatureGatingActive } from "../src/lib/premiumGate";
@@ -571,7 +571,7 @@ describe("Quick Log is Premium (tonight's ship: paywall_enabled off)", () => {
   }
 
   it("a free account sees Quick Log in the + menu, but tapping it while upgrades are off sale opens no paywall", async () => {
-    const host = mount(withProviders(<BottomNav />));
+    const host = mount(withProviders(<LoggingDock />));
     await settle();
     act(() => host.querySelector<HTMLButtonElement>('[data-testid="ms-add-button"]')!.click());
     await settle();
