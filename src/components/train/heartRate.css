@@ -15,10 +15,7 @@
 .tr .tr-hr-target:disabled { opacity: .35; }
 .tr .tr-hr-missing { display: block; padding: 4px var(--tr-gutter) 8px; color: var(--tr-muted); }
 .tr .tr-set[data-auto-logged=true] .tr-check-btn path {
-  animation: wl-check 240ms cubic-bezier(.65, 0, .35, 1);
-}
-@media (prefers-reduced-motion: reduce) {
-  .tr .tr-set[data-auto-logged=true] .tr-check-btn path { animation: none; }
+  transition-duration: 240ms;
 }
 
 .tr-hr-connect, .tr-hr-msg { animation:tr-fade 160ms var(--tr-ease); }
