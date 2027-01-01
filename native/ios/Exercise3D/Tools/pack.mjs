@@ -19,6 +19,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { build, gearIn } from './bob.mjs'
 import { halfway, NAMES } from './body/halfway.mjs'
+import { helpers, shoulderSkin } from './body/girdle.mjs'
 import { settle } from './body/settle.mjs'
 import { gripRig } from './body/handles.mjs'
 import { MADE, makeLift } from './made-lifts.mjs'
@@ -100,7 +101,7 @@ function bodyRig(name, old) {
   const added = (sections.indices.length - old.sections.indices.length) / 2
   // Corners of its own, like those of the closed hands, come after the old ones.
   if (added < 0 || sections.spans.length < old.sections.spans.length) throw new Error(`${name}: made for another sculpt`)
-  return { joints, sections, added }
+  return { joints: [...joints, ...helpers], sections: shoulderSkin(sections, joints, name.endsWith('-female') ? 'female' : 'male'), added }
 }
 
 /** Closes pinholes in the skin: loops of up to six open edges. Returns the new indices. */

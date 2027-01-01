@@ -425,6 +425,68 @@ function fitGear(id, p, parts, rigid) {
     rigid[9] += offset.z
   }
 }
+// Move the pelvis over the planted feet. Preserve the existing bend plane,
+// including toe-out on a wide squat, and the exact shoe transforms.
+function transfer(p, delta) {
+  const by = shift(delta)
+  p.move([...TORSO, ...ARMS], by)
+  for (const s of sides) {
+    const foot = p.joints['foot' + s].clone()
+    const ankle = p.ankle(s)
+    const pole = p.knee(s).sub(p.hip(s).lerp(ankle, 0.5))
+    p.move(leg(s), by).step(s, ankle, pole)
+    p.joints['foot' + s] = foot
+  }
+}
+
+// Use the actual height of the load and hips. In a push press the hands
+// travel with the dip before they rise relative to the shoulder girdle.
+export function followLoad(id, p, bar, progress, drop) {
+  const before = average(p, 'hand')
+  const upper = ['chest', 'head', ...ARMS]
+  if (['barbell-overhead-press', 'barbell-push-press', 'dumbbell-seated-overhead-press', 'arnold-press'].includes(id)) {
+    const seated = id.startsWith('dumbbell-seated')
+    const drive = id === 'barbell-push-press'
+    const barbell = id.startsWith('barbell')
+    const height = before.y - average(p, 'shoulder').y
+    const through = ease((height - 0.18) / 0.39)
+    const pass = Math.exp(-(((height - 0.22) / 0.135) ** 2))
+    const finish = ease((height - 0.37) / 0.24)
+    const dip = drive ? clamp(drop / 0.095) : 0
+    if (!seated) transfer(p, v(0, -0.012 * dip, -0.008 + 0.013 * through - 0.008 * dip))
+    const pitch = (-2.2 + 3 * through - (drive ? 1.6 : 0.4) * pass + 2 * dip) * (seated ? 0.45 : 1)
+    const shoulder = average(p, 'shoulder')
+    const lean = about(p.waist(), X, pitch)
+    p.move(['chest', 'head'], lean)
+    // Carry the shoulder centre with the ribcage while the forearms stay
+    // upright. The last centimetre of travel comes from a shrug.
+    const delta = shoulder.clone().applyMatrix4(lean).sub(shoulder)
+    delta.y += 0.011 * finish
+    delta.z += barbell ? 0.012 * pass - 0.017 * finish : -0.014 * finish
+    p.move(ARMS, about(shoulder, X, 0.8 * through))
+    p.move(ARMS, shift(delta))
+    const tuck = barbell ? pass : 0.35 * pass
+    p.move(['head'], about(p.at('head', p.rest.neck()), X, -2 * tuck + 1.5 * through))
+    p.move(['head'], shift(v(0, 0, 0.009 * through - 0.008 * tuck)))
+  } else if (['barbell-squat', 'front-squat', 'bodyweight-squat', 'dumbbell-goblet-squat', 'kettlebell-front-squat'].includes(id)) {
+    // Sit back into the descent, then ease the knees forward at depth.
+    // Counterbalance the added trunk pitch to keep the load over midfoot.
+    const depth = clamp(drop / 0.4)
+    const pitch = 1.9 * Math.sin(Math.PI * depth) - 0.6 * depth
+    const pivot = average(p, 'hip')
+    p.move(upper, about(pivot, X, pitch))
+    transfer(p, v(0, 0, before.z - average(p, 'hand').z))
+  } else if (id === 'barbell-bent-over-row') {
+    const pull = ease(progress)
+    transfer(p, v(0, -0.006 * (1 - pull), 0.008 * pull))
+    p.move(upper, about(average(p, 'hip'), X, 0.6 - 1.8 * pull))
+  } else return
+  if (bar) {
+    const delta = average(p, 'hand').sub(before)
+    for (const [i, n] of delta.toArray().entries()) bar[i] += n
+  }
+}
+
 export function constrain(id, clip) {
   const poses = new Movement(clip).poses,
     n = poses.length,
@@ -441,6 +503,7 @@ export function constrain(id, clip) {
   )
   const low = Math.min(...height),
     high = Math.max(...height)
+  const standing = Math.max(...poses.map((p) => average(p, 'hip').y))
   for (const [k, p] of poses.entries()) {
     const progress = (height[k] - low) / (high - low || 1),
       a = angles(p)
@@ -468,6 +531,7 @@ export function constrain(id, clip) {
       p.move(ARMS, shift(v(0, -lower, 0)))
       if (bar) bar[k * 3 + 1] -= lower
     }
+    followLoad(id, p, bar?.subarray(k * 3), progress, standing - average(p, 'hip').y)
     fitGear(id, p, parts?.subarray(k * step), rigid?.subarray(k * count))
   }
   smoothKeys(poses)

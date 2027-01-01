@@ -1,10 +1,12 @@
 // node motion/audit.mjs <packed loop lifts> <packed tutorials> <report.json>
 import fs from 'node:fs'
-import { open, Skinner } from '../page/skinner.js'
+import { open, Skinner, turn } from '../page/skinner.js'
+import { helpers } from '../body/girdle.mjs'
 import { Pose, bodyOf } from '../poser.mjs'
 import { angles } from './anatomy.mjs'
 import { contacts, surface } from './contact.mjs'
 import { handle } from '../body/handles.mjs'
+import { probes, meshLimit, meshDepth } from './mesh.mjs'
 import { chains, rotations, compare, forearmLimit, twistLimits, stepLimit, rollStepLimit, degrees } from './rotation.mjs'
 
 const [, , loops, tutorials, report] = process.argv
@@ -35,7 +37,8 @@ for (const [dir, kind] of [
   [loops, 'loop'],
   [tutorials, 'tutorial'],
 ]) {
-  const gear = new Map(),
+  const sites = new Map(),
+    gear = new Map(),
     rigs = new Map()
   const plan =
     kind === 'loop'
@@ -63,16 +66,26 @@ for (const [dir, kind] of [
       const g = await open(dir + '/gear/' + name + '.bin')
       gear.set(name, surface(g.array('positions', Float32Array), g.array('indices', Uint16Array)))
     }
+    if (!sites.has(h.rig)) sites.set(h.rig, probes(sk, bodyOf(h)))
+    const patches = sites.get(h.rig)
     let pose
+    const skin = sk.skin.bind(sk)
     sk.skin = (joints) => {
+      skin(joints)
       pose = new Pose(Object.fromEntries(sk.names.map((n, i) => [n, joints[i]])), bodyOf(h))
     }
-    sk.shade = () => {}
     const flags = {},
       range = {}
     const skeleton = chains(bodyOf(h), h.rig.includes('-palm-'))
+    // Older comparison packs predate the shoulder skinning joints.
+    const tracks = helpers.filter((name) => sk.names.includes(name))
+    function sampleRotations() {
+      const state = rotations(pose, skeleton)
+      for (const name of tracks) state.q[name] = turn(pose.joints[name])
+      return state
+    }
     sk.solve(sk.frames - 1)
-    let previous = rotations(pose, skeleton)
+    let previous = sampleRotations()
     const trace = []
     let badFrames = 0
     for (let k = 0; k < sk.frames; k++) {
@@ -89,7 +102,8 @@ for (const [dir, kind] of [
         }
       }
       if (clearance < 0) hit('grip/handle', -clearance)
-      const current = rotations(pose, skeleton)
+      Object.assign(values, meshDepth(sk, patches, hit))
+      const current = sampleRotations()
       compare(previous, current, hit)
       if (process.env.TRACE && kind === 'loop') {
         const row = { ...current.twists }
@@ -148,7 +162,7 @@ const summary = ['loop', 'tutorial'].map((kind) => {
     badFrames: bad.reduce((n, r) => n + r.badFrames, 0),
     forms: bad.filter((r) => r.form.length).length,
     ...Object.fromEntries(
-      ['joint', 'self', 'gear', 'grip', 'jump', 'twist', 'rollStep'].map((c) => [
+      ['joint', 'self', 'gear', 'grip', 'jump', 'twist', 'rollStep', 'mesh'].map((c) => [
         c,
         bad.filter((r) => Object.keys(r.flags).some((k) => (k.includes('/') ? k.split('/')[0] : 'joint') === c)).length,
       ]),
@@ -159,7 +173,7 @@ console.log(summary)
 fs.writeFileSync(
   report,
   JSON.stringify(
-    { summary, limits, twistLimits, forearmLimit, stepLimit, rollStepLimit, results },
+    { summary, limits, twistLimits, forearmLimit, stepLimit, rollStepLimit, meshLimit, results },
     (k, v) => (typeof v === 'number' ? +v.toFixed(4) : v),
     2,
   ),
