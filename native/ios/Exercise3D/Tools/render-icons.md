@@ -56,3 +56,15 @@ A part in a `.pipe` file is named `gear__finish`. The finish (`steel`, `frame`, 
 5. The eight tutorials: `BODY=<rigs> node pack.mjs <upstream> ../Sources/MikeExercise3D/Lifts3D`, then `node golden.mjs <upstream>/web/src/player`.
 
 All icons and loops now come from `draw.mjs`. `Tests/MikeExercise3DTests/IconRenderer.swift` can draw the icons on a Mac and matches it closely.
+
+## Checking the packed poses
+
+Run `node --test motion/anatomy.test.mjs` and then
+`node motion/audit.mjs <job>/lifts ../Sources/MikeExercise3D/Lifts3D report.json`
+with both packs built from the same body. The audit exits nonzero on a failed check or incomplete catalogue.
+It samples every frame with the renderer's joint transforms. Light and dark share one pose track.
+The report gives ranges in degrees and the worst frame and excess per violation. Collision distances are in millimetres.
+
+`motion/constrain.mjs` solves the poses during packing. Repack and redraw affected lifts after edits.
+The audit uses interior limb probes, gear surfaces, cable shapes and nominal grip radii. Check the rendered
+contact points as well, especially on bent handles or padded surfaces.

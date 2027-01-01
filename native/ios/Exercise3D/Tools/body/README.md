@@ -10,7 +10,7 @@ The female has a flat, neutral mannequin chest on purpose, so nothing in the app
 
 The ribs and lats belong to the chest, not to the arms: `ribs` in `weights.py`. Only the fold of the armpit is shared, so the lats stretch a little when the arms go up and the trunk keeps its width. Check a change on the overhead press and the pulldown.
 
-The closed hand is the reference's, which has bones in its fingers. `hand.py` bends them around a bar of 14 mm radius, the barbell, and lays the thumb over them. All grips share that one hand, so the fingertips sink up to 3 or 4 mm into the thickest handles, such as the pulldown bar.
+The closed hand uses the finger bones of the reference. `hand.py` bends them around a 14, 16.2 or 19.2 mm radius and lays the thumb over them. `handles.mjs` selects the grip when packing each lift. Keep the barbell on the 14 mm grip and the pulldown on the wide grip. When changing equipment, check the shaft radius and its alignment with each palm.
 
 ## Making it
 

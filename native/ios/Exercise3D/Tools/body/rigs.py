@@ -1,7 +1,7 @@
 """Writes the rigs with a new skin: rigs.py <sex> <out folder>"""
 import json
 from shape import *
-from hand import mount
+from hand import mount,closed,polish
 def mk3d(file,joints,parts):
     layout,o={},b''
     for k,v in parts.items():layout[k]=[len(o),len(v)];o+=v+b'\0'*(-len(v)%4)
@@ -62,11 +62,19 @@ def plain_chest(r,Y,W,out):
 if __name__=='__main__':
     sex,out=sys.argv[1:3];Path(out).mkdir(parents=True,exist_ok=True)
     z=np.load(f'fit-{sex}.npz');W=np.load(f'weights-{sex}.npy')
+    hands={'':np.load(f'hand-{sex}.npz')}
+    # Solve finger bones around larger handles, keeping the original barbell hand.
+    reference=Rig('body-grip-'+sex,Path(UP+'/data/rigs'))
+    for size,radius in [('medium',.0162),('wide',.0192)]:
+        S,T,hw,O=closed(sex,reference,BAR=radius)
+        hands[size+'-']=dict(S=polish(S,BAR=radius),T=T,hw=hw,O=O)
     for f in Path(UP,'data/rigs').glob('*.bin'):
         if not f.stem.endswith('-'+sex):continue
         r=Rig(f.stem,Path(UP+'/data/rigs'))
         # Flat hands stay as they are. Hands that hold something close around it.
         if '-palm-' in f.stem:write(f.stem,z['P'],z['Y'],W,Path(out,f.name),corners(r,z['kept'],z['new']));continue
-        rest,w,kept,new=mount(sex,r,r.rest+z['Y']-z['P'],W,z['kept'],z['new'],np.load(f'hand-{sex}.npz'))
-        write_new(r,rest,w,Path(out,f.name),corners(r,kept,new))
+        for suffix,hand in hands.items():
+            rest,w,kept,new=mount(sex,r,r.rest+z['Y']-z['P'],W,z['kept'],z['new'],hand)
+            name=f.name.replace('-'+sex+'.bin','-'+suffix+sex+'.bin')
+            write_new(r,rest,w,Path(out,name),corners(r,kept,new))
     if sex=='female':plain_chest(Rig('body-grip-'+sex,Path(UP+'/data/rigs')),z['Y'],W,out)

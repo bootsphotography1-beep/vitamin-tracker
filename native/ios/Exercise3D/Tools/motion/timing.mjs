@@ -1,11 +1,20 @@
-// When things happen in a rep. The speed curves come from motion capture where there is
-// a recording of the movement (measured.json, see SOURCES.md). Pressing and pulling have
-// none that is free to use, so their way up is keyed by hand after published bar speeds.
+// The load follows the S-curve. For secondary motion (brace, balance and
+// regripping), the phase comes from recordings or published bar speeds.
+// See measured.json and SOURCES.md.
 import fs from 'node:fs'
 
 export const MEASURED = JSON.parse(fs.readFileSync(new URL('./measured.json', import.meta.url), 'utf8'))
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
-export const ease = (t) => { t = clamp(t); return t * t * t * (t * (6 * t - 15) + 10) }
+// cubic-bezier(.65, 0, .35, 1). Invert time, not the vertical coordinate.
+export function ease(time) {
+  const x = clamp(time)
+  let u = x
+  for (let i = 0; i < 6; i++) {
+    const dx = u * (1.95 + u * (-2.85 + 1.9 * u)) - x
+    u -= dx / (1.95 - 5.7 * u * (1 - u))
+  }
+  return u * u * (3 - 2 * u)
+}
 export const lookup = (list, t) => {
   const at = clamp(t) * (list.length - 1), i = Math.min(Math.floor(at), list.length - 2)
   return list[i] + (list[i + 1] - list[i]) * (at - i)
@@ -100,7 +109,7 @@ export function clock(law, strokes) {
       let x = ((time / stretch - begin) % total + total) % total
       for (const [i, s] of strokes.entries()) {
         const table = (s.law ? LAWS[s.law] : LAWS[law])[s.way], late = s.seconds * 0.72, sink = (y) => SETTLE * ease((y - late) / (s.seconds - late + Math.min(0.35, s.hold * 0.8) + 1e-6))
-        if (x < s.seconds) return { stroke: i, way: s.way, t: x / s.seconds, hold: null, p: (1 - SETTLE) * lookup(table, x / s.seconds) + sink(x) }
+        if (x < s.seconds) return { stroke: i, way: s.way, t: lookup(table, x / s.seconds), hold: null, p: (1 - SETTLE) * ease(x / s.seconds) + sink(x) }
         x -= s.seconds
         if (x < s.hold) return { stroke: i, way: s.way, t: 1, hold: x / s.hold, p: 1 - SETTLE + sink(s.seconds + x) }
         x -= s.hold

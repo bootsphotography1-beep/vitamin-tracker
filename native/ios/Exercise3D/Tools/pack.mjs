@@ -20,8 +20,10 @@ import path from 'node:path'
 import { build, gearIn } from './bob.mjs'
 import { halfway, NAMES } from './body/halfway.mjs'
 import { settle } from './body/settle.mjs'
+import { gripRig } from './body/handles.mjs'
 import { MADE, makeLift } from './made-lifts.mjs'
 import { relive } from './motion/rep.mjs'
+import { constrain } from './motion/constrain.mjs'
 import { reader } from './poser.mjs'
 
 const [, , upstream, out, icons] = process.argv
@@ -185,14 +187,16 @@ for (const lift of LIFTS) {
   for (const sex of SEXES) {
     // The source says where the body goes; motion/ says how a person gets there.
     const moved = relive(lift.id, made ?? read(lift.id, sex))
-    const { header, arrays, report } = body ? settle(`${lift.packed ?? lift.id}-${sex}`, lift.id, moved) : moved
+    const seated = body ? settle(`${lift.packed ?? lift.id}-${sex}`, lift.id, moved) : moved
+    const { header, arrays, report } = body ? constrain(lift.id, seated) : moved
     if (frames && frames !== report.frames) throw new Error(`${lift.id}: the two bodies take different times`)
     frames = report.frames
     const h = { ...header }
+    if (body) h.rig = gripRig(lift.id, header.rig)
     if (lift.prop === 'none') h.prop = undefined
     else if (lift.prop) h.prop = lift.prop
     if (!rigs.has(h.rig)) {
-      const rig = pair('rigs', h.rig)
+      const rig = pair('rigs', header.rig)
       if (rig.hash !== h.rigHash) throw new Error(`${lift.id}: rig does not match its clip`)
       const file = path.join(out, 'rigs', `${h.rig}.bin`)
       let joints = rig.header.joints, sections = rig.sections, added

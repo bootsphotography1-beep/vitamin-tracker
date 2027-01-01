@@ -23,7 +23,7 @@ def skin(P,W,M):
     q=np.array([quat(R) for R,_ in M]);q*=np.where(q@q[0]<0,-1,1)[:,None];d=np.array([.5*qmul(np.r_[t,0],k) for (_,t),k in zip(M,q)])
     r,e=W@q,W@d;n=np.linalg.norm(r,axis=1,keepdims=True);r,e=r/n,e/n;c=r*[-1,-1,-1,1];t=2*qmul(e,c)[:,:3]
     u=np.cross(r[:,:3],P)+r[:,3:]*P;return P+2*np.cross(r[:,:3],u)+t
-def closed(sex,r,log=print):
+def closed(sex,r,log=print,BAR=.014):
     """Skin, triangles and share of the hand (against the forearm), for the R side, in rest: the hand in the axes of the grip, and the wrist where the forearm ends."""
     O,F,w,names,V,bones,fw,at=ref.load(sex,r,CENTRES[sex],MH,hand=True)
     hw=w[:,names.index('handR')];fore=w[:,names.index('foreR')];near=(hw+fore>.5)&(V[:,0]>0)
@@ -105,7 +105,7 @@ def closed(sex,r,log=print):
     S=S@K.T;log('hand tipped',round(np.degrees(tipx),1),'deg; wrist off by mm',(1e3*(K@w0-goal)).round(1))
     # Solved on a fine skin, drawn with the plain one: its corners come first.
     T,n=plain;return S[:n],T,hw[:n],O[:n]
-def polish(S,log=print):
+def polish(S,log=print,BAR=.014):
     """Presses what still cuts the bar flat against it."""
     d=np.hypot(S[:,1],S[:,2]);m=d<BAR+.0002;log('pressed flat',int(m.sum()),'points, deepest mm',round(1e3*float((BAR-d).max()),1));S=S.copy();S[m,1:]*=((BAR+.0002)/np.maximum(d[m],1e-6))[:,None];return S
 def mount(sex,r,rest,W,kept,new,hand,log=print):
