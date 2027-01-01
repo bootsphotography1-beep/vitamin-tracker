@@ -17,6 +17,7 @@ import { kgToLb, loadUnitSystem, type UnitSystem } from "./nutrition-setup/units
 import { Icon } from "./ui/Icon";
 import { PillTabs } from "./train/PillTabs";
 import { StockLine, evenPoints, type StockPoint } from "./trends/StockLine";
+import { StepFill } from "./dither/StepFill";
 import { TrendTile, TrendTileLink, useTrendTileClose } from "./trends/TrendTile";
 import { dayNumber } from "./charts/trendChartModel";
 import type { TrendPoint } from "./charts/TrendChart";
@@ -144,6 +145,7 @@ function WeightDetail({ points, unit, onLogWeight, onOpenPage }: {
           <div className="trends-plot">
             <StockLine
               points={line}
+              Fill={StepFill}
               drawKey={range}
               picked={picked}
               onPick={setPicked}

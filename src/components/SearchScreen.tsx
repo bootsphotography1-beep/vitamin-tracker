@@ -28,6 +28,7 @@ import {
 } from "../lib/usualFoods";
 import { DeferredScreen, deferredScreen } from "./DeferredScreen";
 import { PackageScan } from "./DeferredPackageScan";
+import { StepRows } from "./dither/StepRows";
 import { Icon } from "./ui/Icon";
 import { usePresence } from "./motion/usePresence";
 import { useUndoToastOptional } from "./motion/UndoToast";
@@ -986,7 +987,8 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
           ) : null}
         </div>
       ) : results.length === 0 && onlinePending ? (
-        <div className="food-search-empty" role="status" aria-live="polite" data-testid="search-pending">
+        <div className={`food-search-empty${isPhone ? " dth-wait" : ""}`} role="status" aria-live="polite" data-testid="search-pending">
+          {isPhone ? <StepRows/> : null}
           <p className="card-body">{t("Searching…")}</p>
         </div>
       ) : results.length === 0 && onlineFailed ? (
