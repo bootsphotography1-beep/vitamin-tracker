@@ -577,7 +577,7 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private static func mealSlot(_ value: String?) -> String? {
-        guard let value, ["breakfast", "lunch", "dinner"].contains(value) else { return nil }
+        guard let value, ["breakfast", "lunch", "dinner", "snacks"].contains(value) else { return nil }
         return value
     }
 

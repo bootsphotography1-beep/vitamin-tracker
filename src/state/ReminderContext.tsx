@@ -28,6 +28,12 @@ import {
   type NotificationPrivacyMode,
 } from "../lib/mealCheckInNotifications";
 import { glp1ProfileFromStored } from "../lib/glp1Profile";
+import {
+  buildMealReminders, loadMealSettings, loadMealTimes, MEAL_SETTINGS_KEY, MEAL_TIMES_KEY,
+  mealDiaryFor, readMealSettings, reconcileMealTimes, type MealSettings,
+} from "../lib/mealReminders";
+import { isUuid } from "../lib/sync/types";
+import { useAuthOptional } from "./AuthContext";
 import { useDevicePrefs, useTodayProteinFocus } from "./devicePrefs";
 import { useDiaryMeals } from "./useDiaryMeals";
 import {
@@ -120,6 +126,9 @@ export interface ReminderContextValue {
   nextCheckIn: MissedMealScheduleItem | null;
   /** Opt-in daily reminder settings and actions. */
   dailyReminder: DailyReminderSettings;
+  mealSettings: MealSettings;
+  mealDiary: ReturnType<typeof mealDiaryFor>;
+  setMealSettings(settings: MealSettings): void;
   /** Whether a daily reminder can actually be delivered here (native iOS). */
   dailyReminderAvailable: boolean;
   enableDailyReminder(options?: {
@@ -189,7 +198,22 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
   const nativeAvailable = isNativeNotificationsAvailable();
   const [stored, dispatch] = useReducer(reducer, undefined, () => loadReminders().state);
   const [dailyReminder, setDailyReminder] = useState<DailyReminderSettings>(() => loadDailyReminder());
+  const account = useAuthOptional()?.user?.id;
+  const owner = account && isUuid(account) ? account : null;
+  const scope = account ? ":" + account : "";
+  const [revision, refreshSettings] = useReducer((n: number) => n + 1, 0);
+  const savedMeals = useMemo(() => loadMealSettings(scope), [scope, revision]);
+  const mealSettings = useMemo(() => savedMeals ?? readMealSettings(null), [savedMeals]);
+  const mealDiary = useMemo(() => nativeAvailable ? mealDiaryFor(appState.diary, owner) : [], [nativeAvailable, appState.diary, owner]);
+  const deadlines = useMemo(() => ({ current: loadMealTimes(scope) }), [scope]);
   const [storageError, setStorageError] = useState<string | null>(null);
+  const setMealSettings = useCallback((settings: MealSettings) => {
+    try {
+      localStorage.setItem(MEAL_SETTINGS_KEY + scope, JSON.stringify(settings));
+      refreshSettings();
+    }
+    catch { setStorageError(t("Your reminder settings couldn't be saved. Your changes are still here.")); }
+  }, [scope]);
   const [now, setNow] = useState(() => new Date());
 
   const [privacyMode, setPrivacyModeState] = useState<NotificationPrivacyMode>(() => {
@@ -358,13 +382,17 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
   );
   const locale = useLocale();
   const widgetSnapshot = useMemo(() => buildMealCheckInWidgetSnapshot(checkInInput), [checkInInput, locale]);
-  // Meal reminders are scheduled only for a Yes answer. For No or unanswered the list is
-  // empty, so any reminders left in the native queue are cleared, as they always were.
+  // The existing GLP-1 check-ins keep their own consent and weekly cadence.
   const missedItems = useMemo(
     () => mealRemindersEnabled(glp1) ? buildMissedMealScheduleItems(checkInInput) : [],
     [checkInInput, glp1],
   );
-  const nextCheckIn = missedItems[0] ?? null;
+  const adaptiveItems = useMemo(() => buildMealReminders({
+    settings: mealSettings, diary: mealDiary, meals: diaryMeals.config, privacyMode,
+    schedule: { ...checkInSchedule, timeZone: checkInZone }, pausedDates: stored.pausedDates, now,
+  }), [mealSettings, mealDiary, diaryMeals.config, privacyMode, checkInSchedule, checkInZone, stored.pausedDates, now, locale]);
+  const nextCheckIn = savedMeals && missedItems[0]?.kind === "meal"
+    ? adaptiveItems[0] ?? null : missedItems[0] ?? null;
   const openHours = useMemo(() => loadOpenHours(), [now, dailyReminder]);
   const dailyItems = useMemo(
     () =>
@@ -382,11 +410,20 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     [dailyReminder, openHours, appState.diary, now, streakDays, stored.schedule, privacyMode],
   );
 
-  // The opt-in daily reminder and the meal check-ins are scheduled together; one never replaces the other.
-  const reminderItems = useMemo(
-    () => [...dailyItems, ...missedItems].sort((a, b) => Date.parse(a.fireAt) - Date.parse(b.fireAt)),
-    [dailyItems, missedItems],
-  );
+  // Only one planner owns a meal slot. Keep weekly check-ins and unrelated streak reminders.
+  const reminderPlan = useMemo(() => {
+    const meals = savedMeals ? [...adaptiveItems, ...missedItems.filter(x => x.kind === "weekly")] : missedItems;
+    const ids = new Set(adaptiveItems.map(item => item.id));
+    if (mealSettings.enabled) {
+      for (const [id, due] of Object.entries(deadlines.current)) {
+        if (due <= now.getTime()) ids.add(id);
+      }
+    }
+    const daily = dailyItems.filter(item => !item.mealSlot || !ids.has(item.id.replace("daily@", item.mealSlot + "@")));
+    const planned = [...daily, ...meals].sort((a, b) => Date.parse(a.fireAt) - Date.parse(b.fireAt));
+    return reconcileMealTimes(planned, deadlines.current, Date.now());
+  }, [dailyItems, missedItems, adaptiveItems, mealSettings.enabled, savedMeals, deadlines, now]);
+  const reminderItems = reminderPlan.items;
   const pendingCheckIns = useMemo(
     () => reminderItems.map((item) => ({ fireAt: Date.parse(item.fireAt), kind: item.kind === "weekly" ? "weekly" as const : "meal" as const })),
     [reminderItems],
@@ -425,30 +462,32 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
     void syncWidgetSnapshot(widgetSnapshot);
   }, [nativeAvailable, widgetSnapshot]);
 
-  // Every change to the pending set clears the native queue and schedules the
-  // full set again, so a reminder for an answered day cannot survive a re-sync.
+  // Swift diffs the whole set on its serial queue. A separate clear before sync
+  // could let an older async call re-add a meal that was just logged.
   const lastReminderPayload = useRef<string | null>(null);
   useEffect(() => {
     if (!nativeAvailable || !nativeAccess.supported) return;
     // Access is part of the payload: a grant (or a refusal) syncs once, and a refused queue is not retried
     // on every clock tick.
-    const payload = JSON.stringify([nativeAccess.status, reminderItems]);
+    const payload = JSON.stringify([scope, nativeAccess.status, reminderItems]);
     if (lastReminderPayload.current === payload) return;
     lastReminderPayload.current = payload;
+    const expected = nativeAccess.status === "authorized" || nativeAccess.status === "provisional";
+    deadlines.current = expected ? reminderPlan.times : reconcileMealTimes([], deadlines.current, Date.now()).times;
+    try { localStorage.setItem(MEAL_TIMES_KEY + scope, JSON.stringify(deadlines.current)); }
+    catch { /* Still deduplicate during this session. */ }
     if (!reminderItems.length) {
       void clearMealReminders();
       return;
     }
 
-    void clearMealReminders()
-      .then(() => syncMealCheckInReminders({ items: reminderItems }))
+    void syncMealCheckInReminders({ items: reminderItems })
       .then(({ scheduled, skipped }) => {
-        const expected = nativeAccess.status === "authorized" || nativeAccess.status === "provisional";
         if (lastReminderPayload.current === payload && expected && (skipped || scheduled !== reminderItems.length)) {
           lastReminderPayload.current = null;
         }
       });
-  }, [nativeAvailable, nativeAccess.supported, nativeAccess.status, reminderItems]);
+  }, [nativeAvailable, nativeAccess.supported, nativeAccess.status, reminderItems, reminderPlan, deadlines, scope]);
 
   const saveSchedule = useCallback(
     (schedule: ReminderSchedule) => {
@@ -723,6 +762,9 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       pendingCheckIns,
       nextCheckIn,
       dailyReminder,
+      mealSettings,
+      mealDiary,
+      setMealSettings,
       dailyReminderAvailable: nativeAvailable,
       enableDailyReminder,
       disableDailyReminder,
@@ -757,6 +799,9 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
       pendingCheckIns,
       nextCheckIn,
       dailyReminder,
+      mealSettings,
+      mealDiary,
+      setMealSettings,
       nativeAvailable,
       enableDailyReminder,
       disableDailyReminder,
