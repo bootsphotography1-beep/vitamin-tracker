@@ -125,31 +125,35 @@
 .tr .tr-check-btn:active { scale: .9; }
 .tr .tr-check-btn:focus-visible { outline-offset: -4px; border-radius: 14px; }
 
-/* The strip has its own space below the controls, including the outer PR rim. */
-.tr-set[id] { padding-bottom: 6px; }
-.tr-set > .tr-progress { position: absolute; inset: auto var(--tr-gutter) 2px; height: 4px; --rim: 1.5px; }
-.tr-set > .tr-pr { position: absolute; left: var(--tr-gutter); bottom: 10px; width: 40px; justify-content: center; }
-.tr .tr-set:has(.tr-pr) .tr-kind-trigger {
-  padding-bottom: 14px;
-  animation: tr-pr-space 2040ms var(--tr-s) var(--pr-delay) both;
+/* Full-height B Steps under the controls. Both tones keep the numbers legible. */
+.tr-set[id] {
+  --row-tint: light-dark(#e2f6ea, #10291e);
+  --row-ink: light-dark(#caecd7, #1a392a);
+  --row-detail: light-dark(#345a44, #bad8c6);
+  --row-check: var(--tr-green);
 }
-@keyframes tr-pr-space {
-  0%, 15.686%, 100% { padding-bottom: 0; }
-  25.49%, 84.314% { padding-bottom: 14px; }
+.tr-set[id][data-pr] {
+  --row-tint: light-dark(#fff1cd, #37240e);
+  --row-ink: light-dark(#ffdf99, #503515);
+  --row-detail: light-dark(#68420c, #ffdb98);
+  --row-check: light-dark(#895000, #ffbd44);
 }
-@media (prefers-reduced-motion: reduce) {
-  .tr .tr-set:has(.tr-pr) .tr-kind-trigger { animation: none; }
+.tr-set > .tr-pr {
+  position: absolute; left: var(--tr-gutter); bottom: 5px; width: 40px; justify-content: center;
+  color: var(--row-detail);
 }
+.tr-set > .tr-pr svg { color: light-dark(#945800, #ffbd44); }
+.tr .tr-set[data-pr] .tr-kind-trigger { padding-bottom: 16px; }
 .tr .tr-set .tr-kind-trigger, .tr-set-count, .tr .tr-set-count small {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 .tr .tr-set[data-done=true] .tr-check-btn { color: light-dark(#fff, #06170e); }
-.tr-set[data-done=true] .tr-check-btn::before { background: var(--tr-green); }
+.tr-set[data-done=true] .tr-check-btn::before { background: var(--row-check); }
 /* A transition runs only on a new check, never on a restored completed row. */
 .tr-set .tr-check-btn path { stroke-dashoffset: 25; }
 .tr-set[data-done=true] .tr-check-btn path { stroke-dasharray: 25; stroke-dashoffset: 0; transition: stroke-dashoffset 260ms var(--tr-s); }
-.tr-set[data-done=true] .tr-prev { color: light-dark(#47634f, #9db8a8); }
+.tr .tr-set[data-done=true] :is(.tr-prev, label > span), .tr .tr-set[data-done=true] input::placeholder { color: var(--row-detail); }
 .tr .tr-set[data-done=true] :is(label:focus-within, input:focus) { background: color-mix(in srgb, var(--tr-bg) 55%, transparent); }
 .tr .tr-set[data-done=true] label input:focus { background: transparent; }
 @keyframes wl-check { from { stroke-dashoffset: 25; } to { stroke-dashoffset: 0; } }
