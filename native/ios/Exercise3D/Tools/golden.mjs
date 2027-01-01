@@ -1,6 +1,6 @@
 // Writes the poses that LiftTests.swift compares the Swift skinner with.
 //
-//   node golden.mjs <upstream>/web/src/player <upstream>/data
+//   node golden.mjs <upstream>/web/src/player
 //
 // Poses the packed clips with upstream's own web skinner, which we did not write or change,
 // so a mistake in Skinner.swift cannot hide in its own test. Run it after pack.mjs.
@@ -9,8 +9,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 
-const [, , player, data] = process.argv
-if (!data) throw new Error('usage: node golden.mjs <folder with asset.ts and skin.ts> <upstream data>')
+const [, , player] = process.argv
+if (!player) throw new Error('usage: node golden.mjs <folder with asset.ts and skin.ts>')
 const here = path.dirname(fileURLToPath(import.meta.url)), bundle = path.join(here, '../Sources/MikeExercise3D/Lifts3D')
 const modules = path.join(here, '../../../../node_modules')
 const file = path.join(fs.mkdtempSync(path.join(process.env.TMPDIR ?? process.env.TEMP ?? '/tmp', 'golden-')), 'skin.mjs')
@@ -30,17 +30,23 @@ function clipOf(name) {
   return new Asset(header, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), start)
 }
 function rigOf(name) {
-  const bytes = fs.readFileSync(path.join(data, 'rigs', `${name}.bin`))
-  return new Asset(JSON.parse(fs.readFileSync(path.join(data, 'rigs', `${name}.json`))), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length))
+  const bytes = fs.readFileSync(path.join(bundle, 'rigs', `${name}.bin`)), start = bytes.readUInt32LE(4)
+  return new Asset(JSON.parse(bytes.subarray(8, start)), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), start)
 }
 
 const round = (list) => Array.from(list, (v) => +v.toFixed(5) + 0)
 const threes = (list, at) => at.map((v) => round(list.subarray(3 * v, 3 * v + 3)))
+/** The corners of every real triangle. The sculpt's old hands are still in the list, shrunk to a point: nothing to compare. */
+function drawnCorners({ triangles: t }) {
+  const used = new Set()
+  for (let i = 0; i < t.length; i += 3) if (t[i] !== t[i + 1] && t[i + 1] !== t[i + 2] && t[i + 2] !== t[i]) used.add(t[i]).add(t[i + 1]).add(t[i + 2])
+  return [...used].sort((a, b) => a - b)
+}
 const golden = []
 for (const { id } of JSON.parse(fs.readFileSync(path.join(bundle, 'catalog.json')))) {
   for (const sex of ['male', 'female']) {
     const clip = clipOf(`${id}-${sex}`), skin = new Skin(clip, rigOf(clip.header.rig))
-    const vertices = Array.from({ length: Math.ceil(skin.points.length / 3 / 331) }, (_, i) => 331 * i)
+    const drawn = drawnCorners(skin), vertices = Array.from({ length: Math.ceil(drawn.length / 331) }, (_, i) => drawn[331 * i])
     // The start, and the frame in the middle of the first stroke, where every joint is on its way.
     for (const frame of [0, Math.round(skin.frames * 0.15)]) {
       skin.pose(frame)

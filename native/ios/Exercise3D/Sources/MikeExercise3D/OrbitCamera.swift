@@ -54,10 +54,16 @@ struct OrbitCamera: Sendable {
 
   init(_ pose: Pose) { self.pose = pose }
 
-  static func pose(_ angle: StageAngle, for hero: Lift.Hero) -> Pose {
+  static func pose(_ angle: StageAngle, for hero: Lift.Hero, liftID: Lift.ID = "") -> Pose {
     switch angle {
     case .best: Pose(yaw: hero.yaw * .pi / 180, pitch: hero.pitch * .pi / 180)
     case .front: Pose(yaw: 0, pitch: 0.12)
+    // Look past the near plate and elbow throughout the press. A true
+    // profile puts both directly between the camera and the neck.
+    case .side where liftID == "barbell-overhead-press" || liftID == "barbell-push-press":
+      Pose(yaw: 48 * .pi / 180, pitch: 3 * .pi / 180)
+    case .side where liftID == "dumbbell-seated-overhead-press" || liftID == "arnold-press":
+      Pose(yaw: 54 * .pi / 180, pitch: 3 * .pi / 180)
     case .side: Pose(yaw: .pi / 2, pitch: 0.12)
     case .back: Pose(yaw: .pi, pitch: 0.12)
     }

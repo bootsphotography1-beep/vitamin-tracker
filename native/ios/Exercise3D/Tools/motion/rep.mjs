@@ -5,6 +5,7 @@ import { Matrix4, Vector3 } from 'three'
 import { ARMS, JOINTS, LEGS, TORSO, X, Y, Z, about, arm, leg, mix, shift, v } from '../poser.mjs'
 import { gait } from './gait.mjs'
 import { Path, tidy } from './path.mjs'
+import { stablePoles } from './orient.mjs'
 import { planOf } from './plan.mjs'
 import { TRUNK, clamp, clock, ease, lookup, signal } from './timing.mjs'
 
@@ -211,7 +212,7 @@ export function relive(id, clip) {
     if (o.shape === 'overhead') {
       const past = bell(q, 0.24, 0.42), through = ease((q - 0.6) / 0.4), waist = pose.waist()
       pose.move(['chest', ...ARMS], about(waist, X, -5.5 * past + 1.5 * through))
-      pose.move(['head'], about(waist, X, -5.5 * past + 1.5 * through)).move(['head'], about(neck(pose), X, -4 * past + 3 * through))
+      pose.move(['head'], about(waist, X, -5.5 * past + 1.5 * through))
       pose.move(WHOLE, shift(v(0, 0, 0.012 * past)))
       carry(v(0, 0, -0.35 * Math.max(0, place.z - mix(ends.low.z, ends.high.z, q))))
     }
@@ -313,6 +314,17 @@ function round(keys, wide, pivots) {
  * calm over time, and the hips or the shoulder blade take up those millimetres.
  */
 function finish(keys, o, report) {
+  for (const s of SIDES) {
+    for (const [root, mid, end, name] of [['hip', 'knee', 'ankle', 'knees'], ['shoulder', 'elbow', 'hand', 'elbows']]) {
+      const hints = stablePoles(keys, (k) => k.pose[root](s), (k) => k.pose[mid](s), (k) => k.pose[end](s))
+      keys.forEach((k, i) => {
+        const axis = k.pose[end](s).sub(k.pose[root](s)).normalize()
+        const projected = k[name][s].clone().projectOnPlane(axis)
+        const weight = ease((projected.length() - 0.012) / 0.04)
+        if (weight < 1) k[name][s] = hints[i].lerp(projected.normalize(), weight).normalize()
+      })
+    }
+  }
   const soft = (root, joint, end, goal, side, move) => {
     const rows = keys.map((k) => {
       const a = k.pose[root](side), m = k.pose[joint](side), e = k.pose[end](side), u = a.distanceTo(m), l = m.distanceTo(e), to = goal(k)

@@ -1,6 +1,8 @@
 // Builds Mike's trimmed 3D lift bundle from a checkout of the upstream MIT data.
 //
-//   node pack.mjs <upstream checkout> <output folder> [icons.json]
+//   [BODY=<rigs folder>] node pack.mjs <upstream checkout> <output folder> [icons.json]
+//
+// BODY is the folder with Mike's own body, from body/make.sh. Without it the upstream sculpt is packed.
 //
 // With icons.json it packs the lifts that the exercise icons are drawn from
 // (see render-icons.md). That folder is only for drawing and never ships.
@@ -16,8 +18,14 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { build, gearIn } from './bob.mjs'
+import { halfway, NAMES } from './body/halfway.mjs'
+import { helpers, shoulderSkin } from './body/girdle.mjs'
+import { cervical, neckSkin } from './body/cervical.mjs'
+import { settle } from './body/settle.mjs'
+import { gripRig } from './body/handles.mjs'
 import { MADE, makeLift } from './made-lifts.mjs'
 import { relive } from './motion/rep.mjs'
+import { constrain } from './motion/constrain.mjs'
 import { reader } from './poser.mjs'
 
 const [, , upstream, out, icons] = process.argv
@@ -26,6 +34,7 @@ const data = path.join(upstream, 'data')
 const glb = path.join(out, '../glb')
 if (icons) await build(glb)
 const own = icons ? gearIn(glb) : new Map()
+const body = process.env.BODY
 
 // `hero` is the opening camera in degrees. 0 looks at the chest, 180 at the
 // back, so each lift opens on the muscles it trains.
@@ -83,6 +92,21 @@ function pair(folder, name) {
 }
 
 const typed = (bytes, Type) => new Type(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length))
+
+/** Mike's own body: the same corners and triangles as the sculpt, with the sewn ones after them. */
+function bodyRig(name, old) {
+  const bytes = fs.readFileSync(path.join(body, `${name}.bin`)), start = bytes.readUInt32LE(4)
+  const { joints, layout } = JSON.parse(bytes.toString('utf8', 8, start))
+  if (joints.join() !== NAMES.join()) throw new Error(`${name}: the joints are not those of body/halfway.mjs`)
+  const sections = Object.fromEntries(Object.entries(layout).map(([key, [at, length]]) => [key, bytes.subarray(start + at, start + at + length)]))
+  const added = (sections.indices.length - old.sections.indices.length) / 2
+  // Corners of its own, like those of the closed hands, come after the old ones.
+  if (added < 0 || sections.spans.length < old.sections.spans.length) throw new Error(`${name}: made for another sculpt`)
+  const sex = name.endsWith('-female') ? 'female' : 'male'
+  const names = [...joints, ...helpers, ...cervical]
+  const raised = shoulderSkin(sections, joints, sex)
+  return { joints: names, sections: neckSkin(raised, names, sex), added }
+}
 
 /** Closes pinholes in the skin: loops of up to six open edges. Returns the new indices. */
 function closeHoles(sections) {
@@ -167,18 +191,27 @@ for (const lift of LIFTS) {
   let hero = lift.hero, frames
   for (const sex of SEXES) {
     // The source says where the body goes; motion/ says how a person gets there.
-    const { header, arrays, report } = relive(lift.id, made ?? read(lift.id, sex))
+    const moved = relive(lift.id, made ?? read(lift.id, sex))
+    const seated = body ? settle(`${lift.packed ?? lift.id}-${sex}`, lift.id, moved) : moved
+    const { header, arrays, report } = body ? constrain(lift.id, seated) : moved
     if (frames && frames !== report.frames) throw new Error(`${lift.id}: the two bodies take different times`)
     frames = report.frames
     const h = { ...header }
+    if (body) h.rig = gripRig(lift.id, header.rig)
     if (lift.prop === 'none') h.prop = undefined
     else if (lift.prop) h.prop = lift.prop
     if (!rigs.has(h.rig)) {
-      const rig = pair('rigs', h.rig)
+      const rig = pair('rigs', header.rig)
       if (rig.hash !== h.rigHash) throw new Error(`${lift.id}: rig does not match its clip`)
-      const { bytes: indices, added } = closeHoles(rig.sections)
       const file = path.join(out, 'rigs', `${h.rig}.bin`)
-      const hash = write(file, { joints: rig.header.joints }, { ...rig.sections, indices })
+      let joints = rig.header.joints, sections = rig.sections, added
+      if (body) ({ joints, sections, added } = bodyRig(h.rig, rig))
+      else {
+        const closed = closeHoles(sections)
+        sections = { ...sections, indices: closed.bytes }
+        added = closed.added
+      }
+      const hash = write(file, { joints }, sections)
       rigs.set(h.rig, { hash, added })
     }
     const [x, y, z] = h.camera.from
@@ -187,6 +220,7 @@ for (const lift of LIFTS) {
     for (const key of ['depth', 'pose', 'faces', 'bar', 'parts', 'rigid']) {
       if (arrays[key]) sections[key] = Buffer.from(arrays[key].buffer)
     }
+    if (body) sections.pose = Buffer.from(halfway(arrays.pose, sex, lift.id).buffer)
     const pieces = (h.pieces ?? []).map(([name, ...place]) => ({ name, place }))
     for (const n of [h.prop, h.stationary, ...pieces.map((p) => p.name), ...(h.rigid ?? []), ...(h.parts ?? []).map(([shape]) => shape)]) if (typeof n === 'string') gear.add(n)
     // The source bounds leave out the machines and the ends of the bar.
@@ -235,7 +269,10 @@ for (const name of gear) {
   write(path.join(out, 'gear', `${name}.bin`), { groups: header.counts, colors: header.colors }, sections)
 }
 fs.mkdirSync(path.join(out, 'skins'), { recursive: true })
-for (const sex of SEXES) fs.copyFileSync(path.join(data, 'skins', `${sex}.jpg`), path.join(out, 'skins', `${sex}.jpg`))
+for (const sex of SEXES) {
+  const mine = body && path.join(body, `${sex}.jpg`)
+  fs.copyFileSync(mine && fs.existsSync(mine) ? mine : path.join(data, 'skins', `${sex}.jpg`), path.join(out, 'skins', `${sex}.jpg`))
+}
 fs.writeFileSync(path.join(out, 'catalog.json'), JSON.stringify(catalog, null, 2) + '\n')
 
 const mit = fs.readFileSync(path.join(upstream, 'LICENSE'), 'utf8').trim()
@@ -244,6 +281,7 @@ if (!mit.includes('Mustafa Cihat Aykaş') || !gym.includes('devteamdrew')) throw
 fs.writeFileSync(
   path.join(out, 'THIRD-PARTY-NOTICES.txt'),
   `3D exercise player, body models, movements and free weights\n\n${mit}\n\n\n` +
+    (body ? 'Proportions of the body, and the closed hands: MakeHuman base mesh, CC0 1.0, makehumancommunity.org\n\n\n' : '') +
     `Timing and body mechanics of the movements\n\n${fs.readFileSync(new URL('./motion/CREDITS.txt', import.meta.url), 'utf8').trim()}\n\n\n` +
     `Gym machines and benches (gym3d)\n\n${gym}\n`,
 )
