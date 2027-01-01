@@ -7,6 +7,7 @@ import { useNutritionProfile } from "./reference/useNutritionProfile";
 import { DataExportPanel } from "./DataExportPanel";
 import { describeAdoptionLine, describeKeptCopies, describeSetAside, describeSync, syncProblem, SyncStatusPanel } from "./SyncStatus";
 import { eraseDeviceData, forgetDeletedAccountSyncState } from "./DeleteAccountSheet";
+import { useFoundingNotice } from "../state/FoundingNoticeContext";
 import { usePremiumOptional } from "../state/PremiumContext";
 import { usePremiumPaywallOptional } from "../state/PremiumPaywallContext";
 import { isOfferOpen } from "../lib/premiumOffer";
@@ -46,6 +47,7 @@ export function AccountScreen({ onOpenPremium, reload }: AccountScreenProps = {}
   authRef.current = auth;
 
   // Nothing about buying Premium shows while there is nothing to claim or buy.
+  const reopen = useFoundingNotice();
   const onSale = Boolean(usePremiumOptional()?.paywallEnabled);
   const offerOpen = paywall ? paywall.isOfferOpen : isOfferOpen();
   const handleOpenPremium = onOpenPremium ?? (paywall ? () => paywall.openPaywall("account") : undefined);
@@ -150,8 +152,10 @@ export function AccountScreen({ onOpenPremium, reload }: AccountScreenProps = {}
               detail={plan.founding ? t("Premium, free forever") : t("Active subscription")}
               testId="account-plan"
             />
-            {plan.founding && handleOpenPremium ? (
-              <MoRow icon="external" title={t("View pass")} testId="account-view-pass" onClick={handleOpenPremium} />
+            {plan.founding ? (
+              reopen && (
+                <MoRow icon="external" title={t("View pass")} testId="account-view-pass" onClick={reopen} />
+              )
             ) : (
               <MoRow icon="external" title={t("Manage in App Store")} testId="account-manage-subscription" onClick={() => openExternal(SUBSCRIPTIONS_URL)} />
             )}

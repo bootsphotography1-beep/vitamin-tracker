@@ -35,6 +35,7 @@ import {
 } from "../lib/analytics";
 import {
   fetchServerEntitlements,
+  isActiveEntitlementRow,
   readCachedEntitlements,
   resolvePremium,
   type EntitlementRow,
@@ -77,6 +78,8 @@ export interface PremiumContextValue {
   /** Premium from any source: RevenueCat, a Supabase entitlement or the founding claim. */
   isPremium: boolean;
   isFoundingMember: boolean;
+  /** Only a live server answer for the current account can authorize the notice. */
+  foundingGrant?: EntitlementRow;
   /** A paid (or manually granted) subscription (Coach's reward week skips subscribers). */
   hasActiveSubscription: boolean;
   /** RevenueCat and the Supabase entitlement check have both answered. */
@@ -160,6 +163,7 @@ export function PremiumProvider({
     hostedUserId ? readCachedEntitlements(hostedUserId) : [],
   );
   const [serverState, setServerState] = useState<ServerState>(hostedUserId ? "loading" : "none");
+  const [serverOwner, setServerOwner] = useState(hostedUserId);
   const [upgrade, setUpgrade] = useState<UpgradeState>(CLOSED_UPGRADE);
   const upgradeResolver = useRef<((result: PaywallPresentationResult) => void) | null>(null);
   const upgradePromise = useRef<Promise<PaywallPresentationResult> | null>(null);
@@ -196,9 +200,13 @@ export function PremiumProvider({
   }, [native, applyCustomer]);
 
   // Supabase entitlements: the cache first (offline), then the server.
+  const currentOwner = useRef(hostedUserId);
+  currentOwner.current = hostedUserId;
   const refreshEntitlements = useCallback(async () => {
     if (!hostedUserId) return;
     const result = await fetchServerEntitlements(hostedUserId);
+    if (hostedUserId !== currentOwner.current) return;
+    setServerOwner(hostedUserId);
     setServerRows(result.rows);
     setServerState(result.ok ? "fresh" : "stale");
   }, [hostedUserId]);
@@ -214,6 +222,7 @@ export function PremiumProvider({
     let active = true;
     void fetchServerEntitlements(hostedUserId).then((result) => {
       if (!active) return;
+      setServerOwner(hostedUserId);
       setServerRows(result.rows);
       setServerState(result.ok ? "fresh" : "stale");
     });
@@ -221,11 +230,19 @@ export function PremiumProvider({
     const off = onAppOpen(({ cold }) => {
       if (!cold) void refreshEntitlements();
     });
+    window.addEventListener("online", refreshEntitlements);
     return () => {
+      window.removeEventListener("online", refreshEntitlements);
       active = false;
       off();
     };
   }, [hostedUserId, refreshEntitlements]);
+
+  // The initial request can precede a restored session's token renewal.
+  const signup = auth?.user?.createdAt;
+  useEffect(() => {
+    if (signup && serverState === "stale") void refreshEntitlements();
+  }, [signup, refreshEntitlements]);
 
   // Founding Premium comes only from the server grant in Supabase `user_entitlements` (or RevenueCat).
   // The account's `founding_premium_claimed_at` metadata is writable by the signed-in user and was
@@ -244,6 +261,9 @@ export function PremiumProvider({
     now: nowMs,
   });
   const { isPremium, isFoundingMember, hasSubscription, source } = resolution;
+  const foundingGrant = hostedUserId && serverOwner === hostedUserId && serverState === "fresh"
+    ? serverRows.find(row => row.source === "grandfathered" && isActiveEntitlementRow(row, nowMs))
+    : undefined;
   const premiumResolved = rcReady && (serverState === "fresh" || serverState === "none");
 
   // Allowlisted person properties, once every source has answered.
@@ -419,6 +439,7 @@ export function PremiumProvider({
     () => ({
       isPremium,
       isFoundingMember,
+      foundingGrant,
       hasActiveSubscription: hasSubscription,
       subscriptionReady: premiumResolved,
       premiumResolved,
@@ -438,6 +459,7 @@ export function PremiumProvider({
     [
       isPremium,
       isFoundingMember,
+      foundingGrant,
       hasSubscription,
       premiumResolved,
       source,

@@ -9,6 +9,7 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "MikeNotificationsPlugin"
     public let jsName = "MikeNotifications"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "sendFoundingNotice", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setRestEnd", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getNotificationAccessStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestNotificationAccess", returnType: CAPPluginReturnPromise),
@@ -78,6 +79,27 @@ public final class MikeNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
             self.lastMutation = Task {
                 await previous?.value
                 await operation()
+            }
+        }
+    }
+
+    /// Only for a first launch that went into the background before the sheet was shown.
+    /// The foreground notification delegate also suppresses this if delivery races a resume.
+    @objc public func sendFoundingNotice(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            let center = UNUserNotificationCenter.current()
+            guard await Self.hasAccess(center), UIApplication.shared.applicationState == .background else {
+                call.resolve(["sent": false])
+                return
+            }
+            let content = UNMutableNotificationContent()
+            content.title = "Congrats, founding member"
+            content.body = "You now have Mike Pro for life. Thank you for being here early."
+            do {
+                try await center.add(UNNotificationRequest(identifier: "mike-founding-notice", content: content, trigger: nil))
+                call.resolve(["sent": true])
+            } catch {
+                call.resolve(["sent": false])
             }
         }
     }

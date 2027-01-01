@@ -122,25 +122,6 @@ async function setupPage(page: Page, theme: Theme, options: SetupOptions = {}) {
   return consoleErrors;
 }
 
-async function openClaimedFromAccount(page: Page) {
-  await page.getByRole("button", { name: "Profile and settings" }).click();
-  await page.getByRole("button", { name: "Account, Open account" }).click();
-  const row = page.getByTestId("account-premium-row");
-  const viewPass = row.getByRole("button", { name: "View pass" });
-  await expect(row).toBeVisible();
-  await expect(viewPass).toBeVisible();
-  await viewPass.click();
-}
-
-async function claimedRecord(): PaywallRecordSeed {
-  return {
-    variant: "subscribe",
-    firstShownAt: DISMISSED_YESTERDAY,
-    dismissedAt: DISMISSED_YESTERDAY,
-    claimedAt: CLAIMED_AT,
-  };
-}
-
 for (const theme of ["dark", "light"] as const) {
   test(`Paywall combined (${theme}) — subscribe CTA`, async ({ page }) => {
     const consoleErrors = await setupPage(page, theme, {
@@ -235,98 +216,6 @@ for (const theme of ["dark", "light"] as const) {
     await expect(dialog.locator(".pw-plans")).toHaveCount(0);
 
     await page.screenshot({ path: `${SHOTS_DIR}/paywall-claim-${theme}.png` });
-    expect(consoleErrors).toEqual([]);
-  });
-
-  test(`Claimed screen mid-fly-in (~700ms) (${theme})`, async ({ page }) => {
-    const consoleErrors = await setupPage(page, theme, {
-      url: "/?ringFreeze=fly:700",
-      signedIn: true,
-      paywallRecord: await claimedRecord(),
-    });
-
-    await openClaimedFromAccount(page);
-    const dialog = page.getByRole("dialog", { name: "You're a founding member" });
-    await expect(dialog).toBeVisible();
-    // Not landed yet at ~700 ms: copy + CTA must be at opacity 0.
-    await expect(dialog).not.toHaveClass(/is-landed/);
-    await expect(dialog.locator(".pw-claimed-h")).toHaveCSS("opacity", "0");
-    await expect(dialog.locator(".pw-foot")).toHaveCSS("opacity", "0");
-
-    const canvasCount = await dialog.locator("canvas.founding-ring-3d-canvas").count();
-    const fallbackCount = await dialog.locator('[data-testid="founding-ring-fallback"]').count();
-    // eslint-disable-next-line no-console
-    console.log(`[round12] ${theme} fly:700 canvas=${canvasCount} fallback=${fallbackCount}`);
-
-    await page.screenshot({ path: `${SHOTS_DIR}/claimed-fly-700ms-${theme}.png` });
-    expect(consoleErrors).toEqual([]);
-  });
-
-  test(`Claimed screen landed (~3s) (${theme})`, async ({ page }) => {
-    const consoleErrors = await setupPage(page, theme, {
-      url: "/?ringFreeze=fly:3000",
-      signedIn: true,
-      paywallRecord: await claimedRecord(),
-    });
-
-    await openClaimedFromAccount(page);
-    const dialog = page.getByRole("dialog", { name: "You're a founding member" });
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toHaveClass(/is-landed/);
-    await expect(dialog.locator(".pw-claimed-h")).toHaveCSS("opacity", "1");
-    await expect(dialog.locator(".pw-claimed-sub")).toHaveCSS("opacity", "1");
-    await expect(dialog.locator(".pw-mini-pass")).toHaveCSS("opacity", "1");
-    await expect(dialog.locator(".pw-foot")).toHaveCSS("opacity", "1");
-    await expect(dialog).toContainText("You're a founding member");
-    await expect(dialog).toContainText("Premium is yours, free, for as long as Mike exists.");
-    await expect(dialog.locator(".pw-mini-pass-date")).toContainText("Claimed Dec 7, 2026");
-    await expect(dialog.locator(".pw-mini-pass-free")).toHaveText("Free forever");
-    const cta = dialog.getByRole("button", { name: "Start using Mike" });
-    await expect(cta).toHaveCSS("opacity", "1");
-
-    await page.screenshot({ path: `${SHOTS_DIR}/claimed-landed-3s-${theme}.png` });
-    expect(consoleErrors).toEqual([]);
-  });
-
-  test(`Claimed screen mid-burst (~300ms) (${theme})`, async ({ page }) => {
-    const consoleErrors = await setupPage(page, theme, {
-      url: "/?ringFreeze=burst:300",
-      signedIn: true,
-      paywallRecord: await claimedRecord(),
-    });
-
-    await openClaimedFromAccount(page);
-    const dialog = page.getByRole("dialog", { name: "You're a founding member" });
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toHaveClass(/is-bursting/);
-    // Copy + CTA fade out mid-burst.
-    await expect(dialog.locator(".pw-claimed-h")).toHaveCSS("opacity", "0");
-    await expect(dialog.locator(".pw-foot")).toHaveCSS("opacity", "0");
-
-    await page.screenshot({ path: `${SHOTS_DIR}/claimed-burst-300ms-${theme}.png` });
-    expect(consoleErrors).toEqual([]);
-  });
-
-  test(`Claimed screen live burst unmounts and restores focus (${theme})`, async ({ page }) => {
-    const consoleErrors = await setupPage(page, theme, {
-      signedIn: true,
-      paywallRecord: await claimedRecord(),
-    });
-
-    await openClaimedFromAccount(page);
-    const dialog = page.getByRole("dialog", { name: "You're a founding member" });
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toHaveClass(/is-landed/);
-
-    const cta = dialog.getByRole("button", { name: "Start using Mike" });
-    await expect(cta).toBeVisible();
-    await expect(cta).toHaveCSS("opacity", "1");
-    await cta.click();
-
-    // After the burst the claimed dialog unmounts and focus leaves the dialog.
-    await expect(dialog).toBeHidden();
-    const active = await page.evaluate(() => document.activeElement?.textContent ?? "");
-    expect(typeof active).toBe("string");
     expect(consoleErrors).toEqual([]);
   });
 }

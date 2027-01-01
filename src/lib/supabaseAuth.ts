@@ -57,6 +57,8 @@ export interface AuthUser {
   email: string;
   firstName?: string | null;
   foundingPremiumClaimedAt?: string | null;
+  createdAt?: string;
+  foundingNoticeSeen?: boolean;
   paywallVariant?: "subscribe" | "claim" | null;
 }
 
@@ -190,6 +192,9 @@ function userFrom(value: unknown): AuthUser {
     id: typeof obj.id === "string" ? obj.id : "",
     email: typeof obj.email === "string" ? obj.email : "",
     ...(firstName !== undefined ? { firstName } : {}),
+    // Restored sessions wait for GoTrue's live profile and receipt before the first greeting.
+    ...(typeof obj.created_at === "string" ? { createdAt: obj.created_at } : {}),
+    ...(meta?.founding_notice_seen === true ? { foundingNoticeSeen: true } : {}),
     ...(foundingPremiumClaimedAt !== undefined ? { foundingPremiumClaimedAt } : {}),
     ...(paywallVariant !== undefined ? { paywallVariant } : {}),
   };
@@ -667,6 +672,15 @@ function updateStoredSessionUser(patch: Partial<AuthUser>, parsedUser?: AuthUser
     writeStoredSession({ ...stored, user: merged });
   }
   return merged;
+}
+
+/** This flag can suppress a greeting only. It never grants access to Pro. */
+export async function saveFoundingNoticeSeen(userId: string): Promise<boolean> {
+  const session = readStoredSession();
+  if (!session || session.user.id !== userId || session.accessToken.startsWith("local-")) return false;
+  const result = await call("/auth/v1/user", "PUT", { data: { founding_notice_seen: true } }, session.accessToken);
+  const saved = result.ok ? userFrom(result.data) : null;
+  return saved?.id === userId && saved.foundingNoticeSeen === true;
 }
 
 /** Record the user's founding-member free-forever Premium claim in Supabase auth metadata. */
