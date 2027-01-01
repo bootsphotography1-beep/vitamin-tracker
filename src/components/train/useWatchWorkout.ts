@@ -1,4 +1,4 @@
-import { trackEvent, trackFirst } from "../../lib/analytics";
+import { watchConnected, watchSynced } from "../../lib/productMilestones";
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { useT } from "../../i18n";
 import { watchPlugin } from "../../lib/nativeWatch";
@@ -39,8 +39,7 @@ export function useWatchWorkout(data: Training, setData: Dispatch<SetStateAction
   useEffect(() => {
     const ids = (draft?.watchActions ?? []).filter(id => unsaved.current.delete(id));
     if (ids.length) {
-      trackFirst("apple_watch_connected");
-      trackEvent("apple_watch_synced");
+      watchSynced();
     }
     if (ids.length) void watchPlugin()?.acknowledgeActions({ ids }).catch(() => { /* Read again next time; an id is applied once. */ });
   }, [draft?.watchActions]);
@@ -53,7 +52,7 @@ export function useWatchWorkout(data: Training, setData: Dispatch<SetStateAction
       let received: unknown[];
       try {
         const result = await plugin.pendingActions();
-        if (active && result.connected) trackFirst("apple_watch_connected");
+        if (active && result.connected) watchConnected();
         received = result.actions;
       }
       catch { return; }

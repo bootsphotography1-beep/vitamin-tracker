@@ -1,4 +1,4 @@
-import { trackFirst } from "../../lib/analytics";
+import { workoutLogged } from "../../lib/productMilestones";
 import { LiveWorkoutList } from "./LiveWorkoutList";
 import { formatNumber, useT } from "../../i18n";
 import { flushSync } from "react-dom";
@@ -382,7 +382,7 @@ export function Workout({ draft: d }: { draft: Draft }) {
     finishOutcome.current = null;
     if ("session" in outcome) {
       if (!data.sessions.some(s => s.id === outcome.session.id)) return;
-      trackFirst("first_workout_logged");
+      workoutLogged();
       // One recorded finish per tap burst: a second tap inside 500 ms no-ops.
       finishingRef.current = true;
       window.setTimeout(() => { finishingRef.current = false; }, 500);
