@@ -152,7 +152,7 @@ dialog.sc-dialog {
 .sc-card footer { display: grid; gap: 4px; margin-top: auto; }
 .sc-card .sc-rescan { color: var(--ins-ink-2); font-size: 15px; }
 .scan-meal-thumb { display: block; border-radius: 50%; object-fit: cover; animation: sc-fade 280ms var(--afs-ease); }
-.cvg-today .cvg-ring b .scan-count { font: inherit; letter-spacing: inherit; color: inherit; }
+.cvg-today .cvg-ring b .scan-count, .cv .td-figure strong .scan-count { font: inherit; letter-spacing: inherit; color: inherit; }
 :root[data-scan-landing] .cvg-today .cvg-arc { transition-timing-function: var(--afs-ease); }
 :root[data-scan-landing] .mike-today [data-landed] .mike-food-swipe-fg { animation: sc-fade 320ms var(--afs-ease); }
 

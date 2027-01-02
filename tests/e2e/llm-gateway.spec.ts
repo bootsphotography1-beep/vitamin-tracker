@@ -57,7 +57,7 @@ const COACH_REPLY = sse([
 
 interface Seen { photo: Record<string, unknown>[]; type: Record<string, unknown>[]; coach: Record<string, unknown>[]; auth: string[] }
 
-async function seed(page: Page, width: number, height: number, path = "/", photoReply = PHOTO_REPLY, premium = true): Promise<Seen> {
+async function seed(page: Page, width: number, height: number, path = "/", photoReply = PHOTO_REPLY, premium = true, photoConsent = true): Promise<Seen> {
   const seen: Seen = { photo: [], type: [], coach: [], auth: [] };
   await page.setViewportSize({ width, height });
   await page.route(/^https?:\/\/(?!localhost:)/, route => route.abort());
@@ -84,7 +84,7 @@ async function seed(page: Page, width: number, height: number, path = "/", photo
     if (request.url().endsWith("/coach")) { seen.coach.push(body); return route.fulfill({ status: 200, headers: cors, contentType: "text/event-stream", body: COACH_REPLY }); }
     return route.fulfill({ status: 404, headers: cors, body: "{}" });
   });
-  await page.addInitScript(({ token, premium }) => {
+  await page.addInitScript(({ token, premium, photoConsent }) => {
     if (localStorage.getItem("bloom:v1")) return;
     localStorage.setItem("mike:nutrients-tutorial-seen:v1", "1");
     localStorage.setItem("mike.device-prefs.v1", JSON.stringify({ glp1: "no", agentRowDismissed: true }));
@@ -95,12 +95,13 @@ async function seed(page: Page, width: number, height: number, path = "/", photo
       rows: [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }],
     }));
     localStorage.setItem("mike:cloud-ai-consent:v2", "granted");
+    if (photoConsent) localStorage.setItem("mike:meal-photo-consent:v1", "granted");
     localStorage.setItem("mike:auth-session:v1", JSON.stringify({ accessToken: token, refreshToken: "refresh", expiresAt: Date.now() + 8 * 3_600_000, user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: "person@example.invalid", ...(premium ? { foundingPremiumClaimedAt: claimed } : {}) } }));
     localStorage.setItem("bloom:v1", JSON.stringify({
       version: 1, diary: [], customFoods: [], preferences: { diet: "none", exclusions: [] }, demo: false, savedPortions: [],
       firstMeal: { onboarding: { step: "result", deferred: true, finished: true, startedAt: 1 }, draft: null, receipt: null },
     }));
-  }, { token: TOKEN, premium });
+  }, { token: TOKEN, premium, photoConsent });
   // Navigation waits get an explicit timeout: some tests set a tight default
   // (8 s) before seeding, but a cold Vite dev server can take longer to
   // transform the module graph on the first load. No assertion is relaxed.
@@ -283,7 +284,8 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
     const reply = { ...PHOTO_REPLY, hidden: [], captionItems: [], items: foods.map(([id, grams]) => ({
       ...PHOTO_REPLY.items[0], estimated_grams: grams, food: usda(id, "Catalog food", 0, 0, 0, 0),
     })) };
-    const seen = await seed(page, width, height, "/", reply);
+    // A yes saved before meal photos asks once more at the first photo.
+    const seen = await seed(page, width, height, "/", reply, true, false);
     await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), async dialog => {
       await dialog.getByRole("button", { name: "Close" }).click();
     });
@@ -304,6 +306,9 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
       Object.assign(window, { Capacitor: { getPlatform: () => "ios", Plugins: { MikeFoodVision: { captureAndEstimate } } } });
     });
     await button("Take photo").click();
+    await expect(page.getByTestId("ai-consent-sheet")).toBeVisible();
+    expect(seen.photo).toHaveLength(0);
+    await page.getByTestId("ai-consent-allow").click();
     await expect(page.locator(".photo-sheet")).toBeVisible();
     await expect(button("Check photo")).toHaveCount(0);
     await expect(page.locator(".photo-label")).toHaveCount(3);

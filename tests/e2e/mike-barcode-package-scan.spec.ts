@@ -108,10 +108,10 @@ async function checkLayout(page: Page, label: string) {
 async function scanByNumber(page: Page) {
   await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).click();
   await page.getByTestId("log-menu-search").click();
-  await page.getByRole("button", { name: "Scan barcode", exact: true }).click();
-  await page.getByRole("dialog", { name: "Use the barcode number" }).getByRole("button", { name: "Type barcode" }).click();
+  await page.getByTestId("search-action-scan").click();
+  await page.getByRole("dialog", { name: "Scan", exact: true }).getByRole("button", { name: "Type barcode" }).click();
   await page.getByRole("textbox", { name: "Barcode number" }).fill(BARCODE);
-  await page.getByRole("button", { name: "Find food" }).click();
+  await page.getByRole("button", { name: "Look up barcode" }).click();
 }
 
 for (const source of ["camera", "library"] as const) {
@@ -145,7 +145,7 @@ for (const source of ["camera", "library"] as const) {
     }
     const start = camera ? scan : page.getByRole("button", { name: "Choose photo", exact: true });
     await start.click();
-    for (const title of ["Take picture of nutrition label", "Now take a picture of the front of the package"]) {
+    for (const title of ["Take picture of nutrition label", "Package front"]) {
       await expect(page.getByTestId("package-camera-title")).toHaveText(title);
       expect(seen.labelScan).toHaveLength(0);
       if (camera) await page.getByTestId("package-shutter").click();
@@ -198,21 +198,19 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
       await dialog.getByRole("button", { name: "Close" }).click();
     });
 
-    // 1. The miss slides up as a toast with Add food.
+    // 1. The miss stays in the scanner and offers the nutrition label.
     await scanByNumber(page);
-    const toast = page.locator(".mike-undo-toast--notice");
-    await expect(toast).toBeVisible();
-    await expect(toast).toContainText("Barcode not recognized");
-    await expect(toast).toContainText("Would you like to add food?");
-    await expect(toast).toHaveAttribute("data-state", "open");
-    await checkLayout(page, `01-miss-toast-${width}-${mode}`);
+    const scanner = page.getByRole("dialog", { name: "Scan", exact: true });
+    await expect(scanner.getByRole("heading", { name: "Barcode not recognized" })).toBeVisible();
+    await expect(scanner.getByRole("button", { name: "Type it in" })).toBeVisible();
+    await checkLayout(page, `01-miss-${width}-${mode}`);
 
-    // 2. Add food opens the package camera on the nutrition label.
+    // 2. Scan nutrition label opens the package camera.
     await page.evaluate(() => { (window as unknown as { __mikeCamera?: boolean }).__mikeCamera = true; });
-    await toast.getByRole("button", { name: "Add food" }).click();
+    await scanner.getByRole("button", { name: "Scan nutrition label" }).click();
     const camera = page.getByTestId("package-camera");
     await expect(camera).toBeVisible();
-    await expect(page.getByTestId("package-camera-title")).toHaveText("Take picture of nutrition label");
+    await expect(page.getByTestId("package-camera-title")).toHaveText("Scan nutrition label");
     await expect(camera.getByRole("button", { name: "Type it in" })).toBeVisible();
     await expect(camera.locator(".package-stage")).toHaveAttribute("data-live", "live", { timeout: 10_000 });
     await expect(camera.locator(".package-stage")).toHaveAttribute("data-shape", "label");
@@ -220,7 +218,7 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
 
     // 3. The shutter takes the label; the instruction moves on to the front of the package.
     await page.getByTestId("package-shutter").click();
-    await expect(page.getByTestId("package-camera-title")).toHaveText("Now take a picture of the front of the package");
+    await expect(page.getByTestId("package-camera-title")).toHaveText("Package front");
     await expect(camera.locator(".package-stage")).toHaveAttribute("data-shape", "package");
     await expect(camera.locator(".package-thumb")).toBeVisible();
     await expect(camera.getByRole("button", { name: "Type it in" })).toBeVisible();
@@ -299,14 +297,15 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
     await expect(page.getByText("Honey oat clusters").first()).toBeVisible();
     await checkLayout(page, `08-saved-portion-${width}-${mode}`);
     await add.click();
-    await expect(page.getByRole("button", { name: /food logged$/ }).first()).toBeVisible();
+    await expect(page.getByText(/^Added Honey oat clusters/).first()).toBeAttached();
+    await page.getByRole("dialog", { name: "Add food", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
 
-    // 8. The next scan of the same barcode opens the saved food straight away.
+    // 8. The next scan of the same barcode matches the saved food straight away.
     await page.evaluate(() => { (window as unknown as { __mikeCamera?: boolean }).__mikeCamera = false; });
     await scanByNumber(page);
-    await expect(page.getByRole("button", { name: "Add to Breakfast", exact: true })).toBeVisible();
-    await expect(page.getByText("Honey oat clusters").first()).toBeVisible();
-    await expect(page.locator(".mike-undo-toast--notice")).toHaveCount(0);
+    const match = page.getByRole("region", { name: "Review scan" });
+    await expect(match.getByRole("heading", { name: "Barcode match" })).toBeVisible();
+    await expect(match.getByRole("button", { name: "Honey oat clusters", exact: true })).toBeVisible();
     expect(seen.labelScan).toHaveLength(2);
   });
 }
@@ -315,10 +314,8 @@ test("Type it in from the package camera opens Custom food with the barcode fill
   await page.emulateMedia({ reducedMotion: "reduce" });
   await seed(page, 390, 844);
   await scanByNumber(page);
-  const toast = page.locator(".mike-undo-toast--notice");
-  await expect(toast).toBeVisible();
   await page.evaluate(() => { (window as unknown as { __mikeCamera?: boolean }).__mikeCamera = true; });
-  await toast.getByRole("button", { name: "Add food" }).click();
+  await page.getByRole("button", { name: "Scan nutrition label" }).click();
   await expect(page.getByTestId("package-camera")).toBeVisible();
   await page.getByTestId("package-camera").getByRole("button", { name: "Type it in" }).click();
   await expect(page.getByTestId("package-camera")).toHaveCount(0);

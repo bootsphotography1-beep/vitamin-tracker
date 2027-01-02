@@ -48,13 +48,15 @@ export const Macros = ({ of }: { of: readonly Had[] }) => <ul className="cvg-gri
 export const Behind = ({ onOpen, children = "Score & vitamins" }: { onOpen: (from: HTMLButtonElement) => void; children?: ReactNode }) =>
   <button type="button" className="cvg-more" onClick={e => onOpen(e.currentTarget)}>{children}<Icon name="chevronRight" size={16}/></button>;
 
-function ScanCalories({ from, to }: { from: number; to: number }) {
+export function ScanCalories({ from, to, format = whole }: { from: number; to: number; format?: (n: number) => string }) {
   const reduced = useReducedMotion();
   const ref = useRef<HTMLSpanElement>(null);
+  const say = useRef(format);
   useLayoutEffect(() => {
-    if (!reduced && ref.current) return animateCalories(ref.current, from, to, whole);
+    say.current = format;
+    if (!reduced && ref.current) return animateCalories(ref.current, from, to, n => say.current(n));
   }, [from, to, reduced]);
-  return <span ref={ref} className="scan-count">{whole(to)}</span>;
+  return <span ref={ref} className="scan-count">{format(to)}</span>;
 }
 
 export function EatenRing(p: TodayCardCanvas) {

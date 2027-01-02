@@ -64,6 +64,7 @@ async function openSearch(page: Page, preview = true) {
   await page.goto(preview ? "/?scanPreview=1" : "/");
   await expect(page.locator(".cold-start-splash")).toHaveCount(0, { timeout: 20_000 });
   await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).tap();
+  await page.getByTestId("log-menu-search").tap();
   await expect(page.getByTestId("search-action-scan")).toBeVisible();
 }
 
@@ -119,8 +120,8 @@ for (const look of ["light", "dark"] as const) {
     await page.waitForTimeout(880);
     await page.evaluate(() => {
       const observer = new MutationObserver(() => {
-        const count = Number(document.querySelector(".cvg-today .scan-count")?.textContent);
-        if (count > 0 && count < 580) {
+        const count = Number(document.querySelector(".td-card .scan-count")?.textContent?.replace(",", ""));
+        if (count > 1420 && count < 2000) {
           observer.disconnect();
           sessionStorage.setItem("saw-count", "yes");
         }
@@ -131,7 +132,7 @@ for (const look of ["light", "dark"] as const) {
     await expect(page.locator(".halo-ring .scan-meal-thumb")).toHaveCount(1);
     await expect(page.locator(".halo-row")).toHaveCount(3);
     await expect(page.locator(".halo-ring .scan-meal-thumb")).toBeInViewport();
-    await expect(page.locator(".cvg-today .cvg-ring b")).toHaveText("580");
+    await expect(page.locator(".td-figure strong")).toHaveText("1,420");
     expect(await page.evaluate(() => sessionStorage.getItem("saw-count"))).toBe("yes");
     await shot("09-today", 2200);
     expect(errors).toEqual([]);

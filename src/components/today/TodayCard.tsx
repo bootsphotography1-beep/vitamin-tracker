@@ -5,7 +5,8 @@ import { haptic } from "../../lib/haptics";
 import { useAppState } from "../../state/AppStateContext";
 import { useSyncStatus } from "../../state/SyncContext";
 import type { TodayCardCanvas } from "../canvas/slot";
-import { Behind } from "../canvas/ring";
+import { Behind, ScanCalories } from "../canvas/ring";
+import { scanCountStart } from "../scan/scanLanding";
 import { isOn, stepTone } from "../dither/bayer";
 import { StepRows } from "../dither/StepRows";
 import { useCells, type Plan } from "../dither/useCells";
@@ -35,14 +36,19 @@ function Steps({ fill, ring = false }: { fill: number; ring?: boolean }) {
   </span>;
 }
 
-export function TodayCard({ calories, goal, macros, openMicros }: TodayCardCanvas) {
+export function TodayCard({ date, eaten, calories, goal, macros, openMicros }: TodayCardCanvas) {
   const t = useT();
   const budget = goal != null && goal > 0;
   const label = !budget ? t("kcal logged") : calories.isOver ? t("kcal over") : t("kcal left");
+  const figure = budget ? calories.leftText : calories.eatenAmount;
+  // A scanned meal counts the big number to its new value, ending on the exact text shown.
+  const from = scanCountStart(date), now = budget ? goal - (eaten ?? 0) : eaten ?? 0;
+  const number = from == null || eaten == null ? figure
+    : <ScanCalories from={budget ? goal - from : from} to={now} format={n => n === now ? figure ?? "" : formatNumber(Math.round(Math.abs(n)))}/>;
   return <section className="cv cv-card td-card" data-testid="canvas-today" aria-label={t("Today")}>
     <div className="td-hero">
       <div className="td-figure">
-        <p><strong>{budget ? calories.leftText : calories.eatenAmount}</strong> {label}</p>
+        <p><strong>{number}</strong> {label}</p>
         {budget && <small>{t("{eaten} of {target} kcal eaten", { eaten: calories.eatenAmount!, target: calories.targetAmount! })}</small>}
       </div>
       {budget && <Steps ring fill={calories.fill}/>}
