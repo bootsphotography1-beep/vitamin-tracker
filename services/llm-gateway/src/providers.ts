@@ -120,6 +120,13 @@ async function readCapped(response: Response): Promise<string> {
   return out + decoder.decode();
 }
 
+/** Why Google refused (quota, billing, outage). Without this, the backup model hides it. 400s are left out: they can quote the request. */
+async function logGeminiRefusal(model: string, response: Response): Promise<void> {
+  if (response.status === 400) return;
+  const error = await readCapped(response).then((text) => (JSON.parse(text) as { error?: { status?: unknown; message?: unknown } }).error).catch(() => undefined);
+  console.warn(JSON.stringify({ event: "gemini_refused", model, http: response.status, status: String(error?.status ?? ""), message: String(error?.message ?? "").slice(0, 600) }));
+}
+
 interface GeminiPayload {
   error?: { code?: number };
   candidates?: { content?: { parts?: { text?: string; thought?: boolean; thoughtSignature?: string; functionCall?: { name?: string; args?: unknown } }[] } }[];
@@ -226,7 +233,10 @@ export async function callJson(route: ModelRoute, request: JsonRequest, deps: Pr
         redirect: "manual",
         signal,
       }));
-      if (!response.ok) throw new UpstreamError(response.status);
+      if (!response.ok) {
+        await logGeminiRefusal(route.model, response);
+        throw new UpstreamError(response.status);
+      }
       return JSON.parse(await readCapped(response)) as GeminiPayload;
     });
     return { text: geminiText(payload), usage: geminiUsage(payload), model: route.model, provider, ms: now() - started };

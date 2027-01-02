@@ -329,7 +329,8 @@ export async function handle(request: Request, env: Env, ctx: ExecutionContextLi
   };
   const run = routes[url.pathname];
   if (!run || request.method !== "POST") return fail("not_found", cors);
-  const fetcher = overrides.fetch ?? fetch;
+  // Wrapped: Workers throws "Illegal invocation" when its own fetch is called as `deps.fetch(...)`.
+  const fetcher: FetchLike = overrides.fetch ?? ((input, init) => fetch(input, init));
   const user = await verifySupabaseUser(request, config.supabaseUrl, config.anonKey, fetcher, (overrides.now ?? Date.now)());
   const limiter = overrides.limiter ?? (env.USAGE_LIMITER ? durableLimiter(env.USAGE_LIMITER) : null);
   // No limiter binding means no caps: fail closed rather than serve unmetered.

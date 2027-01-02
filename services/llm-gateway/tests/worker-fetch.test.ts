@@ -1,7 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { verifySupabaseUser } from "../src/auth";
+import type { Env } from "../src/env";
+import { handle } from "../src/index";
+import { memoryLimiter } from "../src/limits";
+import { b64, jpegWithExif } from "./support";
 import { hasMikePro } from "../../../supabase/functions/_shared/mikePro";
 
 /* Cloudflare Workers throws on fetch(..., { redirect: "error" }). Node allows it, so tests with a mocked fetch passed while
@@ -27,4 +31,28 @@ it("no gateway source asks fetch for the unsupported mode", () => {
   for (const file of readdirSync(src, { recursive: true }) as string[]) {
     if (file.endsWith(".ts")) expect(readFileSync(src + file, "utf8"), file).not.toMatch(/redirect:\s*"error"/);
   }
+});
+
+it("calls the runtime's own fetch the way Workers allows, all the way to Gemini and the food lookups", async () => {
+  // Workers' fetch throws when it is called as a method of another object (`deps.fetch(...)`).
+  const seen: string[] = [];
+  vi.stubGlobal("fetch", async function (this: unknown, input: unknown) {
+    if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+    const url = String(input);
+    seen.push(new URL(url).host);
+    if (url.includes("/auth/v1/user")) return Response.json({ id });
+    if (url.includes("user_entitlements")) return Response.json([{ status: "active", source: "grandfathered", expires_at: null }]);
+    if (url.includes("generativelanguage")) return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify([
+      { name: "rice", preparation: "", estimated_grams: 100, portion_hint: "100 g", confidence: 0.9, usda_query: "rice white cooked" }]) }] } }] });
+    return Response.json({ foods: [] });
+  });
+  const reply = await handle(new Request("https://g.test/photo-log", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer aaaaaaaaaaaa.bbbbbbbbbbbb.signature9" },
+    body: JSON.stringify({ image: { data: b64(jpegWithExif()) } }),
+  }), { SUPABASE_URL: "https://s.test", SUPABASE_ANON_KEY: "anon", SUPABASE_SERVICE_ROLE_KEY: "service", GEMINI_API_KEY: "k", GEMINI_BILLING_TIER: "paid", USDA_API_KEY: "u" } as Env,
+  { waitUntil() {} }, { limiter: memoryLimiter() });
+  vi.unstubAllGlobals();
+  expect(reply.status).toBe(200);
+  expect(((await reply.json()) as { model: string }).model).toBe("gemini-2.5-flash-lite");
+  expect(seen).toContain("api.nal.usda.gov");
 });
