@@ -46,6 +46,8 @@ import {
 } from "../lib/nativeOrientation";
 import "../styles/sleep-landscape.css";
 import { chartScrubProps } from "./motion/chartScrub";
+import { StepUnder } from "./dither/StepUnder";
+import { RowTones } from "./dither/Tones";
 
 /** The landscape "Full night" view (round 10, frame 4): cycle band, four stage
  *  lanes and the heart-rate line on one shared time axis, with one scrub
@@ -133,13 +135,6 @@ function runPath(run: HeartPoint[], x: (ms: number) => number, y: (bpm: number) 
   return run.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.ms).toFixed(1)} ${y(p.bpm).toFixed(1)}`).join(" ");
 }
 
-function fillPath(run: HeartPoint[], x: (ms: number) => number, y: (bpm: number) => number, bottom: number): string {
-  const line = runPath(run, x, y);
-  const last = run[run.length - 1];
-  const first = run[0];
-  return `${line} L${x(last.ms).toFixed(1)} ${bottom.toFixed(1)} L${x(first.ms).toFixed(1)} ${bottom.toFixed(1)} Z`;
-}
-
 
 export interface SleepLandscapeProps {
   analysis: ReadySleepAnalysis;
@@ -153,7 +148,6 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
   const t = useT();
   const chartRef = useRef<HTMLDivElement>(null);
   const describedBy = useId();
-  const gradientId = `sl-hr-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
   const [portrait, setPortrait] = useState(() => isPortraitViewport());
   const [closing, setClosing] = useState(false);
@@ -424,13 +418,8 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
             onPointerCancel={onPointerUp}
             onKeyDown={onKeyDown}
           >
+            {hr && axis ? <StepUnder runs={hr.runs.map((run) => run.map((p) => ({ x: scale.x(p.ms), y: yBpm(p.bpm) })))} bottom={hrBottom} color="var(--sl-hr)" /> : null}
             <svg className="sl-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" focusable="false">
-              <defs>
-                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" className="sl-hr-fill-top" />
-                  <stop offset="1" className="sl-hr-fill-bottom" />
-                </linearGradient>
-              </defs>
 
               {/* Sleep cycles: one pill per REM-ended cycle. */}
               <g className="sl-cycles" data-testid="sl-cycles">
@@ -467,6 +456,8 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
                   const x = scale.x(seg.startMs);
                   return <line key={`step-${seg.startMs}`} className="sl-step" x1={x} x2={x} y1={laneCenter(prev.stage)} y2={laneCenter(seg.stage)} />;
                 })}
+                <RowTones box={[plotLeft, LANE_TOP, plotRight - plotLeft, lanesBottom - LANE_TOP]}
+                  rows={SLEEP_LANE_ORDER.map((key) => ({ y: laneCenter(key) - (LANE_H - 8) / 2, height: LANE_H - 8 }))}>
                 {analysis.segments.map((seg) => {
                   const x = scale.x(seg.startMs);
                   const w = Math.max(2, scale.x(seg.endMs) - x);
@@ -487,6 +478,7 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
                     />
                   );
                 })}
+                </RowTones>
               </g>
 
               {/* Heart rate panel: line + light fill, avg dashed, lowest ringed. */}
@@ -515,7 +507,6 @@ export function SleepLandscape({ analysis, date, onClose }: SleepLandscapeProps)
                     {hr.runs.map((run) =>
                       run.length > 1 ? (
                         <g key={`run-${run[0].ms}`}>
-                          <path className="sl-hr-fill" d={fillPath(run, scale.x, yBpm, hrBottom)} fill={`url(#${gradientId})`} />
                           <path className="sl-hr" d={runPath(run, scale.x, yBpm)} pathLength={1} strokeDasharray={1} strokeDashoffset={0} />
                           {fitCurves(run.map((p) => ({ x: p.ms, y: p.bpm })), { bandwidth: HR_FIT_BANDWIDTH_MS }).map((curve, k) => (
                             <path

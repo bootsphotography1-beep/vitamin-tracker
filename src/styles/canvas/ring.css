@@ -7,7 +7,7 @@
 .cvg-ring circle { fill: none; stroke-width: 12; }
 .cvg-ring[data-free] circle { stroke-width: 6; }
 .cvg-track { stroke: var(--cv-track); }
-.cvg-arc { transition: stroke-dasharray 420ms var(--cv-ease), stroke-dashoffset 420ms var(--cv-ease); }
+:is(.cvg-arc, .cvg-tone) { transition: stroke-dasharray 420ms var(--cv-ease), stroke-dashoffset 420ms var(--cv-ease); }
 .cvg-goal { transform-origin: 50% 50%; transform-box: view-box; fill: none; stroke: var(--gl-card-hero); stroke-width: 8; }
 .cvg-goal > :last-child { stroke: var(--cv-ink); stroke-width: 4; }
 .cv .cvg-ring > p { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; white-space: nowrap; }
@@ -97,7 +97,9 @@
 /* The training chart is a card of its own on the shipped page; in here the card around it is enough. */
 .cvg-overlay .tr-overlay:not(#_) { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .cvg-overlay .tr-overlay > .tr-trend-title { display: none; }
-.cvg-spark { display: block; width: 72px; height: 32px; overflow: visible; fill: var(--cvg-shape); --cvg-shape: color-mix(in srgb, var(--cv-ink) 48%, var(--gl-card-hero)); }
+.cvg-spark { position: relative; display: block; width: 72px; height: 32px; --cvg-shape: color-mix(in srgb, var(--cv-ink) 48%, var(--gl-card-hero)); }
+.cvg-spark svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.cvg-spark i { position: absolute; bottom: 0; background: var(--cvg-shape); }
 .cvg-spark circle { fill: var(--cv-ink); }
 .cvg-spark path { fill: none; stroke: var(--cvg-shape); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .cvg-tiles { margin: 0 6px; }
@@ -116,6 +118,11 @@
 .cvg-groups b { font-size: 1.125rem; font-weight: 700; }
 .cvg-groups i { display: flex; gap: 2px; height: 6px; margin-top: 4px; }
 .cvg-groups u { flex: 1 1 0; border-radius: 2px; background: var(--cv-track); }
+.cvg-groups u[data-step] { -webkit-mask: var(--dth-0); mask: var(--dth-0); }
+.cvg-groups u[data-step="1"] { -webkit-mask-image: var(--dth-1); mask-image: var(--dth-1); }
+.cvg-groups u[data-step="2"] { -webkit-mask-image: var(--dth-2); mask-image: var(--dth-2); }
+.cvg-groups u[data-step="3"] { -webkit-mask-image: var(--dth-3); mask-image: var(--dth-3); }
+.cvg-groups u[data-step="4"] { -webkit-mask-image: var(--dth-4); mask-image: var(--dth-4); }
 .cvg-groups [data-group="vitamins"] > [data-on] { background: var(--cvg-vitamins); }
 .cvg-groups [data-group="minerals"] > [data-on] { background: var(--cvg-minerals); }
 .cvg-groups [data-group="electrolytes"] > [data-on] { background: var(--cvg-electrolytes); }
@@ -141,7 +148,8 @@
 .cvg-week .cvg-side { flex-basis: 8.5rem; }
 .cvg-seven text { font-size: 15px; font-weight: 500; fill: var(--cv-dim); }
 .cvg-seven text[data-today] { font-weight: 700; fill: var(--cv-ink); }
-.cvg-seven .cvg-arc { stroke: var(--cvg-done); }
+.cvg-seven :is(.cvg-arc, .cvg-tone) { stroke: var(--cvg-done); }
+.cvg-seven .cvg-arc { opacity: .25; }
 .cvg-seven circle { transition: stroke 320ms var(--cv-ease); }
 .cvg-week .cvg-grid b[data-good] { color: var(--cvg-done); }
 

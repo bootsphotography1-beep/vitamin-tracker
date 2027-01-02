@@ -14,24 +14,21 @@
 .tr-focus-grid circle, .tr-focus-grid line { fill: none; stroke: var(--tr-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .tr-focus-hub { fill: var(--tr-faint); }
 
-.tr-focus-wedge {
+:is(.tr-focus-wedge, .tr-focus-tone) {
   fill: var(--tr-active);
-  stroke: var(--tr-card);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
   transform-box: view-box;
   transform-origin: 150px 150px;
-  /* A spring with a gentle overshoot; transitions retarget, so switching period mid-growth glides on. */
-  transition: transform 640ms cubic-bezier(.34, 1.32, .64, 1), opacity 320ms ease, fill 200ms ease;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
+  /* Transitions retarget, so switching period mid-growth glides on. */
+  transition: transform 560ms cubic-bezier(.65, 0, .35, 1), opacity 320ms cubic-bezier(.65, 0, .35, 1), fill 200ms cubic-bezier(.65, 0, .35, 1);
 }
-.tr-focus-wedge[data-top="true"] { fill: var(--tr-green); }
-.tr-focus-wedge[data-picked="true"] { fill: var(--tr-ink); opacity: 1 !important; }
-.tr-focus-wedge[data-dim="true"] { opacity: .22 !important; }
+.tr-focus-wedge { fill-opacity: .25; stroke-width: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tr-focus-tone { pointer-events: none; }
+:is(.tr-focus-wedge, .tr-focus-tone)[data-top="true"] { fill: var(--tr-green); }
+:is(.tr-focus-wedge, .tr-focus-tone)[data-picked="true"] { fill: var(--tr-ink); opacity: 1 !important; }
+:is(.tr-focus-wedge, .tr-focus-tone)[data-dim="true"] { opacity: .22 !important; }
 .tr-focus-wedge:active { transition-duration: 120ms, 320ms, 120ms; }
 
-.tr-focus[data-shown="false"] .tr-focus-wedge { transition: none; }
+.tr-focus[data-shown="false"] :is(.tr-focus-wedge, .tr-focus-tone) { transition: none; }
 
 .tr-focus-labels text {
   font: 500 12px Inter, -apple-system, sans-serif;
@@ -54,15 +51,15 @@
 /* The square: the wheel without labels, and the top muscle under it. */
 .tr-focus-mini { display: flex; justify-content: center; margin: 6px 0 4px; }
 .tr-focus-mini svg { display: block; width: 100%; height: 100%; }
-.tr-focus-mini-wedge { fill: var(--tr-active); stroke: var(--tt-fill); stroke-width: 3; stroke-linejoin: round; }
+.tr-focus-mini-wedge { fill: var(--tr-active); }
 .tr-focus-mini-wedge[data-top="true"] { fill: var(--tr-green); }
 .tr .tr-tile-muscle { text-align: center; }
 .tr .tr-focus-foot b { color: var(--tr-ink); font-weight: 650; }
 
 /* Reduced motion: no travel, the wedges simply fade to their size. */
-.tr-focus[data-still="true"] .tr-focus-wedge { transition: opacity 200ms ease, fill 200ms ease; }
+.tr-focus[data-still="true"] :is(.tr-focus-wedge, .tr-focus-tone) { transition: opacity 200ms ease, fill 200ms ease; }
 @media (prefers-reduced-motion: reduce) {
-  .tr-focus-wedge { transition: opacity 200ms ease, fill 200ms ease; }
+  :is(.tr-focus-wedge, .tr-focus-tone) { transition: opacity 200ms ease, fill 200ms ease; }
 }
 
 /* On Trends: the chart wears the Trends card glass and Mike's ink, keeping

@@ -49,6 +49,7 @@
 .cvg-wheel { --far: min(8.5rem, (50cqw - 2.75rem) * 1.15); position: relative; height: calc(var(--far) * 1.95 + 2.5rem); margin: 0 0 8px; }
 .cvg-wheel svg { --r: calc(var(--far) - 1.875rem); position: absolute; left: calc(50% - var(--r)); top: calc(var(--far) + 1.25rem - var(--r)); width: calc(var(--r) * 2); height: calc(var(--r) * 2); overflow: visible; }
 .cvg-wheel circle { fill: none; stroke: var(--cv-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.cvg-wheel .cvg-wash { fill-opacity: .25; }
 .cvg-wheel path { fill: color-mix(in srgb, var(--cvg-done) 52%, var(--gl-card-hero)); transform-origin: 0 0; transition: transform 420ms var(--cv-ease), fill 220ms var(--cv-ease); }
 .cvg-wheel path:is([data-most], [data-on]) { fill: var(--cvg-done); }
 .cvg-wheel path[data-off] { fill: color-mix(in srgb, var(--cv-ink) 24%, var(--gl-card-hero)); }

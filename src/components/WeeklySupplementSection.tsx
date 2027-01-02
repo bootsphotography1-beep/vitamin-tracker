@@ -120,7 +120,7 @@ function WeeklySupplementCheckIn({
                 })}
               </p>
               <div className="mike-sup-bar-track" role="presentation">
-                <span className="mike-sup-bar-fill" style={{ transform: `scaleX(${Math.max(0.05, Math.min(1, item.averagePct / 100))})` }} />
+                <span className="mike-sup-bar-fill dth-end" style={{ transform: `translateX(${Math.max(5, Math.min(100, item.averagePct)) - 100}%)` }} />
               </div>
               <p className="mike-sup-form">
                 <strong>{item.foodFirstPriority ? t("Approach:") : t("Option to discuss:")}</strong> {item.supplementForm}

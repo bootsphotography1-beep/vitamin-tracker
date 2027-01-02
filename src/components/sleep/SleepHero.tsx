@@ -20,6 +20,7 @@ import {
 } from "../../lib/sleepAnalysis";
 import { chartScrubProps } from "../motion/chartScrub";
 import { Icon } from "../ui/Icon";
+import { StepUnder } from "../dither/StepUnder";
 import { BAR_ROW, HR_HEIGHT, HeartDrawing, HourAxis, LaneBars, hrY } from "./SleepNightChart";
 
 /** The Sleep page's hero pane: stages in glass lanes with the heart beneath, and one scrub line across both. */
@@ -196,8 +197,10 @@ export function SleepHero({ a, onFullNight }: { a: ReadySleepAnalysis; onFullNig
                   <span>{avg === null ? "–" : t("avg {bpm}", { bpm: formatBpm(avg) })}</span>
                 )}
               </div>
-              <svg className="sa-svg" width={width - GUTTER} height={BAR_ROW} aria-hidden="true" focusable="false">
+              <svg className="sa-svg sa-bars" width={width - GUTTER} height={BAR_ROW} aria-hidden="true" focusable="false">
                 <LaneBars segments={a.segments} stage={stage} scale={scale} />
+              </svg>
+              <svg className="sa-svg sa-over" width={width - GUTTER} height={BAR_ROW} aria-hidden="true" focusable="false">
                 <line className="sa-scrub-line" x1={x} x2={x} y1={-1} y2={BAR_ROW + 1} />
               </svg>
             </div>
@@ -210,6 +213,7 @@ export function SleepHero({ a, onFullNight }: { a: ReadySleepAnalysis; onFullNig
             {noHr ? null : <span className="sa-unit">{t("bpm")}</span>}
           </div>
           <div className="sa-hr-plot">
+            {hr ? <StepUnder runs={hr.runs.map((run) => run.map((p) => ({ x: scale.x(p.ms), y: hrY(hr)(p.bpm) })))} bottom={HR_HEIGHT - 6} color="var(--sa-hr)" /> : null}
             <svg className="sa-svg" width={width} height={HR_HEIGHT} aria-hidden="true" focusable="false">
               <HeartDrawing hr={hr} segments={a.segments} scale={scale} width={width} grid={!noHr} />
               {noHr ? null : <line className="sa-scrub-line" x1={x} x2={x} y1={0} y2={HR_HEIGHT} />}

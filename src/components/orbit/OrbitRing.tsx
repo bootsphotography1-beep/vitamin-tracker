@@ -24,38 +24,41 @@ const clamp = (n: number) => (Number.isFinite(n) ? Math.min(1, Math.max(0, n)) :
 
 /** Flat rings for the food search rows, the food detail and its targets. Decorative: the caller says the numbers in
  *  text. Arcs glide to a new length on the S-curve (orbit.css), and stand still under Reduce Motion. */
-export function OrbitRing({ size, rings, children, className }: { size: number; rings: readonly OrbitTrack[]; children?: ReactNode; className?: string }) {
+export function OrbitRing({ size, rings, children, className, dither = false }: { size: number; rings: readonly OrbitTrack[]; children?: ReactNode; className?: string; /** Mike's dither on the arcs, one flat step since they are this thin. The quiet circle behind them stays plain. */ dither?: boolean }) {
   const c = size / 2;
+  const drawing = (track: boolean, arcs: boolean) => (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} focusable="false" className={dither && arcs ? "dth-flat" : undefined}>
+      <g transform={`rotate(-90 ${c} ${c})`} fill="none">
+        {rings.map((ring, i) => {
+          const r = c - (ring.inset ?? 0) - ring.width / 2;
+          return (
+            <g key={i} strokeWidth={ring.width}>
+              {track && ring.track ? <circle cx={c} cy={c} r={r} stroke="var(--orb-track)" /> : null}
+              {arcs ? ring.arcs.map((arc) => (
+                <circle
+                  key={arc.key}
+                  className="orb-arc"
+                  cx={c}
+                  cy={c}
+                  r={r}
+                  pathLength={100}
+                  stroke={arc.color}
+                  style={{
+                    strokeDasharray: `${(clamp(arc.length) * 100).toFixed(2)} 200`,
+                    strokeDashoffset: (-clamp(arc.from) * 100).toFixed(2),
+                    opacity: arc.length > 0.0005 ? arc.opacity ?? 1 : 0,
+                  }}
+                />
+              )) : null}
+            </g>
+          );
+        })}
+      </g>
+    </svg>
+  );
   return (
     <span className={`orb-ring${className ? ` ${className}` : ""}`} style={{ width: size, height: size }} aria-hidden="true">
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} focusable="false">
-        <g transform={`rotate(-90 ${c} ${c})`} fill="none">
-          {rings.map((ring, i) => {
-            const r = c - (ring.inset ?? 0) - ring.width / 2;
-            return (
-              <g key={i} strokeWidth={ring.width}>
-                {ring.track ? <circle cx={c} cy={c} r={r} stroke="var(--orb-track)" /> : null}
-                {ring.arcs.map((arc) => (
-                  <circle
-                    key={arc.key}
-                    className="orb-arc"
-                    cx={c}
-                    cy={c}
-                    r={r}
-                    pathLength={100}
-                    stroke={arc.color}
-                    style={{
-                      strokeDasharray: `${(clamp(arc.length) * 100).toFixed(2)} 200`,
-                      strokeDashoffset: (-clamp(arc.from) * 100).toFixed(2),
-                      opacity: arc.length > 0.0005 ? arc.opacity ?? 1 : 0,
-                    }}
-                  />
-                ))}
-              </g>
-            );
-          })}
-        </g>
-      </svg>
+      {dither ? <>{drawing(true, false)}{drawing(false, true)}</> : drawing(true, true)}
       {children != null ? <span className="orb-centre">{children}</span> : null}
     </span>
   );

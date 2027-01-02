@@ -1,5 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { haptic } from "../lib/haptics";
+import { STEP_COUNT } from "./dither/steps";
+import { Tones } from "./dither/Tones";
 import "../styles/ring-meter.css";
 
 /**
@@ -54,24 +56,31 @@ export function RingDial({ parts, limit, center, picked = -1 }: {
 }) {
   const owners = tickOwners(parts, limit);
   const chosen = parts[picked] != null;
+  const look = (owner: number, i: number) => {
+    const lit = chosen && owner === picked;
+    return {
+      x1: 40, y1: 3, x2: 40, y2: 15,
+      "data-lit": lit ? "" : undefined,
+      "data-dim": chosen && !lit ? "" : undefined,
+      style: { "--tick-color": parts[owner]?.color ?? "var(--mike-track)", "--tick-i": i } as CSSProperties,
+    };
+  };
+  /** Which of the five dither steps a tick takes: densest at the last tick of its part. */
+  const stepAt = (i: number) => {
+    const owner = owners[i], first = owners.indexOf(owner), last = owners.lastIndexOf(owner);
+    return Math.floor((last - i) / (last - first + 1) * STEP_COUNT);
+  };
   return (
     <span className="rm-dial" aria-hidden="true">
       <svg viewBox="0 0 80 80">
-        {owners.map((owner, i) => {
-          const lit = chosen && owner === picked;
-          return (
-            <g key={i} transform={`rotate(${(360 * i) / RING_TICKS} 40 40)`}>
-              <line
-                className="ring-meter-tick"
-                x1="40" y1="3" x2="40" y2="15"
-                data-owner={owner < 0 ? "none" : "part"}
-                data-lit={lit ? "" : undefined}
-                data-dim={chosen && !lit ? "" : undefined}
-                style={{ "--tick-color": parts[owner]?.color ?? "var(--mike-track)", "--tick-i": i } as CSSProperties}
-              />
-            </g>
-          );
-        })}
+        {owners.map((owner, i) => (
+          <g key={i} transform={`rotate(${(360 * i) / RING_TICKS} 40 40)`}>
+            <line className="ring-meter-tick" data-owner={owner < 0 ? "none" : "part"} {...look(owner, i)} />
+          </g>
+        ))}
+        <Tones box={[0, 0, 80, 80]} cell={0.77}>{(step) => owners.map((owner, i) => owner < 0 || stepAt(i) !== step ? null : (
+          <g key={i} transform={`rotate(${(360 * i) / RING_TICKS} 40 40)`}><line className="ring-meter-tone" {...look(owner, i)} /></g>
+        ))}</Tones>
       </svg>
       <span key={center} className="ring-meter-pct">{center}</span>
     </span>
@@ -101,7 +110,7 @@ export function RingRows({ parts, picked, onPick, testId }: {
           <span className="ring-meter-dot" aria-hidden="true" />
           <span className="ring-meter-row-label">{part.label}</span>
           <span className="ring-meter-bar" aria-hidden="true">
-            <span style={{ "--fill": Math.max(0, Math.min(1, part.fill || 0)) } as CSSProperties} />
+            <span className="dth-end" style={{ "--fill": Math.max(0, Math.min(1, part.fill || 0)) } as CSSProperties} />
           </span>
           <span className="ring-meter-row-value">{part.valueText}</span>
         </button>

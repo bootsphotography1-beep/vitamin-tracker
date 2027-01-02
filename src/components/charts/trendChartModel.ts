@@ -490,6 +490,8 @@ export interface TrendLayout {
   /** Single logged days with an unlogged day on both sides (drawn as dots). */
   readonly rawDots: readonly XY[];
   readonly trendPaths: readonly string[];
+  /** What the dithered fill stands on: the line, or the best-fit curve when days are too far apart for a line. */
+  readonly fillRuns: readonly (readonly XY[])[];
   /** Best-fit curve through the logged values, one path per unbroken stretch. */
   readonly fitPaths: readonly string[];
   readonly markers: readonly (XY & { index: number })[];
@@ -540,9 +542,8 @@ export function layoutTrend(input: TrendLayoutInput): TrendLayout | null {
   const yTicks = scale.ticks.map((value, k) => ({ value, y: yOf(value), label: labels[k] }));
 
   const trendRuns = knownRuns(window, "trend");
-  const trendPaths = trendRuns
-    .filter((run) => run.length >= 2)
-    .map((run) => monotonePath(run.map((i) => ({ x: xOf(i), y: yOf(window[i].trend as number) }))));
+  const trendLines = trendRuns.filter((run) => run.length >= 2).map((run) => run.map((i) => ({ x: xOf(i), y: yOf(window[i].trend as number) })));
+  const trendPaths = trendLines.map(monotonePath);
   const knownTrend = window.reduce((c, d) => c + (d.trend !== null ? 1 : 0), 0);
   const showMarkers = knownTrend <= MARKER_LIMIT;
   const markers = window.flatMap((d, i) => (d.trend !== null ? [{ index: i, x: xOf(i), y: yOf(d.trend) }] : []));
@@ -556,16 +557,19 @@ export function layoutTrend(input: TrendLayoutInput): TrendLayout | null {
     }
   }
 
-  const fitPaths: string[] = [];
+  const fitLines: XY[][] = [];
   if (input.fit ?? true) {
     const logged: FitPoint[] = [];
     window.forEach((d, i) => {
       if (d.raw !== null) logged.push({ x: i, y: d.raw });
     });
     for (const curve of fitCurves(logged, { maxGap: FIT_MAX_GAP_DAYS })) {
-      fitPaths.push(fitPathData(curve.map((p) => ({ x: xOf(p.x), y: yOf(p.y) }))));
+      fitLines.push(curve.map((p) => ({ x: xOf(p.x), y: yOf(p.y) })));
     }
   }
+  const fitPaths = fitLines.map(fitPathData);
+  const reach = (lines: readonly (readonly XY[])[]) => lines.reduce((sum, line) => sum + line[line.length - 1].x - line[0].x, 0);
+  const fillRuns = reach(fitLines) > reach(trendLines) * 1.5 ? fitLines : trendLines;
 
   const hasTarget = input.target !== undefined && Number.isFinite(input.target);
   const hasBand = !!input.band && Number.isFinite(input.band.min) && Number.isFinite(input.band.max) && input.band.max >= input.band.min;
@@ -581,6 +585,7 @@ export function layoutTrend(input: TrendLayoutInput): TrendLayout | null {
     rawPaths,
     rawDots,
     trendPaths,
+    fillRuns,
     fitPaths,
     markers,
     showMarkers,

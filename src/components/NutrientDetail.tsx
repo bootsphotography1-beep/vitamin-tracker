@@ -78,7 +78,7 @@ export function NutrientDetail({ date, total, entries, getFood, profile, trendPo
       </dl>
       <p className="mike-note">{coverage}</p>
       <section className="phone-trend-charts" aria-label={t("{label} history", { label: t(label) })}>
-        <TrendChart label={t(label)} unit={unit} points={trendPoints} target={reference.reference ?? undefined} smoothing="none" />
+        <TrendChart dither label={t(label)} unit={unit} points={trendPoints} target={reference.reference ?? undefined} smoothing="none" />
       </section>
       {reference.note ? <p className="mike-note">{t(reference.note)}</p> : null}
       {definition.referenceFormNote ? <p className="mike-note">{t(definition.referenceFormNote)}</p> : null}

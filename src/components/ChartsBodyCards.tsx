@@ -197,7 +197,7 @@ export function WeightCard({ series, onOpen, onExpand, onLogWeight }: BodyCardPr
     >
       <span className="tt-value" data-empty={latest ? undefined : "true"}>{latest ? <>{formatNumber(latest.value)}<small>{unit}</small></> : "—"}</span>
       {line.length > 1
-        ? <span className="tt-plot"><StockLine points={line} /></span>
+        ? <span className="tt-plot"><StockLine points={line} Fill={StepFill} /></span>
         : <span className="tt-note trends-empty">{latest ? formatShort(latest.date) : t("No weigh-ins yet")}</span>}
     </TrendTile>
   );
@@ -288,7 +288,7 @@ function SleepDetail({ connected, nights, onConnect, connecting, onOpenPage }: {
         <div>
           {line.length > 1 ? (
             <div className="trends-plot trends-plot--week">
-              <StockLine points={line} picked={picked} onPick={setPicked} label={t("Last 7 nights")} />
+              <StockLine points={line} Fill={StepFill} picked={picked} onPick={setPicked} label={t("Last 7 nights")} />
             </div>
           ) : null}
           <div className="tt-axis trends-week" aria-hidden="true">{dates.map((date) => <span key={date}>{weekdayLetter(date)}</span>)}</div>
@@ -324,7 +324,7 @@ export function SleepCard({ connected, onConnect, connecting, onOpen, onExpand }
     >
       <span className="tt-value" data-empty={lastNight == null ? "true" : undefined}>{formatSleepDuration(lastNight)}</span>
       {empty ? <span className="tt-note trends-empty">{empty}</span>
-        : <span className="tt-plot">{line.length > 1 ? <StockLine points={line} /> : null}</span>}
+        : <span className="tt-plot">{line.length > 1 ? <StockLine points={line} Fill={StepFill} /> : null}</span>}
     </TrendTile>
   );
 }

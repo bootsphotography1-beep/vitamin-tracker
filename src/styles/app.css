@@ -4948,24 +4948,13 @@ select {
 .mike-sup-bar-fill {
   position: relative;
   display: block;
-  width: 100%;
   height: 100%;
   border-radius: 999px;
-  transform-origin: left center;
   transition: transform 340ms var(--mike-ease);
 }
 
 .mike-sup-bar-fill {
   background: var(--mike-amber);
-}
-
-.mike-sup-bar-fill::after {
-  content: "";
-  position: absolute;
-  inset: 2px 5px auto;
-  height: 2.5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.3);
 }
 
 /* ==========================================================================

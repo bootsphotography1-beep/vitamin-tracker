@@ -15,6 +15,8 @@ import { useAlreadyShown } from "../motion/alreadyShown";
 import { SlideStackView } from "../motion/SlideStackView";
 import { evenPoints, smoothPath, StockLine } from "../trends/StockLine";
 import { TrendTile } from "../trends/TrendTile";
+import { StepFill } from "../dither/StepFill";
+import { StepUnder } from "../dither/StepUnder";
 import { Icon } from "../ui/Icon";
 import { PushedPage } from "../ui/PushedPage";
 import { ExerciseThumb } from "./ExerciseThumb";
@@ -44,8 +46,9 @@ const percent = (value: number) => formatNumber(value / 100, { style: "percent",
 function Spark({ values }: { values: readonly number[] }) {
   if (values.length < 2) return <span className="tr-spark"/>;
   const low = Math.min(...values), span = Math.max(...values) - low || 1;
-  const d = smoothPath(values.map((v, i) => ({ x: 2 + i / (values.length - 1) * 60, y: 22 - (v - low) / span * 18 })));
-  return <svg className="tr-spark" viewBox="0 0 64 26" aria-hidden="true"><path d={d} pathLength={1}/></svg>;
+  const line = values.map((v, i) => ({ x: 2 + i / (values.length - 1) * 52, y: 20 - (v - low) / span * 17 }));
+  return <span className="tr-spark"><StepUnder fine runs={[line]} bottom={24} color="var(--tr-green)"/>
+    <svg viewBox="0 0 56 24" aria-hidden="true"><path d={smoothPath(line)} pathLength={1}/></svg></span>;
 }
 
 /** Holds a card's drawing until it scrolls into view, so the motion is seen. */
@@ -83,7 +86,7 @@ export function LiftsCard({ weight }: { weight: Weight }) {
       label={change == null ? `${t("Lifts")}, ${empty}` : `${t("Lifts")}, ${percent(change)}, ${t("Change over 3 months")}`}
       expanded={() => <LiftsDetail weight={weight} onOpenLift={(id, metric) => setOpen({ id, metric })}/>}>
       {change == null ? <span className="tr-tile-empty">{empty}</span> : <>
-        <span className="tt-plot"><StockLine color="var(--tr-green)" points={evenPoints(growth.map(g => g.value))}/></span>
+        <span className="tt-plot"><StockLine Fill={StepFill} color="var(--tr-green)" points={evenPoints(growth.map(g => g.value))}/></span>
         <span className="tt-note tr-tile-growth" data-up={change > 0}>{percent(change)}</span>
       </>}
     </TrendTile>
@@ -131,7 +134,7 @@ function LiftsDetail({ weight, onOpenLift }: { weight: Weight; onOpenLift: (id: 
           <p className="tt-headline" data-testid="trends-lift-growth">{percent(Math.round(at.value - 100))}</p>
           <p className="tt-sub">{t("All lifts")} · {picked == null ? t("Change over 3 months") : weekRange(weekStart(at.date))}</p>
         </div>
-        <div className="tr-big-line"><StockLine color="var(--tr-green)" drawKey={metric} picked={picked} onPick={setPicked} label={t("All lifts")}
+        <div className="tr-big-line"><StockLine Fill={StepFill} color="var(--tr-green)" drawKey={metric} picked={picked} onPick={setPicked} label={t("All lifts")}
           points={evenPoints(growth.map(g => g.value))}/></div>
         <div className="tt-axis"><span>{shortDay(growth[0].date)}</span><span>{shortDay(today)}</span></div>
       </> : <p key={metric} className="tr-trend-note tr-swap">{metric === "bw" && !weight.length ? t("Log your weight to see this lift against it.") : t("One workout in this range. The line starts with the next one.")}</p>}
@@ -142,7 +145,7 @@ function LiftsDetail({ weight, onOpenLift }: { weight: Weight; onOpenLift: (id: 
       <div className="tr-trend-bars" role="group" aria-label={t("Weekly volume")}>
         {weeks.map((w, i) => <button key={w.start} type="button" aria-pressed={week === i} onClick={() => { if (week !== i) haptic("selection"); setWeek(i); }}
           aria-label={t("{range}, {amount} {unit}", { range: weekRange(w.start), amount: formatNumber(w.volume), unit: unitLabel(unit) })}>
-          <i style={{ transform: `scaleY(${grown ? Math.max(.03, w.volume / max) : 0})`, transitionDelay: `${i * 22}ms` }}/></button>)}
+          <i className="dth-up" style={{ height: `${grown ? Math.max(3, w.volume / max * 100) : 0}%`, transitionDelay: `${i * 22}ms` }}/></button>)}
       </div>
     </div>
     <div>
@@ -182,7 +185,7 @@ function LiftTrendPage({ exerciseId, weight, startMetric, onClose }: { exerciseI
           <div><p className="tr-trend-value"><strong>{metricText(t, metric, now.value, unit)}</strong></p>
             <p className="tr-trend-note">{longDay(now.date)}{change !== 0 && <> · <span data-up={change > 0}>{t("{change} since {date}", { change: `${change > 0 ? "+" : "−"}${metricText(t, metric, Math.abs(change), unit)}`, date: shortDay(points[0].date) })}</span></>}</p></div>
           {points.length > 1 ? <>
-            <div className="tr-big-line"><StockLine color="var(--tr-green)" drawKey={range + metric} picked={picked} onPick={setPicked}
+            <div className="tr-big-line"><StockLine Fill={StepFill} color="var(--tr-green)" drawKey={range + metric} picked={picked} onPick={setPicked}
               label={t("{exercise}, {metric}", { exercise: exerciseLabel(exerciseId), metric: metricLabel(t, metric) })}
               points={points.map(p => ({ x: (time(p.date) - from) / span, y: p.value }))}/></div>
             <div className="tr-trend-axis"><span>{shortDay(points[0].date)}</span><span>{shortDay(points.at(-1)!.date)}</span></div>
@@ -288,14 +291,14 @@ export function TrainingOverlayCard({ weight, history, healthOn, targets, imperi
           <p className="tr-trend-note">{longDay(days[at])}{trained.has(days[at]) && <> · <span data-up="true">{t("Training day")}</span></>}</p></div>
         <div className="tr-overlay-plot">
           {seen && <>
-            <StockLine color="var(--tr-ink)" drawKey={body} picked={picked != null && known.includes(picked) ? known.indexOf(picked) : null}
+            <StockLine Fill={StepFill} color="var(--tr-ink)" drawKey={body} picked={picked != null && known.includes(picked) ? known.indexOf(picked) : null}
               onPick={i => setPicked(known[i])} label={t("Last 8 weeks, with training days marked")}
               points={known.map(i => ({ x: i / (DAYS - 1), y: line[i]! }))}/>
             <span key={body} className="tr-overlay-dots" aria-hidden="true">{known.filter(i => trained.has(days[i])).map(i =>
               <i key={i} style={{ left: `${i / (DAYS - 1) * 100}%`, top: `${height(line[i]!)}%`, "--at": i / (DAYS - 1) } as CSSProperties}/>)}</span>
           </>}
         </div>
-        <div className="tr-overlay-weeks" aria-label={t("Weekly volume")} role="img">{weeks.map((w, i) => <i key={w.weekStart}><b style={{ transform: `scaleY(${seen ? Math.max(.04, w.weeklyVolume / max) : 0})`, transitionDelay: `${i * 30}ms` }}/></i>)}</div>
+        <div className="tr-overlay-weeks" aria-label={t("Weekly volume")} role="img">{weeks.map((w, i) => <i key={w.weekStart}><b className="dth-up-fine" style={{ height: `${seen ? Math.max(4, w.weeklyVolume / max * 100) : 0}%`, transitionDelay: `${i * 30}ms` }}/></i>)}</div>
         <div className="tr-trend-axis"><span>{shortDay(days[0])}</span><span>{t("Volume each week")}</span><span>{shortDay(end)}</span></div>
         <div key={`sides-${body}`} className="tr-overlay-sides tr-swap" data-targets={!!(targets.protein || targets.energy) || undefined}>{body === "weight"
           ? <><div><small>{t("Weight in 8 weeks")}</small><b>{change(t, line[known.at(-1)!]! - line[known[0]]!, imperial ? "lb" : "kg")}</b></div>
@@ -322,16 +325,19 @@ export function ConsistencyCard() {
   const days = useMemo(() => recentWeeks(today, sessions, data.settings.unit), [today, sessions, data.settings.unit]);
   const count = days.filter(d => d.mark).length;
   const columns = days.length / 7;
+  const dot = (d: (typeof days)[number], i: number) => <circle key={d.date} cx={Math.floor(i / 7) + .5} cy={i % 7 + .5} r=".38" data-mark={d.mark} data-later={d.later || undefined}
+    data-today={d.date === today || undefined} style={d.mark === "lift" ? { opacity: .65 + .35 * d.intensity } : undefined}/>;
   return <>
     <TrendTile id="consistency" testId="trends-consistency" title={t("Consistency")} scope="tr trends-focus"
       label={`${t("Consistency")}, ${t("{count, plural, one {# training day in 3 months} other {# training days in 3 months}}", { count })}`}
       expanded={() => <Year sessions={sessions} onOpen={setOpen}/>}>
       <span className="tt-plot tr-quarter">
         <svg viewBox={`0 0 ${columns} 7`} aria-hidden="true">
-          {days.map((d, i) => <circle key={d.date} cx={Math.floor(i / 7) + .5} cy={i % 7 + .5} r=".38" data-mark={d.mark} data-later={d.later || undefined}
-            data-today={d.date === today || undefined} style={d.mark === "lift" ? { opacity: .65 + .35 * d.intensity } : undefined}/>)}
+          {days.map((d, i) => d.mark ? null : dot(d, i))}
           {days.map((d, i) => d.date === today && <circle key="today" className="tr-quarter-today" cx={Math.floor(i / 7) + .5} cy={i % 7 + .5} r=".48"/>)}
         </svg>
+        {/* Trained days on their own, so the days without training stay plain. */}
+        <svg className="dth-flat" viewBox={`0 0 ${columns} 7`} aria-hidden="true">{days.map((d, i) => d.mark ? dot(d, i) : null)}</svg>
       </span>
       <span className="tt-note tr-tile-count">{t("{count, plural, one {# day} other {# days}}", { count })}</span>
     </TrendTile>

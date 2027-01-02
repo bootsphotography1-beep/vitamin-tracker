@@ -48,6 +48,7 @@ import {
   type TrendSmoothing,
 } from "./trendChartModel";
 import { chartScrubProps } from "../motion/chartScrub";
+import { StepUnder } from "../dither/StepUnder";
 
 export type { TrendPoint, TrendRangeId, TrendSmoothing } from "./trendChartModel";
 
@@ -95,6 +96,8 @@ export interface TrendChartProps {
   readonly headingLevel?: 2 | 3 | 4;
   readonly labels?: TrendChartLabels;
   readonly className?: string;
+  /** Mike's dither under the line and the sparklines. The phone's charts ask for it; the computer's do not. */
+  readonly dither?: boolean;
 }
 
 const DEFAULT_LABELS = {
@@ -150,7 +153,7 @@ interface Active {
 
 export function TrendChart(props: TrendChartProps) {
   const t = useT();
-  const { points, label, unit, target, band, compact = false, smoothing = "ema", showFit = true } = props;
+  const { points, label, unit, target, band, compact = false, smoothing = "ema", showFit = true, dither = false } = props;
   const chartLabel = t(label);
   const labels = { ...DEFAULT_LABELS, ...props.labels };
   const uid = useId();
@@ -362,6 +365,7 @@ export function TrendChart(props: TrendChartProps) {
             onFocus={onFocus}
             onBlur={onBlur}
           >
+            {dither ? <StepUnder runs={layout.fillRuns} bottom={layout.plot.bottom} drawKey={range} color="var(--mike-accent)" /> : null}
             <svg className="mike-trend__svg" width={layout.width} height={layout.height} viewBox={`0 0 ${layout.width} ${layout.height}`} aria-hidden="true" focusable="false">
               {layout.bandRect ? <rect className="mike-trend__band" x={layout.plot.left} width={layout.plot.right - layout.plot.left} y={layout.bandRect.y} height={layout.bandRect.height} /> : null}
               {layout.yTicks.map((tick) => (
@@ -529,6 +533,7 @@ export function TrendChart(props: TrendChartProps) {
           steadyBelow={props.steadyBelow}
           headingLevel={props.headingLevel}
           heading={labels.insights}
+          dither={dither}
         />
       ) : null}
 
@@ -587,6 +592,7 @@ export interface TrendInsightsProps {
   readonly headingLevel?: 2 | 3 | 4;
   readonly heading?: string;
   readonly className?: string;
+  readonly dither?: boolean;
 }
 
 const DIRECTION: Record<TrendDirection, { icon: "trendUp" | "trendDown" | "steady"; word: string }> = {
@@ -623,7 +629,7 @@ export function TrendInsights(props: TrendInsightsProps) {
         </div>
         <ul className="mike-trend-insights__rows">
           {model.rows.map((row) => (
-            <InsightLine key={row.days} row={row} unit={unit} decimals={decimals} />
+            <InsightLine key={row.days} row={row} unit={unit} decimals={decimals} dither={props.dither} />
           ))}
         </ul>
       </div>
@@ -631,13 +637,13 @@ export function TrendInsights(props: TrendInsightsProps) {
   );
 }
 
-function InsightLine({ row, unit, decimals }: { readonly row: InsightRow; readonly unit: string; readonly decimals: number }) {
+function InsightLine({ row, unit, decimals, dither }: { readonly row: InsightRow; readonly unit: string; readonly decimals: number; readonly dither?: boolean }) {
   const t = useT();
   const dir = row.direction ? DIRECTION[row.direction] : null;
   return (
     <li className="mike-trend-insights__row">
       <span className="mike-trend-insights__period">{t("{count}-day", { count: row.days })}</span>
-      <Sparkline values={row.change === null ? [] : row.spark} />
+      <Sparkline values={row.change === null ? [] : row.spark} dither={dither} />
       <span className="mike-trend-insights__change">
         {row.change === null ? (
           <>
@@ -671,7 +677,7 @@ const SPARK_W = 64;
 const SPARK_H = 16;
 
 /** 64×16 line of the period's trend values. Unknown values break the line. */
-function Sparkline({ values }: { readonly values: readonly (number | null)[] }) {
+function Sparkline({ values, dither }: { readonly values: readonly (number | null)[]; readonly dither?: boolean }) {
   const known = values.filter((v): v is number => v !== null);
   if (known.length === 0) return <svg className="mike-trend-spark" width={SPARK_W} height={SPARK_H} viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} aria-hidden="true" focusable="false" />;
   const lo = Math.min(...known);
@@ -690,7 +696,7 @@ function Sparkline({ values }: { readonly values: readonly (number | null)[] }) 
     }
   });
   if (cur.length) runs.push(cur);
-  return (
+  const lines = (
     <svg className="mike-trend-spark" width={SPARK_W} height={SPARK_H} viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} aria-hidden="true" focusable="false">
       {runs.map((run, i) =>
         run.length >= 2 ? (
@@ -701,4 +707,5 @@ function Sparkline({ values }: { readonly values: readonly (number | null)[] }) 
       )}
     </svg>
   );
+  return dither ? <span className="dth-box"><StepUnder fine runs={runs} bottom={SPARK_H} color="var(--mike-ink-2)" />{lines}</span> : lines;
 }

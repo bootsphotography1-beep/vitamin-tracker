@@ -13,7 +13,7 @@
 
 .tr-trend-bars { display: flex; align-items: stretch; height: 96px; margin-inline: -3px; }
 .tr .tr-trend-bars button { flex: 1; min-width: 0; min-height: 0; height: 100%; padding: 0 3px; display: flex; align-items: flex-end; border-radius: 6px; }
-.tr-trend-bars i { flex: 1; height: 100%; border-radius: 5px; background: var(--tr-green); opacity: .34; transform-origin: bottom; transition: transform 520ms cubic-bezier(.65,0,.35,1), opacity 220ms cubic-bezier(.65,0,.35,1); }
+.tr-trend-bars i { flex: 1; border-radius: 5px; background: var(--tr-green); opacity: .5; transition: height 520ms cubic-bezier(.65,0,.35,1), opacity 220ms cubic-bezier(.65,0,.35,1); }
 .tr-trend-bars button[aria-pressed=true] i { opacity: 1; }
 
 .tr-trend-lifts { list-style: none; margin: 0; padding: 0; }
@@ -23,7 +23,8 @@
 .tr-trend-now { flex: none; min-width: 74px; text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; }
 .tr-trend-now b { display: block; font-weight: 650; }
 .tr .tr-trend-now small { display: block; margin-top: 1px; font-size: 13px; }
-.tr-spark { flex: none; width: 56px; height: 24px; overflow: visible; }
+.tr-spark { position: relative; flex: none; display: block; width: 56px; height: 24px; }
+.tr-spark svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .tr-spark path { fill: none; stroke: var(--tr-green); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: tr-draw 700ms cubic-bezier(.65,0,.35,1) both; }
 @keyframes tr-draw { from { stroke-dashoffset: 1; opacity: 0; } to { stroke-dashoffset: 0; opacity: 1; } }
 .tr-trend-under { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-top: -8px; }
@@ -39,7 +40,7 @@
 .tr-overlay-dots i { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--tr-green); box-shadow: 0 0 0 1.5px var(--hd-card, var(--mike-surface)); animation: tr-dot 260ms cubic-bezier(.65,0,.35,1) both; animation-delay: calc(80ms + var(--at) * 480ms); }
 .tr-overlay-plot .sl-at { z-index: 2; }
 /* An ink fill reads heavier than a green one. */
-.tr-overlay-plot .sl-fill { opacity: .6; }
+.tr-overlay-plot .dth-fill { opacity: .6; }
 @keyframes tr-dot { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
 .tr-trend-axis { display: flex; justify-content: space-between; gap: 10px; margin-top: -6px; color: var(--tr-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 
@@ -51,7 +52,7 @@
 @keyframes tr-swap { from { opacity: 0; } to { opacity: 1; } }
 .tr-overlay-weeks { display: flex; gap: 4px; height: 34px; }
 .tr-overlay-weeks i { flex: 1; display: flex; align-items: flex-end; }
-.tr-overlay-weeks b { flex: 1; height: 100%; border-radius: 4px; background: var(--tr-green); opacity: .5; transform-origin: bottom; transition: transform 520ms cubic-bezier(.65,0,.35,1); }
+.tr-overlay-weeks b { flex: 1; border-radius: 4px; background: var(--tr-green); opacity: .8; transition: height 520ms cubic-bezier(.65,0,.35,1); }
 .tr-overlay-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start; }
 /* With a target there is a third line; the space is held so changing metric does not move the page. */
 .tr-overlay-sides[data-targets] { min-height: 66px; }
@@ -65,6 +66,7 @@
 .tr-year-month > div { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
 .tr-year-month i, .tr .tr-year-month button { display: block; width: 100%; min-width: 0; min-height: 0; padding: 0; aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, var(--tr-ink) 9%, transparent); }
 .tr-year-month i[data-later] { opacity: .45; }
+.tr .tr-year-month [data-mark], .tr-year-key [data-mark] { -webkit-mask: var(--dth-0); mask: var(--dth-0); }
 .tr .tr-year-month [data-mark=lift], .tr-year-key [data-mark=lift] { background: var(--tr-green); }
 .tr .tr-year-month [data-mark=other], .tr-year-key [data-mark=other] { background: color-mix(in srgb, var(--tr-green) 38%, transparent); }
 .tr .tr-year-month [data-today] { box-shadow: 0 0 0 1.5px var(--tr-ink); }
@@ -77,8 +79,8 @@
 /* ── The squares ── */
 .tr .tr-tile-growth { font-weight: 650; }
 .tr-tile-empty { display: flex; flex: 1; align-items: center; justify-content: center; padding-bottom: 10px; color: var(--tr-muted); font-size: 12px; line-height: 16px; text-align: center; text-wrap: balance; }
-.tr-quarter { display: flex; margin-block: 8px 6px; }
-.tr-quarter svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.tr-quarter { display: grid; margin-block: 8px 6px; }
+.tr-quarter svg { grid-area: 1 / 1; display: block; min-height: 0; width: 100%; height: 100%; overflow: visible; }
 .tr-quarter circle { fill: color-mix(in srgb, var(--tr-ink) 10%, transparent); }
 .tr-quarter circle[data-later] { opacity: .45; }
 .tr-quarter circle[data-mark=lift] { fill: var(--tr-green); }
