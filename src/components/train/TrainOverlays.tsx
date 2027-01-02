@@ -8,7 +8,7 @@ import { useTraining } from "./TrainingContext";
 import { Workout } from "./Workout";
 import { Completion } from "./Completion";
 import { PremiumDraft, UnderConstruction } from "./CoachScreens";
-import { coachEnabled, quickLogEnabled } from "../../lib/mikeFeatures";
+import { coachChatEnabled, coachEnabled, quickLogEnabled } from "../../lib/mikeFeatures";
 import { gatewayUrl } from "../../lib/llmGateway";
 import { CoachChat } from "./CoachChat";
 
@@ -34,7 +34,7 @@ export function TrainOverlays() {
     document.addEventListener("keydown",escape);
     return ()=>{shell.inert=false;document.removeEventListener("keydown",escape);};
   },[page,show,completing]);
-  const coachOn=coachEnabled();
+  const coachOn=coachEnabled() && coachChatEnabled();
   const quickLogOn=quickLogEnabled();
   // Quick Log and Coach are Premium (mike_pro or grandfathered). With upgrades off sale
   // (paywall_enabled off) everyone else gets a calm "not available" screen, never a paywall.

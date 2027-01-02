@@ -8,7 +8,8 @@ import { FOODS } from "../../data/foods";
 import { defaultLogMeal } from "../../lib/diaryMeals";
 import { haptic } from "../../lib/haptics";
 import { capturePhoto, checkPhoto, isAbortError, readMeal, scanMeal, type MealReview, type PhotoCapture } from "../../lib/localMeal";
-import { gatewayAvailable, typeLog } from "../../lib/llmGateway";
+import { requestAiConsent } from "../../lib/aiConsent";
+import { gatewayAvailable, photoGatewayAvailable, typeLog } from "../../lib/llmGateway";
 import { filterFoods } from "../../lib/search";
 import { parseTypedWorkout, suggestExercises } from "../../lib/train/typedWorkout";
 import { finishDraft, type Draft } from "../../lib/train/workout";
@@ -218,6 +219,11 @@ export function LocalLog({ workout }: { workout: boolean }) {
     field.current?.blur();
     setBusy(source === "camera" ? t("Opening camera…") : source ? t("Opening library…") : t("Checking entry…"));
     try {
+      // Asked once, before the camera or library opens. A no keeps the photo on the iPhone.
+      if (source && photoGatewayAvailable()) {
+        await requestAiConsent("mealPhoto");
+        if (!isCurrent(id)) return;
+      }
       if (workout) {
         let result = parseTypedWorkout(text, data.settings.unit);
         if (!result.draft && gatewayAvailable()) {
@@ -233,7 +239,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
         if (!isCurrent(id)) return;
         if (!result.draft) { report(result.errors[0]); return; }
         setReview({ draft: result.draft });
-      } else if (source === "camera" || (source === "library" && gatewayAvailable())) {
+      } else if (source === "camera" || (source === "library" && photoGatewayAvailable())) {
         const captured = await capturePhoto(source, signal);
         if (!isCurrent(id)) return;
         if (!captured) return;
@@ -323,7 +329,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
     {photoOffer}
     <MealReviewScreen key={analysis} source="photo" initialMeal={meal} busy={!!busy} message={error}
         onBack={() => { abortOp(); setReview(undefined); setPhoto(undefined); report(""); }}
-        onRetake={() => void prepare("camera")} onRecheck={photo && gatewayAvailable() ? () => void check() : undefined}
+        onRetake={() => void prepare("camera")} onRecheck={photo && photoGatewayAvailable() ? () => void check() : undefined}
         caption={caption} onCaption={setCaption} onLogged={() => { abortOp(); show(null); }}/>
   </div>;
 

@@ -1,17 +1,20 @@
 import { useEffect, useState } from "react";
 import { t, useT } from "../i18n";
 import {
-  GATEWAY_CONSENT,
   AI_CONSENT_EVENT,
   AI_CONSENT_KEY,
   AI_PROVIDER_NAME,
+  PHOTO_CONSENT_KEY,
   PRIVACY_POLICY_URL,
   getAiConsent,
+  getPhotoConsent,
   setAiConsent,
+  setPhotoConsent,
   type AiConsent,
 } from "../lib/aiConsent";
 import { haptic } from "../lib/haptics";
-import { AI_GATEWAY_USE, AI_GOOGLE_USE, AI_NOT_SENT, AI_SENT_ITEMS } from "./AiConsentSheet";
+import { usePhotoLogging } from "../lib/usePhotoLogging";
+import { AI_GOOGLE_USE, AI_NOT_SENT, AI_SENT_ITEMS, PHOTO_SHEET_POINTS } from "./AiConsentSheet";
 import { MoCard, MoPageHead, MoSection, MoToggleRow } from "./more/MoreUi";
 import { Icon } from "./ui/Icon";
 import { PRIVACY_HEADING, privacyLines } from "../lib/foodVerification/status";
@@ -29,6 +32,9 @@ function aiDetail(consent: AiConsent): string {
 export function PrivacyPanel({ onBack }: { onBack: () => void }) {
   const t = useT();
   const [consent, setConsent] = useState<AiConsent>(getAiConsent);
+  const [photos, setPhotos] = useState<AiConsent>(getPhotoConsent);
+  // Photos have their own switch, for accounts that can log them. Cloud AI off covers both.
+  const photoRow = usePhotoLogging() && consent !== "declined";
 
   // Open at the top, not at the More page's scroll position.
   useEffect(() => {
@@ -40,9 +46,12 @@ export function PrivacyPanel({ onBack }: { onBack: () => void }) {
   }, []);
 
   useEffect(() => {
-    const sync = () => setConsent(getAiConsent());
+    const sync = () => {
+      setConsent(getAiConsent());
+      setPhotos(getPhotoConsent());
+    };
     const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === AI_CONSENT_KEY) sync();
+      if (event.key === null || event.key === AI_CONSENT_KEY || event.key === PHOTO_CONSENT_KEY) sync();
     };
     window.addEventListener(AI_CONSENT_EVENT, sync);
     window.addEventListener("storage", onStorage);
@@ -81,23 +90,44 @@ export function PrivacyPanel({ onBack }: { onBack: () => void }) {
             testId="ai-consent-toggle"
             onToggle={toggle}
           />
+          {photoRow && <MoToggleRow
+            icon="camera"
+            title={t("Meal photos")}
+            detail={photos === "granted" ? t("On · sends meal photos you take or choose") : photos === "declined" ? t("Off · meal photos stay on your iPhone") : t("Mike asks before the first photo.")}
+            on={photos === "granted"}
+            testId="photo-consent-toggle"
+            onToggle={() => {
+              setPhotoConsent(photos === "granted" ? "declined" : "granted");
+              haptic("selection");
+            }}
+          />}
         </MoCard>
       </MoSection>
 
       <MoSection label={t("When cloud AI is on, Mike sends")}>
         <MoCard>
           <ul className="mo-prose">
-            {!GATEWAY_CONSENT && <li>{t("Package photos you choose to scan")}</li>}
+            <li>{t("Package photos you choose to scan")}</li>
             {AI_SENT_ITEMS.map((item) => <li key={item}>{t(item)}</li>)}
           </ul>
         </MoCard>
         <p className="mo-footnote">
-          {t(AI_NOT_SENT)} {GATEWAY_CONSENT ? t(AI_GATEWAY_USE) : t("Mike uses Google’s free Gemini tier: {googleUse}", { googleUse: t(AI_GOOGLE_USE) })}
+          {t(AI_NOT_SENT)} {t("Mike uses Google’s free Gemini tier: {googleUse}", { googleUse: t(AI_GOOGLE_USE) })}
         </p>
         <p className="mo-footnote">
           {t("With cloud AI off, Mike matches the foods you log on your iPhone, and you type label numbers in yourself.")}
         </p>
       </MoSection>
+
+      {photoRow && (
+        <MoSection label={t("When meal photos are on")} testId="privacy-meal-photos">
+          <MoCard>
+            <ul className="mo-prose">
+              {PHOTO_SHEET_POINTS.map((item) => <li key={item}>{t(item)}</li>)}
+            </ul>
+          </MoCard>
+        </MoSection>
+      )}
 
       {readFoodVerifyEnabled() ? (
         <MoSection label={t(PRIVACY_HEADING)} testId="privacy-custom-foods">

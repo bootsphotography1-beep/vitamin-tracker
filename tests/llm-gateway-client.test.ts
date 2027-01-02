@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setCoachChatEnabled, setGatewayTextEnabled } from "../src/lib/mikeFeatures";
 import { AI_CONSENT_KEY } from "../src/lib/aiConsent";
 import { AUTH_SESSION_KEY } from "../src/lib/supabaseAuth";
 import { coachStream, gatewayAvailable, gatewayUrl, photoLog, readCoachStream, typeLog, type PhotoLogReply } from "../src/lib/llmGateway";
@@ -30,6 +31,8 @@ const oliveOil = {
 };
 
 beforeEach(() => {
+  setGatewayTextEnabled(true); // Off in the app for now: the gateway serves photos only.
+  setCoachChatEnabled(true);
   localStorage.clear();
   vi.stubEnv("VITE_LLM_GATEWAY_URL", GATEWAY);
 });

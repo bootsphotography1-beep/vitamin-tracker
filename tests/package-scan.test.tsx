@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { StrictMode, act, createElement, useEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setGatewayTextEnabled } from "../src/lib/mikeFeatures";
 import type { LabelScanReply } from "../services/llm-gateway/src/shared/labelScan";
 import { GatewayError } from "../src/lib/llmGateway";
 import type { CustomFoodDraft } from "../src/lib/labelOcr";
@@ -92,6 +93,7 @@ const PHOTOS: PackagePhotos = {
 };
 
 beforeEach(() => {
+  setGatewayTextEnabled(true); // Off in the app for now: the gateway serves photos only.
   seams.gatewayAvailable = true;
   seams.configured = true;
   seams.labelScan = null;

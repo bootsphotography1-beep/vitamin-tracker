@@ -9,7 +9,8 @@
  *  Privacy: turning answers or recipes back on sends more to Gemini (chat text,
  *  a day summary with targets that can come from Apple Health). Before that,
  *  update AI_SENT_ITEMS / AI_SHEET_POINTS (AiConsentSheet.tsx), the privacy
- *  policy section 4 and the App Privacy notes, and bump AI_CONSENT_KEY. */
+ *  policy section 4 and the App Privacy notes, and bump AI_CONSENT_KEY.
+ *  The same goes for COACH_CHAT_ENABLED and GATEWAY_TEXT_ENABLED below. */
 let answersEnabled = false;
 let mealPlanEnabled = false;
 
@@ -77,6 +78,21 @@ export function coachEnabled(): boolean {
 export function setCoachEnabled(enabled: boolean): void {
   coachOn = enabled;
 }
+
+/** Coach chat and every button that opens it. Hidden (Fin, 2027-01-01). Lifting guidance stays. */
+export const COACH_CHAT_ENABLED = false;
+let coachChatOn = COACH_CHAT_ENABLED;
+export function coachChatEnabled(): boolean { return coachChatOn; }
+/** Tests and previews only. */
+export function setCoachChatEnabled(enabled: boolean): void { coachChatOn = enabled; }
+
+/** Mike's LLM gateway serves meal photos only (Fin, 2027-01-01). Typed logs and package labels keep the older
+ *  server route and its saved consent. */
+export const GATEWAY_TEXT_ENABLED = false;
+let gatewayTextOn = GATEWAY_TEXT_ENABLED;
+export function gatewayTextEnabled(): boolean { return gatewayTextOn; }
+/** Tests and previews only. */
+export function setGatewayTextEnabled(enabled: boolean): void { gatewayTextOn = enabled; }
 
 /** Quick Log: the notes and dictation logger in the + menu. Premium only (mike_pro or
  *  grandfathered founding members, Fin 2026-12-20). Other accounts see the access notice.

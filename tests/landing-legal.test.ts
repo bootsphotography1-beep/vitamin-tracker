@@ -7,6 +7,14 @@ const read = (file: string) => fs.readFileSync(path.join(LANDING, file), "utf8")
 
 describe("landing/ privacy and support pages", () => {
   const privacy = read("privacy.html");
+
+  it("says meal photos are uploaded to Gemini for Pro photo logging, and how long they are kept", () => {
+    expect(privacy).toContain("your meal photo is uploaded for AI analysis");
+    expect(privacy).toMatch(/Mike Pro or are a founding member[^<]*uploaded for AI analysis by Google’s Gemini API/);
+    expect(privacy).toMatch(/Mike’s server does not save the photo/);
+    expect(privacy).toMatch(/currently gives as 55 days/);
+    expect(privacy).not.toContain("The photo is not uploaded, stored or shared");
+  });
   const support = read("support.html");
   const index = read("index.html");
 
@@ -18,7 +26,7 @@ describe("landing/ privacy and support pages", () => {
       expect(html).toContain('href="./legal.css"');
       expect(html).not.toMatch(/<script\b/i);
     }
-    expect(privacy).toContain("Effective 20 December 2026");
+    expect(privacy).toContain("Effective 1 January 2027");
   });
 
   it("links the owner's support address and nothing else", () => {

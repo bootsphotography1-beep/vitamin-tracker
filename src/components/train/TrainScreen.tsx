@@ -2,7 +2,7 @@ import { formatDate, useT } from "../../i18n";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { liveSessions } from "../../lib/train/stats";
 import { Icon } from "../ui/Icon";
-import { coachEnabled } from "../../lib/mikeFeatures";
+import { coachChatEnabled } from "../../lib/mikeFeatures";
 import { SlideStackView } from "../motion/SlideStackView";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { useTraining } from "./TrainingContext";
@@ -137,14 +137,14 @@ function Hub() {
   return <div className="tr tr-home tr-hub" key="train">
     <header className="tr-between">
       <div><small>{formatDate(new Date(today + "T12:00"), { weekday: "long", month: "short", day: "numeric" })}</small><h1 className="mike-page-title" tabIndex={-1}>{t("Train")}</h1></div>
-      <button className="tr-avatar" aria-label={t("Coach")} onClick={() => show("chat", "recommendations")}><Coach size={46}/></button>
+      {coachChatEnabled() && <button className="tr-avatar" aria-label={t("Coach")} onClick={() => show("chat", "recommendations")}><Coach size={46}/></button>}
     </header>
     <CanvasSlot screen="train" data={{}}>
       <StartCard/>
       <HistoryCard/>
       <WeekCard/>
     </CanvasSlot>
-    {coachEnabled() && !premium && sell && <button className="tr-line tr-card" onClick={() => show("chat", "recommendations")}>
+    {coachChatEnabled() && !premium && sell && <button className="tr-line tr-card" onClick={() => show("chat", "recommendations")}>
       <Coach size={40}/>
       <span>{t("Meet Coach")}<small>{t("Plan your next lift with Mike Pro")}</small></span><Icon name="chevronRight"/>
     </button>}

@@ -11,10 +11,12 @@ import {
   AI_CONSENT_KEY,
   PRIVACY_POLICY_URL,
   getAiConsent,
+  getPhotoConsent,
   registerAiConsentAsker,
   requestAiConsent,
   setAiConsent,
   setAiConsentDefaultForTests,
+  setPhotoConsent,
 } from "../src/lib/aiConsent";
 import { aiRoute, consentedAiRoute } from "../src/lib/mikeRecipeAssistant";
 import { askMikeConversation } from "../src/lib/mikeConversation";
@@ -70,18 +72,19 @@ describe("consent state", () => {
     unregister();
   });
 
-  it("asks again before the first meal photo when the saved yes predates photos; a no keeps the earlier yes", async () => {
+  it("asks about meal photos on their own, once; a no keeps the earlier yes to food text", async () => {
     window.localStorage.setItem(AI_CONSENT_KEY, "granted");
-    const ask = vi.fn(async () => false);
+    const ask = vi.fn(async (_topic: string) => false);
     const unregister = registerAiConsentAsker(ask);
     expect(await requestAiConsent("foodLog")).toBe(true);
     expect(ask).not.toHaveBeenCalled();
     expect(await requestAiConsent("mealPhoto")).toBe(false);
     expect(getAiConsent()).toBe("granted");
-    ask.mockResolvedValue(true);
+    expect(getPhotoConsent()).toBe("declined");
+    expect(await requestAiConsent("mealPhoto")).toBe(false);
+    expect(ask.mock.calls).toEqual([["photo"]]);
+    setPhotoConsent("granted");
     expect(await requestAiConsent("mealPhoto")).toBe(true);
-    expect(await requestAiConsent("mealPhoto")).toBe(true);
-    expect(ask).toHaveBeenCalledTimes(2);
     unregister();
   });
 

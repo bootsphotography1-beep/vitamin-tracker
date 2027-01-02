@@ -8,7 +8,7 @@ import { lookupBarcode, rememberBarcodeFood } from "../../lib/barcodeLookup";
 import { customDraftForMiss, formatBarcodeDigits, type BarcodeMiss } from "../../lib/barcodeMiss";
 import type { CustomFoodDraft } from "../../lib/labelOcr";
 import { packageScanAvailable } from "../../lib/packageScan";
-import { getAiConsent } from "../../lib/aiConsent";
+import { getPhotoConsent, requestAiConsent } from "../../lib/aiConsent";
 import { mealEntries } from "../../lib/localMeal";
 import { useFoodResolver } from "../../lib/foods";
 import { computeTotals } from "../../lib/nutrition";
@@ -19,6 +19,7 @@ import { selectDiaryTargets } from "../diaryNutrientPreviewModel";
 import { Icon } from "../ui/Icon";
 import { databaseName } from "../FoodSourceLine";
 import { MOTION_MS, MOTION_S_CURVE } from "../motion/motionTokens";
+import { photoGatewayAvailable } from "../../lib/llmGateway";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { Camera, samplePhoto, type Mode } from "./Camera";
 import { Review } from "./Review";
@@ -87,6 +88,10 @@ export function PhoneScanner({ entry, startMode, food, preview: sample, when, on
     opening.current = transition(true);
     return () => { controller.current?.abort(); opening.current?.cancel(); el.close(); };
   }, []);
+  // A Pro account's first visit to photo logging is the only time the photo question appears.
+  useEffect(() => {
+    if (isFood && !preview && food && premium && photoGatewayAvailable()) void requestAiConsent("mealPhoto");
+  }, [isFood, preview, food, premium]);
   function close() {
     if (exit.current) return;
     exit.current = true;
@@ -170,7 +175,7 @@ export function PhoneScanner({ entry, startMode, food, preview: sample, when, on
     } catch {
       if (signal.aborted) return;
       back();
-      setError(getAiConsent() === "declined" ? "Cloud AI is off. Turn it on in Profile › Privacy to log photos."
+      setError(getPhotoConsent() === "declined" ? "Cloud AI for photos is off. Turn it on in Profile › Privacy to log photos."
         : "Couldn’t check this photo. Try again or search for the food.");
     }
   }

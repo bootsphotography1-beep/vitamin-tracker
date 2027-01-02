@@ -1,64 +1,53 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { msg, useT } from "../i18n";
-import { GATEWAY_CONSENT, AI_PROVIDER_NAME, PRIVACY_POLICY_URL, registerAiConsentAsker } from "../lib/aiConsent";
-import { mealPhotosEnabled } from "../lib/mikeFeatures";
+import { AI_PROVIDER_NAME, PRIVACY_POLICY_URL, registerAiConsentAsker, type ConsentTopic } from "../lib/aiConsent";
 import { Button } from "./ui/Button";
 import "../styles/ai-consent.css";
 import { useExitGhost, useMergedRefs } from "./motion/exitGhost";
 
-/** Keep the sheet and Profile › Privacy in sync for both gateway and food-text-only builds. */
+/** Keep the sheet and Profile › Privacy in sync. */
 export const AI_GOOGLE_USE =
   msg("Google may use it to improve its products, which can include people reviewing it. Don’t share anything private.");
 
-export const AI_SENT_ITEMS: readonly string[] = GATEWAY_CONSENT ? [
-  mealPhotosEnabled()
-    ? msg("Quick log sends your food or exercise text, meal photos and package scans when needed.")
-    : msg("Quick log sends your food or exercise text and photos of package labels when needed."),
-  msg("Coach sends your chat and up to 14 days of calories, protein, manual weigh-ins and lifting data."),
-] : [
+export const AI_SENT_ITEMS: readonly string[] = [
   msg("The food you type or say to log it (the words, never the audio), and the hour of the day"),
 ];
 
-export const AI_NOT_SENT = GATEWAY_CONSENT
-  ? msg("Mike keeps Apple Health data on your iPhone.")
-  : msg("Never sent: your name, email, account ID, the rest of your diary, your goals, or any Apple Health data.");
+export const AI_NOT_SENT =
+  msg("Never sent: your name, email, account ID, the rest of your diary, your goals, or any Apple Health data.");
 
-export const AI_GATEWAY_USE =
-  msg("Mike’s gateway uses paid Google Gemini and can use Cloudflare Workers AI during outages.");
-
-export const AI_SHEET_POINTS: readonly string[] = GATEWAY_CONSENT ? [
-  ...AI_SENT_ITEMS, AI_GATEWAY_USE, AI_NOT_SENT,
-] : [
+export const AI_SHEET_POINTS: readonly string[] = [
   msg("Sends only the food you type or say to log."),
   `Goes to ${AI_PROVIDER_NAME} through Mike’s server. Never your name, email, diary or Health data.`,
   AI_GOOGLE_USE,
 ];
 
+/** Meal photos go to a different service tier, so they are asked about on their own. */
+export const PHOTO_SHEET_POINTS: readonly string[] = [
+  msg("Sends each meal photo you take or choose, and any note you add."),
+  msg("Goes through Mike’s server to Google Gemini, or Cloudflare Workers AI during outages. Never your name, email, diary or Health data."),
+  msg("Mike’s server doesn’t save the photo. Google may keep it for a limited time to check for abuse, but doesn’t use it to improve its products."),
+];
+
 /** Asks once, before the first request reaches the cloud AI. Mounted at the
  *  app root; it renders nothing until a cloud feature asks for consent. */
 export function AiConsentHost() {
-  const [resolver, setResolver] = useState<((allowed: boolean) => void) | null>(null);
+  const [asking, setAsking] = useState<{ topic: ConsentTopic; resolve: (allowed: boolean) => void } | null>(null);
 
   useEffect(
-    () =>
-      registerAiConsentAsker(
-        () =>
-          new Promise<boolean>((resolve) => {
-            setResolver(() => resolve);
-          }),
-      ),
+    () => registerAiConsentAsker((topic) => new Promise<boolean>((resolve) => { setAsking({ topic, resolve }); })),
     [],
   );
 
-  if (!resolver) return null;
+  if (!asking) return null;
   const answer = (allowed: boolean) => {
-    setResolver(null);
-    resolver(allowed);
+    setAsking(null);
+    asking.resolve(allowed);
   };
-  return <AiConsentSheet onAnswer={answer} />;
+  return <AiConsentSheet topic={asking.topic} onAnswer={answer} />;
 }
 
-export function AiConsentSheet({ onAnswer }: { onAnswer: (allowed: boolean) => void }) {
+export function AiConsentSheet({ topic = "food", onAnswer }: { topic?: ConsentTopic; onAnswer: (allowed: boolean) => void }) {
   const t = useT();
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -89,8 +78,8 @@ export function AiConsentSheet({ onAnswer }: { onAnswer: (allowed: boolean) => v
     };
   }, []);
 
-  const points = GATEWAY_CONSENT
-    ? [...AI_SENT_ITEMS, AI_GATEWAY_USE, AI_NOT_SENT].map((point) => t(point))
+  const points = topic === "photo"
+    ? PHOTO_SHEET_POINTS.map((point) => t(point))
     : [
         t("Sends only the food you type or say to log."),
         t("Goes to {provider} through Mike’s server. Never your name, email, diary or Health data.", { provider: AI_PROVIDER_NAME }),
@@ -104,6 +93,7 @@ export function AiConsentSheet({ onAnswer }: { onAnswer: (allowed: boolean) => v
       aria-labelledby={titleId}
       aria-describedby={descId}
       data-testid="ai-consent-sheet"
+      data-topic={topic}
       // Escape is the same as "Don't allow": nothing is sent without a yes.
       onCancel={(event) => {
         event.preventDefault();
@@ -111,9 +101,9 @@ export function AiConsentSheet({ onAnswer }: { onAnswer: (allowed: boolean) => v
       }}
     >
       <div className="mike-ai-consent-body">
-        <h2 id={titleId} ref={headingRef} tabIndex={-1}>{GATEWAY_CONSENT ? t("Use cloud AI for logging and Coach?") : t("Use Google’s AI to log food?")}</h2>
+        <h2 id={titleId} ref={headingRef} tabIndex={-1}>{topic === "photo" ? t("Use cloud AI for meal photos?") : t("Use Google’s AI to log food?")}</h2>
         <ul id={descId} className="mike-ai-consent-points">
-          {points.map((point, index) => <li key={AI_SHEET_POINTS[index] ?? index}>{point}</li>)}
+          {points.map((point, index) => <li key={index}>{point}</li>)}
         </ul>
         <div className="mike-ai-consent-actions">
           <Button data-testid="ai-consent-allow" onClick={() => onAnswer(true)}>{t("Allow")}</Button>

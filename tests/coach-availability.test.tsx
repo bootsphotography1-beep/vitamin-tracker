@@ -14,6 +14,7 @@ import { resetFeatureFlagsForTests, setFeatureFlagOverridesForTests } from "../s
 import {
   COACH_ENABLED,
   QUICK_LOG_ENABLED,
+  setCoachChatEnabled,
   setCoachEnabled,
   setQuickLogEnabled,
 } from "../src/lib/mikeFeatures";
@@ -77,6 +78,7 @@ describe("Coach honest fallback when purchases and gateway are not configured", 
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
+    setCoachChatEnabled(true); // Hidden in the app for now; these cover the screens behind it.
     localStorage.clear();
     setCoachEnabled(COACH_ENABLED);
     setQuickLogEnabled(QUICK_LOG_ENABLED);
@@ -362,6 +364,7 @@ function commitSwipe(dialog: HTMLElement) {
 
 describe("UnderConstruction stale callback guards", () => {
   beforeEach(() => {
+    setCoachChatEnabled(true); // Hidden in the app for now; these cover the screens behind it.
     localStorage.clear();
     setCoachEnabled(false);
     setQuickLogEnabled(QUICK_LOG_ENABLED);

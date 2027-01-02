@@ -18,12 +18,10 @@
  * again (the privacy policy promises this).
  */
 
-// A food-text-only grant does not authorize photos, Coach context or outage providers.
-export const GATEWAY_CONSENT = Boolean(import.meta.env.VITE_LLM_GATEWAY_URL?.trim());
-const LEGACY_CONSENT_KEY = "mike:cloud-ai-consent:v1";
-export const AI_CONSENT_KEY = GATEWAY_CONSENT ? "mike:cloud-ai-consent:v2" : LEGACY_CONSENT_KEY;
-/** Earlier builds asked about food text and package labels, not meal photos, so a saved "granted" from them does
- *  not cover photos. Every "granted" saved since photos shipped does: the sheet and Profile now name them. */
+/** The answer for food text and package labels. Builds since December use this key, so nobody is asked again. */
+export const AI_CONSENT_KEY = "mike:cloud-ai-consent:v1";
+/** Meal photos have their own answer: a yes to food text or labels never covered them. It is asked once, when a
+ *  Pro account first opens photo logging, and can be changed in Profile › Privacy. */
 export const PHOTO_CONSENT_KEY = "mike:meal-photo-consent:v1";
 /** Window event fired whenever the stored answer changes. */
 export const AI_CONSENT_EVENT = "mike:cloud-ai-consent";
@@ -43,22 +41,13 @@ export function getAiConsent(): AiConsent {
   try {
     const stored = window.localStorage.getItem(AI_CONSENT_KEY);
     if (stored === "granted" || stored === "declined") return stored;
-    if (GATEWAY_CONSENT && window.localStorage.getItem(LEGACY_CONSENT_KEY) === "declined") return "declined";
   } catch {
     // Storage unavailable: fall through to the default (ask again next time).
   }
   return defaultConsent;
 }
 
-export function setAiConsent(value: "granted" | "declined"): void {
-  try {
-    window.localStorage.setItem(AI_CONSENT_KEY, value);
-    if (value === "granted") window.localStorage.setItem(PHOTO_CONSENT_KEY, value);
-    else window.localStorage.removeItem(PHOTO_CONSENT_KEY);
-  } catch {
-    // Keep the in-memory answer for this session at least.
-    defaultConsent = value;
-  }
+function announce(value: string): void {
   try {
     window.dispatchEvent(new CustomEvent(AI_CONSENT_EVENT, { detail: value }));
   } catch {
@@ -66,19 +55,47 @@ export function setAiConsent(value: "granted" | "declined"): void {
   }
 }
 
-/** A saved "granted" that predates meal photos. */
-function needsPhotoConsent(): boolean {
+export function setAiConsent(value: "granted" | "declined"): void {
   try {
-    return window.localStorage.getItem(AI_CONSENT_KEY) === "granted" && window.localStorage.getItem(PHOTO_CONSENT_KEY) !== "granted";
+    window.localStorage.setItem(AI_CONSENT_KEY, value);
   } catch {
-    return false;
+    // Keep the in-memory answer for this session at least.
+    defaultConsent = value;
   }
+  announce(value);
 }
 
-type ConsentAsker = () => Promise<boolean>;
+/** This session's answer when storage is unavailable, and the "granted" test default. */
+let sessionPhotoConsent: AiConsent | null = import.meta.env.MODE === "test" ? "granted" : null;
+
+/** The meal-photo answer. Cloud AI turned off in Profile turns photos off too. */
+export function getPhotoConsent(): AiConsent {
+  if (getAiConsent() === "declined") return "declined";
+  try {
+    const stored = window.localStorage.getItem(PHOTO_CONSENT_KEY);
+    if (stored === "granted" || stored === "declined") return stored;
+  } catch {
+    // Storage unavailable: use this session's answer.
+  }
+  return sessionPhotoConsent ?? "unset";
+}
+
+export function setPhotoConsent(value: "granted" | "declined"): void {
+  sessionPhotoConsent = value;
+  try {
+    window.localStorage.setItem(PHOTO_CONSENT_KEY, value);
+    sessionPhotoConsent = null;
+  } catch {
+    // Keep the in-memory answer for this session at least.
+  }
+  announce(value);
+}
+
+export type ConsentTopic = "food" | "photo";
+type ConsentAsker = (topic: ConsentTopic) => Promise<boolean>;
 
 let asker: ConsentAsker | null = null;
-let pending: Promise<boolean> | null = null;
+const pending: Partial<Record<ConsentTopic, Promise<boolean>>> = {};
 
 /** The consent sheet registers itself here while it is mounted. */
 export function registerAiConsentAsker(next: ConsentAsker | null): () => void {
@@ -88,31 +105,27 @@ export function registerAiConsentAsker(next: ConsentAsker | null): () => void {
   };
 }
 
-/** Respect saved choices first. Only non-logging features may open a sheet. */
+/** Respect saved choices first. Only meal photos and non-logging features may open a sheet. */
 export async function requestAiConsent(scope: AiRequestScope = "ask"): Promise<boolean> {
-  const current = getAiConsent();
-  const photoOnly = scope === "mealPhoto" && current === "granted" && needsPhotoConsent();
-  if (current === "granted" && !photoOnly) return true;
+  const topic: ConsentTopic = scope === "mealPhoto" ? "photo" : "food";
+  const current = topic === "photo" ? getPhotoConsent() : getAiConsent();
+  if (current === "granted") return true;
   if (current === "declined") return false;
   // A camera action never changes the saved choice or authorizes other features.
-  if (scope !== "ask" && scope !== "mealPhoto") return scope === "confirmedScan";
+  if (scope === "foodLog" || scope === "confirmedScan") return scope === "confirmedScan";
   if (!asker) return false;
-  if (!pending) {
-    const ask = asker;
-    pending = (async () => {
-      try {
-        const allowed = await ask();
-        // Saying no to photos keeps the earlier yes to food text and labels.
-        if (allowed || !photoOnly) setAiConsent(allowed ? "granted" : "declined");
-        return allowed;
-      } catch {
-        return false;
-      } finally {
-        pending = null;
-      }
-    })();
-  }
-  return pending;
+  const ask = asker;
+  return pending[topic] ??= (async () => {
+    try {
+      const allowed = await ask(topic);
+      (topic === "photo" ? setPhotoConsent : setAiConsent)(allowed ? "granted" : "declined");
+      return allowed;
+    } catch {
+      return false;
+    } finally {
+      delete pending[topic];
+    }
+  })();
 }
 
 /** Thrown by cloud features when the person turned cloud AI off. */
@@ -122,5 +135,7 @@ export const AI_CONSENT_DECLINED = "ai_consent_declined";
 export function setAiConsentDefaultForTests(value: AiConsent): void {
   defaultConsent = value;
   asker = null;
-  pending = null;
+  sessionPhotoConsent = value;
+  delete pending.food;
+  delete pending.photo;
 }

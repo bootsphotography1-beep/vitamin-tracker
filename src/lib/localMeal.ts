@@ -10,7 +10,7 @@ import { whenTimestamp, type LogWhen } from "./logWhen";
 import { defaultLogMeal, isLogTarget, getMealConfig, type MealId } from "./diaryMeals";
 import { getFoodResolver } from "./foods";
 import { isDeletedFood } from "./deletedFoods";
-import { GatewayError, gatewayAvailable, photoLog, resizeForUpload, typeLog } from "./llmGateway";
+import { GatewayError, gatewayAvailable, photoGatewayAvailable, photoLog, resizeForUpload, typeLog } from "./llmGateway";
 import { cropToFrame, DEFAULT_VIEW, FRAME_SOURCE_EDGE, type FrameView } from "./plateFrame";
 import { foodFromGateway, localFoodFor, photoReview, type HiddenPrompt, type ReviewRow } from "./gatewayFoods";
 import { parsePhraseOnDevice } from "./nativeTier0";
@@ -215,7 +215,7 @@ export interface PhotoCapture {
 
 /** Take or choose a photo for the caption step. Null when cancelled. */
 export async function capturePhoto(source: "camera" | "library", signal?: AbortSignal): Promise<PhotoCapture | null> {
-  const result = await capture(source, gatewayAvailable());
+  const result = await capture(source, photoGatewayAvailable());
   throwIfAborted(signal);
   if (!result) return null;
   const preview = result.previewDataUrl?.startsWith("data:image/jpeg;base64,") ? result.previewDataUrl : undefined;
@@ -242,7 +242,7 @@ export async function framedUpload(photo: PhotoCapture, view: FrameView = DEFAUL
 export async function checkPhoto(photo: PhotoCapture, caption: string, view: FrameView = DEFAULT_VIEW, signal?: AbortSignal): Promise<MealReview> {
   const meal = defaultLogMeal();
   const source = photo.upload ?? photo.preview;
-  if (source && gatewayAvailable()) {
+  if (source && photoGatewayAvailable()) {
     try {
       // Only what's inside the plate frame leaves the iPhone.
       const image = await framedUpload(photo, view);

@@ -10,6 +10,7 @@ import { isLabelRegion } from "./labelRegion";
  */
 import { AI_CONSENT_DECLINED } from "./aiConsent";
 import { analyzeNutritionLabelPhoto, cloudLabelOcrAvailable, type CustomFoodDraft } from "./labelOcr";
+import { gatewayTextEnabled } from "./mikeFeatures";
 import { GatewayError, gatewayAvailable, gatewayUrl, labelScan, resizeForUpload, type LabelScanReply } from "./llmGateway";
 import { CUSTOM_FOOD_UNITS } from "./portionUnits";
 import { LABEL_NUTRIENTS } from "../../services/llm-gateway/src/shared/labelScan";
@@ -54,9 +55,14 @@ const UNAVAILABLE = msg("Reading labels needs Mike’s cloud AI. Type it in inst
 const CONSENT_OFF = msg("Cloud AI is off, so Mike can’t read the label. Type it in instead.");
 const GENERIC = msg("Couldn’t read the label. Try again, or type it in.");
 
+/** The gateway reads labels only when it serves more than photos. */
+function labelGateway(): boolean {
+  return gatewayTextEnabled() && gatewayUrl() !== null;
+}
+
 /** True when a reader is set up for this person: otherwise "Add food" opens the typed form directly. */
 export function packageScanAvailable(): boolean {
-  return gatewayAvailable() || (!gatewayUrl() && cloudLabelOcrAvailable());
+  return gatewayAvailable() || (!labelGateway() && cloudLabelOcrAvailable());
 }
 
 /** Re-encode a camera or library image for upload: bounded size, and no EXIF or location left in it. */
@@ -189,6 +195,6 @@ export async function readPackage(photos: PackagePhotos, barcode?: string, signa
       throw gatewayFailure(err);
     }
   }
-  if (!gatewayUrl() && cloudLabelOcrAvailable()) return readWithCloudOcr(photos, barcode, signal);
+  if (!labelGateway() && cloudLabelOcrAvailable()) return readWithCloudOcr(photos, barcode, signal);
   throw new PackageScanError(t(UNAVAILABLE), "unavailable");
 }

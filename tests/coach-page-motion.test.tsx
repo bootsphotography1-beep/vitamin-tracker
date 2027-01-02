@@ -14,6 +14,7 @@ import { resetFeatureFlagsForTests, setFeatureFlagOverridesForTests } from "../s
 import {
   COACH_ENABLED,
   QUICK_LOG_ENABLED,
+  setCoachChatEnabled,
   setCoachEnabled,
   setQuickLogEnabled,
 } from "../src/lib/mikeFeatures";
@@ -115,6 +116,7 @@ function finishPageGhost() {
 let pageStyle: HTMLStyleElement | undefined;
 
 beforeEach(() => {
+  setCoachChatEnabled(true); // Hidden in the app for now; these cover the screens behind it.
   localStorage.clear();
   setCoachEnabled(COACH_ENABLED);
   setQuickLogEnabled(QUICK_LOG_ENABLED);

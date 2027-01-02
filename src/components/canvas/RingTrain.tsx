@@ -2,6 +2,7 @@ import { Fragment, useContext, useLayoutEffect, useMemo, useState } from "react"
 import { formatDate, weekdayNames } from "../../i18n";
 import { addDays } from "../../lib/dates";
 import { haptic } from "../../lib/haptics";
+import { coachChatEnabled } from "../../lib/mikeFeatures";
 import { countedSets, liveSessions, weekStart, weekStats } from "../../lib/train/stats";
 import { countedSets as draftSets } from "../../lib/train/suggestions";
 import { trainedDays } from "../../lib/train/trendsView";
@@ -61,7 +62,7 @@ function Bar({ week, onWeek }: { week: string; onWeek: (start: string) => void }
   const turn = (n: number) => { haptic("selection"); setMoved({ week, by: by + n }); };
   return <Frame title={title} detail={detail} name={`${title}, ${detail}`} testId="train-week" more
     prev={{ label: "Previous week", go: () => go(addDays(week, -7)) }} next={{ label: "Next week", go: () => go(addDays(week, 7)), disabled: week >= now }}
-    beside={<button type="button" className="tw-head-edit dc-edit" aria-label="Coach" onClick={() => show("chat", "recommendations")}><Coach size={28}/></button>}
+    beside={coachChatEnabled() ? <button type="button" className="tw-head-edit dc-edit" aria-label="Coach" onClick={() => show("chat", "recommendations")}><Coach size={28}/></button> : undefined}
     panel={done => <>
       <div className="dc-month"><span>{formatDate(first, first.getFullYear() === day(today).getFullYear() ? { month: "long" } : { month: "long", year: "numeric" })}<small className="cvg-many">{count(workouts, "workout")}</small></span>
         <button type="button" className="dc-arrow" aria-label="Previous month" onClick={() => turn(-1)}><Icon name="chevronLeft" size={20}/></button>

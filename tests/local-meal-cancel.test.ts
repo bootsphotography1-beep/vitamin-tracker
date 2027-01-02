@@ -14,6 +14,7 @@ vi.mock("../src/lib/llmGateway", async (importOriginal) => {
   return {
     ...actual,
     gatewayAvailable: () => (gateway.available ? gateway.available() : actual.gatewayAvailable()),
+    photoGatewayAvailable: () => (gateway.available ? gateway.available() : actual.photoGatewayAvailable()),
     typeLog: (text: string, signal?: AbortSignal) =>
       (gateway.typeLog ? gateway.typeLog(text, signal) : actual.typeLog(text, signal)),
   };

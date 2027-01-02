@@ -11,7 +11,8 @@ import { takeVoiceSlot, VOICE_LIMIT_MESSAGE } from "./voiceQuota";
  *   - they allowed cloud AI (src/lib/aiConsent.ts asks first).
  * The Worker strips photo metadata again and never logs photos or food text.
  */
-import { getAiConsent, requestAiConsent, type AiRequestScope } from "./aiConsent";
+import { getAiConsent, getPhotoConsent, requestAiConsent, type AiRequestScope } from "./aiConsent";
+import { coachChatEnabled, gatewayTextEnabled } from "./mikeFeatures";
 import { getAccessCredentials, readRefreshableSession } from "./supabaseAuth";
 import { sanitizeCaption } from "../../services/llm-gateway/src/shared/vision";
 import { parseCoachEvent, type CoachEvent, type CoachSnapshot } from "../../services/llm-gateway/src/shared/coach";
@@ -107,9 +108,19 @@ export function gatewayUrl(): string | null {
 }
 
 /** Synchronous availability check for UI: configured, signed in with a real
- *  account, and cloud AI not turned off. Requests check their own scope before sending. */
+ *  account, and cloud AI not turned off. Requests check their own scope before sending.
+ *  Typed logs and labels use the gateway only while `gatewayTextEnabled()`. */
 export function gatewayAvailable(): boolean {
-  if (!gatewayUrl() || getAiConsent() === "declined") return false;
+  return gatewayTextEnabled() && getAiConsent() !== "declined" && reachable();
+}
+
+/** The same check for meal photos, which have their own consent. */
+export function photoGatewayAvailable(): boolean {
+  return getPhotoConsent() !== "declined" && reachable();
+}
+
+function reachable(): boolean {
+  if (!gatewayUrl()) return false;
   const session = readRefreshableSession();
   return !!session && !session.accessToken.startsWith("local-");
 }
@@ -120,6 +131,7 @@ interface Route { url: string; token: string }
 async function gatewayRoute(scope: AiRequestScope): Promise<Route | null> {
   const url = gatewayUrl();
   if (!url || getAiConsent() === "declined") return null;
+  if (scope === "ask" ? !coachChatEnabled() : scope !== "mealPhoto" && !gatewayTextEnabled()) return null;
   const credentials = await getAccessCredentials().catch(() => null);
   if (!credentials || credentials.accessToken.startsWith("local-")) return null;
   if (!(await requestAiConsent(scope))) return null;

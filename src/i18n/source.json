@@ -799,7 +799,7 @@
       "part": "core",
       "refs": [
         "components/train/InlineNote.tsx:65",
-        "components/train/LocalLog.tsx:330"
+        "components/train/LocalLog.tsx:336"
       ]
     },
     "Add a remote MCP server and paste your Mike link": {
@@ -989,7 +989,7 @@
     "Add sets to workout": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:416"
+        "components/train/LocalLog.tsx:422"
       ]
     },
     "Add the server address above in your agent’s MCP settings.": {
@@ -1322,7 +1322,7 @@
     "Agents you connect yourself (Claude, ChatGPT and others) see the diary access you approve": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:119"
+        "components/PrivacyPanel.tsx:149"
       ]
     },
     "Ages {band} · {sex} table": {
@@ -1438,7 +1438,7 @@
     "Allow": {
       "part": "core",
       "refs": [
-        "components/AiConsentSheet.tsx:119"
+        "components/AiConsentSheet.tsx:109"
       ]
     },
     "Allow Bluetooth": {
@@ -1546,7 +1546,7 @@
     "Already tracked this workout?": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:400"
+        "components/train/LocalLog.tsx:406"
       ]
     },
     "Already use Claude, ChatGPT, Grok or another AI? Connect it to Mike and it can keep your diary for you.": {
@@ -2738,7 +2738,7 @@
     "Bench press 60kg 3x8\nPush-ups 2x10": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:367"
+        "components/train/LocalLog.tsx:373"
       ]
     },
     "Bend both elbows to lift the dumbbells toward the fronts of your shoulders.": {
@@ -3633,7 +3633,7 @@
     "Capture the name and brand to send both photos to Google Gemini.": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:22"
+        "lib/packageScan.ts:23"
       ]
     },
     "Carbohydrate": {
@@ -3729,7 +3729,7 @@
     "Change it later in Profile › Privacy · <a>Privacy policy</a>": {
       "part": "core",
       "refs": [
-        "components/AiConsentSheet.tsx:125"
+        "components/AiConsentSheet.tsx:115"
       ]
     },
     "Change meal": {
@@ -3855,7 +3855,7 @@
     "Check device storage and try again.": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:307"
+        "components/train/LocalLog.tsx:313"
       ]
     },
     "Check for a workout": {
@@ -3867,7 +3867,7 @@
     "Check photo": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:416"
+        "components/train/LocalLog.tsx:422"
       ]
     },
     "Check your connection and try again, or enter the label from your package.": {
@@ -3891,7 +3891,7 @@
     "Check your weights and reps.": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:301"
+        "components/train/LocalLog.tsx:307"
       ]
     },
     "Checked nutrient information and food sources": {
@@ -3958,7 +3958,7 @@
     "Checking entry…": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:219"
+        "components/train/LocalLog.tsx:220"
       ]
     },
     "Checking foods…": {
@@ -3970,13 +3970,13 @@
     "Checking photo": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:316"
+        "components/train/LocalLog.tsx:322"
       ]
     },
     "Checking photo…": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:274"
+        "components/train/LocalLog.tsx:280"
       ]
     },
     "Checking vitamin gaps from today ({count, plural, one {# logged item} other {# logged items}})": {
@@ -4581,19 +4581,19 @@
     "Cloud AI": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:75"
+        "components/PrivacyPanel.tsx:84"
       ]
     },
     "Cloud AI ({provider})": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:78"
+        "components/PrivacyPanel.tsx:87"
       ]
     },
     "Cloud AI is off, so Mike can’t read the label. Type it in instead.": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:54"
+        "lib/packageScan.ts:55"
       ]
     },
     "Cloud AI, your data and the privacy policy": {
@@ -4760,12 +4760,6 @@
       "part": "core",
       "refs": [
         "components/train/CoachScreens.tsx:247"
-      ]
-    },
-    "Coach sends your chat and up to 14 days of calories, protein, manual weigh-ins and lifting data.": {
-      "part": "core",
-      "refs": [
-        "components/AiConsentSheet.tsx:17"
       ]
     },
     "Coach targets and suggestions": {
@@ -5269,7 +5263,7 @@
     "Cooked in 1 tbsp olive oil": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:358",
+        "components/train/LocalLog.tsx:364",
         "components/train/MealReviewScreen.tsx:287"
       ]
     },
@@ -5482,13 +5476,13 @@
     "Couldn’t check this entry. Please try again.": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:267"
+        "components/train/LocalLog.tsx:273"
       ]
     },
     "Couldn’t check this photo. Please try again.": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:292"
+        "components/train/LocalLog.tsx:298"
       ]
     },
     "Couldn’t complete sign-in. Please try again.": {
@@ -5561,7 +5555,7 @@
     "Couldn’t identify the food. Add it below or retake the photo.": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:255"
+        "components/train/LocalLog.tsx:261"
       ]
     },
     "Couldn’t load App Store pricing.": {
@@ -5653,7 +5647,7 @@
       "part": "core",
       "refs": [
         "components/PackageScan.tsx:135",
-        "lib/packageScan.ts:55"
+        "lib/packageScan.ts:56"
       ]
     },
     "Couldn’t read the saved data.": {
@@ -6995,7 +6989,7 @@
     "Don’t allow": {
       "part": "core",
       "refs": [
-        "components/AiConsentSheet.tsx:121"
+        "components/AiConsentSheet.tsx:111"
       ]
     },
     "Don’t see yours?": {
@@ -8652,7 +8646,7 @@
     "Fill the frame with the Nutrition Facts panel. Avoid glare.": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:21"
+        "lib/packageScan.ts:22"
       ]
     },
     "Fills in your body details": {
@@ -9020,7 +9014,7 @@
     "Food logs stay local. You can send package photos when scanning.": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:24"
+        "components/PrivacyPanel.tsx:27"
       ]
     },
     "Food name": {
@@ -9815,10 +9809,16 @@
         "lib/train/catalog.ts:24"
       ]
     },
+    "Goes through Mike’s server to Google Gemini, or Cloudflare Workers AI during outages. Never your name, email, diary or Health data.": {
+      "part": "core",
+      "refs": [
+        "components/AiConsentSheet.tsx:28"
+      ]
+    },
     "Goes to {provider} through Mike’s server. Never your name, email, diary or Health data.": {
       "part": "core",
       "refs": [
-        "components/AiConsentSheet.tsx:96"
+        "components/AiConsentSheet.tsx:85"
       ]
     },
     "Golf": {
@@ -9836,7 +9836,7 @@
     "Google may use it to improve its products, which can include people reviewing it. Don’t share anything private.": {
       "part": "core",
       "refs": [
-        "components/AiConsentSheet.tsx:11"
+        "components/AiConsentSheet.tsx:10"
       ]
     },
     "Got it": {
@@ -12052,7 +12052,7 @@
     "Library": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:343"
+        "components/train/LocalLog.tsx:349"
       ]
     },
     "Lie back with feet planted and grasp the bar just outside shoulder width.": {
@@ -12369,7 +12369,7 @@
       "part": "core",
       "refs": [
         "components/firstmeal/FirstMealQuickLog.tsx:70",
-        "components/train/LocalLog.tsx:364"
+        "components/train/LocalLog.tsx:370"
       ]
     },
     "Lit {lit} of 28": {
@@ -12424,7 +12424,7 @@
       "part": "core",
       "refs": [
         "components/SearchScreen.tsx:1004",
-        "components/today/TodayCard.tsx:88"
+        "components/today/TodayCard.tsx:94"
       ]
     },
     "Loading plans": {
@@ -12534,7 +12534,7 @@
     "Log as a supplement": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:380"
+        "components/train/LocalLog.tsx:386"
       ]
     },
     "Log by text & voice": {
@@ -12638,7 +12638,7 @@
     "Log separate workout": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:416"
+        "components/train/LocalLog.tsx:422"
       ]
     },
     "Log set": {
@@ -12732,7 +12732,7 @@
     "Log workout": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:416"
+        "components/train/LocalLog.tsx:422"
       ]
     },
     "Log workout today": {
@@ -12812,7 +12812,7 @@
     "Log {name} as a supplement": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:384"
+        "components/train/LocalLog.tsx:390"
       ]
     },
     "Logged": {
@@ -12863,7 +12863,7 @@
     "Logged {name}": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:392"
+        "components/train/LocalLog.tsx:398"
       ]
     },
     "Logged {title} to {meal}": {
@@ -14026,6 +14026,12 @@
         "components/CustomMealSheet.tsx:789"
       ]
     },
+    "Meal photos": {
+      "part": "core",
+      "refs": [
+        "components/PrivacyPanel.tsx:95"
+      ]
+    },
     "Meal quantity": {
       "part": "core",
       "refs": [
@@ -14324,6 +14330,12 @@
         "components/nutrition-setup/AppleHealthPanel.tsx:67"
       ]
     },
+    "Mike asks before the first photo.": {
+      "part": "core",
+      "refs": [
+        "components/PrivacyPanel.tsx:96"
+      ]
+    },
     "Mike asks to read active and resting energy, workouts, body weight, and sleep (read-only unless you turn on Save meals to Apple Health).": {
       "part": "core",
       "refs": [
@@ -14528,7 +14540,7 @@
     "Mike doesn’t track you. It shows no ads, never reads your advertising identifier, and never shares your data with advertisers or data brokers. Apple Health data stays on your iPhone.": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:71"
+        "components/PrivacyPanel.tsx:80"
       ]
     },
     "Mike estimates it from your details and activity": {
@@ -14561,12 +14573,6 @@
         "components/ColdStartSplash.tsx:1075"
       ]
     },
-    "Mike keeps Apple Health data on your iPhone.": {
-      "part": "core",
-      "refs": [
-        "components/AiConsentSheet.tsx:23"
-      ]
-    },
     "Mike keeps what you already logged": {
       "part": "core",
       "refs": [
@@ -14582,13 +14588,13 @@
     "Mike looks up each food in USDA data. You confirm portions next.": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:354"
+        "components/train/LocalLog.tsx:360"
       ]
     },
     "Mike looks up foods in the square in USDA data. You confirm portions next.": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:354"
+        "components/train/LocalLog.tsx:360"
       ]
     },
     "Mike nutrition mascot": {
@@ -14654,7 +14660,7 @@
     "Mike uses Google’s free Gemini tier: {googleUse}": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:95"
+        "components/PrivacyPanel.tsx:115"
       ]
     },
     "Mike walks you through it in chat: tare, units, jars and raw vs. cooked.": {
@@ -14737,12 +14743,6 @@
         "components/MealIdeasSection.tsx:563"
       ]
     },
-    "Mike’s gateway uses paid Google Gemini and can use Cloudflare Workers AI during outages.": {
-      "part": "core",
-      "refs": [
-        "components/AiConsentSheet.tsx:27"
-      ]
-    },
     "Mike’s progress": {
       "part": "core",
       "refs": [
@@ -14754,6 +14754,12 @@
       "refs": [
         "components/MikeChatPage.tsx:397",
         "components/MikeChatPage.tsx:398"
+      ]
+    },
+    "Mike’s server doesn’t save the photo. Google may keep it for a limited time to check for abuse, but doesn’t use it to improve its products.": {
+      "part": "core",
+      "refs": [
+        "components/AiConsentSheet.tsx:29"
       ]
     },
     "Mike’s shared copy uses the product’s official numbers, not the ones you typed.": {
@@ -15185,7 +15191,7 @@
     "Never sent: your name, email, account ID, the rest of your diary, your goals, or any Apple Health data.": {
       "part": "core",
       "refs": [
-        "components/AiConsentSheet.tsx:24"
+        "components/AiConsentSheet.tsx:17"
       ]
     },
     "New best on {exercise}: {load} × {reps}. That beats your last top set by {delta}.": {
@@ -16193,7 +16199,7 @@
     "Note": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:356"
+        "components/train/LocalLog.tsx:362"
       ]
     },
     "Note for reanalysis": {
@@ -16308,7 +16314,7 @@
     "Now take a picture of the front of the package": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:22"
+        "lib/packageScan.ts:23"
       ]
     },
     "Now, {time}": {
@@ -16517,7 +16523,13 @@
     "Off · Mike stays on your iPhone": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:23"
+        "components/PrivacyPanel.tsx:26"
+      ]
+    },
+    "Off · meal photos stay on your iPhone": {
+      "part": "core",
+      "refs": [
+        "components/PrivacyPanel.tsx:96"
       ]
     },
     "Off · nothing is written to Apple Health": {
@@ -16631,10 +16643,16 @@
         "components/nutrition-setup/AppleHealthPanel.tsx:528"
       ]
     },
+    "On · sends meal photos you take or choose": {
+      "part": "core",
+      "refs": [
+        "components/PrivacyPanel.tsx:96"
+      ]
+    },
     "On · sends what Mike needs to {provider}": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:22"
+        "components/PrivacyPanel.tsx:25"
       ]
     },
     "Onboarding progress": {
@@ -16652,7 +16670,7 @@
     "One exercise per line. Include the weight for loaded lifts.": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:363"
+        "components/train/LocalLog.tsx:369"
       ]
     },
     "One gentle nudge a day": {
@@ -16916,13 +16934,13 @@
     "Opening camera…": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:219"
+        "components/train/LocalLog.tsx:220"
       ]
     },
     "Opening library…": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:219"
+        "components/train/LocalLog.tsx:220"
       ]
     },
     "Opening screen…": {
@@ -17039,7 +17057,7 @@
     "Other services Mike uses": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:112"
+        "components/PrivacyPanel.tsx:142"
       ]
     },
     "Other ways to continue": {
@@ -17129,7 +17147,7 @@
     "Package photos you choose to scan": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:90"
+        "components/PrivacyPanel.tsx:110"
       ]
     },
     "Pair with sweet fresh strawberries and a cold glass of fortified soy milk.": {
@@ -17868,7 +17886,7 @@
     "PostHog: which screens and buttons are used, rough loading times, and crash reports with personal details removed. Never food names, typed text or health values": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:117"
+        "components/PrivacyPanel.tsx:147"
       ]
     },
     "Postpartum": {
@@ -18366,7 +18384,7 @@
       "part": "core",
       "refs": [
         "components/PreferencesScreen.tsx:568",
-        "components/PrivacyPanel.tsx:66",
+        "components/PrivacyPanel.tsx:75",
         "components/premium/MikeProPaywall.tsx:195"
       ],
       "more": 1
@@ -18948,20 +18966,8 @@
     "Quick log": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:330",
+        "components/train/LocalLog.tsx:336",
         "lib/train/stats.ts:37"
-      ]
-    },
-    "Quick log sends your food or exercise text and photos of package labels when needed.": {
-      "part": "core",
-      "refs": [
-        "components/AiConsentSheet.tsx:16"
-      ]
-    },
-    "Quick log sends your food or exercise text, meal photos and package scans when needed.": {
-      "part": "core",
-      "refs": [
-        "components/AiConsentSheet.tsx:15"
       ]
     },
     "Quick picks": {
@@ -19213,7 +19219,7 @@
     "Read the full privacy policy": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:125"
+        "components/PrivacyPanel.tsx:155"
       ]
     },
     "Read your diary": {
@@ -19263,7 +19269,7 @@
     "Reading labels needs Mike’s cloud AI. Type it in instead.": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:53"
+        "lib/packageScan.ts:54"
       ]
     },
     "Reading label…": {
@@ -20093,7 +20099,7 @@
     "RevenueCat and Apple: subscriptions and purchases, linked to your account ID, never your email": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:116"
+        "components/PrivacyPanel.tsx:146"
       ]
     },
     "Reverse EZ-bar curl": {
@@ -20164,8 +20170,8 @@
       "part": "core",
       "refs": [
         "components/firstmeal/FirstMealAddFood.tsx:437",
-        "components/train/LocalLog.tsx:322",
-        "components/train/LocalLog.tsx:416"
+        "components/train/LocalLog.tsx:328",
+        "components/train/LocalLog.tsx:422"
       ],
       "more": 1
     },
@@ -20178,8 +20184,8 @@
     "Review workout": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:330",
-        "components/train/LocalLog.tsx:416"
+        "components/train/LocalLog.tsx:336",
+        "components/train/LocalLog.tsx:422"
       ]
     },
     "Review your meal": {
@@ -20989,7 +20995,7 @@
     "Select today’s Apple Health session to add your sets without logging another workout.": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:401"
+        "components/train/LocalLog.tsx:407"
       ]
     },
     "Selected": {
@@ -21061,11 +21067,17 @@
         "lib/train/catalog.ts:226"
       ]
     },
+    "Sends each meal photo you take or choose, and any note you add.": {
+      "part": "core",
+      "refs": [
+        "components/AiConsentSheet.tsx:27"
+      ]
+    },
     "Sends only the food you type or say to log.": {
       "part": "core",
       "refs": [
-        "components/AiConsentSheet.tsx:32",
-        "components/AiConsentSheet.tsx:95"
+        "components/AiConsentSheet.tsx:20",
+        "components/AiConsentSheet.tsx:84"
       ]
     },
     "Serve together for a sweet, salty, crunchy high-vitamin-C snack.": {
@@ -21116,7 +21128,7 @@
       "part": "core",
       "refs": [
         "lib/labelOcr.ts:76",
-        "lib/packageScan.ts:120"
+        "lib/packageScan.ts:126"
       ]
     },
     "Servings": {
@@ -22690,8 +22702,8 @@
     "Something went wrong. Try again.": {
       "part": "core",
       "refs": [
-        "lib/llmGateway.ts:143",
-        "lib/llmGateway.ts:315"
+        "lib/llmGateway.ts:155",
+        "lib/llmGateway.ts:327"
       ]
     },
     "Sound": {
@@ -23895,14 +23907,14 @@
     "Supabase: your account, and your diary, goals and preferences backed up when you sign in. Also your Premium status, and crash reports with personal details removed": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:115"
+        "components/PrivacyPanel.tsx:145"
       ]
     },
     "Supplement": {
       "part": "core",
       "refs": [
         "components/supplements/LogSupplementSheet.tsx:235",
-        "components/train/LocalLog.tsx:139"
+        "components/train/LocalLog.tsx:140"
       ]
     },
     "Supplement Facts": {
@@ -24326,14 +24338,14 @@
       "part": "core",
       "refs": [
         "components/SearchScreen.tsx:963",
-        "components/train/LocalLog.tsx:342"
+        "components/train/LocalLog.tsx:348"
       ]
     },
     "Take picture of nutrition label": {
       "part": "core",
       "refs": [
         "components/PackageScan.tsx:473",
-        "lib/packageScan.ts:21"
+        "lib/packageScan.ts:22"
       ]
     },
     "Take picture of the front of the package": {
@@ -24764,7 +24776,7 @@
     "That workout is no longer available. Review before saving a separate workout.": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:304"
+        "components/train/LocalLog.tsx:310"
       ]
     },
     "That works out to {rounded} kcal per 100 g, which is not possible. Check the serving amount and unit, and the calories.": {
@@ -24890,7 +24902,7 @@
     "The food you type or say to log it (the words, never the audio), and the hour of the day": {
       "part": "core",
       "refs": [
-        "components/AiConsentSheet.tsx:19"
+        "components/AiConsentSheet.tsx:13"
       ]
     },
     "The free founding member offer has ended.": {
@@ -26066,7 +26078,7 @@
     "Turn the package to the Nutrition Facts panel. Retake the whole panel in good light.": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:52"
+        "lib/packageScan.ts:53"
       ]
     },
     "Turn your chest and hips away from the pulley and draw the handle diagonally toward the opposite hip.": {
@@ -26102,7 +26114,7 @@
     "Type a workout": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:330",
+        "components/train/LocalLog.tsx:336",
         "components/train/TrainHome.tsx:50"
       ]
     },
@@ -26123,7 +26135,7 @@
     "Type it in": {
       "part": "core",
       "refs": [
-        "lib/packageScan.ts:26"
+        "lib/packageScan.ts:27"
       ]
     },
     "Type one thing you ate today, even just a coffee, or scan one thing from your kitchen. I will show you what it adds up to, and we will build from that single step.": {
@@ -26147,7 +26159,7 @@
     "Type or say what you ate…": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:367"
+        "components/train/LocalLog.tsx:373"
       ]
     },
     "Type the barcode number first.": {
@@ -26207,7 +26219,7 @@
     "USDA FoodData Central and Open Food Facts: the foods and barcodes you search for": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:118"
+        "components/PrivacyPanel.tsx:148"
       ]
     },
     "USDA reports preformed niacin (mg); the FDA Daily Value and the DRI RDA are niacin equivalents (NE), which include 60:1 tryptophan conversion. Percent-of-reference is not offered for niacin.": {
@@ -26452,7 +26464,7 @@
     "Use Google’s AI to log food?": {
       "part": "core",
       "refs": [
-        "components/AiConsentSheet.tsx:114"
+        "components/AiConsentSheet.tsx:104"
       ]
     },
     "Use a lead time between {min} and {max} minutes.": {
@@ -26509,10 +26521,10 @@
         "components/DeleteAccountSheet.tsx:370"
       ]
     },
-    "Use cloud AI for logging and Coach?": {
+    "Use cloud AI for meal photos?": {
       "part": "core",
       "refs": [
-        "components/AiConsentSheet.tsx:114"
+        "components/AiConsentSheet.tsx:104"
       ]
     },
     "Use email instead": {
@@ -27639,7 +27651,7 @@
       "part": "core",
       "refs": [
         "components/firstmeal/FirstMealQuickLog.tsx:63",
-        "components/train/LocalLog.tsx:365"
+        "components/train/LocalLog.tsx:371"
       ]
     },
     "What's in your {meal}?": {
@@ -27695,13 +27707,19 @@
     "When cloud AI is on, Mike sends": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:87"
+        "components/PrivacyPanel.tsx:107"
       ]
     },
     "When intake stays low": {
       "part": "core",
       "refs": [
         "components/NutrientDetail.tsx:95"
+      ]
+    },
+    "When meal photos are on": {
+      "part": "core",
+      "refs": [
+        "components/PrivacyPanel.tsx:123"
       ]
     },
     "When off, nudges say “You have a gentle nutrient note.”": {
@@ -27822,7 +27840,7 @@
     "With cloud AI off, Mike matches the foods you log on your iPhone, and you type label numbers in yourself.": {
       "part": "core",
       "refs": [
-        "components/PrivacyPanel.tsx:98"
+        "components/PrivacyPanel.tsx:118"
       ]
     },
     "Women’s Olympic bar": {
@@ -27882,7 +27900,7 @@
     "Workout details": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:365"
+        "components/train/LocalLog.tsx:371"
       ]
     },
     "Workout discarded": {
@@ -28798,7 +28816,7 @@
     "Your usual · {dose}": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:136"
+        "components/train/LocalLog.tsx:137"
       ]
     },
     "Your usual · {dose} · logged {count}×": {
@@ -28883,7 +28901,7 @@
     "You’re offline. Check your connection and try again.": {
       "part": "core",
       "refs": [
-        "lib/llmGateway.ts:140"
+        "lib/llmGateway.ts:152"
       ]
     },
     "You’re welcome!": {
@@ -29537,7 +29555,7 @@
     "kcal left": {
       "part": "core",
       "refs": [
-        "components/today/TodayCard.tsx:41",
+        "components/today/TodayCard.tsx:42",
         "components/today/TodayWidgets.tsx:117"
       ]
     },
@@ -29553,7 +29571,7 @@
     "kcal over": {
       "part": "core",
       "refs": [
-        "components/today/TodayCard.tsx:41",
+        "components/today/TodayCard.tsx:42",
         "components/today/TodayWidgets.tsx:117"
       ]
     },
@@ -31302,7 +31320,7 @@
     "{dose} · supplement": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:138"
+        "components/train/LocalLog.tsx:139"
       ]
     },
     "{eaten} eaten": {
@@ -31326,7 +31344,7 @@
     "{eaten} of {target} kcal eaten": {
       "part": "core",
       "refs": [
-        "components/today/TodayCard.tsx:46",
+        "components/today/TodayCard.tsx:52",
         "components/today/TodayWidgets.tsx:124"
       ]
     },
@@ -32414,7 +32432,7 @@
     "{name} · {dose}": {
       "part": "core",
       "refs": [
-        "components/train/LocalLog.tsx:130"
+        "components/train/LocalLog.tsx:131"
       ]
     },
     "{name} · {duration, plural, one {# min} other {# min}} · {setCount, plural, one {# set} other {# sets}} · {tier}": {

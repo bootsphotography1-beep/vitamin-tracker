@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setGatewayTextEnabled } from "../src/lib/mikeFeatures";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +13,7 @@ import { handleRequest, resetGuestRateLimiter, resetUserRateLimiter } from "../s
 import { parseVoiceLogResult } from "../supabase/functions/mike-chat/foodLogParser";
 
 beforeEach(() => {
+  setGatewayTextEnabled(true); // Off in the app for now: the gateway serves photos only.
   localStorage.clear();
   resetGuestRateLimiter();
   resetUserRateLimiter();

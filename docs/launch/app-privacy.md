@@ -47,7 +47,13 @@ advertising measurement, or sharing it with data brokers. Checked on
   spoken food line, plus the hour) and `label_ocr` (a label photo, plus the
   barcode). No diary summary, targets or Apple Health data, and nothing
   derived from Health, goes to Gemini.
-- The key's billing tier could not be confirmed from this Mac (no gcloud, and
+- Meal photos (Build 218, 2027-01-01): Mike Pro and founding members only.
+  `services/llm-gateway` (Cloudflare) checks Pro, strips photo metadata and sends
+  the photo to Gemini's **paid** tier, or Cloudflare Workers AI during outages.
+  It refuses Gemini unless `GEMINI_BILLING_TIER=paid`. Mike stores no photo. The
+  app asks separately, the first time a Pro account opens photo logging. Typed
+  logs, labels and Coach do not use this gateway.
+- The `mike-chat` key's billing tier could not be confirmed from this Mac (no gcloud, and
   Supabase secrets are write-only). The wording assumes Google's **free
   (unpaid) tier**: Google may use the content to improve its products,
   including human review. That is disclosed in the consent sheet, More ›
@@ -68,7 +74,7 @@ For every type below, "Used to track you" is **No**.
 | Health & Fitness | Health | Yes | App Functionality, Analytics | Diary, goals, age, sex, height, weight backed up to the account; coarse setup choices in PostHog. Nothing Health-related goes to Gemini; Apple Health records never leave the phone |
 | Health & Fitness | Fitness | Yes | App Functionality, Analytics | Activity level (chosen, or set from Apple Health) in the profile and as a category in PostHog |
 | Location | Coarse Location | Yes | Analytics | PostHog estimates country and city from the IP address |
-| User Content | Photos or Videos | No | App Functionality | Nutrition-label photos read by Gemini. Not stored |
+| User Content | Photos or Videos | No | App Functionality | Nutrition-label photos, and meal photos from Mike Pro photo logging (Build 218), read by Gemini. Mike does not store them; Google keeps paid-tier requests for a limited time (55 days) for abuse checks |
 | User Content | Other User Content | Yes | App Functionality | Typed or spoken food logs (to Gemini), and barcode products a signed-in person contributes |
 | Search History | Search History | No | App Functionality | Food searches to USDA and Open Food Facts |
 | Identifiers | User ID | Yes | App Functionality, Analytics | Supabase account UUID, shared with RevenueCat and PostHog |
@@ -116,6 +122,13 @@ only: Mike asks for no location permission and does not use Core Location.
 > type a food, for example "2 eggs and toast". The choice can be changed in
 > More (tap the profile picture on Today) › Privacy, which also links to the
 > privacy policy.
+>
+> Meal photos: accounts with Mike Pro can photograph a meal. The photo and any
+> note go through our server to Google Gemini's paid tier, or Cloudflare Workers
+> AI during outages, to suggest foods and portions. Our server does not store
+> the photo. Before the first photo the app shows "Use cloud AI for meal
+> photos?", and nothing is uploaded unless the user taps Allow. Accounts without
+> Mike Pro do not see photo logging.
 
 ## Reply to App Review (Resolution Center)
 

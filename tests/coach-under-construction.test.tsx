@@ -15,6 +15,7 @@ import {
   QUICK_LOG_ENABLED,
   coachEnabled,
   quickLogEnabled,
+  setCoachChatEnabled,
   setCoachEnabled,
   setQuickLogEnabled,
 } from "../src/lib/mikeFeatures";
@@ -59,6 +60,7 @@ describe("Coach and Quick Log under-construction gating", () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
+    setCoachChatEnabled(true); // Hidden in the app for now; these cover the screens behind it.
     localStorage.clear();
     // These cases cover the under-construction screens, shown while a feature's flag is off.
     setCoachEnabled(false);
