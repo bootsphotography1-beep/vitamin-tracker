@@ -4,9 +4,9 @@
 
 "NSBluetoothAlwaysUsageDescription" = "Mike usa la frecuencia cardíaca en vivo de tu dispositivo para ayudar a detectar series durante un entrenamiento, también con el iPhone bloqueado.";
 
-"NSCameraUsageDescription" = "Mike usa la cámara para escanear códigos de barras y fotografiar comidas y etiquetas nutricionales. Las fotos de comidas se analizan en tu iPhone con Apple Vision y no se suben. Si permites la IA en la nube de Mike, la foto de una etiqueta nutricional se envía a través del servidor de Mike a Google Gemini para leer los valores.";
+"NSCameraUsageDescription" = "Mike usa la cámara para escanear códigos de barras y fotografiar comidas y etiquetas nutricionales. Si permites la IA en la nube de Mike, estas fotos se envían a través del servidor de Mike a servicios de IA como Google Gemini para reconocer los alimentos y leer los valores.";
 
-"NSPhotoLibraryUsageDescription" = "Mike te permite elegir de tu fototeca una foto de una comida o de una etiqueta nutricional. Las fotos de comidas se analizan en tu iPhone y no se suben. Si permites la IA en la nube de Mike, la foto de una etiqueta nutricional se envía a través del servidor de Mike a Google Gemini para leer los valores.";
+"NSPhotoLibraryUsageDescription" = "Mike te permite elegir de tu fototeca una foto de una comida o de una etiqueta nutricional. Si permites la IA en la nube de Mike, estas fotos se envían a través del servidor de Mike a servicios de IA como Google Gemini para reconocer los alimentos y leer los valores.";
 
 "NSHealthShareUsageDescription" = "Mike lee de Apple Health tu energía activa, energía en reposo, entrenamientos, peso corporal, análisis del sueño, frecuencia cardíaca y glucosa en sangre para mostrar las calorías que gastas cada día, la tendencia de tu peso, la duración del sueño y la frecuencia cardíaca mientras duermes, tus lecturas de glucosa junto a las comidas que registras y resúmenes de actividad. Durante los entrenamientos, Mike puede usar la frecuencia cardíaca para registrar series automáticamente durante la recuperación. Tus registros de salud se quedan en tu iPhone y nunca se usan para publicidad.";
 

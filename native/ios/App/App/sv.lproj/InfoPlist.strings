@@ -4,9 +4,9 @@
 
 "NSBluetoothAlwaysUsageDescription" = "Mike använder livepuls från din wearable för att upptäcka set under ett träningspass, även när din iPhone är låst.";
 
-"NSCameraUsageDescription" = "Mike använder kameran för att skanna streckkoder och fotografera måltider och näringsdeklarationer. Måltidsfoton läses på din iPhone av Apple Vision och laddas inte upp. Om du tillåter Mikes moln-AI skickas ett foto av en näringsdeklaration via Mikes server till Google Gemini för att läsa av värdena.";
+"NSCameraUsageDescription" = "Mike använder kameran för att skanna streckkoder och fotografera måltider och näringsdeklarationer. Om du tillåter Mikes moln-AI skickas dessa foton via Mikes server till AI-tjänster som Google Gemini för att känna igen livsmedel och läsa av värden.";
 
-"NSPhotoLibraryUsageDescription" = "Med Mike kan du välja ett foto av en måltid eller näringsdeklaration från ditt bibliotek. Måltidsfoton läses på din iPhone och laddas inte upp. Om du tillåter Mikes moln-AI skickas ett foto av en näringsdeklaration via Mikes server till Google Gemini för att läsa av värdena.";
+"NSPhotoLibraryUsageDescription" = "Med Mike kan du välja ett foto av en måltid eller näringsdeklaration från ditt bibliotek. Om du tillåter Mikes moln-AI skickas dessa foton via Mikes server till AI-tjänster som Google Gemini för att känna igen livsmedel och läsa av värden.";
 
 "NSHealthShareUsageDescription" = "Mike läser din aktiva energi, vilande energi, träningspass, kroppsvikt, sömnanalys, puls och blodsocker från Apple Health för att visa dagliga förbrända kalorier, vikttrender, sömnlängd och puls under sömnen, dina glukosavläsningar bredvid måltiderna du loggar och aktivitetsöversikter. Under träningspass kan Mike använda pulsen för att automatiskt logga set under återhämtningen. Dina hälsouppgifter stannar på din iPhone och används aldrig för annonsering.";
 

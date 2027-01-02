@@ -4,9 +4,9 @@
 
 "NSBluetoothAlwaysUsageDescription" = "Mike, bir antrenman sırasında setleri algılamaya yardımcı olmak için wearable cihazınızdan canlı kalp atış hızını kullanır; iPhone'unuz kilitliyken de çalışır.";
 
-"NSCameraUsageDescription" = "Mike, barkodları taramak ve öğünlerle besin değeri etiketlerini fotoğraflamak için kamerayı kullanır. Öğün fotoğrafları iPhone'unuzda Apple Vision tarafından okunur ve yüklenmez. Mike'ın bulut AI'sına izin verirseniz, besin değeri etiketi fotoğrafı değerleri okumak için Mike'ın sunucusu üzerinden Google Gemini'ye gönderilir.";
+"NSCameraUsageDescription" = "Mike, barkodları taramak ve öğünlerle besin değeri etiketlerini fotoğraflamak için kamerayı kullanır. Mike'ın bulut AI'sına izin verirseniz, bu fotoğraflar yiyecekleri tanımak ve değerleri okumak için Mike'ın sunucusu üzerinden Google Gemini gibi AI hizmetlerine gönderilir.";
 
-"NSPhotoLibraryUsageDescription" = "Mike, kütüphanenizden bir öğün veya besin değeri etiketi fotoğrafı seçmenizi sağlar. Öğün fotoğrafları iPhone'unuzda okunur ve yüklenmez. Mike'ın bulut AI'sına izin verirseniz, besin değeri etiketi fotoğrafı değerleri okumak için Mike'ın sunucusu üzerinden Google Gemini'ye gönderilir.";
+"NSPhotoLibraryUsageDescription" = "Mike, kütüphanenizden bir öğün veya besin değeri etiketi fotoğrafı seçmenizi sağlar. Mike'ın bulut AI'sına izin verirseniz, bu fotoğraflar yiyecekleri tanımak ve değerleri okumak için Mike'ın sunucusu üzerinden Google Gemini gibi AI hizmetlerine gönderilir.";
 
 "NSHealthShareUsageDescription" = "Mike; günlük yakılan kalorileri, kilo trendlerini, uyku süresini ve uyku sırasında kalp atış hızını, kaydettiğiniz öğünlerin yanındaki glikoz ölçümlerinizi ve aktivite özetlerini göstermek için Apple Health'ten aktif enerjinizi, dinlenme enerjinizi, antrenmanlarınızı, vücut ağırlığınızı, uyku analizinizi, kalp atış hızınızı ve kan glikozunuzu okur. Antrenmanlar sırasında Mike, toparlanma sırasında setleri otomatik olarak kaydetmek için kalp atış hızını kullanabilir. Sağlık kayıtlarınız iPhone'unuzda kalır ve asla reklam için kullanılmaz.";
 

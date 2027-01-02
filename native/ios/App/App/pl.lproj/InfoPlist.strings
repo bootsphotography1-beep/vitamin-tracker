@@ -4,9 +4,9 @@
 
 "NSBluetoothAlwaysUsageDescription" = "Mike wykorzystuje tętno na żywo z Twojego urządzenia do wykrywania serii podczas treningu, także gdy iPhone jest zablokowany.";
 
-"NSCameraUsageDescription" = "Mike używa aparatu do skanowania kodów kreskowych oraz fotografowania posiłków i etykiet wartości odżywczych. Zdjęcia posiłków są odczytywane na iPhonie przez Apple Vision i nie są przesyłane. Jeśli zezwolisz na chmurową AI Mike, zdjęcie etykiety wartości odżywczych zostanie wysłane przez serwer Mike do Google Gemini w celu odczytania wartości.";
+"NSCameraUsageDescription" = "Mike używa aparatu do skanowania kodów kreskowych oraz fotografowania posiłków i etykiet wartości odżywczych. Jeśli zezwolisz na chmurową AI Mike, te zdjęcia zostaną wysłane przez serwer Mike do usług AI, takich jak Google Gemini, aby rozpoznać produkty i odczytać wartości.";
 
-"NSPhotoLibraryUsageDescription" = "Mike pozwala wybrać zdjęcie posiłku lub etykiety wartości odżywczych z biblioteki. Zdjęcia posiłków są odczytywane na iPhonie i nie są przesyłane. Jeśli zezwolisz na chmurową AI Mike, zdjęcie etykiety wartości odżywczych zostanie wysłane przez serwer Mike do Google Gemini w celu odczytania wartości.";
+"NSPhotoLibraryUsageDescription" = "Mike pozwala wybrać zdjęcie posiłku lub etykiety wartości odżywczych z biblioteki. Jeśli zezwolisz na chmurową AI Mike, te zdjęcia zostaną wysłane przez serwer Mike do usług AI, takich jak Google Gemini, aby rozpoznać produkty i odczytać wartości.";
 
 "NSHealthShareUsageDescription" = "Mike odczytuje z Apple Health Twoją aktywną energię, energię spoczynkową, treningi, masę ciała, analizę snu, tętno i poziom glukozy we krwi, aby pokazać dzienne spalone kalorie, trendy wagi, czas trwania snu i tętno podczas snu, odczyty glukozy obok rejestrowanych posiłków oraz podsumowania aktywności. Podczas treningów Mike może wykorzystać tętno do automatycznego rejestrowania serii podczas regeneracji. Twoje dane zdrowotne pozostają na iPhonie i nigdy nie są wykorzystywane do reklam.";
 

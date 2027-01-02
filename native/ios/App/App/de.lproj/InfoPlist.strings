@@ -4,9 +4,9 @@
 
 "NSBluetoothAlwaysUsageDescription" = "Mike nutzt die Live-Herzfrequenz deines Wearables, um Sätze während eines Trainings zu erkennen, auch wenn dein iPhone gesperrt ist.";
 
-"NSCameraUsageDescription" = "Mike nutzt die Kamera, um Barcodes zu scannen und Mahlzeiten sowie Nährwerttabellen zu fotografieren. Fotos von Mahlzeiten werden auf deinem iPhone von Apple Vision ausgewertet und nicht hochgeladen. Wenn du Mikes Cloud-KI erlaubst, wird das Foto einer Nährwerttabelle über Mikes Server an Google Gemini gesendet, um die Werte auszulesen.";
+"NSCameraUsageDescription" = "Mike nutzt die Kamera, um Barcodes zu scannen und Mahlzeiten sowie Nährwerttabellen zu fotografieren. Wenn du Mikes Cloud-KI erlaubst, werden diese Fotos über Mikes Server an KI-Dienste wie Google Gemini gesendet, um Lebensmittel und Werte zu erkennen.";
 
-"NSPhotoLibraryUsageDescription" = "Mit Mike kannst du ein Foto einer Mahlzeit oder einer Nährwerttabelle aus deiner Mediathek auswählen. Fotos von Mahlzeiten werden auf deinem iPhone ausgewertet und nicht hochgeladen. Wenn du Mikes Cloud-KI erlaubst, wird das Foto einer Nährwerttabelle über Mikes Server an Google Gemini gesendet, um die Werte auszulesen.";
+"NSPhotoLibraryUsageDescription" = "Mit Mike kannst du ein Foto einer Mahlzeit oder einer Nährwerttabelle aus deiner Mediathek auswählen. Wenn du Mikes Cloud-KI erlaubst, werden diese Fotos über Mikes Server an KI-Dienste wie Google Gemini gesendet, um Lebensmittel und Werte zu erkennen.";
 
 "NSHealthShareUsageDescription" = "Mike liest aus Apple Health deinen aktiven Energieverbrauch, deinen Ruheenergieverbrauch, deine Trainings, dein Körpergewicht, deine Schlafanalyse, deine Herzfrequenz und deinen Blutzucker, um deinen täglichen Kalorienverbrauch, deinen Gewichtsverlauf, deine Schlafdauer und Herzfrequenz im Schlaf, deine Glukosewerte neben den erfassten Mahlzeiten sowie Aktivitätsübersichten anzuzeigen. Während eines Trainings kann Mike die Herzfrequenz nutzen, um Sätze während der Erholung automatisch zu erfassen. Deine Gesundheitsdaten bleiben auf deinem iPhone und werden niemals für Werbung verwendet.";
 
