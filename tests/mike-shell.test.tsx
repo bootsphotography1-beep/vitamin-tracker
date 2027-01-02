@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AppStateProvider, useAppState, type AppState, type View } from "../src/state/AppStateContext";
-import { AppHeader, BottomNav, setCompactHeaderTitle } from "../src/components/AppShell";
+import { LoggingDock } from "./helpers/LoggingDock";
+import { AppHeader, setCompactHeaderTitle } from "../src/components/AppShell";
 import { useWipeMikeChatOnLeave } from "../src/App";
 import { NAV_ADD_LABEL, NAV_ITEMS } from "../src/components/navItems";
 import {
@@ -195,7 +196,7 @@ describe("the rendered dock", () => {
     let app: AppState | undefined;
     function Harness() {
       app = useAppState().state;
-      return <BottomNav />;
+      return <LoggingDock />;
     }
     const { host, unmount } = renderInto(
       createElement(AppStateProvider, null, createElement(Harness)),

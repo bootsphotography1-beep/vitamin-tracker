@@ -156,6 +156,7 @@ test("favourites survive a reload and log through the normal Quick Log batch", a
 test("a food starred in search resolves after reload and opens its portion page, never a guessed amount", async ({ page }) => {
   await seed(page);
   await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByRole("searchbox", { name: "Search foods" }).fill("Oatmeal");
   const result = page.locator(`[data-result-row="${OATMEAL}"]`);
   await expect(result).toBeVisible();
@@ -230,6 +231,7 @@ test("Favourites rows lead each food with a food icon (owner feedback AC8)", asy
 test("search results lead with an icon and a star that does not open the row", async ({ page }) => {
   await seed(page);
   await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
   const rows = page.locator(".food-search-results .search-result-wrap");
   await expect(rows.first()).toBeVisible();

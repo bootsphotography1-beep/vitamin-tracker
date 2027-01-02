@@ -96,8 +96,9 @@ export function setQuickLogEnabled(enabled: boolean): void {
 }
 
 /** Meal estimation from camera or library only. Barcode and nutrition labels
- * are separate product lookup tools and stay available. */
-export const MEAL_PHOTOS_ENABLED = false;
+ * are separate product lookup tools and stay free for everyone. Meal photos are for Mike Pro and
+ * founding members only (Fin, 2027-01-01): ask `usePhotoLogging()`, which checks both. */
+export const MEAL_PHOTOS_ENABLED = true;
 let photosOn = MEAL_PHOTOS_ENABLED;
 export function mealPhotosEnabled(): boolean { return photosOn; }
 /** Tests and previews only. */

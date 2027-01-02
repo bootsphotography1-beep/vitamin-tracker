@@ -90,6 +90,7 @@ async function openLongTitlePortionFromSearch(page: Page) {
   const add = page.getByRole("button", { name: "Add food to Breakfast", exact: true });
   await add.scrollIntoViewIfNeeded();
   await add.tap();
+  await page.getByTestId("log-menu-search").tap();
   await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toBeVisible();
   await page.getByRole("searchbox", { name: "Search foods" }).fill("Oatmeal");
   const result = page.locator(`[data-result-row="${OATS}"]`).first();

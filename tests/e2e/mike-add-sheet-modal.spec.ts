@@ -41,6 +41,7 @@ async function openSheetWithKeyboard(page: Page) {
   const opener = addFoodButton(page);
   await opener.focus();
   await page.keyboard.press("Enter");
+  await page.getByTestId("log-menu-search").press("Enter");
   await expect(sheet(page)).toBeVisible();
   // Let the entrance settle and lazy content mount.
   await page.waitForTimeout(700);
@@ -73,6 +74,7 @@ async function tabAround(page: Page, presses: number, shift: boolean): Promise<s
 test("the sheet is a modal dialog named Add food", async ({ page }) => {
   await openDiary(page);
   await addFoodButton(page).tap();
+  await page.getByTestId("log-menu-search").tap();
   const dialog = page.getByRole("dialog", { name: "Add food", exact: true });
   await expect(dialog).toHaveAttribute("aria-modal", "true");
   await expect(dialog).toHaveAttribute("data-testid", "mike-add-sheet");
@@ -86,6 +88,7 @@ test("page and dock behind the sheet are inert while it is open, and released wh
   await expect(dock).not.toHaveAttribute("inert", /.*/);
 
   await addFoodButton(page).tap();
+  await page.getByTestId("log-menu-search").tap();
   await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toBeVisible();
   await expect(surface).toHaveAttribute("inert", "");
   await expect(dock).toHaveAttribute("inert", "");

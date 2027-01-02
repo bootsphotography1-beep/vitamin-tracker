@@ -64,7 +64,7 @@ async function openSearch(page: Page, preview = true) {
   await page.goto(preview ? "/?scanPreview=1" : "/");
   await expect(page.locator(".cold-start-splash")).toHaveCount(0, { timeout: 20_000 });
   await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).tap();
-  await expect(page.locator(".sc-entry")).toBeVisible();
+  await expect(page.getByTestId("search-action-scan")).toBeVisible();
 }
 
 for (const look of ["light", "dark"] as const) {
@@ -79,7 +79,7 @@ for (const look of ["light", "dark"] as const) {
       if (process.env.SHOTS_DIR) await page.screenshot({ path: process.env.SHOTS_DIR + "/C-" + look + "-" + name + ".png" });
     };
     await shot("01-entry");
-    await page.locator(".sc-entry").tap();
+    await page.getByTestId("search-action-scan").tap();
     await expect(page.locator(".sc-feed")).toHaveAttribute("data-on", "true");
     await shot("02-barcode");
     await page.getByRole("button", { name: "Type barcode" }).tap();
@@ -91,8 +91,8 @@ for (const look of ["light", "dark"] as const) {
     await expect(page.locator(".package-stage")).toHaveAttribute("data-live", "live");
     await shot("04-label");
     await page.locator(".package-scan .tr-back").tap();
-    await page.locator(".sc-entry").tap();
-    await page.getByRole("button", { name: "Food", exact: true }).tap();
+    await page.getByTestId("search-action-photo").tap();
+    await expect(page.locator(".sc-dialog")).toHaveAttribute("data-mode", "Food");
     await shot("05-food");
     await page.getByRole("button", { name: "Take food photo" }).tap();
     await expect(page.locator(".sc-tag")).toHaveCount(3);
@@ -145,8 +145,8 @@ for (const look of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: look, reducedMotion: reduced ? "reduce" : "no-preference" });
     await openSearch(page, false);
     await expect(page.getByTestId("search-action-scan")).toHaveCount(1);
-    await expect(page.locator(".afs-pinned .sc-entry")).toHaveText("Scan");
-    await page.locator(".sc-entry").tap();
+    await expect(page.getByTestId("search-action-photo")).toHaveCount(0);
+    await page.getByTestId("search-action-scan").tap();
     await expect(page.locator(".sc-modes")).toHaveCount(0);
     await expect(page.locator(".sc-dialog")).toHaveAttribute("data-mode", "Barcode");
     await expect(page.locator(".sc-feed")).toHaveAttribute("data-on", "true");

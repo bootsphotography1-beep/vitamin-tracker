@@ -415,6 +415,7 @@ test("P1: the search custom-food action stays reachable with the field focused",
   await seed(page);
 
   await page.getByRole("button", { name: "Add food to Breakfast" }).first().click();
+  await page.getByTestId("log-menu-search").click();
   const search = page.getByLabel("Search foods");
   await search.click();
   await search.fill("oat");

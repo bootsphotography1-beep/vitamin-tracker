@@ -29,6 +29,7 @@ test("a manual barcode match opens the portion page directly and the saved food 
   await seedReturningUser(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Add food to Breakfast", exact: true }).click();
+  await page.getByTestId("log-menu-search").click();
   await page.getByRole("button", { name: "Scan barcode", exact: true }).click();
   const scanner = page.getByRole("dialog", { name: "Use the barcode number" });
   await expect(scanner).toBeVisible();

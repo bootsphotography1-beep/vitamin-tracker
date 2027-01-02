@@ -1,3 +1,4 @@
+import { useQuickAdd } from "./QuickAddContext";
 import { loggedAmountOf, formatRowAmount } from "../lib/loggedAmount";
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNutrientNudgesOptional } from "../state/NutrientNudgeContext";
@@ -782,6 +783,7 @@ export function MealGroup({
 }) {
   const t = useT();
   // The group name is the person's own meal name or a default one; default names show translated, typed names stay as written.
+  const quick = useQuickAdd();
   const displayLabel = displayMealName(label);
   const { state, dispatch } = useAppState();
   const activeDate = date ?? state.selectedDate ?? todayKey();
@@ -954,9 +956,11 @@ export function MealGroup({
             type="button"
             className="mike-meal-add mike-icon-button"
             aria-label={t("Add food to {label}", { label: displayLabel })}
-            onClick={() => {
+            aria-haspopup="dialog"
+            aria-expanded={!!quick?.request?.fromCard && quick.request.meal === meal}
+            onClick={(event) => {
               haptic("light");
-              dispatch({ type: "openSearch", meal });
+              quick?.show(event.currentTarget, meal);
             }}
           >
             <Icon name="plus" size={16} />

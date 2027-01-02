@@ -22,13 +22,16 @@
 export const GATEWAY_CONSENT = Boolean(import.meta.env.VITE_LLM_GATEWAY_URL?.trim());
 const LEGACY_CONSENT_KEY = "mike:cloud-ai-consent:v1";
 export const AI_CONSENT_KEY = GATEWAY_CONSENT ? "mike:cloud-ai-consent:v2" : LEGACY_CONSENT_KEY;
+/** Earlier builds asked about food text and package labels, not meal photos, so a saved "granted" from them does
+ *  not cover photos. Every "granted" saved since photos shipped does: the sheet and Profile now name them. */
+export const PHOTO_CONSENT_KEY = "mike:meal-photo-consent:v1";
 /** Window event fired whenever the stored answer changes. */
 export const AI_CONSENT_EVENT = "mike:cloud-ai-consent";
 /** The provider named in the consent sheet, Settings and the privacy policy. */
 export const AI_PROVIDER_NAME = "Google Gemini";
 export const PRIVACY_POLICY_URL = "https://mike-beta.pages.dev/privacy";
 
-export type AiRequestScope = "ask" | "foodLog" | "confirmedScan";
+export type AiRequestScope = "ask" | "foodLog" | "confirmedScan" | "mealPhoto";
 export type AiConsent = "granted" | "declined" | "unset";
 
 /** Unit tests exercise the cloud paths with a mocked fetch, so in Vitest the
@@ -50,6 +53,8 @@ export function getAiConsent(): AiConsent {
 export function setAiConsent(value: "granted" | "declined"): void {
   try {
     window.localStorage.setItem(AI_CONSENT_KEY, value);
+    if (value === "granted") window.localStorage.setItem(PHOTO_CONSENT_KEY, value);
+    else window.localStorage.removeItem(PHOTO_CONSENT_KEY);
   } catch {
     // Keep the in-memory answer for this session at least.
     defaultConsent = value;
@@ -58,6 +63,15 @@ export function setAiConsent(value: "granted" | "declined"): void {
     window.dispatchEvent(new CustomEvent(AI_CONSENT_EVENT, { detail: value }));
   } catch {
     // Non-browser environments have no window events.
+  }
+}
+
+/** A saved "granted" that predates meal photos. */
+function needsPhotoConsent(): boolean {
+  try {
+    return window.localStorage.getItem(AI_CONSENT_KEY) === "granted" && window.localStorage.getItem(PHOTO_CONSENT_KEY) !== "granted";
+  } catch {
+    return false;
   }
 }
 
@@ -77,17 +91,19 @@ export function registerAiConsentAsker(next: ConsentAsker | null): () => void {
 /** Respect saved choices first. Only non-logging features may open a sheet. */
 export async function requestAiConsent(scope: AiRequestScope = "ask"): Promise<boolean> {
   const current = getAiConsent();
-  if (current === "granted") return true;
+  const photoOnly = scope === "mealPhoto" && current === "granted" && needsPhotoConsent();
+  if (current === "granted" && !photoOnly) return true;
   if (current === "declined") return false;
   // A camera action never changes the saved choice or authorizes other features.
-  if (scope !== "ask") return scope === "confirmedScan";
+  if (scope !== "ask" && scope !== "mealPhoto") return scope === "confirmedScan";
   if (!asker) return false;
   if (!pending) {
     const ask = asker;
     pending = (async () => {
       try {
         const allowed = await ask();
-        setAiConsent(allowed ? "granted" : "declined");
+        // Saying no to photos keeps the earlier yes to food text and labels.
+        if (allowed || !photoOnly) setAiConsent(allowed ? "granted" : "declined");
         return allowed;
       } catch {
         return false;

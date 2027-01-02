@@ -1,39 +1,32 @@
 /* Phone scanner. --afs-ease is MOTION_S_CURVE. */
-.sc-dialog, .sc-entry, .package-scan[data-scan-label] {
+.sc-dialog, .package-scan[data-scan-label] {
   --s: var(--afs-ease);
   font: 500 16px/1.3 -apple-system, "SF Pro Text", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.015em;
 }
-.sc-dialog *, .sc-dialog, .sc-entry { box-sizing: border-box; }
+.sc-dialog *, .sc-dialog { box-sizing: border-box; }
 /* Hybrid dark replaces the original Inspicado foregrounds with warm whites.
    Keep its elevation, with the neutral foregrounds from inspicado-tokens.css. */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme=light]) :is(.sc-dialog,.package-scan[data-scan-label],.afs .sc-entry) {
+  :root:not([data-theme=light]) :is(.sc-dialog,.package-scan[data-scan-label]) {
     --ins-ink: #fafafa; --ins-ink-2: #acafb4; --ins-cta: #fafafa; --ins-on-cta: #000;
   }
 }
-:root[data-theme=dark] :is(.sc-dialog,.package-scan[data-scan-label],.afs .sc-entry) {
+:root[data-theme=dark] :is(.sc-dialog,.package-scan[data-scan-label]) {
   --ins-ink: #fafafa; --ins-ink-2: #acafb4; --ins-cta: #fafafa; --ins-on-cta: #000;
 }
-.sc-dialog button, .sc-entry, .sc-dialog input, .sc-dialog select, .package-scan[data-scan-label] button {
+.sc-dialog button, .sc-dialog input, .sc-dialog select, .package-scan[data-scan-label] button {
   cursor: pointer; touch-action: manipulation;
   transition: opacity 180ms var(--s), color 200ms var(--s), background-color 200ms var(--s), transform 180ms var(--s), box-shadow 180ms var(--s);
 }
-.sc-dialog :is(button,input,select):focus-visible, .sc-entry:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.sc-dialog button, .afs .sc-entry {
+.sc-dialog :is(button,input,select):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.sc-dialog button {
   display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0; padding: 0;
   color: inherit; font: inherit; letter-spacing: inherit; border: 0; background: transparent; min-height: 44px;
 }
-.sc-dialog button:active, .afs .sc-entry:active { transform: scale(.975); opacity: .72; }
+.sc-dialog button:active { transform: scale(.975); opacity: .72; }
 .sc-dialog button:disabled { opacity: .42; }
-.afs .sc-entry {
-  width: 100%; margin-top: 6px; border-radius: 14px; padding: 0 4px; gap: 12px;
-  text-align: left; font: 600 15px/21px var(--afs-num);
-}
-.sc-entry > span { flex: 1; }
-.sc-entry > svg:last-child { color: var(--ins-ink-2); }
-.afs .sc-entry:active { background: var(--afs-soft); }
 
 dialog.sc-dialog {
   position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: none; padding: 0;
@@ -190,12 +183,12 @@ dialog.sc-dialog {
   .sc-card .sc-cta { font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sc-dialog *, .sc-entry, .package-scan[data-scan-label] *, .sc-dialog *::before {
+  .sc-dialog *, .package-scan[data-scan-label] *, .sc-dialog *::before {
     transition-property: opacity !important; transition-duration: 180ms !important;
   }
   .sc-dialog :is(.sc-card,.sc-tag,.sc-reveal,.sc-macros i,.sc-panel), .package-scan[data-scan-label] :is(.package-stage,.package-heading,[data-corner]),
   :root[data-scan-landing] .scan-count { animation: sc-fade 200ms var(--afs-ease) !important; }
-  .sc-dialog button:active, .afs .sc-entry:active { transform: none; }
+  .sc-dialog button:active { transform: none; }
   .sc-dialog .sc-modes::before { display: none; }
   .sc-dialog .sc-modes button { border-radius: 16px; transition: color 180ms var(--s), background-color 180ms var(--s) !important; }
   .sc-dialog .sc-modes button[aria-pressed=true] { background: white; }

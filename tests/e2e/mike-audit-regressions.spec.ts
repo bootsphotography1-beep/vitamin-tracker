@@ -78,6 +78,7 @@ async function openAddForMeal(page: Page, meal: "Breakfast" | "Lunch" | "Dinner"
   const add = page.getByRole("button", { name: `Add food to ${meal}`, exact: true });
   await add.scrollIntoViewIfNeeded();
   await add.tap();
+  await page.getByTestId("log-menu-search").tap();
   await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toBeVisible();
 }
 
@@ -322,6 +323,7 @@ test("the Diary footer and dock leave room for the meal and edit controls", asyn
   await addLunch.scrollIntoViewIfNeeded();
   await expect(addLunch).toBeInViewport({ ratio: 1 });
   await addLunch.tap();
+  await page.getByTestId("log-menu-search").tap();
   await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toBeVisible();
   await expect(page.getByTestId("search-destination")).toContainText("Lunch");
   await page.getByRole("button", { name: "Close", exact: true }).first().tap();
@@ -432,6 +434,7 @@ test("an empty past day keeps Add food and Lunch directly hittable", async ({ pa
   await lunch.scrollIntoViewIfNeeded();
   await expect(lunch).toBeInViewport({ ratio: 1 });
   await lunch.tap();
+  await page.getByTestId("log-menu-search").tap();
   await expect(page.getByRole("dialog", { name: "Add food", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).first().tap();
   await expectFoodsLogged(page, 0);

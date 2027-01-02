@@ -10,6 +10,7 @@ import {
   normalizeLabelOcrRequest,
 } from "./labelOcr.ts";
 import { takeVoiceLogSlot } from "../_shared/voiceQuota.ts";
+import { hasMikePro } from "../_shared/mikePro.ts";
 import { normalizeVoiceLogRequest, parseVoiceLogUtterance } from "./foodLogParser.ts";
 import { analyzeMealPhoto, normalizeVisionRequest } from "./vision.ts";
 import { normalizeRecipeRequest, searchVerifiedRecipes } from "./recipes.ts";
@@ -1820,6 +1821,19 @@ async function handleGeminiMode(
 
   const auth = await authenticate(request, env, fetchImpl);
   if (!auth.ok) return jsonResponse(auth.status, { error: auth.error, message: auth.message }, cors);
+
+  // Meal photos are Mike Pro only. Labels, voice and recipes keep their own rules.
+  if (kind === "vision") {
+    const token = (request.headers.get("authorization") ?? "").replace(/^bearer\s+/i, "").trim();
+    const pro = auth.userId
+      ? await hasMikePro({ id: auth.userId, token }, (envGet(env, "SUPABASE_URL") ?? "").replace(/\/+$/, ""), supabasePublicKey(env) ?? "", fetchImpl)
+      : false;
+    if (pro !== true) {
+      return pro === null
+        ? jsonResponse(503, { error: "unavailable", message: "Mike can't check your plan right now. Try again." }, cors)
+        : jsonResponse(403, { error: "pro_required", message: "Photo logging is part of Mike Pro." }, cors);
+    }
+  }
 
   const config = resolveProviderConfig(env);
   if ("error" in config || config.provider !== "gemini") {

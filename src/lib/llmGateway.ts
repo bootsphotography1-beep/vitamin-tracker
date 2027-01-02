@@ -206,7 +206,7 @@ export interface PhotoLogRequest {
 
 /** Null when the gateway is off or the person kept AI on the iPhone. */
 export async function photoLog(request: PhotoLogRequest): Promise<PhotoLogReply | null> {
-  const route = await gatewayRoute("foodLog");
+  const route = await gatewayRoute("mealPhoto");
   if (!route) return null;
   const caption = sanitizeCaption(request.caption ?? "");
   const response = await post(route, "/photo-log", {

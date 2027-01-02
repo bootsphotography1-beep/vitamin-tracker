@@ -96,12 +96,12 @@ afterEach(() => {
 });
 
 describe("R56 · Barcode button stays reachable while typing in SearchScreen", () => {
-  it("keeps Scan pinned below the field when empty, while typing, and after clear", () => {
+  it("keeps Barcode in the field when empty, while typing, and after clear", () => {
     const mounted = mount(withProviders(createElement(SearchScreen)));
     try {
-      const barcode = () => mounted.host.querySelector('.afs-pinned [data-testid="search-action-scan"][aria-label="Scan barcode"]');
+      const barcode = () => mounted.host.querySelector('[data-testid="search-action-scan"][aria-label="Scan barcode"]');
       expect(barcode()).not.toBeNull();
-      expect(mounted.host.querySelector("button.ins-barcode-in-field")).toBeNull();
+      expect(barcode()?.closest(".search-field")).not.toBeNull();
 
       const input = mounted.host.querySelector<HTMLInputElement>("#food-search")!;
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;

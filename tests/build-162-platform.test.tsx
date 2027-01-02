@@ -67,7 +67,7 @@ import { DeferredScreen } from "../src/components/DeferredScreen";
 import { AppStateProvider } from "../src/state/AppStateContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
 import { TrainingProvider } from "../src/components/train/TrainingContext";
-import { BottomNav } from "../src/components/AppShell";
+import { LoggingDock } from "./helpers/LoggingDock";
 import { LocalLog } from "../src/components/train/LocalLog";
 import { AuthProvider } from "../src/state/AuthContext";
 import { UNAVAILABLE_MESSAGES, isFeatureGatingActive } from "../src/lib/premiumGate";
@@ -571,7 +571,7 @@ describe("Quick Log is Premium (tonight's ship: paywall_enabled off)", () => {
   }
 
   it("a free account sees Quick Log in the + menu, but tapping it while upgrades are off sale opens no paywall", async () => {
-    const host = mount(withProviders(<BottomNav />));
+    const host = mount(withProviders(<LoggingDock />));
     await settle();
     act(() => host.querySelector<HTMLButtonElement>('[data-testid="ms-add-button"]')!.click());
     await settle();
@@ -584,34 +584,15 @@ describe("Quick Log is Premium (tonight's ship: paywall_enabled off)", () => {
     expect(document.body.querySelector(".local-log")).toBeNull();
   });
 
-  it("ships with camera and library hidden while dictation and typing stay available", async () => {
+  it.each([false, true])("a free account never sees the camera or library in Quick Log (upgrades on sale: %s); typing and dictation stay", async (paywall) => {
+    expect(MEAL_PHOTOS_ENABLED).toBe(true);
+    setFeatureFlagOverridesForTests({ paywall_enabled: paywall });
     mount(withProviders(<LocalLog workout={false} />));
     await settle();
     expect(document.querySelector('.note-tools [aria-label="Take photo"], .note-tools [aria-label="Library"]')).toBeNull();
+    expect(document.querySelector(".mike-pro, .pw-upgrade")).toBeNull();
     expect(document.querySelector('.note-tools [aria-label="Dictate"]')).not.toBeNull();
-    expect(document.querySelector('.local-log textarea')).not.toBeNull();
-  });
-
-  it("photo logging for a free account says it is for founding members while upgrades are off sale; typing stays", async () => {
-    setMealPhotosEnabled(true);
-    mount(withProviders(<LocalLog workout={false} />));
-    await settle();
-    act(() => document.querySelector<HTMLButtonElement>('.local-log button[aria-label="Take photo"]')!.click());
-    await settle();
-    expect(document.querySelector(".local-log .local-feedback")?.textContent).toBe(UNAVAILABLE_MESSAGES.ai_food_scan);
-    expect(document.querySelector(".mike-pro")).toBeNull();
-    expect(document.querySelector(".pw-upgrade")).toBeNull();
     expect(document.querySelector<HTMLTextAreaElement>(".local-log textarea")!.disabled).toBe(false);
-  });
-
-  it("with upgrades on sale, photo logging offers Mike Pro to a free account", async () => {
-    setMealPhotosEnabled(true);
-    setFeatureFlagOverridesForTests({ paywall_enabled: true });
-    mount(withProviders(<LocalLog workout={false} />));
-    await settle();
-    act(() => document.querySelector<HTMLButtonElement>('.local-log button[aria-label="Take photo"]')!.click());
-    await settle();
-    expect(document.querySelector('dialog.mike-pro[data-placement="ai_food_scan"]')).not.toBeNull();
   });
 });
 

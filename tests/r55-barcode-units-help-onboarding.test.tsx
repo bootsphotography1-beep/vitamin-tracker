@@ -68,10 +68,10 @@ afterEach(() => {
 });
 
 describe("R55 · Symbol-only barcode trigger & unified X close buttons (zero Cancel)", () => {
-  it("renders SearchScreen with a one-word barcode button and an X close button instead of Cancel", () => {
+  it("renders SearchScreen with a symbol-only barcode button and an X close button instead of Cancel", () => {
     const mounted = mount(withProviders(createElement(SearchScreen)));
     try {
-      // Phone search: the header X closes it; Barcode leads the row of actions under the foods.
+      // Phone search: the header X closes it; Barcode stays inside the field.
       const closeBtn = mounted.host.querySelector<HTMLButtonElement>('button.orb-close-btn[aria-label="Close"]');
       expect(closeBtn).not.toBeNull();
       expect(closeBtn?.querySelector("svg")).not.toBeNull();
@@ -81,7 +81,8 @@ describe("R55 · Symbol-only barcode trigger & unified X close buttons (zero Can
       const barcodeBtn = mounted.host.querySelector<HTMLButtonElement>('[data-testid="search-action-scan"][aria-label="Scan barcode"]');
       expect(barcodeBtn).not.toBeNull();
       expect(barcodeBtn?.querySelector("svg")).not.toBeNull();
-      expect(barcodeBtn?.textContent?.trim()).toBe("Scan");
+      expect(barcodeBtn?.textContent?.trim()).toBe("");
+      expect(barcodeBtn?.closest(".search-field")).not.toBeNull();
     } finally {
       mounted.unmount();
     }

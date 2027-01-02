@@ -76,6 +76,8 @@ export function scriptedFetch(routes: Array<[RegExp, Handler]>): ScriptedFetch {
       for (const [pattern, handler] of routes) {
         if (pattern.test(url.href)) return handler(url, { ...init, bodyText });
       }
+      // Photo logging asks for the caller's Mike Pro row. Pro unless a test scripts its own answer.
+      if (url.pathname === "/rest/v1/user_entitlements") return Response.json([{ status: "active", source: "grandfathered", expires_at: null }]);
       throw new Error(`Unexpected fetch ${url.href}`);
     },
   };

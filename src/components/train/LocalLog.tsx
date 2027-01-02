@@ -338,7 +338,7 @@ export function LocalLog({ workout }: { workout: boolean }) {
         else { abortOp(); show(null); }
       }}><Icon name="chevronLeft"/>{notepad ? backLabel : review || photo ? t("Back") : t("Train")}</button>
       {notepad ? <div className="note-tools">
-        {mealPhotosEnabled() && <>
+        {mealPhotosEnabled() && premium && <>
           <button disabled={!!busy || listening} aria-label={t("Take photo")} onClick={() => void prepare("camera")}><Icon name="camera"/><span className="sr-only">{t("Take photo")}</span></button>
           <button disabled={!!busy || listening} aria-label={t("Library")} onClick={() => void prepare("library")}><Icon name="library"/></button>
         </>}

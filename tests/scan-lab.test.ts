@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { barcodeItem, itemFor, logLabel, sampleItems, scanTotals, takeFrame } from "../src/components/scan/scanModel";
 import { FOOD_MAP } from "../src/data/foods";
-import { MEAL_PHOTOS_ENABLED } from "../src/lib/mikeFeatures";
 
 describe("phone scan review", () => {
-  it("keeps Food off and previews an unscored, editable meal", async () => {
-    expect(MEAL_PHOTOS_ENABLED).toBe(false);
+  it("previews an unscored, editable meal", async () => {
     const rows = await sampleItems();
     expect(rows.every(r => r.confidence == null)).toBe(true);
     expect(rows.filter(r => r.check).map(r => r.title)).toEqual(["White rice"]);

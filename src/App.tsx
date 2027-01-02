@@ -1,6 +1,7 @@
+import { QuickAddProvider, useQuickAdd } from "./components/QuickAddContext";
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useScreenAnalytics } from "./lib/useScreenAnalytics";
-import { createPortal, flushSync } from "react-dom";
+import { createPortal } from "react-dom";
 import { AppStateProvider, rewardMatches, useAppState, type TrainPage, type View } from "./state/AppStateContext";
 import type { TrendsPage } from "./lib/webRoutes";
 import { FoundingNoticeProvider } from "./components/premium/FoundingNoticeProvider";
@@ -70,7 +71,6 @@ import { haptic } from "./lib/haptics";
 import {
   computeKeyboardGeometry,
   focusedResultsFit,
-  focusWaitsForSheet,
   keyboardIsVisible,
   newerViewportReading,
   revealScrollDelta,
@@ -325,7 +325,7 @@ function FirstMealHost({
     <WaterReminderProvider>
       <NutrientNudgeProvider>
         <DeepLinks showsFlow={showsFlow} />
-        {desktop ? (showsFlow ? null : <DesktopApp />) : <MobileApp suspended={showsFlow} />}
+        {desktop ? (showsFlow ? null : <DesktopApp />) : <QuickAddProvider><MobileApp suspended={showsFlow} /></QuickAddProvider>}
         {showsFlow ? (
           <FirstMealFlow initialWelcomeAction={initialWelcomeAction} welcomeHandoff={welcomeHandoff} />
         ) : <NudgeHost />}
@@ -575,17 +575,6 @@ function MobileApp({ suspended }: { suspended: boolean }) {
 
   stripHost.current = { scroller, view: state.view, navigate: (view) => navigateTab(view, false) };
   useEffect(() => () => strip.current?.end(), []);
-
-  const openDockAdd = (trigger: HTMLButtonElement) => {
-    // Safari can leave a tapped button unfocused. Record it for focus return.
-    trigger.focus({ preventScroll: true });
-    // The native app focuses the field once the sheet has landed (AddFoodSheet).
-    // A browser only raises the keyboard for a focus inside this trusted tap.
-    const afterRise = focusWaitsForSheet();
-    focusSearchAfterRise.current = afterRise;
-    flushSync(() => dispatch({ type: "openDockSearch" }));
-    if (!afterRise) dockSearchInput.current?.focus({ preventScroll: true });
-  };
 
   useEffect(() => {
     if (suspended) return;
@@ -1132,7 +1121,8 @@ function MobileApp({ suspended }: { suspended: boolean }) {
   /* While the Add food sheet is open it is a modal: the page and dock behind it are
    * inert, so focus stays in the sheet (R6-MODAL). The page keeps its existing
    * aria-hidden: Playwright's role queries (and older AT) ignore inert subtrees. */
-  const behindSheetInert = isAddFoodSheetOpen ? { inert: "" } : {};
+  const quick = useQuickAdd();
+  const behindSheetInert = isAddFoodSheetOpen || quick?.request || quick?.builder ? { inert: "" } : {};
 
   return (
     <div
@@ -1227,7 +1217,7 @@ function MobileApp({ suspended }: { suspended: boolean }) {
       <LogSupplementHost />
       <footer className="phone-bottom" data-dock-hidden={dockHidden ? "true" : undefined} data-dock-swapped={dockSwapped ? "true" : undefined} {...behindSheetInert}>
         <div ref={dockWrapRef} className="mike-dock-spring-wrap">
-          <BottomNav onNavigate={navigateTab} onAdd={openDockAdd} pager={dockPager} />
+          <BottomNav onNavigate={navigateTab} pager={dockPager} />
         </div>
       </footer>
       {streaksOn ? <TrackingStreaks popupOnly suppressAutomaticPopup={suspended || route !== "diary" || state.mikeChatOpen} /> : null}

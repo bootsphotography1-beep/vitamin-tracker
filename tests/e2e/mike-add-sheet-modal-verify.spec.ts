@@ -47,6 +47,7 @@ const sheetClose = (page: Page) => sheet(page).getByRole("button", { name: "Clos
 /** Opens the sheet from the Breakfast "Add food" control (search route) and lets the entrance settle. */
 async function openSearchSheet(page: Page) {
   await addFoodToBreakfast(page).tap();
+  await page.getByTestId("log-menu-search").tap();
   await expect(sheet(page)).toBeVisible();
   await page.waitForTimeout(700);
 }
@@ -182,6 +183,7 @@ for (const width of WIDTHS) {
     test("the sheet is a modal dialog named Add food", async ({ page }) => {
       await openDiary(page);
       await addFoodToBreakfast(page).tap();
+      await page.getByTestId("log-menu-search").tap();
       const d = dialog(page);
       await expect(d).toBeVisible();
       await expect(d).toHaveAttribute("aria-modal", "true");

@@ -22,6 +22,7 @@ export function json(body: unknown, status = 200, headers: Record<string, string
 
 export const ERRORS = {
   unauthorized: { status: 401, message: "Sign in to use this." },
+  pro_required: { status: 403, message: "Photo logging is part of Mike Pro." },
   bad_request: { status: 400, message: "That request couldn’t be read." },
   too_large: { status: 413, message: "That photo is too large. Try again." },
   unsupported_image: { status: 415, message: "Send a JPEG, PNG or WebP photo." },

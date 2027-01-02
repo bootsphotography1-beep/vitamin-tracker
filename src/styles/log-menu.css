@@ -1,305 +1,106 @@
-/* Build 158 · the melting log menu behind the main +. See LogMenu.tsx.
- *
- * Only transform and opacity move. Every moving part uses a transition, so a
- * tap mid-flight retargets from where it is. Transform lists match in every
- * state (translate then scale, in pixels) so WebKit interpolates them
- * component by component instead of falling back to a matrix blend. */
+/* Compact stage of the Add food sheet. The shell moves while its labels
+   stay at their final size. Anchor coordinates come from the tapped +. */
+.qa-backdrop {
+  position: fixed; inset: 0; z-index: 38; touch-action: none;
+  background: var(--mike-scrim-strong); opacity: 0;
+  transition: opacity 280ms var(--mike-ease-s);
+}
+.qa-backdrop:has(+ .qa-panel[data-shown="true"]) { opacity: 1; }
+.qa-panel {
+  --qa-radius: 28px 28px 0px 0px;
+  --qa-wash: color-mix(in srgb, var(--ins-ink) 5%, transparent);
+  --qa-move: 320ms var(--mike-ease-s);
+  position: fixed; z-index: 40; inset: auto 0 0;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  max-height: calc(100dvh - var(--safe-top, 0px) - 32px);
+  border-radius: var(--qa-radius); overflow: hidden;
+  color: var(--ins-ink); background: var(--qa-color, var(--afs-page));
+  transform: translate(var(--qa-x, 0px), var(--qa-y, 0px));
+  clip-path: inset(0 calc(100% - var(--qa-w, 0px)) calc(100% - var(--qa-h, 0px)) 0 round 32px);
+  transition: transform var(--qa-move), clip-path var(--qa-move), background-color 190ms var(--mike-ease-s);
+}
+.qa-panel:not([data-shown]) { transition: none; }
+.qa-panel[data-shown="true"] {
+  background: var(--afs-page); transform: translate(0, 0);
+  clip-path: inset(0 0 0 0 round var(--qa-radius));
+}
+.qa-grab { height: 18px; display: grid; place-items: center; }
+.qa-grab::after { content: ""; width: 36px; height: 5px; border-radius: 3px; background: var(--ins-rule); }
 
-.mlm {
-  --mlm-blob: var(--mike-hero, #f3eee7);
-  --mlm-blob-ink: var(--mike-hero-ink, #12100e);
-  --mlm-glass: rgba(27, 24, 21, 0.72);
-  --mlm-glass-ink: #f3eee7;
-  --mlm-glass-rule: rgba(243, 238, 231, 0.12);
-  position: fixed;
-  inset: 0;
-  z-index: 1180;
-  pointer-events: none;
-  -webkit-tap-highlight-color: transparent;
+.qa-content {
+  box-sizing: border-box; padding: 0 24px 12px; touch-action: none;
+  margin-bottom: var(--qa-pull, 0px);
+  max-height: calc(100dvh - var(--safe-top, 0px) - max(12px, env(safe-area-inset-bottom)) - 32px);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  opacity: 0; transition: opacity 230ms var(--mike-ease-s);
+  font: 500 16px/21px var(--v7-sans, -apple-system, system-ui, sans-serif);
+  letter-spacing: -0.02em;
+}
+.qa-panel[data-shown="true"] .qa-content { opacity: 1; transition-delay: 70ms; }
+.qa-content button, .qa-title {
+  min-height: 44px; color: inherit; font: inherit; letter-spacing: inherit;
+  border: 0; padding: 0; background: none; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  user-select: none; -webkit-user-select: none;
+}
+.qa-head { display: flex; align-items: center; justify-content: space-between; padding: 0 0 6px 12px; gap: 6px; }
+.qa-title { display: flex; position: relative; align-items: center; gap: 6px; font-size: 17px; font-weight: 600; min-width: 0; }
+.qa-head .qa-preview { margin-left: auto; font-size: 13px; font-weight: 600; }
+.qa-outgoing { position: absolute; inset: 0 auto auto 0; pointer-events: none; --qa-wash: color-mix(in srgb, var(--ins-ink) 5%, transparent); }
+.qa-title span, .qa-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qa-title select { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px; }
+.qa-title:focus-within { outline: 2px solid currentColor; border-radius: 8px; }
+.qa-head button { flex: none; display: grid; place-items: center; width: 44px; border-radius: 22px; color: var(--ins-ink-2); }
+.qa-content .qa-row {
+  width: 100%; min-height: 46px; display: grid; text-align: start;
+  grid-template-columns: 20px minmax(0, 1fr) 20px; gap: 12px;
+  align-items: center; border-radius: 16px; padding: 6px 14px;
+  transition: background-color 150ms var(--mike-ease-s);
+}
+.qa-content h3 { margin: 12px 14px 2px; font-family: inherit; font-size: 13px; line-height: 17px; font-weight: 600; color: var(--ins-ink-2); }
+.qa-row small { font-size: 13px; color: var(--ins-ink-2); margin-left: 8px; }
+.qa-row .ui-icon, .qa-head .ui-icon { stroke-width: 1.7; }
+.qa-row .ui-icon:last-child, .qa-title .ui-icon { color: var(--ins-ink-2); }
+.qa-row .ui-icon:last-child { width: 16px; justify-self: center; }
+.qa-group { overflow: hidden; border-radius: 16px; margin-top: 10px; background: var(--qa-wash); }
+.qa-group .qa-row { border-radius: 0; }
+.qa-group .qa-row + .qa-row { position: relative; }
+.qa-group .qa-row + .qa-row::before { content: ""; position: absolute; inset: 0 14px auto 46px; height: 1px; background: var(--qa-wash); }
+.qa-content .qa-search { background: var(--qa-wash); min-height: 50px; }
+
+/* The compact sheet puts the field next to the thumb and joins the actions. */
+.qa-content[data-variant="C2"] .qa-head { gap: 0; padding-bottom: 0; }
+.qa-content[data-variant="C2"] .qa-head:has(> button:first-child) { padding-left: 0; }
+.qa-content[data-variant="C2"] .qa-row { min-height: 44px; }
+.qa-content[data-variant="C2"] .qa-group { margin-top: 0; border-radius: 16px 16px 0 0; }
+.qa-content[data-variant="C2"] .qa-extra { border-radius: 0 0 16px 16px; }
+.qa-content[data-variant="C2"] .qa-extra::before {
+  content: ""; display: block; height: 1px; margin: 0 14px 0 46px; background: var(--qa-wash);
+}
+.qa-content[data-variant="C2"] .qa-search {
+  margin-top: 10px; min-height: 50px; border-radius: 25px; background: var(--ins-rule);
 }
 
-.mlm[inert] {
-  opacity: 0;
-  transition: opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.mlm[inert] * { pointer-events: none !important; }
-
-/* ---------- the frosted scrim ---------- */
-
-.mlm-scrim {
-  position: absolute;
-  inset: 0;
-  /* A plain tint: WebKit pops a full-screen backdrop-filter layer on and off in
-   * one frame instead of fading it, so the frost lives on the capsules, which
-   * blur what is behind them, and the scrim only dims. */
-  background: rgba(10, 9, 8, 0.66);
-  opacity: 0;
-  /* Out with the melt: the same in-out curve and length as the blobs going home. */
-  transition: opacity var(--mlm-close-ms) var(--mlm-close-ease);
-}
-
-.mlm[data-state="open"] .mlm-scrim {
-  opacity: 1;
-  pointer-events: auto;
-  transition: opacity 260ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-/* ---------- the goo layer ---------- */
-
-.mlm-goo {
-  position: absolute;
-  overflow: visible;
-  /* The soft elevation shadow follows the liquid outline, necks included. */
-  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.34));
-}
-
-.mlm-blob {
-  fill: var(--mlm-blob);
-  transform-box: fill-box;
-  transform-origin: center;
-  transform: translate(0px, 0px) scale(0.55, 0.55);
-  /* Closing: the strong in-out melt, farthest blob first, squeezed into a teardrop. */
-  transition: transform var(--mlm-close-ms) var(--mlm-close-ease) var(--mlm-out, 0ms);
-}
-
-.mlm-blob.mlm-blob-fab {
-  transform: none;
-  transition: none;
-}
-
-.mlm[data-state="closing"] .mlm-blob:not(.mlm-blob-fab) {
-  transform: translate(0px, 0px) scale(0.46, 0.66);
-}
-
-.mlm[data-state="open"] .mlm-blob:not(.mlm-blob-fab) {
-  transform: translate(0px, var(--mlm-lift)) scale(1, 1);
-  /* Opening: an elastic spring pulls each blob out of the +, nearest first. */
-  transition: transform var(--mlm-open-ms) var(--mlm-open-ease) var(--mlm-in, 0ms);
-}
-
-/* ---------- the + copy ---------- */
-
-.mlm-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.mlm-fab {
-  position: absolute;
-  left: calc(var(--mlm-x) - var(--mlm-r));
-  top: calc(var(--mlm-y) - var(--mlm-r));
-  width: calc(var(--mlm-r) * 2);
-  height: calc(var(--mlm-r) * 2);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--mlm-blob-ink);
-  pointer-events: auto;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.mlm-fab:focus-visible,
-.mlm-item:focus-visible .mlm-icon {
-  outline: 2px solid var(--mike-accent, #f3eee7);
-  outline-offset: 3px;
-}
-
-.mlm-fab-icon {
-  display: inline-flex;
-  transform: rotate(0deg);
-  transition: transform 220ms var(--mlm-close-ease);
-}
-
-.mlm-fab-icon svg {
-  stroke-width: 2.25;
-}
-
-.mlm[data-state="open"] .mlm-fab-icon {
-  transform: rotate(45deg);
-  transition: transform var(--mlm-icon-ms) var(--mlm-icon-ease);
-}
-
-/* ---------- the actions ---------- */
-
-.mlm-item {
-  position: absolute;
-  /* The icon circle sits exactly over its blob, centred on the +. */
-  right: calc(100vw - var(--mlm-x) - 26px);
-  top: calc(var(--mlm-y) - 26px);
-  height: 52px;
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--mlm-glass-ink);
-  font: inherit;
-  cursor: pointer;
-  pointer-events: none;
-  transform: translate(0px, 0px);
-  transition: transform var(--mlm-close-ms) var(--mlm-close-ease) var(--mlm-out, 0ms);
-  -webkit-tap-highlight-color: transparent;
-}
-
-.mlm[data-state="open"] .mlm-item {
-  pointer-events: auto;
-  transform: translate(0px, var(--mlm-lift));
-  transition: transform var(--mlm-open-ms) var(--mlm-open-ease) var(--mlm-in, 0ms);
-}
-
-.mlm-icon {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 999px;
-  color: var(--mlm-blob-ink);
-  opacity: 0;
-  transform: scale(0.55, 0.55);
-  transition:
-    transform var(--mlm-close-ms) var(--mlm-close-ease) var(--mlm-out, 0ms),
-    opacity 120ms cubic-bezier(0.23, 1, 0.32, 1) var(--mlm-label-out, 0ms);
-}
-
-.mlm[data-state="open"] .mlm-icon {
-  opacity: 1;
-  transform: scale(1, 1);
-  transition:
-    transform var(--mlm-open-ms) var(--mlm-open-ease) var(--mlm-in, 0ms),
-    opacity 160ms cubic-bezier(0.23, 1, 0.32, 1) calc(var(--mlm-in, 0ms) + 60ms);
-}
-
-/* The frosted capsule: the same glass, shadow and spring as the bar. */
-.mlm-label {
-  display: inline-flex;
-  align-items: center;
-  height: 40px;
-  padding: 0 16px;
-  border-radius: 999px;
-  background: var(--mlm-glass);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow:
-    inset 0 0 0 1px var(--mlm-glass-rule),
-    0 8px 22px rgba(0, 0, 0, 0.32);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  opacity: 0;
-  transform: translate(14px, 0px) scale(0.96, 0.96);
-  transform-origin: right center;
-  transition:
-    transform 140ms cubic-bezier(0.23, 1, 0.32, 1) var(--mlm-label-out, 0ms),
-    opacity 120ms cubic-bezier(0.23, 1, 0.32, 1) var(--mlm-label-out, 0ms);
-}
-
-.mlm[data-state="open"] .mlm-label {
-  opacity: 1;
-  transform: translate(0px, 0px) scale(1, 1);
-  transition:
-    transform var(--mlm-icon-ms) var(--mlm-icon-ease) var(--mlm-label-in, 0ms),
-    opacity 180ms cubic-bezier(0.23, 1, 0.32, 1) var(--mlm-label-in, 0ms);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .mlm[data-state="open"] .mlm-item:hover .mlm-label {
-    background: rgba(46, 42, 37, 0.82);
-  }
-}
-
-.mlm[data-state="open"] .mlm-item:active .mlm-label {
-  background: rgba(46, 42, 37, 0.86);
-}
-
-/* ---------- the tab bar, while the menu is out ---------- */
-
-/* The pill draws in and drops back under the glass, like a droplet pulling
- * away from the one that grew; it springs back when the menu melts home.
- * The rules exist only while the menu is out, so the dock's own swipe and
- * scrub motion is never touched. Individual translate/scale properties keep
- * this off the dock's transform. */
-.phone-bottom .ms-tabbar[data-log-menu] .ms-dock {
-  translate: 0px 0px;
-  scale: 1;
-  opacity: 1;
-  transition:
-    translate 300ms cubic-bezier(0.77, 0, 0.175, 1),
-    scale 300ms cubic-bezier(0.77, 0, 0.175, 1),
-    opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-.phone-bottom .ms-tabbar[data-log-menu="open"] .ms-dock {
-  translate: -10px 0px;
-  scale: 0.92;
-  opacity: 0.6;
-  transition:
-    translate var(--mlm-dock-ms, 520ms) var(--mlm-dock-ease, cubic-bezier(0.23, 1, 0.32, 1)),
-    scale var(--mlm-dock-ms, 520ms) var(--mlm-dock-ease, cubic-bezier(0.23, 1, 0.32, 1)),
-    opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-/* ---------- reduced motion: no travel, no goo, a quiet fade ---------- */
-
-.mlm[data-still] .mlm-blob:not(.mlm-blob-fab),
-.mlm[data-still][data-state="open"] .mlm-blob:not(.mlm-blob-fab),
-.mlm[data-still][data-state="closing"] .mlm-blob:not(.mlm-blob-fab) {
-  transform: translate(0px, var(--mlm-lift)) scale(1, 1);
-  opacity: 0;
-  transition: opacity 160ms ease;
-}
-
-.mlm[data-still][data-state="open"] .mlm-blob:not(.mlm-blob-fab) {
-  opacity: 1;
-}
-
-.mlm[data-still] .mlm-item,
-.mlm[data-still][data-state="open"] .mlm-item {
-  transform: translate(0px, var(--mlm-lift));
-  transition: none;
-}
-
-.mlm[data-still] .mlm-icon,
-.mlm[data-still] .mlm-label,
-.mlm[data-still] .mlm-fab-icon {
-  transform: none;
-  transition: opacity 160ms ease;
-}
-
-.mlm[data-still][data-state="open"] .mlm-icon,
-.mlm[data-still][data-state="open"] .mlm-label {
-  transform: none;
-  transition: opacity 160ms ease;
-}
-
-.mlm[data-still][data-state="open"] .mlm-fab-icon {
-  transform: rotate(45deg);
-  transition: none;
-}
-
+/* Give the last two portions room without squeezing the action targets. */
+.qa-content[data-variant="C3"] .qa-search { border-radius: 25px; }
+.qa-content[data-variant="C3"] .qa-row { min-height: 50px; }
+.qa-content h3 + .qa-group { margin-top: 6px; }
+.qa-recent > span { display: flex; align-items: baseline; }
+.qa-recent small { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
+.qa-content button:active { background: color-mix(in srgb, var(--ins-ink) 11%, transparent); }
+.qa-content button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 @media (prefers-reduced-motion: reduce) {
-  .phone-bottom .ms-tabbar[data-log-menu] .ms-dock,
-  .phone-bottom .ms-tabbar[data-log-menu="open"] .ms-dock {
-    translate: none;
-    scale: none;
-    transition: opacity 160ms ease;
-  }
+  .qa-panel { transition: none; transform: none; clip-path: none; background: var(--afs-page); }
+  .qa-panel .qa-content, .qa-backdrop { transition: opacity 120ms linear; }
+  .qa-panel[data-shown="true"] .qa-content { transition-delay: 0ms; }
 }
 
-/* A minimized workout's mini-bar is the brightest surface on the page and sits
- * where the labels land, so it steps aside while the menu is open (as it does
- * for the Train hub card) and comes back as the menu melts into the +. */
+@media (max-height: 660px) {
+  .qa-panel .qa-content { touch-action: pan-y; }
+  .qa-panel :is(.qa-grab, .qa-head) { touch-action: none; }
+}
+
+/* Keep the minimized workout out of the menu's way. */
 body:has(.ms-tabbar[data-log-menu="open"]) .tr.tr-bubble {
   opacity: 0;
   visibility: hidden;

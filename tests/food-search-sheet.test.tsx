@@ -248,7 +248,17 @@ describe("chips and lists", () => {
     expect(host.querySelector('[data-testid="search-chips"]')).toBe(chips);
   });
 
-  it("Frequent comes first with three actions under it; with no history it is All foods", () => {
+  it("keeps clear and barcode together at the end of the phone field (Pro's camera: photo-logging-pro.test.tsx)", () => {
+    const host = render();
+    const tools = () => [...host.querySelectorAll(".search-field button")].map(el => el.getAttribute("aria-label"));
+    expect(tools()).toEqual(["Scan barcode"]);
+    type(field(host), "oats");
+    expect(tools()).toEqual(["Clear search", "Scan barcode"]);
+    click(host.querySelector('[aria-label="Clear search"]'));
+    expect(tools()).toEqual(["Scan barcode"]);
+  });
+
+  it("Frequent comes first with the three actions under it; with no history it is All foods", () => {
     const host = render([entry("e1", BANANA, 5), entry("e2", MILK, 6), entry("e3", MILK, 7)]);
     expect(host.querySelector(".afs-heading")?.textContent).toBe("Frequent");
     expect(ids(host)).toEqual([MILK, BANANA]);
@@ -265,8 +275,7 @@ describe("chips and lists", () => {
     type(field(host), "banana");
     expect(ids(host)).toContain(BANANA);
     expect(host.querySelectorAll(".afs-heading")).toHaveLength(0);
-    expect(host.querySelectorAll('[data-testid="search-action-scan"]')).toHaveLength(1);
-    expect(host.querySelector('.afs-pinned [data-testid="search-action-scan"]')?.textContent).toBe("Scan");
+    expect(host.querySelectorAll('.search-field [aria-label="Scan barcode"]')).toHaveLength(1);
     expect(actions()).toEqual(["Create food", "Create meal", "Favorites"]);
     click(chip(host, "my"));
     type(field(host), "zzzzz");

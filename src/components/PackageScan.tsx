@@ -1,4 +1,4 @@
-import { trackFirst } from "../lib/analytics";
+import { customFoodCreated } from "../lib/productMilestones";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { LABEL_CATEGORIES } from "../../services/llm-gateway/src/shared/labelScan";
@@ -605,7 +605,7 @@ function PackageReview({ draft, photos, fromFirstMeal, onChange, onClose, onReta
     }
     const food = customFoodFromDraft({ ...draft, labelRegion: label.region });
     setSaving(food);
-    trackFirst("first_custom_food_created");
+    customFoodCreated();
     dispatch({ type: "saveCustomFood", food, fromFirstMeal });
   };
 

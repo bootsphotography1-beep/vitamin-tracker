@@ -119,6 +119,7 @@ describe("photo scan", () => {
       const url = String(input);
       seen.push({ url, init });
       if (url.endsWith("/auth/v1/user")) return json({ id: "user-1", is_anonymous: false });
+      if (url.includes("/rest/v1/user_entitlements")) return json([{ status: "active", source: "grandfathered", expires_at: null }]);
       return geminiReply(JSON.stringify({ items: [{ name: "banana, raw", grams: 118, confidence: 0.95 }] }));
     };
     const response = await handleRequest(
@@ -134,8 +135,20 @@ describe("photo scan", () => {
     expect(body.contents[0].parts[1]).toEqual({ inline_data: { mime_type: "image/jpeg", data: "AAAA" } });
   });
 
+  it("refuses a photo from an account without Mike Pro and never calls Gemini", async () => {
+    const seen: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      seen.push(String(input));
+      return String(input).endsWith("/auth/v1/user") ? json({ id: "user-1", is_anonymous: false }) : json([]);
+    };
+    const response = await handleRequest(post({ kind: "vision", image: { mimeType: "image/jpeg", data: "AAAA" } }), { env, fetch: fetchImpl });
+    expect(response.status).toBe(403);
+    expect(seen.some((url) => url.includes(":generateContent"))).toBe(false);
+  });
+
   it("is unavailable on a non-Gemini provider", async () => {
-    const fetchImpl: FetchLike = async () => json({ id: "user-1" });
+    const fetchImpl: FetchLike = async (input) => String(input).includes("user_entitlements")
+      ? json([{ status: "active", source: "grandfathered", expires_at: null }]) : json({ id: "user-1" });
     const response = await handleRequest(
       post({ kind: "vision", image: { mimeType: "image/jpeg", data: "AAAA" } }),
       { env: { ...env, MIKE_AI_PROVIDER: "groq" }, fetch: fetchImpl },

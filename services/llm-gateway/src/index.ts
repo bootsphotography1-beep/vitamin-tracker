@@ -7,6 +7,7 @@
 
 import { takeVoiceLogSlot } from "../../../supabase/functions/_shared/voiceQuota";
 import { verifySupabaseUser, type FetchLike, type VerifiedUser } from "./auth";
+import { hasMikePro } from "../../../supabase/functions/_shared/mikePro";
 import { runCoach, normalizeCoachRequest, supabaseMemory } from "./coach";
 import { readConfig, routeAllowed, type Env, type GatewayConfig } from "./env";
 import { groundBarcode, groundFood, type GroundingDeps } from "./grounding";
@@ -111,6 +112,9 @@ async function photoLog(c: Context, body: Record<string, unknown>): Promise<Resp
   const image = body.image as { data?: unknown } | undefined;
   const cleaned = cleanImage(typeof image?.data === "string" ? image.data : "");
   if (typeof cleaned === "string") return fail(cleaned, c.cors);
+  // Meal photos are Mike Pro only. Labels (/label-scan) stay free.
+  const pro = await hasMikePro(c.user, c.config.supabaseUrl, c.config.anonKey, c.fetch, c.now());
+  if (pro !== true) return fail(pro === null ? "upstream" : "pro_required", c.cors);
   const routes = chain(c, c.config.visionPrimary, c.config.visionFallback);
   if (!routes.length) return fail("provider_blocked", c.cors);
   const [primary, fallback] = routes;

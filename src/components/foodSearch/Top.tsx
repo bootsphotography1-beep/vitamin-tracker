@@ -25,7 +25,7 @@ export function Top({ chip, onChip, head, field }: {
   );
 }
 
-/** Creation and favorites stay under the foods. Scan lives with the pinned search field. */
+/** Create food, Create meal, Favorites. One quiet row under the foods, also while typing. */
 export function QuickActions({ actions, onFavorites }: { actions: SearchActions; onFavorites: () => void }) {
   const t = useT();
   const item = (id: string, icon: ReactNode, label: string, run: () => void) => (

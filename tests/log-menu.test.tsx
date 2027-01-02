@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AppStateProvider, useAppState, type AppState } from "../src/state/AppStateContext";
-import { BottomNav } from "../src/components/AppShell";
+import { LoggingDock } from "./helpers/LoggingDock";
 import { NAV_ADD_LABEL } from "../src/components/navItems";
 import { QUICK_LOG_ENABLED, setQuickLogEnabled } from "../src/lib/mikeFeatures";
-import { blobOffset } from "../src/components/LogMenu";
+import { recentPortions } from "../src/components/LogMenu";
 import { AuthProvider } from "../src/state/AuthContext";
 import { PremiumProvider } from "../src/state/PremiumContext";
 import { writeStoredSession } from "../src/lib/supabaseAuth";
@@ -26,11 +26,13 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function renderDock(opts: { premium?: boolean } = {}): { plus: HTMLElement; state: () => AppState } {
+function renderDock(opts: { premium?: boolean } = {}): { plus: HTMLElement; state: () => AppState; scanRequested: () => boolean } {
   let app: AppState | undefined;
+  let requestedScan = false;
   function Harness() {
     app = useAppState().state;
-    return createElement(BottomNav);
+    requestedScan ||= !!app.search.autoScan;
+    return createElement(LoggingDock);
   }
   host = document.createElement("div");
   host.className = "phone-bottom";
@@ -54,7 +56,7 @@ function renderDock(opts: { premium?: boolean } = {}): { plus: HTMLElement; stat
     act(() => root!.render(dock));
   }
   const plus = host.querySelector(`[aria-label='${NAV_ADD_LABEL}']`) as HTMLElement;
-  return { plus, state: () => app! };
+  return { plus, state: () => app!, scanRequested: () => requestedScan };
 }
 
 async function settle(ms = 80) {
@@ -70,7 +72,7 @@ function tap(el: Element) {
 }
 
 const menu = () => document.querySelector("[data-testid='log-menu']");
-const labels = () => [...document.querySelectorAll(".mlm-item .mlm-label")].map((el) => el.textContent);
+const labels = () => [...document.querySelectorAll(".qa-row > span")].map((el) => el.textContent);
 
 describe("the log menu behind the +", () => {
   it("offers Mike's real logging actions in sentence case, Quick Log only behind its flag, Log Supplements always", async () => {
@@ -80,11 +82,9 @@ describe("the log menu behind the +", () => {
     tap(plus);
     await settle();
     expect(menu()?.getAttribute("data-state")).toBe("open");
-    expect(labels()).toEqual(["Search food", "Scan barcode", "Custom food", "Log Supplements"]);
-    expect(document.querySelectorAll("[role='menuitem']")).toHaveLength(4);
-    // The goo layer draws the + copy plus one blob per action.
-    expect(document.querySelectorAll(".mlm-blob")).toHaveLength(5);
-    expect(document.querySelector("#mlm-goo-filter feColorMatrix")).not.toBeNull();
+    expect(labels()).toEqual(["Search foods", "Scan barcode", "Create food", "Create meal", "Quick calories", "Log Supplements"]);
+    expect(menu()?.getAttribute("data-variant")).toBe("C1");
+    expect(menu()?.getAttribute("role")).toBe("dialog");
   });
 
   it("adds Quick Log while its flag is on, for Premium (grandfathered) members too", async () => {
@@ -92,29 +92,7 @@ describe("the log menu behind the +", () => {
     const { plus } = renderDock({ premium: true });
     tap(plus);
     await settle();
-    expect(labels()).toEqual(["Search food", "Scan barcode", "Custom food", "Quick Log", "Log Supplements"]);
-  });
-
-  it("puts Log Supplements one bubble above Quick Log, in the same blob, label and stagger as the others", async () => {
-    setQuickLogEnabled(true);
-    const { plus } = renderDock({ premium: true });
-    tap(plus);
-    await settle();
-    const quick = document.querySelector<HTMLElement>("[data-testid='log-menu-quick-log']")!;
-    const supp = document.querySelector<HTMLElement>("[data-testid='log-menu-supplement']")!;
-    expect(supp.className).toBe(quick.className);
-    expect(supp.querySelector(".mlm-label")?.textContent).toBe("Log Supplements");
-    expect(supp.querySelector(".mlm-icon svg")).not.toBeNull();
-    // Index 0 rests nearest the +; Quick Log is index 3, Log Supplements index 4, one step above it.
-    expect(quick.style.getPropertyValue("--mlm-lift")).toBe(`${-blobOffset(3)}px`);
-    expect(supp.style.getPropertyValue("--mlm-lift")).toBe(`${-blobOffset(4)}px`);
-    // It unrolls right after Quick Log on the way out, and melts back first on the way in.
-    expect(parseInt(supp.style.getPropertyValue("--mlm-in"))).toBeGreaterThan(parseInt(quick.style.getPropertyValue("--mlm-in")));
-    expect(parseInt(supp.style.getPropertyValue("--mlm-out"))).toBeLessThan(parseInt(quick.style.getPropertyValue("--mlm-out")));
-    // Its goo blob is drawn on the same filtered layer.
-    const blobs = document.querySelectorAll<SVGCircleElement>(".mlm-blob:not(.mlm-blob-fab)");
-    expect(blobs).toHaveLength(5);
-    expect(blobs[4].style.getPropertyValue("--mlm-lift")).toBe(`${-blobOffset(4)}px`);
+    expect(labels()).toEqual(["Search foods", "Scan barcode", "Create food", "Create meal", "Quick calories", "Quick Log", "Log Supplements"]);
   });
 
   it("Log Supplements opens the supplement sheet for a free account and retires the menu under it", async () => {
@@ -127,10 +105,6 @@ describe("the log menu behind the +", () => {
     expect(getSupplementSheetState().open).toBe(true);
     expect(getSupplementSheetState().request?.source).toBe("menu");
     expect(plus.getAttribute("aria-expanded")).toBe("false");
-    // Like Quick Log, the menu hands off instead of melting back over the sheet: it goes inert at once.
-    expect(menu()?.hasAttribute("inert")).toBe(true);
-    expect(menu()?.getAttribute("aria-hidden")).toBe("true");
-    await settle(250);
     expect(menu()).toBeNull();
     // No paywall, no Quick Log, nothing else opened.
     expect(state().quickLog.open).toBe(false);
@@ -143,7 +117,7 @@ describe("the log menu behind the +", () => {
     const { plus, state } = renderDock({ premium: false });
     tap(plus);
     await settle();
-    expect(labels()).toEqual(["Search food", "Scan barcode", "Custom food", "Quick Log", "Log Supplements"]);
+    expect(labels()).toEqual(["Search foods", "Scan barcode", "Create food", "Create meal", "Quick calories", "Quick Log", "Log Supplements"]);
     tap(document.querySelector("[data-testid='log-menu-quick-log']")!);
     await settle();
     expect(state().quickLog.open).toBe(false);
@@ -162,12 +136,12 @@ describe("the log menu behind the +", () => {
   });
 
   it("Scan barcode opens search straight into the scanner", async () => {
-    const { plus, state } = renderDock();
+    const { plus, state, scanRequested } = renderDock();
     tap(plus);
     await settle();
     tap(document.querySelector("[data-testid='log-menu-scan']")!);
     expect(state().search.open).toBe(true);
-    expect(state().search.autoScan).toBe(true);
+    expect(scanRequested()).toBe(true);
     expect(plus.getAttribute("aria-expanded")).toBe("false");
   });
 
@@ -180,7 +154,7 @@ describe("the log menu behind the +", () => {
     expect(state().search.open).toBe(false);
   });
 
-  it("a tap on the scrim melts it back and leaves nothing open", async () => {
+  it("a tap on the scrim closes the panel and leaves nothing open", async () => {
     const { plus, state } = renderDock();
     tap(plus);
     await settle();
@@ -196,14 +170,16 @@ describe("the log menu behind the +", () => {
     const { plus } = renderDock();
     tap(plus);
     await settle();
-    const layer = document.querySelector("[role='menu']")!;
+    const layer = menu()!;
     act(() => {
       layer.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     });
+    expect(menu()?.getAttribute("data-state")).toBe("closing");
+    await settle(400);
     expect(plus.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("a second tap mid-melt pulls it back out instead of queueing", async () => {
+  it("a second tap during dismissal pulls it back out instead of queueing", async () => {
     const { plus } = renderDock();
     tap(plus);
     await settle();
@@ -215,7 +191,7 @@ describe("the log menu behind the +", () => {
     expect(menu()?.getAttribute("data-state")).toBe("open");
   });
 
-  it("ignores taps on items while it melts back", async () => {
+  it("ignores taps on items during dismissal", async () => {
     const { plus, state } = renderDock();
     tap(plus);
     await settle();
@@ -225,8 +201,54 @@ describe("the log menu behind the +", () => {
     expect(state().search.open).toBe(false);
   });
 
-  it("stacks the blobs above the + at a steady step", () => {
-    expect(blobOffset(0)).toBeGreaterThan(64);
-    expect(blobOffset(1) - blobOffset(0)).toBe(blobOffset(2) - blobOffset(1));
+  it("shows only the last two distinct eligible portions, newest first", () => {
+    const history = ["a", "b", "a", "c", "c", "removed"].map((foodId, addedAt) => ({
+      id: String(addedAt), date: "2026-12-31", meal: "lunch", foodId, name: foodId, grams: addedAt + 10, addedAt,
+    }));
+    const recent = recentPortions(history.reverse(), id => id !== "removed");
+    expect(recent.map(e => [e.foodId, e.grams])).toEqual([["c", 14], ["a", 12]]);
+  });
+
+  it("cycles the development switch across the three short sheets", async () => {
+    const { plus } = renderDock();
+    for (const variant of ["C1", "C2", "C3"]) {
+      tap(plus);
+      const button = menu()!.querySelector(".qa-preview")!;
+      expect(button.textContent).toBe(variant);
+      tap(button);
+      await settle(420);
+    }
+    tap(plus);
+    expect(menu()?.getAttribute("data-variant")).toBe("C1");
+  });
+
+  it.each(["C1", "C2", "C3"])("%s switches the dock meal and expands the same sheet", variant => {
+    history.replaceState(null, "", "/?quickAdd=" + variant);
+    try {
+      const { plus, state } = renderDock();
+      tap(plus);
+      const panel = document.querySelector(".qa-panel")!;
+      expect(menu()?.getAttribute("data-variant")).toBe(variant);
+      expect(panel.querySelector(".qa-grab")).toBeTruthy();
+      const select = panel.querySelector("select");
+      if (variant === "C2") {
+        expect(select).toBeNull();
+        expect(labels().at(-1)).toBe("Search foods");
+        const next = panel.querySelector(".qa-title + button")!;
+        const destination = next.getAttribute("aria-label");
+        tap(next);
+        expect(menu()?.getAttribute("aria-label")).toBe(destination);
+      } else {
+        expect(labels()[0]).toBe("Search foods");
+        act(() => { select!.value = "lunch"; select!.dispatchEvent(new Event("change", { bubbles: true })); });
+      }
+      const title = menu()?.getAttribute("aria-label");
+      tap(panel.querySelector(".qa-search")!);
+      expect(document.querySelector(".ins-meal-trigger")?.textContent).toContain(title);
+      expect(state().search.open).toBe(true);
+      expect(document.querySelector(".mike-add-sheet")).toBe(panel);
+    } finally {
+      history.replaceState(null, "", "/");
+    }
   });
 });

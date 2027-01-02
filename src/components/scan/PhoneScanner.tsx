@@ -8,6 +8,7 @@ import { lookupBarcode, rememberBarcodeFood } from "../../lib/barcodeLookup";
 import { customDraftForMiss, formatBarcodeDigits, type BarcodeMiss } from "../../lib/barcodeMiss";
 import type { CustomFoodDraft } from "../../lib/labelOcr";
 import { packageScanAvailable } from "../../lib/packageScan";
+import { getAiConsent } from "../../lib/aiConsent";
 import { mealEntries } from "../../lib/localMeal";
 import { useFoodResolver } from "../../lib/foods";
 import { computeTotals } from "../../lib/nutrition";
@@ -25,7 +26,9 @@ import { barcodeItem, readFrame, sampleItems, takeFrame, type ScanItem } from ".
 import { prepareScanLanding } from "./scanLanding";
 
 interface Props {
+  /** The button that opened the scanner. The camera grows out of it. */
   entry: RefObject<HTMLButtonElement>;
+  startMode: Mode;
   food: boolean;
   preview: boolean;
   when: LogWhen;
@@ -37,7 +40,7 @@ interface Props {
 
 type Phase = "camera" | "manual" | "looking" | "miss" | "choose" | "reading" | "tags" | "review";
 
-export function PhoneScanner({ entry, food, preview: sample, when, onClose, onCreate, onLabel, onSelect }: Props) {
+export function PhoneScanner({ entry, startMode, food, preview: sample, when, onClose, onCreate, onLabel, onSelect }: Props) {
   const preview = import.meta.env.DEV && sample;
   const { state, dispatch } = useAppState();
   const premium = usePremiumOptional()?.isPremium;
@@ -48,7 +51,7 @@ export function PhoneScanner({ entry, food, preview: sample, when, onClose, onCr
   const video = useRef<HTMLVideoElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const controller = useRef<AbortController>();
-  const [mode, setMode] = useState<Mode>("Barcode");
+  const [mode, setMode] = useState<Mode>(startMode);
   const [phase, setPhase] = useState<Phase>("camera");
   const [rows, setRows] = useState<ScanItem[]>([]);
   const [photo, setPhoto] = useState<string>();
@@ -68,7 +71,7 @@ export function PhoneScanner({ entry, food, preview: sample, when, onClose, onCr
   function transition(open: boolean) {
     const el = dialog.current!;
     const box = entry.current!.getBoundingClientRect();
-    const closed = "inset(" + [box.top, innerWidth - box.right, innerHeight - box.bottom, box.left].join("px ") + "px round 14px)";
+    const closed = "inset(" + [box.top, innerWidth - box.right, innerHeight - box.bottom, box.left].join("px ") + "px round 22px)";
     const start = reduced ? { opacity: 0 } : { clipPath: closed };
     const end = reduced ? { opacity: 1 } : { clipPath: "inset(0px 0px 0px 0px round 0px)" };
     const current = reduced ? { opacity: getComputedStyle(el).opacity } : { clipPath: getComputedStyle(el).clipPath };
@@ -154,7 +157,7 @@ export function PhoneScanner({ entry, food, preview: sample, when, onClose, onCr
   }
   async function capture() {
     const signal = begin();
-    if (!preview && !premium) { setError("Photo logging requires Mike Pro."); return; }
+    if (!preview && (!food || !premium)) { setError("Photo logging requires Mike Pro."); return; }
     try {
       const image = preview ? samplePhoto : takeFrame(video.current!, frame.current!.getBoundingClientRect());
       setPhoto(image);
@@ -167,7 +170,8 @@ export function PhoneScanner({ entry, food, preview: sample, when, onClose, onCr
     } catch {
       if (signal.aborted) return;
       back();
-      setError("Couldn’t check this photo. Try again or search for the food.");
+      setError(getAiConsent() === "declined" ? "Cloud AI is off. Turn it on in Profile › Privacy to log photos."
+        : "Couldn’t check this photo. Try again or search for the food.");
     }
   }
   function add() {

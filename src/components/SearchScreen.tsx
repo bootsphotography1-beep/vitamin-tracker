@@ -60,7 +60,7 @@ import "../styles/search-inspicado.css";
 import "../styles/orbit-search.css";
 import "../styles/food-search.css";
 import "./scan/scan.css";
-import { mealPhotosEnabled } from "../lib/mikeFeatures";
+import { usePhotoLogging } from "../lib/usePhotoLogging";
 import { foodNameParts, qualifierLine, resultTitleParts } from "../lib/foodTitle";
 import { useSearchSubmit, type SubmittedSearch } from "./search/useSearchSubmit";
 import { isMostlyProtein } from "./foodSearch/amounts";
@@ -177,6 +177,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   useEffect(() => {
     if (!autoScan) return;
     dispatch({ type: "consumeSearchAutoScan" });
+    setScanMode("Barcode");
     if (nativeBarcodePlugin() || typeof navigator.mediaDevices?.getUserMedia === "function") {
       setScannerOpen(true);
     }
@@ -198,10 +199,15 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   };
   const tab: FoodSearchTab = draft ? "all" : desktop ? (desktopTab === "mine" ? "my" : desktopTab === "meals" ? "meals" : "all") : state.search.tab;
   const isPhone = !draft && !desktop;
-  const scanRow = useRef<HTMLButtonElement>(null);
+  /* The camera and barcode buttons in the field open the same scanner, each on its own mode. */
+  const cameraButton = useRef<HTMLButtonElement>(null);
+  const barcodeButton = useRef<HTMLButtonElement>(null);
+  const [scanMode, setScanMode] = useState<"Food" | "Barcode">("Barcode");
+  const openPhoneScan = (mode: "Food" | "Barcode") => { setScanMode(mode); setScannerOpen(true); };
+  const photoLogging = usePhotoLogging();
   const preview = import.meta.env.DEV && isPhone && typeof location !== "undefined"
     ? new URLSearchParams(location.search).get("scanPreview") : null;
-  const canScanFood = mealPhotosEnabled() || preview === "1" || preview === "live";
+  const canScanFood = photoLogging || preview === "1" || preview === "live";
   /* The phone's chips: the search's own tabs, and Protein, which narrows All. */
   const [proteinChip, setProteinChip] = useState(false);
   const chip: SearchChip = isPhone && proteinChip && tab === "all" ? "protein" : tab;
@@ -953,6 +959,18 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               <Icon name="close" size={16} />
             </button>
           )}
+          {isPhone && canScanFood && (
+            <button type="button" ref={cameraButton} className="afs-field-button" data-testid="search-action-photo" aria-label={t("Take photo")}
+              onPointerDown={PhoneScanner.preload} onFocus={PhoneScanner.preload} onClick={() => openPhoneScan("Food")}>
+              <Icon name="camera" size={20} />
+            </button>
+          )}
+          {isPhone && (
+            <button type="button" ref={barcodeButton} className="afs-field-button" data-testid="search-action-scan" aria-label={t("Scan barcode")}
+              onPointerDown={PhoneScanner.preload} onFocus={PhoneScanner.preload} onClick={() => openPhoneScan("Barcode")}>
+              <Icon name="barcode" size={20} />
+            </button>
+          )}
           {query.length === 0 && !desktop && !isPhone ? (
             <button type="button" className="search-clear ins-barcode-in-field" aria-label={t("Scan barcode")} onPointerDown={BarcodeScan.preload} onFocus={BarcodeScan.preload} onClick={() => setScannerOpen(true)}>
               <Icon name="barcode" size={20} />
@@ -1093,14 +1111,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
 
   return (
     <>
-      {isPhone ? <Top chip={chip} onChip={changeChip} head={phoneHead} field={<>
-        {searchField}
-        <button type="button" ref={scanRow} className="sc-entry" data-testid="search-action-scan"
-          aria-label={canScanFood ? "Scan" : t("Scan barcode")} onPointerDown={PhoneScanner.preload}
-          onFocus={PhoneScanner.preload} onClick={() => setScannerOpen(true)}>
-          <Icon name="scan" size={20} /><span>Scan</span><Icon name="chevronRight" size={16} />
-        </button>
-      </>} /> : null}
+      {isPhone ? <Top chip={chip} onChip={changeChip} head={phoneHead} field={searchField} /> : null}
       {!draft && desktop ? <div className="screen-head">
         <h1 className="heading">{t("Add food")}</h1>
         <button
@@ -1127,7 +1138,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
 
       <DeferredScreen>
       {scannerOpen && isPhone ? createPortal(
-        <PhoneScanner entry={scanRow} food={canScanFood} preview={preview === "1"} onClose={closeScanner}
+        <PhoneScanner entry={scanMode === "Food" ? cameraButton : barcodeButton} startMode={scanMode} food={canScanFood} preview={preview === "1"} onClose={closeScanner}
           when={{ date: targetDate, meal: destinationMeal, time: state.quickLog.open ? state.quickLog.time ?? "" : "" }}
           onCreate={createCustom} onLabel={setPackageMiss} onSelect={selectFood} />, document.body
       ) : scannerOpen ? (

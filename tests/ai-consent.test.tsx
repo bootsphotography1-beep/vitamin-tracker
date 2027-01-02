@@ -70,6 +70,21 @@ describe("consent state", () => {
     unregister();
   });
 
+  it("asks again before the first meal photo when the saved yes predates photos; a no keeps the earlier yes", async () => {
+    window.localStorage.setItem(AI_CONSENT_KEY, "granted");
+    const ask = vi.fn(async () => false);
+    const unregister = registerAiConsentAsker(ask);
+    expect(await requestAiConsent("foodLog")).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    expect(await requestAiConsent("mealPhoto")).toBe(false);
+    expect(getAiConsent()).toBe("granted");
+    ask.mockResolvedValue(true);
+    expect(await requestAiConsent("mealPhoto")).toBe(true);
+    expect(await requestAiConsent("mealPhoto")).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(2);
+    unregister();
+  });
+
   it("remembers a no and does not ask again", async () => {
     const ask = vi.fn(async () => false);
     const unregister = registerAiConsentAsker(ask);

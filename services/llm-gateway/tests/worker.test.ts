@@ -124,6 +124,32 @@ describe("/photo-log", () => {
     for (const write of writes) expect(write.body).not.toContain(USER);
   });
 
+  it.each([
+    ["no row", [], 403],
+    ["a revoked row", [{ status: "revoked", source: "grandfathered", expires_at: null }], 403],
+    ["an expired row", [{ status: "active", source: "manual", expires_at: "2026-01-01T00:00:00Z" }], 403],
+    ["an unknown source", [{ status: "active", source: "self", expires_at: null }], 403],
+    ["an unreadable answer", null, 502],
+  ])("refuses a photo from an account with %s, before any model call or cap", async (_name, rows, status) => {
+    const f = scriptedFetch([auth, [/user_entitlements/, () => rows ? Response.json(rows) : new Response("{}", { status: 500 })]]);
+    const limiter = memoryLimiter();
+    const body = { image: { data: b64(jpegWithExif()) } };
+    const response = await handle(post("/photo-log", body), env(), ctx(), { fetch: f.fetch, limiter });
+    expect(response.status).toBe(status);
+    expect(f.calls.some((call) => call.url.includes("generativelanguage"))).toBe(false);
+    if (status === 403) expect((await response.json() as { error: { code: string } }).error.code).toBe("pro_required");
+  });
+
+  it.each(["grandfathered", "revenuecat", "manual"])("lets an active %s Pro account through, reading only its own row with its own token", async (source) => {
+    const f = scriptedFetch([auth, usda, cache, [/user_entitlements/, (url, init) => {
+      expect(url.searchParams.get("user_id")).toBe(`eq.${USER}`);
+      expect(new Headers(init.headers).get("authorization")).toBe(`Bearer ${JWT}`);
+      return Response.json([{ status: "active", source, expires_at: null }]);
+    }], [/generativelanguage/, () => geminiJson([visionItem("Rice", 170, 0.9, "rice white cooked")])]]);
+    const response = await handle(post("/photo-log", { image: { data: b64(jpegWithExif()) } }), env(), ctx(), { fetch: f.fetch, limiter: memoryLimiter() });
+    expect(response.status).toBe(200);
+  });
+
   it("requires a signed-in Supabase user", async () => {
     const f = scriptedFetch([[/auth\/v1\/user/, () => new Response("{}", { status: 401 })]]);
     expect((await handle(post("/photo-log", {}, null), env(), ctx(), { fetch: f.fetch, limiter: memoryLimiter() })).status).toBe(401);
