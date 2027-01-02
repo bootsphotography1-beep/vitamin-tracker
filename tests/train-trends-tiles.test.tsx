@@ -38,8 +38,8 @@ const render = (node: ReactNode) => act(() => root.render(node));
 const find = <E extends Element = HTMLElement>(id: string) => document.body.querySelector<E & HTMLElement>(`[data-testid="${id}"]`);
 const press = (el: Element) => act(() => { el.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
 const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
-/** A square's drawing is drawn twice while moving, so it carries nothing that would then be doubled. */
-const plain = (tile: Element) => expect(tile.querySelectorAll("[data-testid], [id]:not(linearGradient), button, a, input, [tabindex]")).toHaveLength(0);
+/** A square's drawing is drawn twice while moving, so it carries nothing that would then be doubled. React names each copy's paint apart. */
+const plain = (tile: Element) => expect(tile.querySelectorAll("[data-testid], [id]:not(linearGradient):not(pattern):not(mask), button, a, input, [tabindex]")).toHaveLength(0);
 
 describe("Lifts square", () => {
   it("shows growth rather than a weight, and opens with Top set picked", async () => {

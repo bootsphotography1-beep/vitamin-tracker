@@ -14,6 +14,8 @@ import {
 import "../styles/today-health-and-macro.css";
 import { msg, t, useT } from "../i18n";
 import { chartScrubProps } from "./motion/chartScrub";
+import { stepSpan } from "./dither/steps";
+import { Tones, Wash } from "./dither/Tones";
 
 /** The Macro split card (docs/design/mike-daily-flow/README.md ·
  *  "Nutrients uses a two-page horizontal chart region of equal height").
@@ -224,6 +226,24 @@ function MacroRing({ model }: { model: MacroSplitModel }) {
     .filter((row) => row.sharePercent != null)
     .sort((a, b) => (b.sharePercent ?? 0) - (a.sharePercent ?? 0))[0] ?? null;
 
+  const turned = `rotate(-90 ${RING_CENTER_X} ${RING_CENTER_Y})`;
+  // The sector is shortened so the next one starts with a hairline gap, exactly as the board draws them.
+  const arcs = (part: (from: number, to: number) => readonly [number, number]) => sectors.map((sector) => {
+    const [from, to] = part(sector.offset, sector.offset + Math.max(sector.length - SECTOR_GAP, 0));
+    return (
+      <circle
+        key={sector.id}
+        className={`mike-ring-arc is-${macroSlug(sector.id)}`}
+        cx={RING_CENTER_X}
+        cy={RING_CENTER_Y}
+        r={RING_RADIUS}
+        strokeWidth={RING_BAND}
+        strokeDasharray={`${to - from} ${circumference}`}
+        strokeDashoffset={-from}
+      />
+    );
+  });
+
   return (
     <div className="mike-ring">
       <svg
@@ -232,7 +252,7 @@ function MacroRing({ model }: { model: MacroSplitModel }) {
         role="img"
         aria-label={ringLabel(model)}
       >
-        <g transform={`rotate(-90 ${RING_CENTER_X} ${RING_CENTER_Y})`}>
+        <g transform={turned}>
           <circle
             className="mike-ring-track"
             cx={RING_CENTER_X}
@@ -240,21 +260,9 @@ function MacroRing({ model }: { model: MacroSplitModel }) {
             r={RING_RADIUS}
             strokeWidth={RING_BAND}
           />
-          {sectors.map((sector) => (
-            <circle
-              key={sector.id}
-              className={`mike-ring-arc is-${macroSlug(sector.id)}`}
-              cx={RING_CENTER_X}
-              cy={RING_CENTER_Y}
-              r={RING_RADIUS}
-              strokeWidth={RING_BAND}
-              // The sector is shortened so the next one starts with a
-              // hairline gap, exactly as the board draws them.
-              strokeDasharray={`${Math.max(sector.length - SECTOR_GAP, 0)} ${circumference}`}
-              strokeDashoffset={-sector.offset}
-            />
-          ))}
+          <Wash>{arcs((from, to) => [from, to])}</Wash>
         </g>
+        <Tones box={[0, 0, RING_VIEW_WIDTH, RING_VIEW_HEIGHT]}>{(step) => <g transform={turned}>{arcs((from, to) => stepSpan(from, to, step))}</g>}</Tones>
       </svg>
       {topRow ? (
         <div className="mike-ring-center" aria-hidden="true">
@@ -287,7 +295,7 @@ function MacroBars({ model }: { model: MacroSplitModel }) {
           </div>
           <span className="mike-bar-track" role="presentation">
             <span
-              className={`mike-bar-fill is-${macroSlug(row.id)}`}
+              className={`mike-bar-fill dth-end is-${macroSlug(row.id)}`}
               style={{ width: `${row.shareFillPercent}%` }}
             />
           </span>

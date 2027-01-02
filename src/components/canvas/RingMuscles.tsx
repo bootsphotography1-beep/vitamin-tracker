@@ -10,6 +10,8 @@ import { useReducedMotion } from "../motion/useReducedMotion";
 import { MuscleFigures, UNWORKED, useFigureBody, useIdleReady } from "../train/MuscleMap";
 import { muscleShare } from "../train/MuscleInspector";
 import { useTraining } from "../train/TrainingContext";
+import { STEP_COUNT } from "../dither/steps";
+import { Tones } from "../dither/Tones";
 import { Icon } from "../ui/Icon";
 import { whole } from "./data";
 import { Chips, useScrub } from "./kit";
@@ -32,12 +34,15 @@ const TURN = Math.PI * 2 / FOCUS_AXES.length;
 function Wheel({ of, selected }: { of: Breakdown; selected: MuscleGroup | null }) {
   const groups = FOCUS_AXES.map(a => ({ ...a, label: a.label, share: a.muscles.reduce((n, m) => n + muscleShare(of.map, m).share, 0) })), most = Math.max(...groups.map(g => g.share));
   const spot = (angle: number, r: number) => `${(Math.cos(angle) * r).toFixed(2)} ${(Math.sin(angle) * r).toFixed(2)}`;
+  // Each wedge is a quiet wash with five slices of Mike's dither over it, densest at its own edge.
+  const wedges = (name: string, out: number, inner: number) => groups.map((g, i) => { const mid = i * TURN - Math.PI / 2, a = mid - TURN / 2 + .035, b = mid + TURN / 2 - .035;
+    return <path key={g.id} className={name} data-most={g.share === most || undefined} data-on={(selected && g.muscles.includes(selected)) || undefined} data-off={(selected && !g.muscles.includes(selected)) || undefined}
+      d={`M${spot(a, inner)}L${spot(a, out)}A${out} ${out} 0 0 1 ${spot(b, out)}L${spot(b, inner)}A${inner} ${inner} 0 0 0 ${spot(a, inner)}Z`} style={{ transform: `scale(${most ? Math.sqrt(g.share / most).toFixed(4) : 0})` }}/>; });
   return <div className="cvg-wheel" role="img" aria-label={groups.filter(g => g.share).map(g => `${g.label} ${percent(g.share)}`).join(", ")}>
     <svg viewBox="-100 -100 200 200" aria-hidden="true">
       {[.5, .75, 1].map(k => <circle key={k} r={100 * k}/>)}
-      {groups.map((g, i) => { const mid = i * TURN - Math.PI / 2, a = mid - TURN / 2 + .035, b = mid + TURN / 2 - .035;
-        return <path key={g.id} data-most={g.share === most || undefined} data-on={(selected && g.muscles.includes(selected)) || undefined} data-off={(selected && !g.muscles.includes(selected)) || undefined}
-          d={`M0 0L${spot(a, 100)}A100 100 0 0 1 ${spot(b, 100)}Z`} style={{ transform: `scale(${most ? Math.sqrt(g.share / most).toFixed(4) : 0})` }}/>; })}
+      {wedges("cvg-wash", 100, 0)}
+      <Tones box={[-100, -100, 200, 200]}>{step => wedges("cvg-tone", 100 * (1 - step / STEP_COUNT), 100 * (1 - (step + 1) / STEP_COUNT))}</Tones>
     </svg>
     {groups.map((g, i) => { const mid = i * TURN - Math.PI / 2;
       return <span key={g.id} aria-hidden="true" data-none={!g.share || undefined} style={{ "--x": Math.cos(mid).toFixed(4), "--y": Math.sin(mid).toFixed(4) } as React.CSSProperties}>{g.label}{g.share ? <b>{percent(g.share)}</b> : null}</span>; })}
@@ -52,7 +57,7 @@ function History({ list, at, all, selected, today, names, onPick }: { list: read
   // "Nov 16, 23, 30, Dec 7": the month once, so six dates fit.
   const when = (p: Period, before?: Period) => { const { short } = titles(p, today); return p.scope !== "month" && before?.start.slice(0, 7) === p.start.slice(0, 7) ? String(Number(p.start.slice(8))) : short; };
   return <div {...scrub} className="cvg-hits" aria-label={selected ? `${muscleName(selected)}, ${EACH[list[0]!.scope]}` : `Muscles worked ${EACH[list[0]!.scope]}`} aria-valuetext={said[at]}>
-      {list.map((p, i) => <span key={p.key} data-on={i === at || undefined}><b>{percent(parts[i]!)}</b><i data-track={!selected || undefined}><u style={{ height: `${parts[i]! / top * 100}%` }}/></i><small>{when(p, list[i - 1])}</small></span>)}
+      {list.map((p, i) => <span key={p.key} data-on={i === at || undefined}><b>{percent(parts[i]!)}</b><i data-track={!selected || undefined}><u className="dth-up" style={{ height: `${parts[i]! / top * 100}%` }}/></i><small>{when(p, list[i - 1])}</small></span>)}
   </div>;
 }
 

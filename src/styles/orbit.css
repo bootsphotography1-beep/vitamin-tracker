@@ -68,6 +68,8 @@
 
 .orb-ring { position: relative; display: inline-grid; place-items: center; flex: none; }
 .orb-ring > svg { display: block; }
+/* Dithered arcs are a drawing of their own over the plain circle. */
+.orb-ring > .dth-flat { position: absolute; inset: 0; }
 .orb-ring > .orb-centre { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
 .orb-arc { transition: stroke-dasharray 420ms var(--orb-ease), stroke-dashoffset 420ms var(--orb-ease), opacity 420ms var(--orb-ease); }
 @media (prefers-reduced-motion: reduce) {

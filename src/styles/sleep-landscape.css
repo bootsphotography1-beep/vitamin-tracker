@@ -271,9 +271,6 @@
   animation: sl-draw var(--sl-hr-ms, 600ms) var(--sl-ease, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
 }
 
-.sl-hr-fill { stroke: none; }
-.sl-hr-fill-top { stop-color: var(--sl-hr); stop-opacity: 0.3; }
-.sl-hr-fill-bottom { stop-color: var(--sl-hr); stop-opacity: 0; }
 .sl-hr-dot { fill: var(--sl-hr); }
 
 .sl-avg-line { stroke: var(--sl-ink-2); stroke-width: 1; stroke-dasharray: 3 4; }

@@ -11,6 +11,8 @@ import { cubicBezier } from "../ScoreRing3D";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { PillTabs } from "./PillTabs";
 import { chartScrubProps } from "../motion/chartScrub";
+import { StepUnder } from "../dither/StepUnder";
+import { smoothPath } from "../trends/StockLine";
 
 const HEIGHT = 168;
 const PLOT = { left: 44, right: 12, top: 12, bottom: 140 };
@@ -183,7 +185,7 @@ export function SessionGraph({ points, total, unit }: { points: SessionPoint[]; 
     e.currentTarget.parentElement?.querySelector<SVGGElement>(`[data-index="${next}"]`)?.focus();
   };
 
-  const line = reachable.map((i, k) => `${k ? "L" : "M"}${xs[i]} ${ys[i]}`).join(" ");
+  const line = smoothPath(reachable.map(i => ({ x: xs[i], y: ys[i] })));
   const current = points[selected];
   const tickText = (v: number) => (v >= 10000 ? formatAmount(v / 1000) + "k" : formatAmount(v));
   const last = points.length - 1;
@@ -206,6 +208,7 @@ export function SessionGraph({ points, total, unit }: { points: SessionPoint[]; 
     </div>
 
     <div ref={wrap} className="tr-graph-plot">
+      <StepUnder runs={[reachable.map(i => ({ x: xs[i], y: yOf(values[i]!) }))]} bottom={PLOT.bottom} drawKey={metric} color="var(--tr-green)"/>
       <svg width="100%" height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} role="group"
         aria-label={t("{metric} by session", { metric: names[metric] })}
         {...chartScrubProps(reachable.length > 1, { onPointerDown: onDown })} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}>

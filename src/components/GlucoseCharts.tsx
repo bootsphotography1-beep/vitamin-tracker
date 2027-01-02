@@ -38,6 +38,8 @@ import { niceScale } from "./charts/trendChartModel";
 import { TrendChart } from "./charts/TrendChart";
 import { ConnectHealthAction } from "./ChartsBodyCards";
 import { StockLine, evenPoints } from "./trends/StockLine";
+import { StepFill } from "./dither/StepFill";
+import { StepUnder } from "./dither/StepUnder";
 import { TrendTile, TrendTileLink } from "./trends/TrendTile";
 import { ChartsDetailShell } from "./ChartsDetailPages";
 import { Icon } from "./ui/Icon";
@@ -259,12 +261,13 @@ export function GlucoseDayChart({ samples, dateKey, unit, markers = [], compact 
     const right = width - gutter;
     const x = (ms: number) => left + ((ms - startMs) / (endMs - startMs)) * (right - left);
     const y = (v: number) => bottom - ((v - scale.min) / (scale.max - scale.min)) * (bottom - top);
-    const fit = fitCurves(
+    const curves = fitCurves(
       samples.map((s) => ({ x: s.tMs, y: toUnit(s.mgDl, unit) })),
       { bandwidth: FIT_BANDWIDTH_MS, maxGap: FIT_MAX_GAP_MS, minPoints: 4, samples: 160 },
-    ).map((curve) => fitPathData(curve.map((p) => ({ x: x(p.x), y: y(p.y) }))));
+    ).map((curve) => curve.map((p) => ({ x: x(p.x), y: y(p.y) })));
+    const fit = curves.map(fitPathData);
     const hours = (compact ? [6, 12, 18] : [0, 6, 12, 18, 24]).map((h) => startMs + h * 3_600_000);
-    return { scale, labels, top, bottom, left, right, x, y, fit, hours };
+    return { scale, labels, top, bottom, left, right, x, y, curves, fit, hours };
   }, [samples, unit, width, height, startMs, endMs, compact]);
 
   const dense = samples.length > 96;
@@ -320,6 +323,7 @@ export function GlucoseDayChart({ samples, dateKey, unit, markers = [], compact 
         onPointerCancel={() => setActive(null)}
         onPointerLeave={() => setActive(null)}
       >
+        <StepUnder runs={layout.curves} bottom={layout.bottom} drawKey={dateKey} color="var(--mike-accent)" />
         <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" focusable="false">
           {(() => {
             const yHi = layout.y(toUnit(GLUCOSE_RANGE_MG_DL.high, unit));
@@ -429,7 +433,7 @@ function GlucoseSummary({ overview, unit, onConnect, connecting, onOpen }: Omit<
       {average != null && line.length > 1 ? (
         <div>
           <div className="trends-plot">
-            <StockLine points={line} picked={picked} onPick={setPicked} label={t("14-day average")} />
+            <StockLine points={line} Fill={StepFill} picked={picked} onPick={setPicked} label={t("14-day average")} />
           </div>
           <div className="tt-axis"><span>{formatShort(days[0].date)}</span><span>{formatShort(days[days.length - 1].date)}</span></div>
         </div>
@@ -469,7 +473,7 @@ export function GlucoseCard({ overview, unit, onConnect, connecting, onOpen, onE
       {/* An average, never a "current" number: readings arrive late. The open card says when the newest was taken. */}
       {ok ? <span className="tt-note">{t("14-day average")}</span> : null}
       {short ? <span className="tt-note trends-empty">{short}</span>
-        : <span className="tt-plot">{ok && line.length > 1 ? <StockLine points={line} /> : null}</span>}
+        : <span className="tt-plot">{ok && line.length > 1 ? <StockLine points={line} Fill={StepFill} /> : null}</span>}
     </TrendTile>
   );
 }
@@ -490,9 +494,9 @@ function RangeBar({ below, inRange, above }: { below: number; inRange: number; a
   return (
     <div className="glu-tir">
       <div className="glu-tir__bar" aria-hidden="true">
-        {below > 0 ? <span className="glu-tir__seg is-below" style={{ flexGrow: below }} /> : null}
-        {inRange > 0 ? <span className="glu-tir__seg is-in" style={{ flexGrow: inRange }} /> : null}
-        {above > 0 ? <span className="glu-tir__seg is-above" style={{ flexGrow: above }} /> : null}
+        {below > 0 ? <span className="glu-tir__seg is-below dth-end" style={{ flexGrow: below }} /> : null}
+        {inRange > 0 ? <span className="glu-tir__seg is-in dth-end" style={{ flexGrow: inRange }} /> : null}
+        {above > 0 ? <span className="glu-tir__seg is-above dth-end" style={{ flexGrow: above }} /> : null}
       </div>
       <ul className="glu-tir__legend">
         <li><i className="is-below" aria-hidden="true" />{t.rich("Below <b>{percent}</b>", { b: (s) => <b>{s}</b> }, { percent: pct(below) })}</li>
@@ -625,6 +629,7 @@ export function GlucoseDetailPage({
         <section className="chart-detail-card chart-detail-chart" aria-labelledby="glu-daily-h">
           <h3 id="glu-daily-h" className="chart-detail-h">{t("Daily average")}</h3>
           <TrendChart
+            dither
             points={dailyPoints}
             label={t("Daily average glucose")}
             unit={unit}

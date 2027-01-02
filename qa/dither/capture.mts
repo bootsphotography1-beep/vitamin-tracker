@@ -42,7 +42,7 @@ const SURFACES: Record<string, (page: Page, dark: boolean, shot: Shot) => Promis
   // Another chart on the same line, which keeps its soft fill.
   lifts: async (page, dark, shot) => {
     await openMike(page, { dark }); await openTab(page, "Trends"); await page.getByTestId("trends-lifts").click(); await page.locator(".tr-big-line .sl").waitFor(); await page.waitForTimeout(900); await shot("lifts");
-    if (await page.locator(".dth-fill").count()) throw new Error("the lifts chart is dithered");
+    if (!await page.locator(".tr-big-line .dth-fill canvas").count()) throw new Error("the lifts chart is not dithered");
   },
   // The online databases never answer, so the wait stays on screen.
   search: async (page, dark, shot) => {

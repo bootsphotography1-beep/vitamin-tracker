@@ -259,10 +259,11 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: conic-gradient(var(--mike-ink) calc(var(--p) * 1%), var(--sa-line) 0);
+  background: var(--sa-line);
   -webkit-mask: radial-gradient(closest-side, transparent 66%, #000 69%);
   mask: radial-gradient(closest-side, transparent 66%, #000 69%);
 }
+.sa-ring::before { content: ""; display: block; height: 100%; background: conic-gradient(var(--mike-ink) calc(var(--p) * 1%), transparent 0); -webkit-mask: var(--dth-0); mask: var(--dth-0); }
 
 .sa-why {
   display: grid;
@@ -322,6 +323,9 @@
 
 .sa-lane.is-on { background: var(--sa-line); }
 .sa-lane svg { margin-left: -1px; }
+/* The bars wear Mike's dither, so the finger's line has a drawing of its own over them. */
+.sa-bars { -webkit-mask: var(--dth-up-fine) 0 2px / 100% 16px no-repeat; mask: var(--dth-up-fine) 0 2px / 100% 16px no-repeat; }
+.sa-over { margin-top: -20px; }
 
 .sa-lane-head {
   display: flex;
@@ -347,7 +351,7 @@
 .sa-hr-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 14px 4px 6px; }
 .sa-unit { flex: none; font-size: 12px; font-weight: 600; color: var(--mike-ink-2); }
 
-.sa-hr-plot { display: grid; }
+.sa-hr-plot { position: relative; display: grid; }
 .sa-hr-plot > * { grid-area: 1 / 1; min-width: 0; }
 
 .sa-screen .sa-pane .sa-hr-note {

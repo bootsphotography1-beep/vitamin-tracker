@@ -4,6 +4,8 @@ import { addDays, formatShort, relativeDay, relativeLabel, todayKey } from "../.
 import { formatGlucose, summarizeGlucose } from "../../lib/glucose";
 import { haptic } from "../../lib/haptics";
 import { TileSkinContext, TrendTile } from "../trends/TrendTile";
+import { StepUnder } from "../dither/StepUnder";
+import { smoothPath } from "../trends/StockLine";
 import { Icon } from "../ui/Icon";
 import { dayName, mean, useMetrics, whole, type Metric, type RangeId } from "./data";
 import { TrendsCapsule } from "./DateCapsule";
@@ -54,7 +56,7 @@ function Bars({ bins, goal, picked, onPick }: { bins: readonly Bin[]; goal: numb
   return <div className="cvg-days" data-goal={goal ? "" : undefined}>
     <div {...scrub} className="cvg-bars" aria-valuenow={at} aria-label={bins.length === 12 ? "Weeks" : "Days"} aria-valuetext={picked == null ? "Average day" : `${bins[at]!.said}: ${bins[at]!.energy == null ? "nothing logged" : `${whole(bins[at]!.energy!)} calories`}`} data-picked={picked == null ? undefined : ""} data-many={bins.length > 12 || undefined}>
       {bins.map((b, i) => <span key={b.key} data-on={picked === i || undefined}><i style={{ height: `${(b.energy ?? 0) / top * 100}%` }}>
-        {eatenSlices(b.energy, FOOD.map(([id]) => ({ id, eaten: b[id] }))).reverse().map(s => <u key={s.id} data-macro={s.id} style={{ flexGrow: s.to - s.from, background: paint(s.id) }}/>)}</i></span>)}
+        {eatenSlices(b.energy, FOOD.map(([id]) => ({ id, eaten: b[id] }))).reverse().map(s => <u key={s.id} className="dth-up" data-macro={s.id} style={{ flexGrow: s.to - s.from, background: paint(s.id) }}/>)}</i></span>)}
       {goal ? <em style={{ bottom: `${goal / top * 100}%` }}><small>Goal</small></em> : null}
     </div>
     <p className="cvg-axis" aria-hidden="true">{bins.length === 7 ? bins.map((b, i) => <span key={b.key} data-on={picked === i || undefined}>{days[day(b.key).getDay()]!.slice(0, 1)}<i>{days[day(b.key).getDay()]!.slice(1)}</i></span>)
@@ -71,7 +73,7 @@ function Food(p: TrendsCanvas & { span: Span }) {
     <header><h2>{one ? one.title : "Average day"}</h2>{note ? <span>{note}</span> : null}
       {one ? <button type="button" className="cvg-text" onClick={() => { haptic("selection"); setPicked(null); }}>Show average</button>
         : p.cards.macros ? <As card={p.cards.macros} kind="cvg-text" label="Macros" face={<>Macros<Icon name="chevronRight" size={16}/></>} above={<When date={p.date}/>}/> : null}</header>
-    <div className="cvg-row"><Ring kcal={show.energy} goal={goals?.energy ?? null} macros={macros} eaten={one && p.span !== "84" ? "eaten" : "a day"} said={one && p.span !== "84" ? "calories eaten" : "calories on an average day"}/>
+    <div className="cvg-row"><Ring dither kcal={show.energy} goal={goals?.energy ?? null} macros={macros} eaten={one && p.span !== "84" ? "eaten" : "a day"} said={one && p.span !== "84" ? "calories eaten" : "calories on an average day"}/>
       <div className="cvg-side"><Macros of={macros}/>{p.cards.micros ? <As card={p.cards.micros} kind="cvg-more" label="Score & vitamins" face={<>Score &amp; vitamins<Icon name="chevronRight" size={16}/></>} above={<When date={p.date} score={p.score.score}/>}/> : null}</div></div>
     <Bars bins={bins} goal={goals?.energy ?? null} picked={picked} onPick={i => setPicked(i)}/>
   </section>;
@@ -82,10 +84,10 @@ function Spark({ m }: { m: Pick<Metric, "values" | "kind"> }) {
   const W = 72, H = 32, all = m.values.length > 30 ? Array.from({ length: 12 }, (_, i) => mean(m.values.slice(i * 7, i * 7 + 7))) : m.values, known = all.filter((v): v is number => v != null);
   if (!known.length) return <span/>;
   const low = m.kind === "line" ? Math.min(...known) : 0, high = Math.max(...known), y = (v: number) => H - 4 - (high === low ? .5 : (v - low) / (high - low)) * (H - 8);
-  if (m.kind === "line") { const x = (i: number) => 4 + i / Math.max(1, all.length - 1) * (W - 8), at = all.flatMap((v, i) => v == null ? [] : [`${x(i).toFixed(1)} ${y(v).toFixed(1)}`]), last = at.at(-1)!.split(" ");
-    return <svg className="cvg-spark" viewBox={`0 0 ${W} ${H}`} aria-hidden="true"><path d={`M${at.join("L")}`}/><circle cx={last[0]} cy={last[1]} r="4"/></svg>; }
+  if (m.kind === "line") { const x = (i: number) => 4 + i / Math.max(1, all.length - 1) * (W - 8), at = all.flatMap((v, i) => v == null ? [] : [{ x: x(i), y: y(v) }]), last = at.at(-1)!;
+    return <span className="cvg-spark"><StepUnder fine runs={[at]} bottom={H} color="var(--cv-ink)"/><svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true"><path d={smoothPath(at)}/><circle cx={last.x} cy={last.y} r="4"/></svg></span>; }
   const step = W / all.length, wide = Math.max(1.5, step - Math.max(1, step * .3));
-  return <svg className="cvg-spark" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">{all.map((v, i) => v ? <rect key={i} x={i * step + (step - wide) / 2} width={wide} height={Math.max(2, v / high * H)} y={H - Math.max(2, v / high * H)} rx={Math.min(2, wide / 2)}/> : null)}</svg>;
+  return <span className="cvg-spark" aria-hidden="true">{all.map((v, i) => v ? <i key={i} className="dth-up-fine" style={{ left: i * step + (step - wide) / 2, width: wide, height: Math.max(2, v / high * H), borderRadius: Math.min(2, wide / 2) }}/> : null)}</span>;
 }
 
 /** What a row says is also its name out loud, in the same order, so Voice Control finds it by the words on it. */

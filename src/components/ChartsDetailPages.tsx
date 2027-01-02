@@ -148,6 +148,7 @@ export function WeightDetailPage({ series, onClose }: {
     <ChartsDetailShell title={t("Weight")} testId="weight-detail-page" onClose={onClose}>
       <div className="chart-detail-card weight-detail-chart">
         <TrendChart
+          dither
           label={t("Weight")}
           unit={unitLabel}
           points={points}

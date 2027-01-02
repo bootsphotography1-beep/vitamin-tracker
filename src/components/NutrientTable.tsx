@@ -188,7 +188,7 @@ function RingTile({ row, filled, open, detailId, onToggle }: {
       onClick={(event) => onToggle(row.id, event.currentTarget)}
     >
       <span className="micro-ring" data-full={row.fill >= 1}>
-        <OrbitRing size={54} rings={[{ width: 3.5, track: true, arcs: [{ key: "fill", from: 0, length: filled ? row.fill : 0, color: ringColor(row) }] }]}>
+        <OrbitRing dither size={54} rings={[{ width: 3.5, track: true, arcs: [{ key: "fill", from: 0, length: filled ? row.fill : 0, color: ringColor(row) }] }]}>
           <span className="micro-percent">{row.ringText}</span>
         </OrbitRing>
         {row.partial ? <i className="micro-partial-dot" /> : null}

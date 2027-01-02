@@ -412,6 +412,7 @@ function Detail({ target, food, entry, getFood, sheet }: {
         <p className="sr-only" data-testid="portion-summary-caption">{t("For {amount}", { amount: error ? "—" : formatLoggedAmount(logged) })}</p>
         <p className="sr-only" data-testid="portion-summary-kcal"><strong>{kcalText}</strong> kcal</p>
         <OrbitRing
+          dither
           size={184}
           rings={[
             { width: 7, track: true, arcs: beforeAndNow(before.energy?.sum ?? 0, kcal ?? 0, targets.energy, "var(--orb-now)", "var(--orb-before)", 0.006) },
@@ -452,7 +453,7 @@ function Detail({ target, food, entry, getFood, sheet }: {
               const percent = (was + now) / item.perPercent;
               return (
                 <li key={item.id}>
-                  <OrbitRing size={54} rings={[{ width: 3.5, track: true, arcs: beforeAndNow(was, now, item.perPercent * 100, "var(--orb-micro)") }]}>
+                  <OrbitRing dither size={54} rings={[{ width: 3.5, track: true, arcs: beforeAndNow(was, now, item.perPercent * 100, "var(--orb-micro)") }]}>
                     <EasedNumber className="orbd-percent" value={percent} format={(n) => `${Math.round(n)}%`} />
                   </OrbitRing>
                   <span className="orbd-target-name" aria-hidden="true">{item.label}</span>

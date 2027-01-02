@@ -14,6 +14,8 @@ import { useTrainNav } from "../train/nav";
 import { sessionName } from "../train/PastLifts";
 import { useTraining } from "../train/TrainingContext";
 import { weekRange } from "../train/weekRange";
+import { stepSpan } from "../dither/steps";
+import { Tones } from "../dither/Tones";
 import { Icon } from "../ui/Icon";
 import { whole, useNextWorkout } from "./data";
 import { Frame } from "./DateCapsule";
@@ -76,11 +78,13 @@ function Bar({ week, onWeek }: { week: string; onWeek: (start: string) => void }
 const BOX = 136, R = 46, STROKE = 11, ROUND = 2 * Math.PI * R, GAP = 4;
 /** Seven days, Monday at the top and on round to the right. A day with a lift is filled. */
 function Days({ lifted, today, children, label }: { lifted: readonly boolean[]; /** 0 to 6, or -1 in another week. */ today: number; label: string; children: React.ReactNode }) {
-  const letters = weekdayNames("narrow"), slice = ROUND / 7;
+  const letters = weekdayNames("narrow"), slice = ROUND / 7, ring = { cx: BOX / 2, cy: BOX / 2, r: R, transform: `rotate(-90 ${BOX / 2} ${BOX / 2})` };
   return <div className="cvg-ring cvg-seven" role="img" aria-label={label}><svg viewBox={`0 0 ${BOX} ${BOX}`} aria-hidden="true">
     {lifted.map((on, i) => { const turn = (i + .5) / 7 * 2 * Math.PI, at = 60;
-      return <Fragment key={i}><circle className={on ? "cvg-arc" : "cvg-track"} data-on={on || undefined} cx={BOX / 2} cy={BOX / 2} r={R} transform={`rotate(-90 ${BOX / 2} ${BOX / 2})`} style={{ strokeDasharray: `${slice - GAP} ${ROUND}`, strokeDashoffset: -(i * slice + GAP / 2), strokeWidth: STROKE }}/>
+      return <Fragment key={i}><circle className={on ? "cvg-arc" : "cvg-track"} data-on={on || undefined} {...ring} style={{ strokeDasharray: `${slice - GAP} ${ROUND}`, strokeDashoffset: -(i * slice + GAP / 2), strokeWidth: STROKE }}/>
         <text data-today={i === today || undefined} x={BOX / 2 + Math.sin(turn) * at} y={BOX / 2 - Math.cos(turn) * at} textAnchor="middle" dominantBaseline="central">{letters[(i + 1) % 7]}</text></Fragment>; })}
+    <Tones box={[0, 0, BOX, BOX]}>{step => lifted.map((on, i) => { const [from, to] = stepSpan(i * slice + GAP / 2, (i + 1) * slice - GAP / 2, step);
+      return on ? <circle key={i} className="cvg-tone" {...ring} style={{ strokeDasharray: `${to - from} ${ROUND}`, strokeDashoffset: -from, strokeWidth: STROKE }}/> : null; })}</Tones>
   </svg><p>{children}</p></div>;
 }
 

@@ -6,6 +6,11 @@ import { arrived, isOn, REVEAL_MS, sCurve, stepTone } from "../src/components/di
 import { BlankWorkout } from "../src/components/dither/BlankWorkout";
 import { StepFill } from "../src/components/dither/StepFill";
 import { StepRows } from "../src/components/dither/StepRows";
+import { MASKS, STEP_LIST, stepSpan, stepTile } from "../src/components/dither/steps";
+import { StepUnder } from "../src/components/dither/StepUnder";
+import { TrendChart } from "../src/components/charts/TrendChart";
+import { OrbitRing } from "../src/components/orbit/OrbitRing";
+import { RingDial } from "../src/components/RingMeter";
 import { TodayCard, MealStatus } from "../src/components/today/TodayCard";
 import * as sync from "../src/state/SyncContext";
 import * as app from "../src/state/AppStateContext";
@@ -58,7 +63,7 @@ describe("where it is used", () => {
   const imports = (path: string) => [...read(path).matchAll(/from "[^"]*dither\/([^"]+)"/g)].map((found) => found[1]);
 
   it("is one style per place, with nothing left that switches", () => {
-    expect(readdirSync("src/components/dither").sort()).toEqual(["BlankWorkout.tsx", "StepFill.tsx", "StepRows.tsx", "bayer.ts", "dither.css", "useCells.ts"]);
+    expect(readdirSync("src/components/dither").sort()).toEqual(["BlankWorkout.tsx", "StepFill.tsx", "StepRows.tsx", "StepUnder.tsx", "Tones.tsx", "bayer.ts", "dither.css", "steps.ts", "useCells.ts"]);
     expect(readdirSync("src/assets/dither")).toHaveLength(12);
     expect(imports("src/components/ChartsBodyCards.tsx")).toEqual(["StepFill"]);
     expect(imports("src/components/SearchScreen.tsx")).toEqual(["StepRows"]);
@@ -66,12 +71,37 @@ describe("where it is used", () => {
     expect(read("src/main.tsx")).not.toMatch(/dither/i);
   });
 
-  it("is on the weight chart alone: every other line keeps its soft fill", () => {
-    const host = render(<StockLine points={LINE}/>);
-    expect(host.querySelector(".sl-fill")).toBeTruthy();
+  it("is under every line Mike ships", () => {
+    for (const [file, lines] of [["ChartsBodyCards", 4], ["GlucoseCharts", 2], ["train/TrendsTraining", 4]] as const) {
+      const code = read(`src/components/${file}.tsx`);
+      expect(code.match(/<StockLine\b/g), file).toHaveLength(lines);
+      expect(code.match(/Fill=\{StepFill\}/g), file).toHaveLength(lines);
+    }
+    for (const file of ["GlucoseCharts", "SleepLandscape", "sleep/SleepHero", "charts/TrendChart", "train/SessionGraph", "train/TrendsTraining", "canvas/RingTrends"]) expect(read(`src/components/${file}.tsx`), file).toMatch(/<StepUnder /);
+    for (const file of ["ChartsDetailPages", "GlucoseCharts", "NutrientDetail"]) {
+      const code = read(`src/components/${file}.tsx`);
+      expect(code.match(/<TrendChart\s+dither\b/g), file).toHaveLength(code.match(/<TrendChart\b/g)!.length);
+    }
+  });
+
+  it("is in every ring, wedge and bar Mike ships", () => {
+    for (const file of ["RingMeter", "MacroChart", "SleepLandscape", "canvas/ring", "canvas/RingTrain", "canvas/RingMuscles", "train/MuscleFocus"]) expect(read(`src/components/${file}.tsx`), file).toMatch(/<(Row)?Tones /);
+    for (const file of ["RingMeter", "MacroChart", "WeeklySupplementSection", "GlucoseCharts"]) expect(read(`src/components/${file}.tsx`), file).toMatch(/\bdth-end\b/);
+    for (const file of ["train/WeeklyStats", "train/TrendsTraining", "canvas/RingTrends", "canvas/RingMuscles"]) expect(read(`src/components/${file}.tsx`), file).toMatch(/\bdth-up\b/);
+    // The ring is shared with Trends, which asks for the dither. Today's own copy never does.
+    expect(read("src/components/canvas/RingTrends.tsx")).toMatch(/<Ring dither /);
+    expect(read("src/components/canvas/ring.tsx").match(/<Ring [^>]*/g)).toEqual([expect.not.stringContaining("dither")]);
+    for (const file of ["NutrientTable", "orbit/OrbitDetail"]) { const code = read(`src/components/${file}.tsx`); expect(code.match(/<OrbitRing\s+dither\b/g), file).toHaveLength(code.match(/<OrbitRing\b/g)!.length); }
+  });
+
+  it("leaves the computer's charts as they were: a shared chart is dithered only when asked", () => {
+    for (const name of readdirSync("src/components/desktop").filter((file) => /tsx?$/.test(file))) expect(read(`src/components/desktop/${name}`), name).not.toMatch(/\bdither\b|StepFill/);
+    const points = Array.from({ length: 20 }, (_, i) => ({ date: `2027-01-${String(i + 1).padStart(2, "0")}`, value: 80 + i }));
+    const host = render(<TrendChart points={points} label="Weight" unit="kg"/>);
     expect(host.querySelector("canvas")).toBeNull();
-    for (const file of ["src/components/GlucoseCharts.tsx", "src/components/train/TrendsTraining.tsx", "src/components/canvas/Ledger.tsx", "src/components/canvas/Plain.tsx"]) expect(read(file), file).not.toMatch(/StepFill/);
-    expect(read("src/components/ChartsBodyCards.tsx").match(/Fill=\{StepFill\}/g)).toHaveLength(1);
+    act(() => mounted!.root.render(<TrendChart dither points={points} label="Weight" unit="kg"/>));
+    expect(host.querySelectorAll(".mike-trend__plot canvas")).toHaveLength(1);
+    expect(host.querySelectorAll(".mike-trend-insights canvas").length).toBeGreaterThan(0);
   });
 
   it("waits only on the phone's search, and leaves the 3D exercises alone", () => {
@@ -102,6 +132,45 @@ describe("the pattern", () => {
     expect(sCurve(0.5)).toBeCloseTo(0.5, 5);
     expect(sCurve(0.2)).toBeLessThan(0.1);
     expect([arrived(0, 0), arrived(1, 1), arrived(0, 1)]).toEqual([0, 1, 1]);
+  });
+});
+
+describe("bars, rings and wedges", () => {
+  it("wear the same five steps, and the styles carry exactly what steps.ts makes", () => {
+    const css = read("src/components/dither/dither.css");
+    for (const [name, mask] of Object.entries(MASKS)) expect(css, name).toContain(`  ${name}: ${mask};`);
+    expect(STEP_LIST.map((step) => stepTile(step).split("M").length - 1)).toEqual([10, 7, 5, 3, 1]);
+  });
+
+  it("step down from the value's end and cover the whole mark once", () => {
+    const spans = STEP_LIST.map((step) => stepSpan(20, 70, step));
+    expect(spans[0]).toEqual([60, 70]);
+    expect(spans.at(-1)).toEqual([20, 30]);
+    spans.slice(1).forEach(([, to], i) => expect(to).toBeCloseTo(spans[i]![0]));
+  });
+
+  it("keep an SVG's own shapes, colours and name, and hide the cells from VoiceOver", () => {
+    const parts = [{ id: "a", label: "A", amount: 50, color: "red", valueText: "", fill: 0.5 }, { id: "b", label: "B", amount: 25, color: "blue", valueText: "", fill: 0.25 }];
+    const host = render(<RingDial parts={parts} limit={100} center="75%" picked={1}/>);
+    expect(host.querySelectorAll(".ring-meter-tick")).toHaveLength(48);
+    expect(host.querySelectorAll(".ring-meter-tone")).toHaveLength(36);
+    expect(host.querySelectorAll(".ring-meter-tone[data-lit]")).toHaveLength(12);
+    expect(host.querySelectorAll("mask")).toHaveLength(5);
+    for (const layer of host.querySelectorAll(".dth-tones > [mask]")) expect(host.querySelector(layer.getAttribute("mask")!.slice(4, -1))).toBeTruthy();
+    expect(host.querySelector(".dth-tones")!.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("leave a ring's plain circle out of the pattern", () => {
+    const host = render(<OrbitRing dither size={54} rings={[{ width: 3.5, track: true, arcs: [{ key: "fill", from: 0, length: 0.4, color: "blue" }] }]}/>);
+    expect(host.querySelectorAll(".orb-arc")).toHaveLength(1);
+    expect(host.querySelector(".dth-flat .orb-arc")).toBeTruthy();
+    expect(host.querySelector(".dth-flat [stroke='var(--orb-track)']")).toBeNull();
+  });
+
+  it("stand as one fill for each unbroken stretch of a line", () => {
+    const host = render(<StepUnder runs={[[{ x: 10, y: 40 }, { x: 60, y: 20 }], [{ x: 90, y: 30 }], [{ x: 120, y: 50 }, { x: 180, y: 45 }]]} bottom={100} color="red"/>);
+    const boxes = [...host.querySelectorAll<HTMLElement>(".dth-under > span")].map(({ style }) => [style.left, style.top, style.width, style.height]);
+    expect(boxes).toEqual([["10px", "20px", "50px", "80px"], ["120px", "45px", "60px", "55px"]]);
   });
 });
 

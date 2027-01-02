@@ -218,7 +218,7 @@ export function WeeklyStatsPage() {
           {layout.bars.map((bar, i) => (
             <span
               key={i}
-              className="tr-stats-bar"
+              className={stats.days[i] ? "tr-stats-bar dth-up" : "tr-stats-bar"}
               data-empty={stats.days[i] ? undefined : true}
               style={{
                 left: (bar.x * 100) + "%",

@@ -11,7 +11,7 @@
 }
 
 /* Ticks: drawn 12 long from the rim inward and scaled. A picked part's ticks reach full length; the rest dim. */
-.ring-meter-tick {
+:is(.ring-meter-tick, .ring-meter-tone) {
   stroke: var(--tick-color);
   stroke-width: 3;
   stroke-linecap: round;
@@ -20,9 +20,11 @@
   transform: scaleY(0.75);
   transition: transform 260ms cubic-bezier(0.65, 0, 0.35, 1), opacity 260ms cubic-bezier(0.65, 0, 0.35, 1), stroke 260ms cubic-bezier(0.65, 0, 0.35, 1);
 }
+/* The wash under a part's cells (dither/Tones.tsx). */
+.ring-meter-tick[data-owner="part"] { stroke-opacity: 0.25; }
 .ring-meter-tick[data-owner="none"] { stroke: var(--mike-track); }
-.ring-meter-tick[data-lit] { transform: scaleY(1); }
-.ring-meter-tick[data-dim] { opacity: 0.24; }
+:is(.ring-meter-tick, .ring-meter-tone)[data-lit] { transform: scaleY(1); }
+:is(.ring-meter-tick, .ring-meter-tone)[data-dim] { opacity: 0.24; }
 
 /* ---- The square: the ring centred under its title, one short line below. ---- */
 .tt-face .rm-dial { margin: 9px 0 7px; }
@@ -40,7 +42,7 @@
 
 .tt-scroll .rm-words,
 .tt-scroll .rm-hero .ring-meter-pct { animation: rm-fade 240ms cubic-bezier(0.65, 0, 0.35, 1) both; }
-.tt-scroll .rm-hero .ring-meter-tick {
+.tt-scroll .rm-hero :is(.ring-meter-tick, .ring-meter-tone) {
   animation: rm-tick 360ms cubic-bezier(0.65, 0, 0.35, 1) backwards;
   animation-delay: calc(120ms + var(--tick-i) * 4ms);
 }
@@ -50,7 +52,7 @@
 }
 @keyframes rm-fade { from { opacity: 0; } }
 @keyframes rm-tick { from { transform: scaleY(0.92); stroke: color-mix(in srgb, var(--tick-color) 40%, var(--mike-track)); } }
-@keyframes rm-bar { from { transform: scaleX(0); } }
+@keyframes rm-bar { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 
 /* ---- Breakdown ---- */
 /* The rows share the list's columns, so every bar starts and ends in the same place and a long name
@@ -91,11 +93,10 @@
 .ring-meter-bar { display: block; min-width: 0; height: 6px; border-radius: 999px; background: var(--mike-track); overflow: hidden; }
 .ring-meter-bar > span {
   display: block;
+  width: calc(var(--fill) * 100%);
   height: 100%;
   border-radius: inherit;
   background: var(--row-color);
-  transform-origin: left center;
-  transform: scaleX(var(--fill));
   transition: opacity 200ms cubic-bezier(0.65, 0, 0.35, 1);
 }
 .rm-detail[data-picked="true"] .ring-meter-row:not([data-active]) .ring-meter-bar > span { opacity: 0.45; }
@@ -105,6 +106,6 @@
 .ring-meter-foot span:last-child { font-weight: 650; color: var(--mike-ink); }
 
 @media (prefers-reduced-motion: reduce) {
-  .ring-meter-tick, .ring-meter-row, .ring-meter-bar > span { transition: none; }
-  .tt-scroll .rm-words, .tt-scroll .rm-hero .ring-meter-pct, .tt-scroll .rm-hero .ring-meter-tick, .tt-scroll .ring-meter-bar > span { animation: none; }
+  .ring-meter-tick, .ring-meter-tone, .ring-meter-row, .ring-meter-bar > span { transition: none; }
+  .tt-scroll .rm-words, .tt-scroll .rm-hero .ring-meter-pct, .tt-scroll .rm-hero :is(.ring-meter-tick, .ring-meter-tone), .tt-scroll .ring-meter-bar > span { animation: none; }
 }

@@ -26,9 +26,10 @@
 /* Chart: bars animate scaleY from the bottom (240ms, 30ms stagger, transform only). */
 .tr-stats-chart { position: relative; margin-top: 20px; }
 .tr-stats-bar { position: absolute; border-radius: 7px 7px 5px 5px; background: var(--tr-green); transform-origin: bottom;
-  animation: tr-stats-bar-in 240ms cubic-bezier(.23,1,.32,1) both; }
+  animation: tr-stats-bar-in 420ms cubic-bezier(.65,0,.35,1) both; }
 .tr-stats-bar[data-empty="true"] { background: var(--tr-line); border-radius: 3px; }
-@keyframes tr-stats-bar-in { from { transform: scaleY(0); } }
+/* Uncovered, not stretched: the dither in it keeps its cells. */
+@keyframes tr-stats-bar-in { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
 .tr-stats-value-label { position: absolute; font-size: 12.5px; font-weight: 650; line-height: 15px; text-align: center; color: var(--tr-ink); font-variant-numeric: tabular-nums; }
 .tr-stats-avg-line { position: absolute; left: 0; right: 0; height: 0; border-top: 1.5px dashed var(--tr-faint); opacity: .75; }
 .tr-stats-avg-label { position: absolute; font-size: 12.5px; font-weight: 500; line-height: 15px; white-space: nowrap; color: var(--tr-muted); font-variant-numeric: tabular-nums; }
