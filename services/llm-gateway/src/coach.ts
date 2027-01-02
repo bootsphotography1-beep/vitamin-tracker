@@ -161,7 +161,7 @@ export function supabaseMemory(fetcher: FetchLike, supabaseUrl: string, anonKey:
   return {
     async load() {
       try {
-        const response = await fetcher(`${supabaseUrl}/rest/v1/coach_memory?user_id=eq.${userId}&select=summary,turns,profile&limit=1`, { headers, redirect: "error" });
+        const response = await fetcher(`${supabaseUrl}/rest/v1/coach_memory?user_id=eq.${userId}&select=summary,turns,profile&limit=1`, { headers, redirect: "manual" });
         if (!response.ok) return { summary: "", turns: [], profile: {} };
         const row = ((await response.json()) as CoachMemory[])[0];
         return {
@@ -178,7 +178,7 @@ export function supabaseMemory(fetcher: FetchLike, supabaseUrl: string, anonKey:
         method: "POST",
         headers: { ...headers, prefer: "resolution=merge-duplicates,return=minimal" },
         body: JSON.stringify({ user_id: userId, summary: memory.summary, turns: memory.turns, profile: memory.profile, updated_at: new Date().toISOString() }),
-        redirect: "error",
+        redirect: "manual",
       }).catch(() => undefined);
     },
   };

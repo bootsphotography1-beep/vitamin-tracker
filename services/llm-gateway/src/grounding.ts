@@ -34,7 +34,7 @@ async function readCache(key: string, deps: GroundingDeps): Promise<CachePayload
   if (!deps.supabaseUrl || !deps.serviceKey) return null;
   try {
     const url = `${deps.supabaseUrl}/rest/v1/food_lookup_cache?cache_key=eq.${encodeURIComponent(key)}&select=payload,expires_at&limit=1`;
-    const response = await deps.fetch(url, timed({ headers: { apikey: deps.serviceKey, authorization: `Bearer ${deps.serviceKey}` }, redirect: "error" }));
+    const response = await deps.fetch(url, timed({ headers: { apikey: deps.serviceKey, authorization: `Bearer ${deps.serviceKey}` }, redirect: "manual" }));
     if (!response.ok) return null;
     const rows = (await response.json()) as Array<{ payload?: CachePayload; expires_at?: string }>;
     const row = rows[0];
@@ -58,7 +58,7 @@ function writeCache(key: string, source: string, payload: CachePayload, deps: Gr
       prefer: "resolution=merge-duplicates,return=minimal",
     },
     body: JSON.stringify({ cache_key: key, source, payload, expires_at: expires }),
-    redirect: "error",
+    redirect: "manual",
   }).catch(() => undefined));
 }
 
@@ -71,7 +71,7 @@ async function searchUsda(query: string, packaged: boolean, deps: GroundingDeps,
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ query, pageSize: 25, dataType: fdcDataTypes(packaged) }),
-    redirect: "error",
+    redirect: "manual",
   };
   try {
     let response = await deps.fetch(url, timed(init));
@@ -92,7 +92,7 @@ async function offBarcode(code: string, deps: GroundingDeps): Promise<GroundedFo
   try {
     const response = await deps.fetch(
       `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=code,product_name,brands,nutriments`,
-      timed({ headers: { "user-agent": OFF_UA }, redirect: "error" }),
+      timed({ headers: { "user-agent": OFF_UA }, redirect: "manual" }),
     );
     if (!response.ok) return null;
     const body = (await response.json()) as { status?: number; product?: Record<string, unknown> };
@@ -110,7 +110,7 @@ async function offSearch(query: string, deps: GroundingDeps): Promise<GroundedFo
     url.searchParams.set("json", "1");
     url.searchParams.set("page_size", "5");
     url.searchParams.set("fields", "code,product_name,brands,nutriments");
-    const response = await deps.fetch(url.toString(), timed({ headers: { "user-agent": OFF_UA }, redirect: "error" }));
+    const response = await deps.fetch(url.toString(), timed({ headers: { "user-agent": OFF_UA }, redirect: "manual" }));
     if (!response.ok) return null;
     const body = (await response.json()) as { products?: unknown[] };
     for (const product of body.products ?? []) {

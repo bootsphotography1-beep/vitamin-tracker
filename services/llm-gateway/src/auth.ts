@@ -52,7 +52,7 @@ export async function verifySupabaseUser(
   try {
     const response = await fetcher(`${supabaseUrl}/auth/v1/user`, {
       headers: { apikey: anonKey, authorization: `Bearer ${token}` },
-      redirect: "error",
+      redirect: "manual",
       signal: controller.signal,
     });
     if (!response.ok) return null;

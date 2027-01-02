@@ -223,7 +223,7 @@ export async function callJson(route: ModelRoute, request: JsonRequest, deps: Pr
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": deps.geminiKey },
         body,
-        redirect: "error",
+        redirect: "manual",
         signal,
       }));
       if (!response.ok) throw new UpstreamError(response.status);
@@ -322,7 +322,7 @@ export async function streamGeminiChat(
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": deps.geminiKey },
     body,
-    redirect: "error",
+    redirect: "manual",
     signal: deadline,
   }));
   if (!response.ok || !response.body) throw new UpstreamError(response.status);

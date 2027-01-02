@@ -22,7 +22,7 @@ export async function hasMikePro(
       `${supabaseUrl}/rest/v1/user_entitlements?select=status,source,expires_at&entitlement_id=eq.mike_pro&user_id=eq.${encodeURIComponent(user.id)}`,
       {
         headers: { apikey: publicKey, authorization: `Bearer ${user.token}`, accept: "application/json" },
-        redirect: "error",
+        redirect: "manual",
         signal: controller.signal,
       },
     );
