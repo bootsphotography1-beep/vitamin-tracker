@@ -45,6 +45,7 @@ import { msg, useT } from "../i18n";
  * picker when no camera is available.
  */
 interface BarcodeScanProps {
+  fromPhoneScan?: boolean;
   /** The scanned barcode (digits). */
   barcode: string;
   fromFirstMeal?: boolean;
@@ -87,7 +88,8 @@ function PackageScanPages(props: PackageScanProps) {
   const exitRef = useExitGhost("fade", { easing: MOTION_S_CURVE });
   // The native camera has no library picker. Choosing saved photos must never ask for camera access.
   const library = "source" in props && props.source === "library";
-  const capturePhase = (): Phase => !library && nativeFoodVisionPlugin()?.capturePackage ? { kind: "native" } : { kind: "camera" };
+  const fromPhoneScan = "fromPhoneScan" in props && props.fromPhoneScan;
+  const capturePhase = (): Phase => !library && !fromPhoneScan && nativeFoodVisionPlugin()?.capturePackage ? { kind: "native" } : { kind: "camera" };
   const [phase, setPhase] = useState<Phase>(capturePhase);
   const [photos, setPhotos] = useState<PackagePhotos>();
   const [draft, setDraft] = useState<CustomFoodDraft>();
@@ -181,7 +183,7 @@ function PackageScanPages(props: PackageScanProps) {
     return <div className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-label={t("Add food")} data-testid="package-scan-native" />;
   }
   if (phase.kind === "camera") {
-    return <PackageCamera key={attempt} source={"source" in props ? props.source : undefined}
+    return <PackageCamera key={attempt} fromPhoneScan={fromPhoneScan} source={"source" in props ? props.source : undefined}
       notice={phase.notice} onClose={onClose} onTypeIn={() => typeIn()} onCaptured={read} />;
   }
   if ((phase.kind === "reading" || phase.kind === "failed") && photos) {
@@ -288,7 +290,8 @@ function cropFrame(video: HTMLVideoElement, stage: DOMRect, frame: DOMRect): HTM
   return canvas;
 }
 
-function PackageCamera({ source, notice, onClose, onTypeIn: onTypeInProp, onCaptured }: {
+function PackageCamera({ fromPhoneScan, source, notice, onClose, onTypeIn: onTypeInProp, onCaptured }: {
+  fromPhoneScan?: boolean;
   source?: "camera" | "library";
   notice?: string;
   onClose: () => void;
@@ -441,7 +444,7 @@ function PackageCamera({ source, notice, onClose, onTypeIn: onTypeInProp, onCapt
   };
 
   return (
-    <div ref={exitRef} className="tr tr-full local-log package-scan" role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="package-camera">
+    <div ref={exitRef} className="tr tr-full local-log package-scan" data-scan-label={fromPhoneScan || undefined} role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="package-camera">
       <header className="tr-between">
         <button className="tr-back" onClick={back}><Icon name="chevronLeft" />{source || step > 0 ? t("Back") : t("Search")}</button>
         <button className="tr-accent package-type-in" onClick={onTypeIn}><Icon name="keypad" size={20} />{t(TYPE_IT_IN)}</button>
@@ -449,7 +452,7 @@ function PackageCamera({ source, notice, onClose, onTypeIn: onTypeInProp, onCapt
       <div className="tr-scroll package-camera">
         <div className="package-heading" data-leaving={leaving || undefined} key={shownStep}>
           <p className="package-step">{t("{step} of {total}", { step: shownStep + 1, total: PACKAGE_STEPS.length })}</p>
-          <h1 id={titleId} ref={heading} tabIndex={-1} data-testid="package-camera-title">{t(current.title)}</h1>
+          <h1 id={titleId} ref={heading} tabIndex={-1} data-testid="package-camera-title">{fromPhoneScan ? (shownStep ? "Package front" : "Scan nutrition label") : t(current.title)}</h1>
           {current.hint ? <p>{t(current.hint)}</p> : null}
         </div>
         <div ref={stage} className="package-stage" data-shape={PACKAGE_STEPS[step].shape} data-live={live}>

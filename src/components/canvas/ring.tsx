@@ -1,4 +1,6 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { animateCalories, scanCountStart } from "../scan/scanLanding";
+import { useReducedMotion } from "../motion/useReducedMotion";
 import { isFuture, relativeLabel, relativeDay, formatShort } from "../../lib/dates";
 import { Icon } from "../ui/Icon";
 import { MACRO, whole, type MacroId } from "./data";
@@ -30,12 +32,12 @@ function Circle({ label, arcs, mark, thin, children }: { label: string; arcs: re
 }
 
 /** Calories. The whole circle is the goal; past it, the circle is everything eaten and a line shows where the goal was. */
-export function Ring({ kcal, goal: asked, macros, eaten = "eaten", said }: { kcal: number | null; goal: number | null; macros: readonly Had[]; /** Stands in for the goal when there is none. */ eaten?: string; /** Read aloud after the numbers. */ said: string }) {
+export function Ring({ kcal, goal: asked, macros, eaten = "eaten", said, number }: { kcal: number | null; goal: number | null; macros: readonly Had[]; /** Stands in for the goal when there is none. */ eaten?: string; /** Read aloud after the numbers. */ said: string; number?: ReactNode }) {
   const had = kcal ?? 0, goal = asked && asked > 0 ? asked : null, state = arrival(had, goal), there = state === "reached" || state === "past", span = Math.max(goal ?? 0, had, 1);
   const where = state === "no-goal" ? eaten : state === "reached" ? "goal met" : state === "past" ? "past goal" : `of ${whole(goal!)}`;
   return <Circle label={`${whole(had)}${goal ? ` of ${whole(goal)}` : ""} ${said}${there ? `, ${where}` : ""}`} thin={!goal} mark={state === "past" ? goal! / had : null}
     arcs={eatenSlices(kcal, macros.map(m => ({ id: m.id, eaten: m.grams }))).map(s => ({ id: s.id, color: paint(s.id), from: s.from / span, to: s.to / span }))}>
-    <b>{whole(had)}</b><span>calories</span><span data-there={there || undefined}>{where}</span></Circle>;
+    <b>{number ?? whole(had)}</b><span>calories</span><span data-there={there || undefined}>{where}</span></Circle>;
 }
 
 /** Name, amount, goal. A dash when food was logged but none of it said how much. */
@@ -46,11 +48,22 @@ export const Macros = ({ of }: { of: readonly Had[] }) => <ul className="cvg-gri
 export const Behind = ({ onOpen, children = "Score & vitamins" }: { onOpen: (from: HTMLButtonElement) => void; children?: ReactNode }) =>
   <button type="button" className="cvg-more" onClick={e => onOpen(e.currentTarget)}>{children}<Icon name="chevronRight" size={16}/></button>;
 
+function ScanCalories({ from, to }: { from: number; to: number }) {
+  const reduced = useReducedMotion();
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (!reduced && ref.current) return animateCalories(ref.current, from, to, whole);
+  }, [from, to, reduced]);
+  return <span ref={ref} className="scan-count">{whole(to)}</span>;
+}
+
 export function EatenRing(p: TodayCardCanvas) {
+  const from = scanCountStart(p.date);
   const logged = (p.eaten ?? 0) > 0, macros: Had[] = p.macros.map(m => ({ id: m.id, name: m.label, grams: m.grams ?? (logged ? null : 0), goal: m.targetGrams && m.targetGrams > 0 ? m.targetGrams : null }));
   const later = isFuture(p.date);
   return <section className="cv cv-card cvg cvg-today" data-testid="canvas-today" aria-label="Today so far">
-    <Ring kcal={p.eaten} goal={p.goal} macros={macros} eaten={later ? "planned" : "eaten"} said={later ? "calories" : "calories eaten"}/>
+    <Ring kcal={p.eaten} goal={p.goal} macros={macros} eaten={later ? "planned" : "eaten"} said={later ? "calories" : "calories eaten"}
+      number={from != null && p.eaten != null ? <ScanCalories from={from} to={p.eaten} /> : undefined}/>
     <div className="cvg-side"><Macros of={macros}/><Behind onOpen={p.openMicros}/></div>
   </section>;
 }

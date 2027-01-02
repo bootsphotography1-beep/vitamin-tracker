@@ -117,6 +117,8 @@ export function rememberPortions(rows: ReadonlyArray<{ key: string; estimated: n
 /* ----------------------------- Review rows ------------------------------- */
 
 export interface ReviewRow {
+  /** A photo match score, only when supplied by the recognizer. */
+  confidence?: number;
   food: Food;
   grams: string;
   selected: boolean;
@@ -156,6 +158,7 @@ async function photoRow(item: PhotoItem): Promise<ReviewRow | null> {
   const food = item.food ? foodFromGateway(item.food, item.name) : await localFoodFor(item.usda_query || item.name);
   if (!food) return null;
   const row = photoItemRow(item, food);
+  if (Number.isFinite(item.confidence) && item.confidence >= 0 && item.confidence <= 1) row.confidence = item.confidence;
   // Food beside the main plate starts unticked: one tap adds it if the person ate it too.
   if (item.main === false) return { ...row, selected: false, hint: t("Beside your plate. Tick it if you ate it.") };
   return row;

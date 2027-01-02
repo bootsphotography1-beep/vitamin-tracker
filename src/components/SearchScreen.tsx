@@ -59,6 +59,8 @@ import { dayName, whenTimestamp } from "../lib/logWhen";
 import "../styles/search-inspicado.css";
 import "../styles/orbit-search.css";
 import "../styles/food-search.css";
+import "./scan/scan.css";
+import { mealPhotosEnabled } from "../lib/mikeFeatures";
 import { foodNameParts, qualifierLine, resultTitleParts } from "../lib/foodTitle";
 import { useSearchSubmit, type SubmittedSearch } from "./search/useSearchSubmit";
 import { isMostlyProtein } from "./foodSearch/amounts";
@@ -81,6 +83,7 @@ function exclusionLabel(id: string): string {
 }
 
 const BarcodeScan = deferredScreen(async () => (await import("./BarcodeScan")).BarcodeScan);
+const PhoneScanner = deferredScreen(async () => (await import("./scan/PhoneScanner")).PhoneScanner);
 
 /** The draft destination of the search surface.
  *
@@ -195,6 +198,10 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
   };
   const tab: FoodSearchTab = draft ? "all" : desktop ? (desktopTab === "mine" ? "my" : desktopTab === "meals" ? "meals" : "all") : state.search.tab;
   const isPhone = !draft && !desktop;
+  const scanRow = useRef<HTMLButtonElement>(null);
+  const preview = import.meta.env.DEV && isPhone && typeof location !== "undefined"
+    ? new URLSearchParams(location.search).get("scanPreview") : null;
+  const canScanFood = mealPhotosEnabled() || preview === "1" || preview === "live";
   /* The phone's chips: the search's own tabs, and Protein, which narrows All. */
   const [proteinChip, setProteinChip] = useState(false);
   const chip: SearchChip = isPhone && proteinChip && tab === "all" ? "protein" : tab;
@@ -728,8 +735,6 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
     toggleFavourite({ foodId: food.id, name: food.name, qualifier: food.qualifier });
   };
   const searchActions: SearchActions = {
-    preloadScan: BarcodeScan.preload,
-    scan: () => setScannerOpen(true),
     createFood: () => { saveQuery(); dispatch({ type: "openCustom" }); },
     createMeal: () => setMealSheetOpen(true),
   };
@@ -1050,7 +1055,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
               </p>
             </>
           )}
-          {/* The phone's All list ends in Barcode, Create food and Create meal. */}
+          {/* The phone's All list already ends with the creation actions. */}
           {isPhone ? chip === "all" ? null : (
             <div className="orb-create-actions">
               <button type="button" className="orb-create-btn" data-testid="search-create-food" onClick={searchActions.createFood}>{t("Create custom food")}</button>
@@ -1088,7 +1093,14 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
 
   return (
     <>
-      {isPhone ? <Top chip={chip} onChip={changeChip} head={phoneHead} field={searchField} /> : null}
+      {isPhone ? <Top chip={chip} onChip={changeChip} head={phoneHead} field={<>
+        {searchField}
+        <button type="button" ref={scanRow} className="sc-entry" data-testid="search-action-scan"
+          aria-label={canScanFood ? "Scan" : t("Scan barcode")} onPointerDown={PhoneScanner.preload}
+          onFocus={PhoneScanner.preload} onClick={() => setScannerOpen(true)}>
+          <Icon name="scan" size={20} /><span>Scan</span><Icon name="chevronRight" size={16} />
+        </button>
+      </>} /> : null}
       {!draft && desktop ? <div className="screen-head">
         <h1 className="heading">{t("Add food")}</h1>
         <button
@@ -1114,7 +1126,11 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       {isPhone ? null : searchField}
 
       <DeferredScreen>
-      {scannerOpen ? (
+      {scannerOpen && isPhone ? createPortal(
+        <PhoneScanner entry={scanRow} food={canScanFood} preview={preview === "1"} onClose={closeScanner}
+          when={{ date: targetDate, meal: destinationMeal, time: state.quickLog.open ? state.quickLog.time ?? "" : "" }}
+          onCreate={createCustom} onLabel={setPackageMiss} onSelect={selectFood} />, document.body
+      ) : scannerOpen ? (
         <BarcodeScan
           customFoods={state.customFoods}
           desktop={desktop}
@@ -1139,6 +1155,7 @@ export function SearchScreen({ draft, desktop = false, startInBarcode = false, i
       ) : null}
       {packageMiss ? (
         <PackageScan
+          fromPhoneScan={isPhone}
           barcode={missBarcode(packageMiss)}
           fromFirstMeal={!!draft}
           onClose={() => setPackageMiss(null)}
