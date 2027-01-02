@@ -107,10 +107,17 @@ const SYNONYMS: Record<string, string> = {
   udon: "noodle", soba: "noodle", yakisoba: "noodle", burrata: "mozzarella", bulgogi: "beef", galbi: "beef", kalbi: "beef",
 };
 
+/** USDA files stir-fries as "Tofu and vegetables including carrots, broccoli, and/or dark-green leafy;
+ *  no potatoes, with soy-based sauce". Read that tail as what it is, so "sauce" and "no potatoes" don't
+ *  count against the dish. */
+function dishText(text: string): string {
+  return text.toLowerCase().replace(/,? (?:in|ex)cluding carrots, broccoli,? +and(?:\/or)? dark-green leafy; no potatoes,? (?:with )?soy-base?d? sauce/g, " stir fry");
+}
+
 function menuText(text: string): string {
   // USDA's "skin eaten" / "skin not eaten" says how a portion was eaten, not that it is skin.
   // "Cooked, dry heat" is a cooking method, not a dry form.
-  return text.toLowerCase().replace(/skin (not )?eaten|includes skin|dry heat/g, " ")
+  return dishText(text).replace(/skin (not )?eaten|includes skin|dry heat/g, " ")
     // Menu sauces USDA files under another name.
     .replace(/\b(eel|unagi) sauce\b/g, "teriyaki sauce").replace(/\bspicy (mayo|mayonnaise)\b/g, "mayonnaise")
     .replace(/\b(cherry|grape|plum|roma) tomato(es)?\b|\btomato(es)? (cherry|grape|plum|roma)\b/g, "tomatoes")
@@ -119,6 +126,7 @@ function menuText(text: string): string {
     .replace(/\b(?:dessert|sweet|banana|chocolate) (?=spring roll)/g, "").replace(/\bspring rolls?\b/g, (_m, _at: number, all: string) => /\b(pork|chicken|beef|shrimp|turkey|meat)\b/.test(all) ? "egg roll" : "egg roll meatless")
     // One word, so an egg roll never matches "Rolls, dinner, egg"; a bare burger is a hamburger.
     .replace(/\begg rolls?\b/g, "eggroll").replace(/\bburgers?\b/g, "hamburger").replace(/\bblack coffee\b/g, "coffee brewed")
+    .replace(/\bice creams?\b/g, "icecream")
     .replace(/[^a-z0-9 ]+/g, " ");
 }
 
@@ -139,6 +147,8 @@ const FORMS = new Set([
   "bologna", "lunchmeat", "babyfood", "flour", "cereal", "candy", "condensed", "salad", "breakfast",
   "concentrate", "frozen", "unprepared", "mix", "bread", "breaded", "casserole", "muffin", "cake", "cookie", "pie", "pudding",
   "sauce", "soup", "chip",
+  // "Tofu yogurt" is not tofu, and "Ice cream, strawberry" is not strawberries.
+  "yogurt", "icecream",
 ]);
 
 /** Query words that already name a form ("pho" is a soup). */
@@ -146,6 +156,8 @@ const FORM_ALIASES: Record<string, string[]> = {
   soup: ["broth", "pho", "stew", "ramen", "chowder", "bisque", "miso", "bouillon"],
   sauce: ["gravy", "mayonnaise", "ketchup", "salsa", "pesto", "aioli"],
   salad: ["green", "lettuce", "slaw", "coleslaw"],
+  yogurt: ["parfait", "raita", "tzatziki", "lassi"],
+  icecream: ["gelato", "sorbet", "sundae", "popsicle"],
 };
 
 /** Words that mark a special variant of a food (glutinous rice, broccoli raab, canned mushrooms,
@@ -188,9 +200,11 @@ export function matchScore(query: string, description: string): number {
   const total = q.reduce((sum, t) => sum + weight(t), 0);
   const hits = q.filter((t) => d.has(t)).reduce((sum, t) => sum + weight(t), 0);
   const wrongForm = [...d].some((t) => FORMS.has(t) && !namesForm(q, t)) || q.some((t) => FORMS.has(t) && !namesForm(d, t));
-  const variant = [...d].some((t) => VARIANTS.has(t) && !q.includes(t));
+  const variant = [...d].some((t) => VARIANTS.has(t) && !q.includes(t))
+    // Plain "yogurt" is dairy yogurt.
+    || (d.has("yogurt") && d.has("tofu") && !q.includes("tofu"));
 
-  const lowerQuery = query.toLowerCase(), lowerDescription = description.toLowerCase();
+  const lowerQuery = query.toLowerCase(), lowerDescription = dishText(description);
   // A raw record is a fair stand-in for a cooked vegetable; a fried one is not.
   const rawForCooked = COOKED_QUERY.test(lowerQuery) && /\braw\b/.test(lowerDescription) && !/\braw\b/.test(lowerQuery);
   const wrongFrying = (/\bfried\b/.test(lowerQuery) && /\bnot fried\b/.test(lowerDescription))
@@ -207,7 +221,10 @@ export function matchScore(query: string, description: string): number {
   const species = /\b(beef|pork|turkey|chicken|lamb|veal|goat|bison|venison|duck)\b/;
   const otherAnimal = species.test(lowerDescription) && !species.test(lowerQuery);
   // A mixed dish ("Beef and broccoli") is not the plain food the query named.
-  const composite = /\b(and|with)\b/.test(lowerDescription) && !/\b(and|with)\b/.test(lowerQuery);
+  // A stir-fry is a mixed dish by name, so "tofu stir fry" may take "Tofu and vegetables ... soy-based sauce",
+  // but only when the query names its main food: "vegetable stir fry" is not shrimp.
+  const composite = /\b(and|with)\b/.test(lowerDescription) && !/\b(and|with)\b/.test(lowerQuery)
+    && !(/\bstir fry$/.test(lowerDescription) && /\bstir[- ]fry\b/.test(lowerQuery) && q.includes(tokens(description)[0]));
   // Chain-restaurant records ("APPLEBEE'S, mozzarella sticks") only when the query names the chain.
   // Chains appear as an upper-case prefix ("PIZZA HUT 12\" Cheese Pizza,", "McDONALD'S,") or a title-case
   // parenthesis ("Cheeseburger (Burger King)").

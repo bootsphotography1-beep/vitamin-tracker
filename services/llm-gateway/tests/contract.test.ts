@@ -270,6 +270,30 @@ describe("USDA matching on real meal photos", () => {
     expect(pick("mozzarella sticks applebee's", [hit(71, "APPLEBEE'S, mozzarella sticks", 316)])).toBe("APPLEBEE'S, mozzarella sticks");
   });
 
+  it("matches a stir-fry to USDA's stir-fry dish, never to a dessert or dairy product made from one ingredient", () => {
+    // Live, Jan 2 2027: "Tofu and Vegetable Stir Fry with Rice" came back as "Tofu yogurt".
+    const dish = "Tofu and vegetables including carrots, broccoli, and/or dark-green leafy; no potatoes, with soy-based sauce";
+    const beef = "Beef, tofu, and vegetables including carrots, broccoli, and/or dark-green leafy; no potatoes, soy-based sauce";
+    const firm = "Tofu, raw, firm, prepared with calcium sulfate";
+    const list = [hit(167722, "Tofu yogurt", 94), hit(90, beef, 120), hit(91, dish, 90), hit(92, firm, 144), hit(93, "Rice, white, cooked, NFS", 129)];
+    expect(pick("tofu and vegetable stir fry with rice", list)).toBe(dish);
+    expect(pick("tofu and vegetable stir fry", list)).toBe(dish);
+    expect(pick("vegetable stir fry", [hit(104, "Shrimp and vegetables excluding carrots, broccoli, and dark-green leafy; no potatoes, soy-based sauce", 118),
+      hit(105, "Asian stir fry vegetables, cooked, no added fat", 40)])).toBe("Asian stir fry vegetables, cooked, no added fat");
+    expect(pick("tofu stir fry", [hit(101, "Tofu, fried", 270), ...list])).toBe(dish);
+    expect(pick("miso soup", [hit(102, "Miso", 198), hit(103, "Soup, miso or tofu", 24)])).toBe("Soup, miso or tofu");
+    expect(pick("beef and vegetable stir fry", list)).toBe(beef);
+    expect(pick("tofu", [hit(167722, "Tofu yogurt", 94), hit(92, firm, 144)])).toBe(firm);
+    expect(pick("tofu", [hit(167722, "Tofu yogurt", 94)])).toBeNull();
+    expect(pick("strawberries raw", [hit(94, "Yogurt, strawberry", 90), hit(95, "Ice cream, strawberry", 192), hit(96, "Strawberries, raw", 32)])).toBe("Strawberries, raw");
+    // Yogurt still finds yogurt, and ice cream finds ice cream.
+    expect(pick("yogurt", [hit(167722, "Tofu yogurt", 94), hit(97, "Yogurt, plain, whole milk", 61)])).toBe("Yogurt, plain, whole milk");
+    expect(pick("greek yogurt plain", [hit(98, "Yogurt, Greek, plain, nonfat", 59), hit(99, "Dressing, yogurt", 200)])).toBe("Yogurt, Greek, plain, nonfat");
+    expect(pick("tofu yogurt", [hit(92, firm, 144), hit(167722, "Tofu yogurt", 94)])).toBe("Tofu yogurt");
+    expect(pick("yogurt with almonds and jam", [hit(100, "Nuts, almonds", 579), hit(97, "Yogurt, NFS", 80)])).not.toBe("Nuts, almonds");
+    expect(pick("strawberry ice cream", [hit(96, "Strawberries, raw", 32), hit(95, "Ice cream, strawberry", 192)])).toBe("Ice cream, strawberry");
+  });
+
   it("retries USDA with the food words alone, in USDA's own names", () => {
     expect(foodWords("broccoli steamed")).toBe("broccoli");
     expect(foodWords("mixed greens raw")).toBe("mixed greens");

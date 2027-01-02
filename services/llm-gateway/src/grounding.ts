@@ -126,8 +126,9 @@ async function offSearch(query: string, deps: GroundingDeps): Promise<GroundedFo
 /** Ground one food phrase to per-100 g macros, or null when no trusted record matches. */
 export async function groundFood(query: string, options: { packaged?: boolean }, deps: GroundingDeps): Promise<GroundedFood | null> {
   const packaged = options.packaged === true;
-  // v2: sushi records are calibrated to USDA label data, so older cached sushi entries must not be reused.
-  const key = lookupKey(packaged ? "usda-branded" : "usda-whole-v2", query);
+  // Rename the kind when matching or calibration changes, so older cached matches are not reused. Letters and
+  // hyphens only: the table's key check refuses digits here, and a refused write is silent.
+  const key = lookupKey(packaged ? "usda-branded" : "usda-whole-dish", query);
   if (!key.split(":")[1]) return null;
   const cached = await readCache(key, deps);
   if (cached) return "food" in cached ? cached.food : null;

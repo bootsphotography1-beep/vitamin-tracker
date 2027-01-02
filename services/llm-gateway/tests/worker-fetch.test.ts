@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
 import { verifySupabaseUser } from "../src/auth";
 import type { Env } from "../src/env";
+import { groundBarcode, groundFood } from "../src/grounding";
 import { handle } from "../src/index";
 import { memoryLimiter } from "../src/limits";
 import { b64, jpegWithExif } from "./support";
@@ -55,4 +56,21 @@ it("calls the runtime's own fetch the way Workers allows, all the way to Gemini 
   expect(reply.status).toBe(200);
   expect(((await reply.json()) as { model: string }).model).toBe("gemini-2.5-flash-lite");
   expect(seen).toContain("api.nal.usda.gov");
+});
+
+it("writes lookups under a key the food_lookup_cache table accepts", async () => {
+  // The table's check refused "usda-whole-v2:..." (a digit before the colon), and a refused write is silent.
+  const sql = readFileSync(fileURLToPath(new URL("../../../supabase/migrations/202612190001_llm_gateway_cache_and_coach_memory.sql", import.meta.url)), "utf8");
+  const shape = new RegExp(/cache_key ~ '([^']+)'/.exec(sql)![1]);
+  const keys: string[] = [];
+  const deps = { supabaseUrl: "https://s.test", serviceKey: "k", usdaKey: "u", limiter: memoryLimiter(), usdaHourlyCap: 900, defer: () => {},
+    fetch: async (url: unknown, init?: RequestInit) => {
+      if (init?.method === "POST" && String(url).includes("food_lookup_cache")) keys.push(JSON.parse(String(init.body)).cache_key);
+      return Response.json(String(url).includes("food_lookup_cache") ? [] : { foods: [] });
+    } };
+  await groundFood("tofu, stir-fried", {}, deps);
+  await groundFood("granola bar", { packaged: true }, deps);
+  await groundBarcode("012345678905", deps);
+  expect(keys).toHaveLength(3);
+  for (const key of keys) expect(key).toMatch(shape);
 });
