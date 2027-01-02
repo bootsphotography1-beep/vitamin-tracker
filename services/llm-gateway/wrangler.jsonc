@@ -10,7 +10,7 @@
     "SUPABASE_URL": "https://lunogrxfxqgvblyarchc.supabase.co",
     // Paid Gemini tier only (approved by Fin, 2026-12-19). Set to "paid" ONLY when GEMINI_API_KEY belongs to a
     // billing-enabled Cloud project. Any other value blocks every Gemini call (fail closed).
-    "GEMINI_BILLING_TIER": "unset",
+    "GEMINI_BILLING_TIER": "paid",
     // Production models and outage fallbacks are pinned in src/env.ts.
     // Set VISION_FALLBACK, TYPE_LOG_FALLBACK or COACH_FALLBACK to "off" to disable.
     "DAILY_PHOTO_CAP": "20",
