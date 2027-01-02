@@ -90,6 +90,11 @@ async function seed(page: Page, width: number, height: number): Promise<Seen> {
     }));
   }, TOKEN);
   await page.reload();
+  // The gateway reads meal photos only in the app for now; these specs cover its label reader behind the switch.
+  await page.evaluate(async () => {
+    const modulePath = "/src/lib/mikeFeatures.ts";
+    (await import(modulePath)).setGatewayTextEnabled(true);
+  });
   return seen;
 }
 
@@ -145,7 +150,7 @@ for (const source of ["camera", "library"] as const) {
     }
     const start = camera ? scan : page.getByRole("button", { name: "Choose photo", exact: true });
     await start.click();
-    for (const title of ["Take picture of nutrition label", "Package front"]) {
+    for (const title of ["Take picture of nutrition label", "Now take a picture of the front of the package"]) {
       await expect(page.getByTestId("package-camera-title")).toHaveText(title);
       expect(seen.labelScan).toHaveLength(0);
       if (camera) await page.getByTestId("package-shutter").click();

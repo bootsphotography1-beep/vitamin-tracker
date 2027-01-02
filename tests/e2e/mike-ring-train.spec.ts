@@ -43,13 +43,19 @@ test("weekly stats, history, plans and settings open the shipped pages", async (
   await shipped.context().close();
 });
 
-for (const [name, open] of [["Type a workout", ".tr-full"], ["Coach", ".tr-full"]] as const) test(`${name} opens the shipped screen`, async ({ page, browser, baseURL }) => {
+for (const [name, open] of [["Type a workout", ".tr-full"]] as const) test(`${name} opens the shipped screen`, async ({ page, browser, baseURL }) => {
   test.slow();
   await openTrain(page);
   const shipped = await shippedTrain(browser, baseURL);
   for (const p of [page, shipped]) await p.getByRole("button", { name, exact: true }).click();
   await same(page, shipped, open);
   await shipped.context().close();
+});
+
+test("Coach chat stays hidden", async ({ page }) => {
+  await openTrain(page);
+  await expect(page.getByTestId("train-week")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Coach", exact: true })).toHaveCount(0);
 });
 
 test("the ring, the numbers and the muscles are one week, and the bar changes it", async ({ page }) => {

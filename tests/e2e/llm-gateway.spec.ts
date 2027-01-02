@@ -94,7 +94,7 @@ async function seed(page: Page, width: number, height: number, path = "/", photo
       userId: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", fetchedAt: Date.now(),
       rows: [{ entitlement_id: "mike_pro", status: "active", source: "grandfathered", expires_at: null }],
     }));
-    localStorage.setItem("mike:cloud-ai-consent:v2", "granted");
+    localStorage.setItem("mike:cloud-ai-consent:v1", "granted");
     if (photoConsent) localStorage.setItem("mike:meal-photo-consent:v1", "granted");
     localStorage.setItem("mike:auth-session:v1", JSON.stringify({ accessToken: token, refreshToken: "refresh", expiresAt: Date.now() + 8 * 3_600_000, user: { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: "person@example.invalid", ...(premium ? { foundingPremiumClaimedAt: claimed } : {}) } }));
     localStorage.setItem("bloom:v1", JSON.stringify({
@@ -114,6 +114,16 @@ async function enableMealPhotos(page: Page) {
   await page.evaluate(async () => {
     const modulePath = "/src/lib/mikeFeatures.ts";
     (await import(modulePath)).setMealPhotosEnabled(true);
+  });
+}
+
+/** Coach chat and the gateway's typed logs are off in the app for now; these specs cover the code behind the switches. */
+async function enableHeldBack(page: Page) {
+  await page.evaluate(async () => {
+    const modulePath = "/src/lib/mikeFeatures.ts";
+    const features = await import(modulePath);
+    features.setCoachChatEnabled(true);
+    features.setGatewayTextEnabled(true);
   });
 }
 
@@ -420,6 +430,7 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
     page.on("pageerror", e => errors.push(e.message));
     await page.emulateMedia({ colorScheme: mode, reducedMotion: "no-preference" });
     const seen = await seed(page, width, height);
+    await enableHeldBack(page);
     await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), async dialog => {
       await dialog.getByRole("button", { name: "Close" }).click();
     });
@@ -540,6 +551,7 @@ for (const [width, height, dark] of [[320, 568, false], [320, 568, true], [390, 
     page.on("pageerror", e => errors.push(e.message));
     await page.emulateMedia({ colorScheme: mode, reducedMotion: "no-preference" });
     const seen = await seed(page, width, height);
+    await enableHeldBack(page);
     await page.addLocatorHandler(page.getByRole("dialog", { name: "Streak commitment" }), async dialog => {
       await dialog.getByRole("button", { name: "Close" }).click();
     });
@@ -583,7 +595,7 @@ test("a camera shot with no matches still opens an editable meal without cloud a
   await page.getByTestId("ms-add-button").click();
   await page.getByTestId("log-menu-quick-log").click();
   await page.evaluate(() => {
-    localStorage.setItem("mike:cloud-ai-consent:v2", "declined");
+    localStorage.setItem("mike:cloud-ai-consent:v1", "declined");
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 320;
     const previewDataUrl = canvas.toDataURL("image/jpeg");

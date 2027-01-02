@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 for (const premium of [false, true]) {
-  test(`Coach and Quick Log return to their tabs (${premium ? "founder" : "free"})`, async ({ page }) => {
+  test(`Quick Log returns to its tab and Coach stays hidden (${premium ? "founder" : "free"})`, async ({ page }) => {
     await page.route(/^https?:\/\/(?!localhost:)/, route => route.abort());
     await page.addInitScript(paid => {
       const user = { id: "3f2a8c64-9b1e-4d6a-a3b2-7c9d0e5f1a24", email: "tester@example.invalid" };
@@ -45,12 +45,12 @@ for (const premium of [false, true]) {
         }
       });
     });
-    // Coach opens from Train only: Today's header carries no Coach button.
+    // Coach chat is hidden (Fin, 2027-01-01): no button on Today or Train.
     await expect(page.getByTestId("today-screen").getByRole("button", { name: "Coach", exact: true })).toHaveCount(0);
     await page.getByTestId("nav-tab-recommendations").click();
-    await page.locator(".tr-avatar").click();
-    await close("Train", "recommendations");
-    await expect(page.locator("body")).toHaveAttribute("data-saw-exit", "true");
+    await expect(page.getByTestId("log-menu")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Coach", exact: true })).toHaveCount(0);
+    await expect(page.locator(".tr-avatar")).toHaveCount(0);
     for (const [route, label] of [["recommendations", "Train"], ["nutrients", "Trends"], ["diary", "Today"]]) {
       await page.getByTestId("nav-tab-" + route).click();
       await plus.click();
@@ -58,10 +58,11 @@ for (const premium of [false, true]) {
       await page.getByTestId("log-menu-quick-log").click();
       await expect(page.getByTestId("log-menu")).toHaveCount(0);
       await expect(dialog.locator(".note-dictation")).toHaveCount(premium ? 1 : 0);
-      await expect(dialog.locator('[aria-label="Take photo"], [aria-label="Library"]')).toHaveCount(0);
+      await expect(dialog.locator('[aria-label="Take photo"], [aria-label="Library"]')).toHaveCount(premium ? 2 : 0); // Photo logging is Mike Pro only.
       await close(label, route);
       await expect(plus).toHaveAttribute("aria-expanded", "false");
     }
+    await expect(page.locator("body")).toHaveAttribute("data-saw-exit", "true");
     // Drive WebKit through the real React touch handlers. After direction
     // lock, the pane and pill should track the finger without layout reads.
     const pager = page.locator(".scroll-viewport[data-page-swipe]");
@@ -96,7 +97,8 @@ for (const premium of [false, true]) {
     await expect(shell).toHaveAttribute("data-route", "nutrients");
     await page.getByTestId("nav-tab-recommendations").click();
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.locator(".tr-avatar").click();
+    await plus.click();
+    await page.getByTestId("log-menu-quick-log").click();
     await expect(dialog).toHaveCSS("animation-name", "tr-fade");
     await dialog.locator(".tr-back").click();
     await expect(shell).toHaveAttribute("data-route", "recommendations");

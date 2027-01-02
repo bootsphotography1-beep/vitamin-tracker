@@ -9,6 +9,7 @@ import { setDayCutoffHour } from "../src/lib/dates";
 import { STORAGE_KEY } from "../src/lib/storage";
 import { initialTraining, newLift, startDraft } from "../src/lib/train/workout";
 import { AuthProvider } from "../src/state/AuthContext";
+import { setCoachChatEnabled } from "../src/lib/mikeFeatures";
 
 /* A tap on a Home Screen widget opens one of the links in WidgetGallery.swift. SceneDelegate turns it into the event below;
  * whatever the app was showing, it has to end up on that page, on today's date, at the top, with nothing over it. */
@@ -85,6 +86,7 @@ async function expectLanded(link: string, day = "23") {
 }
 
 beforeEach(() => {
+  setCoachChatEnabled(true); // Hidden in the app; here Coach stands in for any full-screen Train page.
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers();
   vi.setSystemTime(NOON);
