@@ -1,6 +1,7 @@
 import { showCanvasScreens, type CanvasScreens } from "./slot";
 import { DateCapsule, NoWeek } from "./DateCapsule";
-import { EatenRing, ScoreTop } from "./ring";
+import { ScoreTop } from "./ring";
+import { TodayCard, MealStatus, foodRingMask } from "../today/TodayCard";
 import { RingTrends } from "./RingTrends";
 import { RingTrain } from "./RingTrain";
 import { RingMuscles } from "./RingMuscles";
@@ -12,7 +13,7 @@ import "../../styles/canvas/ring-workout.css";
 import "../../styles/canvas/date-capsule.css";
 
 const dashboard: Partial<CanvasScreens> = {
-  todayTop: DateCapsule, todayWeek: NoWeek, todayCard: EatenRing,
+  todayTop: DateCapsule, todayWeek: NoWeek, todayCard: TodayCard, todayMealStatus: MealStatus,
   trends: RingTrends, microsTop: ScoreTop, train: RingTrain, muscles: RingMuscles,
 };
 
@@ -20,8 +21,14 @@ const dashboard: Partial<CanvasScreens> = {
 export function installDashboard() {
   const phone = window.matchMedia("(max-width: 767.98px), (pointer: coarse) and (max-height: 549px)");
   const apply = () => {
-    if (phone.matches) document.documentElement.dataset.canvas = "ring";
-    else delete document.documentElement.dataset.canvas;
+    const html = document.documentElement;
+    if (phone.matches) {
+      html.dataset.canvas = "ring";
+      html.style.setProperty("--td-fine", foodRingMask);
+    } else {
+      delete html.dataset.canvas;
+      html.style.removeProperty("--td-fine");
+    }
     showCanvasScreens(phone.matches ? dashboard : {});
   };
   apply();

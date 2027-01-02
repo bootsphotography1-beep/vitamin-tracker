@@ -43,6 +43,7 @@ export interface TodayTopCanvas {
 /** The top card on Today by itself; everything around it stays the shipped screen. */
 export interface TodayCardCanvas {
   date: string;
+  calories: CaloriesLeftModel;
   /** Calories eaten; null when no food said. */
   eaten: number | null;
   /** Null when the person tracks without a calorie goal. */
@@ -86,6 +87,7 @@ export interface CanvasScreens {
   todayTop: ComponentType<TodayTopCanvas>;
   todayWeek: ComponentType<object>;
   todayCard: ComponentType<TodayCardCanvas>;
+  todayMealStatus: ComponentType<object>;
   trends: ComponentType<TrendsCanvas>;
   microsTop: ComponentType<MicrosTopCanvas>;
   train: ComponentType<object>;

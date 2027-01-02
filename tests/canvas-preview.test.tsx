@@ -43,7 +43,9 @@ describe("canvas preview stays out of the way", () => {
     expect(main).toMatch(/if \(import\.meta\.env\.MODE === "canvas-preview" \|\|\s*\(import\.meta\.env\.DEV && [^\n]+\) \{\s*\(await import\("\.\/lib\/canvasPreview"\)\)/);
     expect(main).toContain('(await import("./components/canvas/dashboard")).installDashboard()');
     const dashboard = read("src/components/canvas/dashboard.ts");
-    expect(dashboard).toContain("todayCard: EatenRing");
+    expect(dashboard).toContain("todayCard: TodayCard");
+    expect(dashboard).toContain("todayMealStatus: MealStatus");
+    expect(dashboard).not.toMatch(/location\.search|URLSearchParams|import\.meta\.env/);
     expect(dashboard).not.toMatch(/canvasPreview|EatenBar|EatenRider|EatenLanes|switcher\.css/);
   });
 

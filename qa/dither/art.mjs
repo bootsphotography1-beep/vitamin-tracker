@@ -1,6 +1,7 @@
-/** Draws the still dithered illustrations for a blank workout, light and dark, at 2x and 3x.
+/** Draws the still dithered illustrations for a blank workout or day, light and dark, at 2x and 3x.
  *
  *    node qa/dither/art.mjs [outDir=src/assets/dither]
+ *    node qa/dither/art.mjs src/assets/today-food food
  *
  *  Each object is a small ray-marched solid made here from spheres, cylinders and tori. Nothing is read from the app's
  *  exercise models. A tone per cell goes through a Bayer matrix, so every cell is ink, accent or clear, and the PNG is a
@@ -62,6 +63,24 @@ const OBJECTS = {
     eye: [3.3, 1.35, 3.1], look: [-0.18, -0.06, 0], zoom: 3.1, floor: -1.04, w: 232, h: 152, cell: 1, matrix: 4, flat: true,
     map: (p) => nearest([Math.max(rod(p, -0.32, 0.14, 1.02, 0.05), -(rod(p, -0.14, 0.07, 0.8, 0.02))), 1], [rod(p, 0.0, 0.1, 0.7, 0.04), 2], [rod(p, 0.22, 0.09, 0.27, 0.03), 3], [rod(p, 0.66, 0.62, 0.13, 0.02), 4], [rod(p, -1.1, 0.8, 0.085, 0.01), 5]),
   },
+};
+// Fine, like the dumbbell. All three sit on the same baseline and share a leaf.
+const fruit = { eye: [0.8, 1.1, 5], look: [0, 0.25, 0], zoom: 2.95, floor: -0.91, w: 168, h: 120, cell: 1, matrix: 8, accent: 3 };
+const leaf = (x, y, z) => [Math.hypot((x + y * 0.55) / 2.5, (y - x * 0.55) * 1.2, z) - 0.18, 3];
+const FOOD = {
+  apple: { ...fruit, map: ([x,y,z]) => {
+    const r = Math.hypot(x,z);
+    const body = Math.hypot(r - 0.28, y + 0.06 - r * 0.19) - 0.85;
+    return nearest([body, 1], [Math.hypot(x + 0.22 * (y - 0.65), Math.max(0, Math.abs(y - 0.95) - 0.32), z) - 0.055, 2], leaf(x - 0.33, y - 1.21, z));
+  }},
+  pear: { ...fruit, map: ([x,y,z]) => {
+    const body = smooth(Math.hypot(x, y + 0.08, z) - 0.83, Math.hypot(x, y - 0.64, z) - 0.48, 0.42);
+    return nearest([body, 1], [Math.hypot(x - 0.25 * (y - 1), Math.max(0, Math.abs(y - 1.17) - 0.24), z) - 0.045, 2], leaf(-x - 0.31, y - 1.38, z));
+  }},
+  cherries: { ...fruit, map: ([x,y,z]) => {
+    const stem = (side) => Math.hypot(x - (0.21 + (side * 0.62 - 0.21) * (1 - (y + 0.06) / 1.32) ** 2), Math.max(0, Math.abs(y - 0.6) - 0.66), z + side * 0.22 * (1 - y / 1.26)) - 0.038;
+    return nearest([Math.hypot(x + 0.62,y + 0.25,z - 0.22) - 0.66, 1], [Math.hypot(x - 0.62,y + 0.25,z + 0.22) - 0.66, 2], [Math.min(stem(1),stem(-1)), 4], leaf(x - 0.57, 1.1 - y, z));
+  }},
 };
 const LIGHT = norm([-0.35, 0.95, 0.6]), FILL = norm([0.9, 0.15, 0.35]);
 
@@ -129,7 +148,7 @@ function png(px, cols, rows, scale, colours) {
 }
 
 const INK = { dark: [[0xec, 0xe8, 0xe2], [0x39, 0xcb, 0x86]], light: [[0x1c, 0x1c, 0x1e], [0x0d, 0x76, 0x45]] };
-for (const [id, o] of Object.entries(OBJECTS)) {
+for (const [id, o] of Object.entries(process.argv[3] === "food" ? FOOD : OBJECTS)) {
   const drawn = scene(o);
   for (const theme of ["dark", "light"]) {
     const px = print(o, drawn, theme === "dark");
